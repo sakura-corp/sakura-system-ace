@@ -3,7 +3,7 @@
 - **Tarefa**: #1098, Fornecedores com busca e perfil, e "Receber" e "Importar XML" à vista (leva 8, trilha C)
 - **Chefe**: frontend
 - **Data**: 2026-11-29
-- **PR**: (link na descrição do PR)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1228
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
