@@ -1,29 +1,45 @@
-import { useState } from "react";
+import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
 import { mensagemDeErro } from "@/lib/errors";
-import { useRolarAteOFormulario } from "@/hooks/useRolarAteOFormulario";
 import {
   atualizarFornecedor,
   atualizarStatusFornecedor,
   criarFornecedor,
   excluirFornecedor,
 } from "@/lib/fornecedores";
+import { fornecedorCasaComBusca } from "@/schemas/perfilFornecedor";
 import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
+import { cidadeEUf, frasePorQueNaoExcluiu } from "./contatoDoFornecedor";
 import { FornecedorForm } from "./FornecedorForm";
-import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
 import { Selo } from "@/components/Selo";
 import { AvisoDeErro } from "@/components/Aviso";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
+import { LinhaDeLista } from "@/components/molde/LinhaDeLista";
+import { MoldeLista } from "@/components/molde/MoldeLista";
 
 interface FornecedoresSectionProps {
   fornecedores: Fornecedor[];
+  /** Clicar no nome abre o perfil do fornecedor (#1098). */
+  aoAbrir: (fornecedor: Fornecedor) => void;
   onRecarregar: () => Promise<void>;
 }
 
-export function FornecedoresSection({ fornecedores, onRecarregar }: FornecedoresSectionProps) {
+
+/**
+ * A lista de fornecedores no molde de lista (#1098): busca em cima, o nome em
+ * cima e o contato embaixo, clicar no nome abre o perfil, e o resto (editar,
+ * inativar, excluir) fica no "⋯". O formulário abre em janela.
+ */
+export function FornecedoresSection({ fornecedores, aoAbrir, onRecarregar }: FornecedoresSectionProps) {
   const [erro, setErro] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
   const [formulario, setFormulario] = useState<"novo" | Fornecedor | null>(null);
-  const caixaDoFormulario = useRolarAteOFormulario(
-    formulario === "novo" ? "novo" : (formulario?.id ?? null),
+  const { confirmar, janela } = useConfirmar();
+
+  const achados = useMemo(
+    () => fornecedores.filter((f) => fornecedorCasaComBusca(f, busca)),
+    [fornecedores, busca],
   );
 
   async function handleSalvar(fornecedor: NovoFornecedor) {
@@ -36,23 +52,26 @@ export function FornecedoresSection({ fornecedores, onRecarregar }: Fornecedores
     await onRecarregar();
   }
 
-  async function handleExcluir(id: string) {
-    if (!confirm("Excluir este fornecedor?")) return;
+  async function handleExcluir(fornecedor: Fornecedor) {
+    const sim = await confirmar({
+      acao: "Excluir o fornecedor",
+      item: fornecedor.nome,
+      explicacao: "Ele sai do cadastro. Isso não tem volta: se só parou de comprar dele, prefira Inativar.",
+      botao: "Excluir fornecedor",
+    });
+    if (!sim) return;
+    setErro(null);
     try {
-      await excluirFornecedor(id);
+      await excluirFornecedor(fornecedor.id);
       await onRecarregar();
     } catch (err) {
       console.error("Erro ao excluir fornecedor:", err);
-      const mensagem = mensagemDeErro(err);
-      setErro(
-        mensagem.includes("pedidos_compra")
-          ? "Não é possível excluir esse fornecedor porque ele já tem Pedidos de Compra vinculados."
-          : mensagem,
-      );
+      setErro(frasePorQueNaoExcluiu(mensagemDeErro(err)));
     }
   }
 
   async function handleAlternarStatus(fornecedor: Fornecedor) {
+    setErro(null);
     try {
       await atualizarStatusFornecedor(fornecedor.id, !fornecedor.ativo);
       await onRecarregar();
@@ -62,87 +81,82 @@ export function FornecedoresSection({ fornecedores, onRecarregar }: Fornecedores
     }
   }
 
+  function linhaDoFornecedor(fornecedor: Fornecedor) {
+    const contato = [fornecedor.telefone, fornecedor.cnpj, cidadeEUf(fornecedor)].filter(
+      (parte): parte is string => !!parte,
+    );
+    return (
+      <LinhaDeLista
+        nome={fornecedor.nome}
+        descricao={`o fornecedor ${fornecedor.nome}`}
+        detalhe={
+          <>
+            {!fornecedor.ativo && (
+              <span className="mr-2 inline-flex align-middle">
+                <Selo tipo="neutro" palavra="Inativo" />
+              </span>
+            )}
+            {contato.length > 0 ? contato.join(" · ") : "sem contato cadastrado"}
+          </>
+        }
+        aoAbrir={() => aoAbrir(fornecedor)}
+        mais={[
+          { rotulo: "Editar", aoClicar: () => setFormulario(fornecedor) },
+          {
+            rotulo: fornecedor.ativo ? "Inativar" : "Reativar",
+            aoClicar: () => void handleAlternarStatus(fornecedor),
+          },
+          { rotulo: "Excluir fornecedor", perigosa: true, aoClicar: () => void handleExcluir(fornecedor) },
+        ]}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {!formulario && (
+      {janela}
+      {fornecedores.length > 0 && (
         <div className="flex justify-end">
-          <Botao variante="principal" onClick={() => setFormulario("novo")}>
-            + Novo fornecedor
+          <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
+            Novo fornecedor
           </Botao>
-        </div>
-      )}
-
-      {formulario && (
-        <div ref={caixaDoFormulario} className="scroll-mt-4">
-          {/* key: a lista fica na tela com o formulário aberto, e sem ela trocar
-              de canetinha mantinha os valores do anterior (defaultValues só
-              valem na montagem); salvar gravava esses dados no outro (#969). */}
-          <FornecedorForm
-            key={formulario === "novo" ? "novo" : formulario.id}
-            fornecedorExistente={formulario === "novo" ? undefined : formulario}
-            onSalvar={handleSalvar}
-            onCancelar={() => setFormulario(null)}
-          />
         </div>
       )}
 
       {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
 
-      {fornecedores.length === 0 ? (
-        <p className="text-corpo text-texto-2">Nenhum fornecedor cadastrado ainda.</p>
-      ) : (
-        <div className="overflow-x-auto sakura-card">
-          <table className="sakura-tabela">
-            <thead>
-              <tr>
-                <th>Nome</th>
-                <th>CNPJ</th>
-                <th>Telefone</th>
-                <th>Cidade/UF</th>
-                <th>Status</th>
-                <th className="relative">
-                  <span className="sr-only">Ações</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {fornecedores.map((fornecedor) => (
-                <tr key={fornecedor.id}>
-                  <td className="font-medium">{fornecedor.nome}</td>
-                  <td className="whitespace-nowrap text-texto-2">{fornecedor.cnpj || "—"}</td>
-                  <td className="whitespace-nowrap text-texto-2">{fornecedor.telefone || "—"}</td>
-                  <td className="text-texto-2">
-                    {fornecedor.cidade ? `${fornecedor.cidade}/${fornecedor.uf ?? ""}` : "—"}
-                  </td>
-                  <td>
-                    <Selo
-                      tipo={fornecedor.ativo ? "ok" : "neutro"}
-                      palavra={fornecedor.ativo ? "Ativo" : "Inativo"}
-                    />
-                  </td>
-                  <td className="text-right">
-                    <AcoesDaLinha
-                      descricao={`o fornecedor ${fornecedor.nome}`}
-                      acoes={[
-                        { tipo: "editar", aoClicar: () => setFormulario(fornecedor) },
-                        {
-                          tipo: fornecedor.ativo ? "inativar" : "reativar",
-                          aoClicar: () => handleAlternarStatus(fornecedor),
-                        },
-                        {
-                          tipo: "menu",
-                          rotulo: "Excluir fornecedor",
-                          perigosa: true,
-                          aoClicar: () => handleExcluir(fornecedor.id),
-                        },
-                      ]}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <MoldeLista
+        rotulo="Fornecedores"
+        estado="pronto"
+        itens={achados}
+        chave={(f) => f.id}
+        linha={linhaDoFornecedor}
+        limite={50}
+        busca={
+          fornecedores.length > 0
+            ? {
+                valor: busca,
+                aoMudar: setBusca,
+                rotulo: "Buscar fornecedor",
+                dica: "Buscar fornecedor por nome, CNPJ, telefone ou cidade…",
+              }
+            : undefined
+        }
+        vazio={{
+          frase: "Nenhum fornecedor cadastrado ainda.",
+          acao: { rotulo: "Novo fornecedor", aoClicar: () => setFormulario("novo") },
+        }}
+      />
+
+      {formulario && (
+        // key: o formulário de um fornecedor não pode herdar os valores do
+        // anterior (defaultValues só valem na montagem; #969).
+        <FornecedorForm
+          key={formulario === "novo" ? "novo" : formulario.id}
+          fornecedorExistente={formulario === "novo" ? undefined : formulario}
+          onSalvar={handleSalvar}
+          onCancelar={() => setFormulario(null)}
+        />
       )}
     </div>
   );

@@ -16,7 +16,10 @@ vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ lojaAtual: { id: "loja-1" }, operador }),
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
-vi.mock("@/lib/fornecedores", () => ({ listarFornecedores: vi.fn().mockResolvedValue([]) }));
+const listarFornecedores = vi.fn();
+vi.mock("@/lib/fornecedores", () => ({ listarFornecedores: (...a: unknown[]) => listarFornecedores(...a) }));
+const listarContasPagar = vi.fn();
+vi.mock("@/lib/contasPagar", () => ({ listarContasPagar: (...a: unknown[]) => listarContasPagar(...a) }));
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/depositos", () => ({ listarDepositos: vi.fn().mockResolvedValue([]) }));
 const listarPedidos = vi.fn().mockResolvedValue([]);
@@ -45,6 +48,8 @@ function montar(state?: unknown) {
 
 beforeEach(() => {
   listarPedidos.mockClear();
+  listarFornecedores.mockReset().mockResolvedValue([]);
+  listarContasPagar.mockReset().mockResolvedValue([]);
   operador = { id: "op-1", admin: false, permissoes: ["fornecedores", "estoque"] };
 });
 
@@ -87,5 +92,70 @@ describe("FornecedoresPage — aba Sugestão de compra", () => {
     montar({ aba: "sugestao" });
     await screen.findByRole("tab", { name: "Cadastro" });
     expect(screen.queryByText("tela da sugestão")).toBeNull();
+  });
+});
+
+const PIRELLI = {
+  id: "f-1",
+  nome: "Pirelli",
+  cnpj: null,
+  telefone: null,
+  email: null,
+  cep: null,
+  rua: null,
+  numero: null,
+  bairro: null,
+  cidade: null,
+  uf: null,
+  ativo: true,
+  criado_em: "2026-01-01T00:00:00.000Z",
+};
+const CONTA_DA_PIRELLI = {
+  id: "c-1",
+  descricao: "NF 10 — Pirelli (1/1)",
+  valor: 321.5,
+  vencimento: "2099-01-01",
+  status: "pendente",
+};
+
+describe("FornecedoresPage — perfil do fornecedor (#1098)", () => {
+  it("clicar no nome abre o perfil, com o quanto a loja deve, e voltar leva à lista", async () => {
+    operador = { id: "op-1", admin: false, permissoes: ["fornecedores", "contas_pagar"] };
+    listarFornecedores.mockResolvedValue([PIRELLI]);
+    listarContasPagar.mockResolvedValue([CONTA_DA_PIRELLI]);
+    const { user } = montar();
+
+    await user.click(await screen.findByRole("button", { name: /^Pirelli/ }));
+    const deve = await screen.findByRole("group", { name: "Quanto a loja deve" });
+    expect(deve).toHaveTextContent(/321,50/);
+    expect(listarContasPagar).toHaveBeenCalledWith("loja-1");
+    // O perfil toma o lugar das abas.
+    expect(screen.queryByRole("tab", { name: "Cadastro" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /Voltar/ }));
+    expect(await screen.findByRole("tab", { name: "Cadastro" })).toBeInTheDocument();
+  });
+
+  it("sem Contas a Pagar, as contas nem são buscadas e o perfil mostra o total comprado", async () => {
+    operador = { id: "op-1", admin: false, permissoes: ["fornecedores"] };
+    listarFornecedores.mockResolvedValue([PIRELLI]);
+    const { user } = montar();
+
+    await user.click(await screen.findByRole("button", { name: /^Pirelli/ }));
+    expect(await screen.findByRole("group", { name: "Total comprado" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Quanto a loja deve" })).toBeNull();
+    expect(listarContasPagar).not.toHaveBeenCalled();
+  });
+
+  it("as contas falhando não derrubam a lista, e o perfil avisa em vez de dizer que não deve nada", async () => {
+    operador = { id: "op-1", admin: false, permissoes: ["fornecedores", "contas_pagar"] };
+    listarFornecedores.mockResolvedValue([PIRELLI]);
+    listarContasPagar.mockRejectedValue(new Error("sem rede"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user } = montar();
+
+    await user.click(await screen.findByRole("button", { name: /^Pirelli/ }));
+    expect(await screen.findByText(/Não deu pra carregar as contas a pagar/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Quanto a loja deve" })).toBeNull();
   });
 });
