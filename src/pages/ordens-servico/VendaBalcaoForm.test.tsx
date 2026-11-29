@@ -192,7 +192,6 @@ describe("VendaBalcaoForm", () => {
   });
 
   it("no Consumidor, registra com o que a pessoa viu e não oferece 'a receber depois'", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const { user, busca, onRegistrar } = montar();
     await user.type(busca, "7891234567890{Enter}7891234567890{Enter}BAT60{Enter}");
     await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
@@ -201,10 +200,17 @@ describe("VendaBalcaoForm", () => {
     expect(screen.getByText(/Venda no Consumidor é recebida na hora/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
+    // A pergunta de antes de fechar é a janela do programa, não mais o confirm() (#1088).
+    await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
 
     expect(onRegistrar).toHaveBeenCalledTimes(1);
     const [venda, itens, pagamento] = onRegistrar.mock.calls[0];
-    expect(venda).toEqual({ cliente_id: CLIENTE_CONSUMIDOR_ID, vendedor_id: "func-1" });
+    expect(venda).toEqual({
+      cliente_id: CLIENTE_CONSUMIDOR_ID,
+      vendedor_id: "func-1",
+      origem: null,
+      origem_detalhe: null,
+    });
     expect(itens.map((i: { peca_id: string; quantidade: number; tipo: string }) => [i.peca_id, i.quantidade, i.tipo])).toEqual([
       ["palheta", 2, "peca"],
       ["bateria", 1, "peca"],
@@ -284,6 +290,7 @@ describe("VendaBalcaoForm", () => {
     await user.type(busca, "zzzz");
 
     expect(screen.getByText(/Nenhuma peça com “zzzz”/)).toBeInTheDocument();
-    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    // Fora o <select> do "De onde veio" (#1021): nenhuma opção na lista da busca.
+    expect(screen.queryAllByRole("option").filter((o) => !o.closest("select"))).toHaveLength(0);
   });
 });

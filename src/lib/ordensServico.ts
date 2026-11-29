@@ -20,6 +20,7 @@ import {
   STATUS_DE_ORCAMENTO,
 } from "@/schemas/orcamento";
 import type { MotivoRecusa } from "@/schemas/orcamento";
+import type { OrigemCliente } from "@/schemas/origemCliente";
 import { FORMA_PAGAMENTO_LABEL, nomeDocumento, totalOrdem } from "@/types/os";
 import type {
   ItemOS,
@@ -172,21 +173,6 @@ export async function listarOrdensDoVeiculo(veiculoId: string): Promise<OrdemPar
       .range(de, ate),
   );
   return dados as unknown as OrdemParaKmDoVeiculo[];
-}
-
-/**
- * Quantos orçamentos esperam resposta, pro número ao lado de "Orçamentos" no
- * menu (#379). Só conta (`head: true`), não traz linha nenhuma: o menu pergunta
- * isso a cada troca de tela, e `listarOrdens` traria a loja inteira.
- */
-export async function contarOrcamentosAbertosDaLoja(lojaId: string): Promise<number> {
-  const { count, error } = await supabase
-    .from("ordens_servico")
-    .select("id", { count: "exact", head: true })
-    .eq("loja_id", lojaId)
-    .eq("status", "orcamento");
-  if (error) throw error;
-  return count ?? 0;
 }
 
 // Busca o nome de cada funcionário citado nestas ordens, e só deles. Devolve
@@ -889,6 +875,9 @@ export class OrdemMudouError extends Error {
 export interface DadosVendaBalcao {
   cliente_id: string;
   vendedor_id: string | null;
+  /** "De onde veio" (#1021). Sem ela, grava nulo ("Não informado"). */
+  origem?: OrigemCliente | null;
+  origem_detalhe?: string | null;
 }
 
 export interface PagamentoDaVenda {
@@ -927,6 +916,8 @@ export async function registrarVendaBalcao(
     .insert({
       cliente_id: venda.cliente_id,
       vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
       veiculo_id: null,
       km_entrada: null,
       descricao_problema: null,

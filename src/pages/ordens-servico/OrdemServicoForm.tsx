@@ -39,7 +39,7 @@ import type {
   PatchItemOS,
   PatchOrdemServico,
 } from "@/types/os";
-import { STATUS_COM_FECHAMENTO, STATUS_LABEL, nomeDocumento } from "@/types/os";
+import { STATUS_LABEL, nomeDocumento, totalOrdem } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { NovoClienteRapidoModal, NovoVeiculoRapidoModal } from "./CadastroRapidoModais";
@@ -49,14 +49,18 @@ import { ApoioDoTotal, TotalGrande } from "./campos/TotalELucro";
 import { useCustosDoLucro } from "./useCustosDoLucro";
 import { Campo, inputClasse } from "./campos/FormCompartilhado";
 import { FechamentoTab } from "./FechamentoTab";
+import { TrilhaDaOrdem } from "./TrilhaDaOrdem";
+import { useFechamentoDaOrdem } from "./useFechamentoDaOrdem";
+import { podeVerPasso, type PassoDaOs } from "@/schemas/passoDaOrdem";
+import { formatarMoeda } from "@/schemas/dinheiro";
+import { abrirConversaWhatsapp } from "@/lib/whatsapp";
 import { PecasAvulsasAprovacaoModal } from "./PecasAvulsasAprovacaoModal";
 import { ESCOLHAS_VAZIAS, esquecerEscolha, type EscolhasDaJanela } from "./escolhasAvulsas";
-import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
+import { Aviso, AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
 import { Modal } from "@/components/Modal";
 import { motivoParaNaoTrocar, resumoDaTroca } from "@/schemas/trocaFaturada";
 import type { SituacaoDaCorrecao } from "@/lib/ordensServico";
-import { formatarMoeda } from "@/schemas/dinheiro";
 import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import type { TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
@@ -157,6 +161,17 @@ interface OrdemServicoFormProps {
    * correções de valor), da mais nova pra mais velha.
    */
   trocas?: TrocaDeOsFaturada[];
+  /**
+   * O passo "receber" da trilha (#1088): abre a janela "Faturar" por cima da
+   * OS. Sem isto, o passo não tem botão (o faturar é da página).
+   */
+  onReceber?: (ordem: OrdemServico) => void;
+  /**
+   * O "Avisar o cliente" do passo "garantia e avisar" (#1088): o WhatsApp com a
+   * mensagem de carro pronto, montado pela página (como o "Avisar" da lista).
+   * Ausente (sem o módulo Clientes): o passo termina no "Concluir".
+   */
+  avisoCarroPronto?: { telefone: string | null | undefined; texto: string; aoAbrir: () => void };
 }
 
 /** O nome de cada tipo de linha do "Histórico da OS" (#1181). */
@@ -249,9 +264,12 @@ export function OrdemServicoForm({
   notaParaCancelar,
   onNotaCancelada,
   trocas = [],
+  onReceber,
+  avisoCarroPronto,
 }: OrdemServicoFormProps) {
   const [janelaTroca, setJanelaTroca] = useState(false);
   const [cancelandoNota, setCancelandoNota] = useState(false);
+  const [canceladasAqui, setCanceladasAqui] = useState<ReadonlySet<string>>(new Set());
   const [erro, setErro] = useState<string | null>(null);
   const [encerrando, setEncerrando] = useState(false);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
@@ -274,11 +292,46 @@ export function OrdemServicoForm({
   const [motivoRecusa, setMotivoRecusa] = useState<MotivoRecusa | "">("");
   const [enviando, setEnviando] = useState(false);
   const [cadastroRapido, setCadastroRapido] = useState<"cliente" | "veiculo" | null>(null);
-  const temFechamento =
-    !!ordemExistente && STATUS_COM_FECHAMENTO.includes(ordemExistente.status);
-  const [aba, setAba] = useState<"detalhes" | "fechamento">(
-    temFechamento ? abaInicial : "detalhes",
+  // A trilha do fechamento (#1088): o passo em que a OS está sai do que já
+  // está gravado (status, notas, aviso). A OS mostra o passo atual, ou um passo
+  // já feito que a pessoa clicou na trilha; "conferir" são os Detalhes (os
+  // itens), os outros são o painel do fechamento. Era a aba "Detalhes" /
+  // "Fechamento"; o `abaInicial` continua dizendo onde a OS abre.
+  const fechamento = useFechamentoDaOrdem(modoOrcamento ? undefined : ordemExistente);
+  const passoAtual = ordemExistente && !modoOrcamento ? fechamento.passo : null;
+  const [passoEscolhido, setPassoEscolhido] = useState<PassoDaOs | null>(
+    abaInicial === "detalhes" ? "conferir" : null,
   );
+  // O passo andou (faturou, emitiu a nota, avisou): a OS vai pro passo novo,
+  // em vez de ficar parada no que a pessoa tinha aberto. Só conta o passo já
+  // assentado: enquanto as notas chegam do banco, ele ainda pode pular.
+  const [passoAssentado, setPassoAssentado] = useState<PassoDaOs | null>(null);
+  // Outra OS aberta na mesma tela (a busca do Ctrl+K reaproveita o
+  // formulário): a garantia adiantada com a nota pendente (#1203) era da
+  // anterior e não vale pra esta.
+  const [idDoPassoEscolhido, setIdDoPassoEscolhido] = useState(ordemExistente?.id);
+  if (ordemExistente?.id !== idDoPassoEscolhido) {
+    setIdDoPassoEscolhido(ordemExistente?.id);
+    if (passoEscolhido === "garantia") setPassoEscolhido(null);
+  }
+  if (passoAtual && !fechamento.carregando && passoAtual !== passoAssentado) {
+    if (passoAssentado !== null) setPassoEscolhido(null);
+    setPassoAssentado(passoAtual);
+  }
+  // Só um passo já feito (ou o atual) pode ser visto: nunca um de depois. A
+  // exceção é a garantia e o aviso com a nota pendente (#1203).
+  const passoVisto: PassoDaOs | null =
+    passoAtual === null
+      ? null
+      : passoEscolhido && podeVerPasso(passoEscolhido, passoAtual)
+        ? passoEscolhido
+        : passoAtual;
+  // A garantia e o aviso adiantados, com a nota ainda faltando (#1203): o
+  // passo de verdade continua sendo a nota.
+  const garantiaSemANota = passoAtual === "nota" && passoVisto === "garantia";
+  const aba: "detalhes" | "fechamento" =
+    passoVisto === null || passoVisto === "conferir" ? "detalhes" : "fechamento";
+  const [erroAviso, setErroAviso] = useState<string | null>(null);
 
   const {
     register,
@@ -344,11 +397,22 @@ export function OrdemServicoForm({
   // deixaria de bater com a OS, e isso não se conserta sozinho.
   const ehRecusado = ordemExistente?.status === "recusado";
   const ehFaturada = ordemExistente?.status === "faturada";
+  // Se a OS já tem nota: o que a página sabe, ou o que a trilha acabou de
+  // buscar (#1204). A página só busca as notas de novo quando a OS fecha; a
+  // trilha busca logo depois de emitir. Sem isto, a faixa seguia oferecendo
+  // "Corrigir a OS" (que é só pra OS sem nota) com a nota já emitida.
+  // A nota cancelada aqui não conta mais, mesmo se a busca das notas que vem
+  // depois falhar: a lista da trilha ficaria com ela ainda valendo.
+  const notaVigenteDaTrilha = fechamento.notas.find(
+    (nota) => nota.status !== "cancelado" && !canceladasAqui.has(nota.id),
+  );
+  const temNota = temNotaEmitida || !!notaVigenteDaTrilha;
+  const notaDaFaixa = notaParaCancelar ?? notaVigenteDaTrilha;
   const podeAdicionarItem = !ehFaturada && !ehRecusado;
-  const podeEditarItem = !!ordemExistente && !ehFaturada && !ehRecusado && !temNotaEmitida;
+  const podeEditarItem = !!ordemExistente && !ehFaturada && !ehRecusado && !temNota;
   const porQueNaoTroca =
     ehFaturada && onTrocarItensFaturada
-      ? motivoParaNaoTrocar({ faturada: true, gerente, temNota: temNotaEmitida })
+      ? motivoParaNaoTrocar({ faturada: true, gerente, temNota })
       : null;
   const podeTrocarFaturada = ehFaturada && !!onTrocarItensFaturada && porQueNaoTroca === null;
   const vencido = modoOrcamento && orcamentoVencido(ordemExistente?.validade);
@@ -357,7 +421,7 @@ export function OrdemServicoForm({
     : ehFaturada
       ? "Esta OS já foi faturada — o pagamento já foi lançado no Caixa com o total de então. " +
         "Dá pra corrigir peça, serviço ou valor (só gerente, sem nota fiscal)."
-    : temNotaEmitida
+    : temNota
       ? "Esta OS já tem nota fiscal emitida — corrigir um item aqui deixaria a nota diferente " +
         "da OS. Cancele a nota em Notas Fiscais antes de mexer."
       : null;
@@ -536,6 +600,64 @@ export function OrdemServicoForm({
     custoPeca,
     custoServico,
   });
+  // O "Avisar o cliente" do passo "garantia e avisar": abre o WhatsApp com a
+  // mensagem de carro pronto e registra (como o "Avisar" da lista). O erro (o
+  // mais comum: telefone sem DDD) aparece no próprio passo.
+  async function avisarCliente() {
+    if (!avisoCarroPronto) return;
+    setErroAviso(null);
+    try {
+      await abrirConversaWhatsapp(avisoCarroPronto.telefone, avisoCarroPronto.texto);
+      avisoCarroPronto.aoAbrir();
+      fechamento.marcarAvisado();
+    } catch (err) {
+      console.error("Erro ao abrir o WhatsApp:", err);
+      setErroAviso(mensagemDeErro(err));
+    }
+  }
+
+  // O botão do próximo passo (#1088): um só, laranja, embaixo à direita, e só
+  // quando a pessoa está vendo o passo atual. Diz o que faz ("Receber R$ 250,00",
+  // "Emitir NFC-e"), nunca "OK".
+  const acaoDoPasso: { rotulo: string; aoClicar: () => void; ocupado?: boolean } | null = (() => {
+    if (!ordemExistente || !passoAtual || !passoVisto || fechamento.carregando) return null;
+    if (garantiaSemANota) {
+      // Já avisou (ou concluiu sem avisar) com a nota faltando: nada a
+      // oferecer aqui; o que falta é a nota, no passo atual da trilha.
+      if (fechamento.avisadoEm || fechamento.concluidoSemAviso) return null;
+    } else if (passoVisto !== passoAtual) {
+      return null;
+    }
+    switch (passoVisto) {
+      case "conferir":
+        return {
+          rotulo: encerrando ? "Encerrando..." : "Encerrar e receber",
+          aoClicar: () => void handleEncerrar(),
+          ocupado: encerrando,
+        };
+      case "receber":
+        return onReceber
+          ? {
+              rotulo: `Receber ${formatarMoeda(totalOrdem(ordemExistente.itens ?? []))}`,
+              aoClicar: () => onReceber(ordemExistente),
+            }
+          : null;
+      case "nota": {
+        const nota = fechamento.proximaNota;
+        return nota ? { rotulo: `Emitir ${nota}`, aoClicar: () => fechamento.setNotaParaEmitir(nota) } : null;
+      }
+      case "garantia":
+        return avisoCarroPronto
+          ? { rotulo: "Avisar o cliente", aoClicar: () => void avisarCliente() }
+          : { rotulo: "Concluir", aoClicar: fechamento.concluirSemAvisar };
+      case "pronto":
+        return { rotulo: "Pronto", aoClicar: onCancelar };
+    }
+  })();
+  // No "conferir", com alteração sem salvar, o laranja é o "Salvar" e o
+  // "Encerrar" espera (encerrar sem salvar perderia o que foi mudado).
+  const encerrarEspera = passoVisto === "conferir" && isDirty;
+
   const nomeDoClienteEscolhido =
     clientes.find((c) => c.id === watch("cliente_id"))?.nome ?? "este cliente";
 
@@ -560,7 +682,12 @@ export function OrdemServicoForm({
       ref={barraRef}
       data-rodape-da-os
       className={`${
-        aba === "detalhes" ? "sticky bottom-0 z-10 shadow-[0_-14px_18px_-6px_var(--sombra-forte)]" : ""
+        // No Fechamento ela também gruda quando traz o botão do próximo passo
+        // (#1088): em 1366 × 768 ele ficava abaixo da dobra. Sem o botão (um
+        // passo feito, só com o "Voltar"), continua solta, como na #781.
+        aba === "detalhes" || acaoDoPasso
+          ? "sticky bottom-0 z-10 shadow-[0_-14px_18px_-6px_var(--sombra-forte)]"
+          : ""
       } -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-linha bg-janela px-4 py-3`}
     >
       {aba === "detalhes" ? (
@@ -584,8 +711,19 @@ export function OrdemServicoForm({
           <Botao variante="fantasma" tamanho="grande" onClick={onCancelar}>
             {aba === "detalhes" ? "Cancelar" : "Voltar"}
           </Botao>
+          {passoVisto === "garantia" && acaoDoPasso && avisoCarroPronto && (
+            // Cliente sem WhatsApp, ou avisado no balcão: dá pra fechar sem o aviso.
+            <Botao variante="fantasma" tamanho="grande" onClick={fechamento.concluirSemAvisar}>
+              Concluir sem avisar
+            </Botao>
+          )}
           {aba === "detalhes" && !ehRecusado && (
-            <Botao variante="principal" tamanho="grande" type="submit" ocupado={isSubmitting}>
+            <Botao
+              variante={acaoDoPasso && !encerrarEspera ? "secundario" : "principal"}
+              tamanho="grande"
+              type="submit"
+              ocupado={isSubmitting}
+            >
               {isSubmitting
                 ? "Salvando..."
                 : ordemExistente
@@ -593,6 +731,18 @@ export function OrdemServicoForm({
                   : modoOrcamento
                     ? "Salvar orçamento"
                     : "Abrir ordem de serviço"}
+            </Botao>
+          )}
+          {acaoDoPasso && (
+            <Botao
+              variante={encerrarEspera ? "secundario" : "principal"}
+              tamanho="grande"
+              onClick={acaoDoPasso.aoClicar}
+              ocupado={acaoDoPasso.ocupado}
+              disabled={encerrarEspera}
+              title={encerrarEspera ? "Salve as alterações antes de encerrar." : undefined}
+            >
+              {acaoDoPasso.rotulo}
             </Botao>
           )}
         </div>
@@ -646,12 +796,8 @@ export function OrdemServicoForm({
               </span>
             )}
             {modoOrcamento && acoesExtras}
-            {ordemExistente.status === "em_andamento" && (
-              // Secundário: o laranja da tela é o "Salvar" do rodapé (um por tela).
-              <Botao variante="secundario" onClick={handleEncerrar} ocupado={encerrando}>
-                {encerrando ? "Encerrando..." : "Encerrar OS"}
-              </Botao>
-            )}
+            {/* O "Encerrar OS" de antes virou o botão do passo "conferir",
+                embaixo à direita: "Encerrar e receber" (#1088). */}
           </div>
         </div>
       ) : (
@@ -670,22 +816,27 @@ export function OrdemServicoForm({
       )}
 
       {ehRecusado && ordemExistente && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-texto/[0.08] px-4 py-2">
-          <p className="min-w-0 text-corpo text-texto-2">
-            Orçamento recusado
-            {ordemExistente.motivo_recusa
-              ? ` — motivo: ${MOTIVO_RECUSA_LABEL[ordemExistente.motivo_recusa]}`
-              : " — sem motivo informado"}
-            .
-          </p>
-          {/* #1181: o cliente voltou? Reabre com o mesmo número (sem laranja:
-              o laranja da tela é o "Novo orçamento"). */}
-          {modoOrcamento && onReabrir && podeReabrir(ordemExistente) && (
-            <Botao tamanho="pequeno" onClick={() => onReabrir(ordemExistente)}>
-              Reabrir orçamento
-            </Botao>
-          )}
-        </div>
+        // #1191: a faixa é o aviso de perigo (vermelho e ícone), não mais cinza.
+        // `[&>div]:flex-1`: o miolo do aviso ocupa a largura, e o botão fica
+        // na direita, como antes.
+        <Aviso tipo="perigo" className="[&>div]:flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0">
+              Orçamento recusado
+              {ordemExistente.motivo_recusa
+                ? ` — motivo: ${MOTIVO_RECUSA_LABEL[ordemExistente.motivo_recusa]}`
+                : " — sem motivo informado"}
+              .
+            </p>
+            {/* #1181: o cliente voltou? Reabre com o mesmo número (sem laranja:
+                o laranja da tela é o "Novo orçamento"). */}
+            {modoOrcamento && onReabrir && podeReabrir(ordemExistente) && (
+              <Botao tamanho="pequeno" onClick={() => onReabrir(ordemExistente)}>
+                Reabrir orçamento
+              </Botao>
+            )}
+          </div>
+        </Aviso>
       )}
 
       {modoOrcamento && ordemExistente && podeAprovar(ordemExistente) && (
@@ -728,37 +879,19 @@ export function OrdemServicoForm({
 
       {rascunho.rascunho && (
         <AvisoRascunho
-          descricao="desta ordem de serviço"
+          descricao={modoOrcamento ? "deste orçamento" : "desta ordem de serviço"}
           onRestaurar={rascunho.restaurar}
           onDescartar={rascunho.descartar}
         />
       )}
 
-      {temFechamento && (
-        <div className="flex gap-2 border-b border-linha">
-          <button
-            type="button"
-            onClick={() => setAba("detalhes")}
-            className={`px-4 py-2 text-corpo font-medium ${
-              aba === "detalhes"
-                ? "border-b-2 border-acao text-texto"
-                : "text-texto/75 hover:text-texto"
-            }`}
-          >
-            Detalhes
-          </button>
-          <button
-            type="button"
-            onClick={() => setAba("fechamento")}
-            className={`px-4 py-2 text-corpo font-medium ${
-              aba === "fechamento"
-                ? "border-b-2 border-acao text-texto"
-                : "text-texto/75 hover:text-texto"
-            }`}
-          >
-            Fechamento
-          </button>
-        </div>
+      {passoAtual && passoVisto && (
+        <TrilhaDaOrdem
+          passo={passoAtual}
+          carregando={fechamento.carregando}
+          passoVisto={passoVisto}
+          aoVer={setPassoEscolhido}
+        />
       )}
 
       {aba === "detalhes" && (
@@ -801,7 +934,7 @@ export function OrdemServicoForm({
                   Corrigir a OS
                 </Botao>
               )}
-              {temNotaEmitida && gerente && notaParaCancelar && (
+              {temNota && gerente && notaDaFaixa && (
                 <Botao tamanho="pequeno" onClick={() => setCancelandoNota(true)}>
                   Cancelar a nota
                 </Botao>
@@ -855,8 +988,20 @@ export function OrdemServicoForm({
         próprio <form>. Dentro do da OS era um formulário dentro de outro
         (HTML inválido): o "Salvar peça" enviava também o formulário da OS
         (o teste OrdemServicoForm.fechamento.test.tsx viu isso). */}
-    {aba === "fechamento" && ordemExistente && (
-      <FechamentoTab ordem={ordemExistente} onItensMudaram={onItensMudaram} />
+    {aba === "fechamento" && ordemExistente && passoVisto && passoVisto !== "conferir" && (
+      fechamento.carregando ? (
+        // As notas ainda chegando: o lugar do passo fica guardado, sem pular.
+        <div aria-hidden="true" className="h-48 animate-pulse rounded-2xl bg-poco motion-reduce:animate-none" />
+      ) : (
+        <FechamentoTab
+          ordem={ordemExistente}
+          passo={passoVisto}
+          fechamento={fechamento}
+          erroAviso={erroAviso}
+          onItensMudaram={onItensMudaram}
+          aoAdiantarGarantia={() => setPassoEscolhido("garantia")}
+        />
+      )
     )}
     {aba === "fechamento" && rodape}
     </div>
@@ -963,11 +1108,17 @@ export function OrdemServicoForm({
         </div>
       </Modal>
     )}
-    {cancelandoNota && notaParaCancelar && (
+    {cancelandoNota && notaDaFaixa && (
       <CancelarNotaModal
-        arquivo={notaParaCancelar}
+        arquivo={notaDaFaixa}
         onFechar={() => setCancelandoNota(false)}
-        onCancelado={() => onNotaCancelada?.()}
+        onCancelado={() => {
+          setCanceladasAqui((ids) => new Set(ids).add(notaDaFaixa.id));
+          // A página recarrega as notas dela (a faixa); a trilha (#1088), as
+          // suas: a nota cancelada volta a faltar e o passo volta pra nota.
+          onNotaCancelada?.();
+          void fechamento.recarregarNotas();
+        }}
       />
     )}
     {janelaTroca && ordemExistente && onTrocarItensFaturada && (
@@ -983,7 +1134,7 @@ export function OrdemServicoForm({
             ? buscarSituacaoDaCorrecao(ordemExistente)
             : Promise.resolve({ contaDoFaturamentoEmAberto: null, caixaDeHojeFechado: false, comissaoDoPeriodoPaga: false, aReceberDeCorrecoes: 0 })
         }
-        notaParaCancelar={notaParaCancelar}
+        notaParaCancelar={notaDaFaixa}
         onConfirmar={async (correcao) => {
           await onTrocarItensFaturada(ordemExistente, correcao);
           setJanelaTroca(false);

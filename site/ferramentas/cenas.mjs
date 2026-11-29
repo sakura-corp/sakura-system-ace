@@ -46,7 +46,24 @@ export const CENAS = [
     descricao: "Quem já deveria ter voltado (atrasados) e quem deve voltar nesta semana, calculado a partir do intervalo cadastrado em cada serviço (em dias ou em km) e da última OS faturada do carro. A data é uma previsão; quando vem do KM, diz 'estimado pelo KM'. O botão do WhatsApp abre a conversa com a mensagem pronta e a tela mostra quando o aviso foi aberto pela última vez. Quem está marcado como 'não mandar lembrete' não aparece." },
   { arquivo: "06-cliente-form", modulo: "Clientes", titulo: "Cadastro de cliente e veículos",
     rota: "/clientes", passos: [{ clicar: "+ Novo cliente" }],
-    descricao: "Cadastro de pessoa física ou jurídica (os rótulos mudam sozinhos entre CPF/CNPJ e nome/razão social), endereço preenchido pelo CEP a caixinha 'Não mandar lembrete pra este cliente' e a lista de veículos do cliente — cada um com placa, marca, modelo, cor e tipo, que é o que desenha o ícone do carro na tela de início." },
+    descricao: "Cadastro de pessoa física ou jurídica (os rótulos mudam sozinhos entre CPF/CNPJ e nome/razão social), endereço preenchido pelo CEP a caixinha 'Não mandar lembrete pra este cliente' e a lista de veículos do cliente: uma linha por carro, com o desenho na cor dele, a placa, a marca, o modelo e o ano. Cada carro abre na janela do veículo pra cadastrar ou mexer." },
+
+  // A janela do veículo (#1096), preenchida: marca → modelo → ano, o tipo que veio do modelo e a cor.
+  { arquivo: "06e-veiculo-janela", modulo: "Clientes", titulo: "Janela do veículo",
+    rota: "/clientes",
+    passos: [
+      { clicar: "+ Novo cliente" },
+      { clicar: "+ Adicionar veículo" },
+      { digitar: "QWE1R23", em: '[role="dialog"] input[placeholder="ABC1D23"]' },
+      { digitar: "Fiat", em: '[role="dialog"] input[role="combobox"] >> nth=0' },
+      { clicar: "Fiat" },
+      { digitar: "Strada", em: '[role="dialog"] input[role="combobox"] >> nth=1' },
+      { clicar: "Strada" },
+      { digitar: "2021", em: '[role="dialog"] input[role="combobox"] >> nth=2' },
+      { clicar: "2021" },
+      { seletor: '[role="dialog"] label:has-text("Vermelho")' },
+    ],
+    descricao: "Cada carro do cliente tem a sua janela. A placa vem primeiro; a marca sugere as 15 mais vendidas, o modelo sugere só os da marca e o ano só os anos daquele modelo, e tudo aceita digitar o que não está na lista. O tipo (hatch, sedã, SUV, picape ou moto) vem sozinho do modelo e dá pra trocar clicando no desenho; a cor é escolhida nas bolinhas. À direita, a prévia mostra o carro como ele vai aparecer no pátio do Início, na cor escolhida." },
 
   // Planilha inventada: uma linha sem nome (problema) e uma placa que já está no cadastro de mentira.
   { arquivo: "06c-clientes-importar", modulo: "Clientes", titulo: "Importar clientes de uma planilha",
@@ -115,20 +132,45 @@ export const CENAS = [
       { clicar: "Abrir a OS" },
     ],
     semRolarAPartirDe: 1024,
-    descricao: "A OS já gravada, na página dela: os itens lançados aparecem na mesma tabela (cada um com 'Editar', que salva na hora), a busca fica pronta pra pôr mais, e o rodapé mostra o total e o lucro previsto calculado pelo banco." },
+    descricao: "A OS já gravada, na página dela. Em cima, a trilha do fechamento: conferir peças e serviços → receber → nota fiscal → garantia e avisar, no passo 1 de 4. Os itens lançados aparecem na mesma tabela (cada um com 'Editar', que salva na hora), a busca fica pronta pra pôr mais, e o rodapé mostra o total, o lucro previsto e um botão laranja só: o do próximo passo, 'Encerrar e receber' (com alteração sem salvar, o laranja passa pro 'Salvar')." },
   { arquivo: "09-os-faturamento", modulo: "Ordens de Serviço", titulo: "Faturamento da ordem",
     rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
     descricao: "Fecha a conta com o cliente. Dá pra dividir o pagamento em mais de uma forma (metade Pix, metade cartão), parcelar só a parte do cartão com os juros configurados, e escolher entre receber na hora — que lança a entrada no caixa — ou deixar como conta a receber." },
-  { arquivo: "10-os-fechamento", modulo: "Ordens de Serviço", titulo: "Fechamento: notas fiscais e garantia",
-    // Desde a tarefa 7 do visual novo, "Fechamento" mora no "Mais ações" da
-    // linha (o primeiro que tem é o de uma OS concluída ou faturada). Desde a
-    // #1091 a lista é o molde de lista: cada OS é um <li>, não mais um <tr>.
+  { arquivo: "10-os-fechamento", modulo: "Ordens de Serviço", titulo: "Fechar a OS: receber (passo 2 de 4)",
+    // O "Fechamento" do "Mais ações" abre a OS no passo em que ela parou (#1088).
+    // Desde a #1091 a lista é o molde de lista: cada OS é um <li>.
     rota: "/ordens-servico",
     passos: [
       { seletor: 'li:has-text("Concluída") button[aria-label^="Mais ações"]' },
       { clicar: "Fechamento" },
     ],
-    descricao: "Aqui saem os documentos da OS. O sistema sabe de que nota aquela ordem precisa — NFC-e se tem peça, NFS-e se tem serviço, as duas se tem os dois — e mostra só o botão que faz sentido. A emissão é automática, via Focus NFe, e o PDF aparece na própria tela. O botão de garantia gera o documento pro cliente assinar." },
+    descricao: "Fechar a OS é uma trilha de 4 passos no topo da própria OS: conferir peças e serviços, receber, nota fiscal, e garantia e avisar. O passo feito fica verde com ✓, o atual azul, e a frase 'Passo 2 de 4' diz onde se está. No receber, o número grande é o que falta receber, com o total e o que já foi pago de apoio; embaixo à direita, um botão laranja só, 'Receber R$ …', que abre a janela de faturar. O passo sai do que já está gravado: fechar o programa no meio e abrir a OS de novo mostra o passo em que ela parou." },
+  { arquivo: "10f-os-passo-nota", modulo: "Ordens de Serviço", titulo: "Fechar a OS: nota fiscal (passo 3 de 4)",
+    rota: "/ordens-servico",
+    // A OS 145 (peça e serviço) volta a ficar sem a NFC-e: falta uma das duas notas.
+    tirarLinhas: { notas_fiscais_arquivos: (n) => n.ordem_servico_id === "os145" && n.tipo === "nfe" },
+    passos: [{ seletor: 'li:has-text("OS 145") button:has-text("Emitir nota")' }],
+    descricao: "Faturada, a OS anda sozinha pra nota fiscal. O sistema sabe de que nota ela precisa (NFC-e se tem peça, NFS-e se tem serviço, as duas se tem os dois) e mostra cada uma com ✓ 'feito' ou ! 'falta'. A que é o próximo passo sai pelo botão laranja, embaixo à direita ('Emitir NFC-e'); a emitida tem o 'Ver DANFE' do lado. A emissão é automática, via Focus NFe." },
+  { arquivo: "10g-os-passo-garantia", modulo: "Ordens de Serviço", titulo: "Fechar a OS: garantia e avisar (passo 4 de 4)",
+    rota: "/ordens-servico",
+    passos: [
+      { seletor: 'li:has-text("OS 144") button[aria-label^="Mais ações"]' },
+      { clicar: "Fechamento" },
+    ],
+    descricao: "Com as notas emitidas, o último passo: o documento de garantia pro cliente assinar ('Ver garantia') e o aviso de carro pronto pelo WhatsApp, que é o botão laranja ('Avisar o cliente'). Cliente sem WhatsApp, ou avisado no balcão: 'Concluir sem avisar'." },
+  { arquivo: "10h-os-pronto", modulo: "Ordens de Serviço", titulo: "Fechar a OS: o resumo do fim",
+    rota: "/ordens-servico",
+    // A mensagem de WhatsApp de exemplo vira o "carro pronto" da OS 143: o cliente já foi avisado.
+    alterarLinhas: { whatsapp_mensagens: { wa1: { chave: "carro_pronto", referencia: "os143" } } },
+    passos: [
+      { seletor: 'li:has-text("OS 143") button[aria-label^="Mais ações"]' },
+      { clicar: "Fechamento" },
+    ],
+    descricao: "O fim claro: os 4 passos com ✓ e o resumo do que foi feito (faturado, notas emitidas, cliente avisado e quando), com o DANFE e a garantia à mão. O botão laranja é o 'Pronto', que volta pra lista." },
+  { arquivo: "10i-os-faturar-confirmar", modulo: "Ordens de Serviço", titulo: "Faturar: a pergunta antes de lançar",
+    rota: "/ordens-servico",
+    passos: [{ clicar: "Faturar" }, { clicar: "Confirmar faturamento" }],
+    descricao: "Faturar não tem volta (depois não se acrescenta peça nem serviço), então o programa pergunta antes, numa janela dele e não mais na caixinha cinza do Windows: diz a OS e o valor, explica o que muda, e o foco começa no 'Cancelar', pra um Enter no automático não faturar." },
 
   // A recusa da SEFAZ por causa do CNPJ do cliente (#1112). O banco de mentira
   // responde a Focus NFe com a recusa só nesta cena (`funcoesDaCena`) e a OS 145,
@@ -320,26 +362,39 @@ export const CENAS = [
     descricao: "O resumo antes de fechar: a diferença em palavras, o troco, o que devia ter e o contado, e a observação. Se faltou ou sobrou, a diferença vira um lançamento de verdade (Quebra ou Sobra de caixa) e nunca some. O fechar pergunta na janela do programa; no fim, \"Caixa fechado\" com o Resumo pro dono." },
 
   // ---------------------------------------------------------- contas a pagar
+  // No molde de lista da leva 8 (#1094). O erro e o esqueleto do "carregando"
+  // não têm cena (o banco de mentira não sabe falhar só numa cena): estão nos
+  // testes do MoldeLista.
   { arquivo: "30-contas-pagar", modulo: "Contas a Pagar", titulo: "Contas a pagar",
-    rota: "/contas-pagar",
-    descricao: "O que a loja ainda deve, com vencimento. As vencidas aparecem destacadas e também no calendário do início. Conta marcada como mensal se recria sozinha depois de paga." },
+    rota: "/contas-pagar", semRolarAPartirDe: 1024,
+    descricao: "O que a loja ainda deve, com vencimento. Em cima, o número que decide: a soma das contas atrasadas (de qualquer mês), ao lado do total do mês e do que falta pagar nele. A busca e o filtro por mês ficam juntos em cima da lista, e o atrasado aparece primeiro: vermelho \"Atrasada\", amarelo \"Vence hoje\" ou \"Vence em 2 dias\", sempre com a palavra. Cada linha tem uma ação (Pagar); excluir fica no ⋯. Conta marcada como mensal se recria sozinha depois de paga." },
+  { arquivo: "30a-contas-pagar-atrasadas", modulo: "Contas a Pagar", titulo: "Contas a pagar: só as atrasadas",
+    rota: "/contas-pagar", semRolarAPartirDe: 1024, passos: [{ clicar: "Ver as atrasadas" }],
+    descricao: "O \"Ver as atrasadas\" do cartão mostra só as contas vencidas e não pagas, de todos os meses, da mais velha pra mais nova." },
+  { arquivo: "30b-contas-pagar-vazio", modulo: "Contas a Pagar", titulo: "Contas a pagar de uma loja que ainda não lançou nenhuma",
+    rota: "/contas-pagar", semRolarAPartirDe: 1024, tirarLinhas: { contas_pagar: () => true },
+    descricao: "Sem nenhuma conta: a lista diz isso numa frase e oferece o botão pra cadastrar. Num mês sem conta, a frase é \"Nenhuma conta neste mês\"." },
   { arquivo: "31-conta-pagar-form", modulo: "Contas a Pagar", titulo: "Nova conta a pagar",
     rota: "/contas-pagar", passos: [{ clicar: "Nova conta" }],
-    descricao: "Descrição, valor, vencimento e categoria. Marcando 'conta mensal', dá pra dizer até quando ela se repete — em branco, repete pra sempre." },
-  { arquivo: "32-pagar-conta", modulo: "Contas a Pagar", titulo: "Marcar conta como paga",
-    rota: "/contas-pagar", passos: [{ clicar: "Marcar como paga" }],
-    descricao: "Confirma a data e a forma de pagamento. O sistema lança a saída no caixa sozinho e, se a conta for mensal, já cria a ocorrência do mês seguinte. Dá pra desfazer se foi engano." },
+    descricao: "Abre numa janela por cima da lista. Descrição, valor, vencimento e categoria. Marcando 'conta mensal', dá pra dizer até quando ela se repete — em branco, repete pra sempre." },
+  { arquivo: "32-pagar-conta", modulo: "Contas a Pagar", titulo: "Pagar uma conta (com valor diferente)",
+    rota: "/contas-pagar",
+    passos: [{ clicar: "Pagar" }, { digitar: "9999", em: '[role="dialog"] input[type="number"]' }],
+    descricao: "O valor vem preenchido com o da conta. Se o valor digitado for diferente, aparece em amarelo logo embaixo quanto é a mais ou a menos que a conta: é só um aviso, dá pra salvar assim mesmo (juros, pagamento de uma parte). A forma de pagamento é escolhida na mesma lista do Caixa. O sistema lança a saída no caixa sozinho e, se a conta for mensal, já cria a do mês seguinte. Dá pra desfazer no ⋯ se foi engano." },
 
   // -------------------------------------------------------- contas a receber
   { arquivo: "33-contas-receber", modulo: "Contas a Receber", titulo: "Contas a receber",
-    rota: "/contas-receber",
-    descricao: "O espelho do Contas a Pagar: o que a loja tem pra receber. Nasce sozinha quando uma OS é faturada como 'a receber depois', e também pode ser lançada à mão pra cobrança que não passou por ordem nenhuma." },
+    rota: "/contas-receber", semRolarAPartirDe: 1024,
+    descricao: "O espelho do Contas a Pagar, com as mesmas colunas: o que a loja tem pra receber, o cartão das atrasadas em cima, a busca pelo cliente e o filtro por mês. Cada linha tem uma ação (Receber); cobrar no WhatsApp, abrir a OS e a ficha do cliente ficam no ⋯. Nasce sozinha quando uma OS é faturada como 'a receber depois', e também pode ser lançada à mão." },
+  { arquivo: "33a-contas-receber-atrasadas", modulo: "Contas a Receber", titulo: "Contas a receber: só as atrasadas",
+    rota: "/contas-receber", semRolarAPartirDe: 1024, passos: [{ clicar: "Ver as atrasadas" }],
+    descricao: "Quem já devia ter pago e não pagou, de todos os meses, do mais velho pro mais novo: a lista de quem cobrar." },
   { arquivo: "34-conta-receber-form", modulo: "Contas a Receber", titulo: "Nova conta a receber",
     rota: "/contas-receber", passos: [{ clicar: "Nova conta" }],
-    descricao: "Cliente, descrição, valor e previsão de recebimento." },
-  { arquivo: "35-receber-conta", modulo: "Contas a Receber", titulo: "Marcar como recebido",
-    rota: "/contas-receber", passos: [{ clicar: "Marcar como recebido" }],
-    descricao: "Ao confirmar o recebimento, a entrada é lançada no caixa daquele dia — é o que evita cobrar duas vezes ou esquecer de dar baixa." },
+    descricao: "Abre numa janela. Cliente, descrição, valor e previsão de recebimento." },
+  { arquivo: "35-receber-conta", modulo: "Contas a Receber", titulo: "Receber uma conta",
+    rota: "/contas-receber", passos: [{ clicar: "Receber" }],
+    descricao: "Ao confirmar o recebimento, a entrada é lançada no caixa daquele dia — é o que evita cobrar duas vezes ou esquecer de dar baixa. Valor diferente da conta só avisa, e a forma de pagamento é escolhida na lista." },
 
   // ---------------------------------------------------------------- relações
   { arquivo: "36-relacoes", modulo: "Relações", titulo: "Relações: o resumo e os gráficos do período",
@@ -354,6 +409,14 @@ export const CENAS = [
   { arquivo: "37b-proximos-dias", modulo: "Relações", titulo: "Próximos 30 dias",
     rota: "/relatorios", passos: [{ clicar: "Próximos 30 dias" }],
     descricao: "O que vai entrar (contas a receber) e sair (contas a pagar) nos próximos 7, 30, 60 ou 90 dias, com o saldo em degraus a partir de hoje: o título diz quanto falta cobrir e o dia mais apertado vem apontado. O Ver como tabela abre dia a dia, com as contas previstas e atrasadas." },
+
+  { arquivo: "36c-relacoes-dre", modulo: "Relações", titulo: "Relações: o DRE mês a mês",
+    rota: "/relatorios", passos: [{ clicar: "DRE" }],
+    descricao: "A aba DRE conta o dinheiro da loja de cima pra baixo, um mês por coluna e o total no fim: receita bruta, o que saiu pra vender, o resultado bruto, as despesas e o resultado do mês. Cada valor traz embaixo quanto é da receita. Lançamento do Caixa sem grupo aparece numa faixa no topo com o botão Classificar, e o botão Imprimir / salvar em PDF gera o documento." },
+  { arquivo: "36d-relacoes-dre-despesas", modulo: "Relações", titulo: "Relações: o DRE com as despesas abertas",
+    // O botão da linha leva o sinal "(−)" junto do rótulo: não casa por texto exato.
+    rota: "/relatorios", passos: [{ clicar: "DRE" }, { seletor: 'button[aria-expanded]:has-text("Despesas operacionais")' }],
+    descricao: "Clicando numa linha com seta, o detalhe abre: as despesas operacionais mostram cada grupo e, dentro dele, as categorias do Caixa. Dentro das despesas, cada valor traz também quanto é do resultado bruto, pra ver o peso de cada gasto no que sobrou das vendas." },
 
   // --------------------------------------------------------------- garantias
   { arquivo: "38-garantias", modulo: "Garantias", titulo: "Garantias em vigor",

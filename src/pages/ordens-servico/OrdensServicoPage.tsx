@@ -22,6 +22,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { buscarLinkAvaliacao, listarJurosParcelas } from "@/lib/configuracoes";
 import { dataCurta, diaLocal, hojeLocal, primeiroDiaDoMesLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
+import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
 import type { CustoDoBanco } from "@/schemas/metricasCaixa";
 import { buscarCustoDasOrdens } from "@/lib/caixa";
 import {
@@ -210,6 +211,10 @@ export function OrdensServicoPage() {
   const [custoDasOrdens, setCustoDasOrdens] = useState<CustoDoBanco>(() => new Map());
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  // A ÚLTIMA carga da tela falhou (sem internet, por exemplo; #1017). À parte
+  // do `erro`, que também guarda o erro de uma ação (faturar, WhatsApp): só a
+  // carga que falhou busca de novo quando a internet volta.
+  const [cargaFalhou, setCargaFalhou] = useState(false);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [ordemEmEdicao, setOrdemEmEdicao] = useState<OrdemServico | null>(null);
   const [abaInicialEdicao, setAbaInicialEdicao] = useState<"detalhes" | "fechamento">("detalhes");
@@ -424,6 +429,9 @@ export function OrdensServicoPage() {
       lojaId === lojaNaTela.current ? ordens : null;
     setCarregando(true);
     setErro(null);
+    // Enquanto busca, não está "no erro": se a rede piscar no meio, a volta
+    // não recomeça esta carga (revisão final da #1017).
+    setCargaFalhou(false);
     try {
       const [
         ordensCarregadas,
@@ -484,6 +492,7 @@ export function OrdensServicoPage() {
         console.error("Erro ao carregar as notas fiscais das ordens:", notas.reason);
       }
 
+      setCargaFalhou(false);
       abrirOrdemPedida(ordensCarregadas);
 
       return ordensCarregadas;
@@ -491,6 +500,7 @@ export function OrdensServicoPage() {
       if (!aindaEhAtual()) return null;
       console.error("Erro ao carregar ordens de serviço:", err);
       setErro(mensagemDeErro(err));
+      setCargaFalhou(true);
       return null;
     } finally {
       if (aindaEhAtual()) setCarregando(false);
@@ -516,6 +526,10 @@ export function OrdensServicoPage() {
     }
     navigate(location.pathname, { replace: true, state: null });
   }
+
+  // A carga que falhou busca de novo sozinha quando a internet volta; a lista
+  // que está funcionando não recarrega (#1017).
+  useRecarregarQuandoVoltar(cargaFalhou, () => void carregar());
 
   useEffect(() => {
     // Loja nova começa na aba das OS: sem isto, a loja anterior em "Vendas"
@@ -810,8 +824,11 @@ export function OrdensServicoPage() {
   async function handleEncerrar(ordem: OrdemServico) {
     if (!operador) return;
     await concluirOrdem(ordem.id, operador.id);
-    setOrdemEmEdicao(null);
-    setOrdemFaturando({ ...ordem, status: "concluida" });
+    // A OS continua aberta, agora no passo "receber" da trilha (#1088), e o
+    // Faturar abre por cima dela: faturou, ela já mostra o passo da nota.
+    const concluida: OrdemServico = { ...ordem, status: "concluida" };
+    setOrdemEmEdicao(concluida);
+    setOrdemFaturando(concluida);
     await carregar();
   }
 
@@ -840,7 +857,9 @@ export function OrdensServicoPage() {
         const atual = recarregadas?.find((o) => o.id === id);
         if (!atual || atual.status === "faturada") {
           // Sumiu ou alguém já faturou: não há mais o que faturar aqui. O
-          // `carregar` limpa o aviso, então ele é posto depois.
+          // `carregar` limpa o aviso, então ele é posto depois. A OS aberta
+          // (o passo "receber" da trilha, #1088) ganha o status novo.
+          if (atual) setOrdemEmEdicao((aberta) => (aberta?.id === atual.id ? atual : aberta));
           setOrdemFaturando(null);
           setErro(err.message);
           return;
@@ -857,7 +876,15 @@ export function OrdensServicoPage() {
     setOrdemFaturando(null);
     setVendaAberta(null);
     avisar(`${nomeDocumento(faturada)} faturada`);
+    // A OS aberta (o passo "receber" da trilha, #1088) anda na hora, sem
+    // esperar a lista: o "Receber" não fica na tela pra um segundo clique.
+    setOrdemEmEdicao((atual) => (atual?.id === faturada.id ? { ...atual, status: "faturada" } : atual));
     const recarregadas = await carregar();
+    // Faturada de dentro da OS aberta (o passo "receber" da trilha, #1088): a
+    // OS aberta ganha o status novo e a trilha anda pra nota fiscal.
+    // Com a lista nova, a OS aberta ganha o resto (a data de fechamento).
+    const aberta = recarregadas?.find((o) => o.id === faturada.id);
+    if (aberta) setOrdemEmEdicao((atual) => (atual?.id === aberta.id ? aberta : atual));
     // Faturada; só a taxa da maquininha não foi guardada (#387).
     if (avisoTaxa) setErro(avisoTaxa);
     // Venda de balcão faturada pela lista (a que ficou sem pagamento) segue
@@ -1070,7 +1097,9 @@ export function OrdensServicoPage() {
         </p>
       )}
 
-      {!carregando && lojaAtual && clientes.length === 0 && (
+      {/* Sem a carga (sem internet), a lista de clientes também não veio: o
+          aviso diria que não há cliente cadastrado (#1017). */}
+      {!carregando && lojaAtual && !cargaFalhou && clientes.length === 0 && (
         <p className="flex items-start gap-2 rounded-xl bg-atencao/[0.12] px-4 py-3 text-corpo text-atencao">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           Cadastre ao menos um cliente antes de abrir uma ordem de serviço.
@@ -1114,6 +1143,8 @@ export function OrdensServicoPage() {
           abaInicial={abaInicialEdicao}
           onItensMudaram={recarregarOrdemEmEdicao}
           gerente={operador.admin}
+          onReceber={(ordem) => setOrdemFaturando(ordem)}
+          avisoCarroPronto={avisoCarroPronto(ordemEmEdicao)}
           onTrocarItensFaturada={handleTrocarItensFaturada}
           buscarSituacaoDaCorrecao={situacaoDaCorrecao}
           notaParaCancelar={notaVigenteDaOrdem(notasPorOrdem.get(ordemEmEdicao.id) ?? [])}

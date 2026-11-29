@@ -58,7 +58,8 @@ vi.mock("@/lib/ordensServico", () => ({
   OrdemMudouError: class OrdemMudouError extends Error {},
 }));
 vi.mock("@/lib/avisoQueSome", () => ({ avisar: (texto: string) => avisar(texto) }));
-vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A tela ouve a rede pelo `useConexao` (#1017): o banco de mentira avisa nada.
+vi.mock("@/lib/supabase", () => ({ supabase: {}, aoMudarARede: () => () => {} }));
 vi.mock("@/lib/caixa", () => ({ buscarCustoDasOrdens: async () => new Map() }));
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
@@ -103,7 +104,6 @@ vigiarFormDentroDeForm();
 beforeEach(() => {
   faturarOrdem.mockReset();
   avisar.mockReset();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 /** Abre a janela pela linha e preenche metade no Pix, metade no cartão em 3x. */
@@ -128,6 +128,8 @@ async function faturarMetadePixMetadeCartao3x() {
   // A conta que a pessoa vê embaixo, antes de confirmar.
   expect(within(janela).getByText(/Com os juros do cartão:\s*R\$\s*1\.025,00/)).toBeInTheDocument();
   await user.click(within(janela).getByRole("button", { name: "Confirmar faturamento" }));
+  // A pergunta de antes de faturar é a janela do programa, não mais o confirm() (#1088).
+  await user.click(await screen.findByRole("button", { name: "Faturar" }));
   return janela;
 }
 
