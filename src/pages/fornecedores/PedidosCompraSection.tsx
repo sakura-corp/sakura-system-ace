@@ -140,7 +140,8 @@ export function PedidosCompraSection({
 
   async function handleCancelar(pedido: PedidoCompra) {
     const sim = await confirmar({
-      acao: "Cancelar o pedido",
+      // "Cancelar o Pedido 3?" (antes saía "Cancelar o pedido Pedido 3?", visto no teste no PC).
+      acao: "Cancelar o",
       item: nomePedido(pedido.numero),
       explicacao: "Isso não pode ser desfeito: o pedido deixa de esperar a chegada.",
       botao: "Cancelar pedido",

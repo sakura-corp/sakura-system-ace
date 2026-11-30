@@ -127,7 +127,7 @@ describe("PedidosCompraSection — cancelar o pedido", () => {
   it("abre a janela do programa com o nome do pedido e só cancela depois de confirmar", async () => {
     const { user, confirmar } = await pedirCancelamento();
     const janela = await screen.findByRole("dialog");
-    expect(within(janela).getByText(/Cancelar o pedido Pedido 34\?/)).toBeInTheDocument();
+    expect(within(janela).getByText(/^Cancelar o Pedido 34\?$/)).toBeInTheDocument();
     expect(lib.cancelarPedido).not.toHaveBeenCalled();
 
     await user.click(within(janela).getByRole("button", { name: "Cancelar pedido" }));
