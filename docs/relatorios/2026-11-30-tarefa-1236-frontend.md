@@ -59,14 +59,17 @@
 - **Os botões do rodapé em zoom 125%**: são da #1125, como a issue manda.
 - **`npm run largura:telas` e `contraste:telas` não sobem o servidor no Windows.** O `servidor-telas.mjs` chama `npx` sem shell. Rodei pelos dois com um invólucro só na sessão, sem mudar o script. Mexer no script está fora da lista de arquivos da tarefa; vale uma tarefa à parte se a equipe for rodar no Windows.
 
+## O teste no PC, com o Supabase de teste (feito pela sessão)
+O Tiago entrou com o login de teste (a única coisa que a sessão não faz). O resto a sessão fez sozinha, no navegador do app, em 1366×768 e com a barra do Windows ligada:
+- **Caixa → Novo lançamento → Saída → Categoria**: 8 categorias. A lista abre pra cima, inteira, colada no campo (4 px), com rolagem própria. A última ("Teste DRE pessoal") foi escolhida com um clique e a janela continuou aberta. Cancelado sem registrar.
+- **Nova OS → técnico da linha, só no teclado**: a lista abre com o foco, inteira e colada (4 px). Duas setas + Enter escolheram a 3ª opção. Esc fecha a lista e mantém o técnico. A OS foi cancelada sem salvar (continuam 15 OS, a mais nova é a 34).
+- **Não reproduzi**: uma vez, a OS inteira voltou pra lista depois de "seta + Esc". Repeti a mesma sequência com um gravador de eventos: o Esc só fecha a lista, e nenhum código da tela fecha a OS com o Esc. Suspeita: o painel do navegador desfaz o tamanho forçado quando muda de largura. Fica de olho se alguém vir isso no programa.
+- **Visto de passagem**: depois do Enter que escolhe o técnico, o foco pula pro botão "Abrir ordem de serviço" (o Enter do balcão, comportamento de antes). Um segundo Enter ali cria a OS.
+- **Fora desta tarefa**: o banco de teste avisa que faltam as atualizações 0093 e 0094 (é com a Sofia).
+- Fotos: `banco-de-teste-*.jpg`.
+
 ## O que depende de alguém
-- **Teste no PC** (`docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez"), **caso B (abrir o programa)**, branch `claude/tarefa-1236-combobox`, Supabase de teste, login de gerente:
-  1. Caixa → "Novo lançamento" → "Saída" → abrir Categoria. A lista aparece inteira e colada no campo, e dá pra escolher a última.
-  2. Numa OS, abrir uma lista de escolha (técnico ou peça) e usar só o teclado (setas, Enter, Esc).
-  3. Importante: fazer no **programa instalado/Electron do Windows**, que é onde a barra própria existe.
-  - O que a sessão já fez: os passos 1 e 2 no Electron do programa, com banco de mentira e a barra ligada. Passou (acima).
-  - O que só uma pessoa faz: o login de gerente no **Supabase de teste**. A sessão não digita senha de serviço na internet. Falta isso, com dados de teste de verdade.
-- **A Sofia**: aprovar o PR.
+- **A Sofia**: aprovar o PR, e aplicar a 0093 e a 0094 no banco de teste.
 
 ## Onde parou
 Terminei.
