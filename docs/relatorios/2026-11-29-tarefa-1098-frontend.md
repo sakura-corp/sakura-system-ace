@@ -65,7 +65,8 @@
 
 ## O que depende de alguém
 - **A Sofia**: aprovar o PR depois do teste no PC e de uma revisão nova com o commit da rodada 2. A ligação de verdade conta ↔ fornecedor é a #1229.
-- **Lázaro, no PC (Supabase de teste)**: caso B de `docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez", branch `claude/tarefa-1098-fornecedores`. O roteiro é a lista de caixas da revisão rodada 2 no PR (busca e voltar, inativo continua inativo, XML com parcelas, Receber, o "⋯" da linha, 1024 de largura, excluir, login sem Contas a Pagar).
+- **Teste no PC (Supabase de teste)**: **feito em 30/11**, com o Claude clicando no navegador do painel e o Lázaro só no login. Os resultados estão nos comentários do PR. Tudo passou, incluindo pagar a parcela 1/3: o "Quanto a loja deve" foi de R$ 1.000,00 a R$ 666,66. Só a janela "Qual pedido chegou?" com 2 pedidos abertos não foi vista no banco (o teste de tela cobre). A Sofia decide se esse teste vale.
+- **Achado sem causa** (fora deste PR): no navegador do painel, a página refaz as chamadas ao banco sem parar (mais de 1.100, sem recarregar), e isso fecha as janelas abertas (a de pagar fechava sozinha). Falta ver se acontece também na janela do Electron.
 
 ## Onde parou
 Terminei.
