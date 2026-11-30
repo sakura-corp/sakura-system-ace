@@ -101,19 +101,19 @@ export function CaixaForm({
   }
 
   return (
-    <form id={idDoForm} onSubmit={handleSubmit(aoSubmeter)} className="space-y-6">
+    <form id={idDoForm} onSubmit={handleSubmit(aoSubmeter)} className={outroDia ? "space-y-5" : "space-y-6"}>
       {erro && (
         <Aviso tipo="perigo" role="alert" className="text-corpo">
           {erro}
         </Aviso>
       )}
 
+      {/* Curto e numa linha: com ele, a janela ainda cabe em 1366 × 700 sem rolar. */}
       {outroDia && (
-        <AvisoDeAtencao role="status">
-          Você está olhando o caixa de {diaCurto(outroDia.naTela, outroDia.hoje)}, mas este
-          lançamento entra no{" "}
-          <strong>caixa de hoje ({diaCurto(outroDia.hoje, outroDia.naTela)})</strong>, não no dia
-          que está na tela.
+        <AvisoDeAtencao role="status" className="text-rotulo">
+          Entra no{" "}
+          <strong>caixa de hoje ({diaCurto(outroDia.hoje, outroDia.naTela)})</strong>, não no de{" "}
+          {diaCurto(outroDia.naTela, outroDia.hoje)}, que está na tela.
         </AvisoDeAtencao>
       )}
 

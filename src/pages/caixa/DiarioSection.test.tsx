@@ -99,7 +99,7 @@ describe("DiarioSection", () => {
     expect(within(janela).queryByRole("button", { name: "Registrar lançamento" })).toBeNull();
     const ontemCurto = diaBrasileiro(diaAnterior(hojeLocal())).slice(0, 5);
     // Mesmo ano (ou ano diferente, com o ano por extenso), o dia da tela aparece no aviso.
-    expect(within(janela).getByRole("status").textContent).toMatch(new RegExp(`caixa de ${ontemCurto}`));
+    expect(within(janela).getByRole("status").textContent).toMatch(new RegExp(`não no de ${ontemCurto}`));
   });
 
   it("dia de outro ano: o aviso mostra o ano, pra as duas datas não parecerem iguais (#1232)", async () => {
