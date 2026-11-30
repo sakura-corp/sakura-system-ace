@@ -2,11 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Aviso } from "@/components/Aviso";
+import { Aviso, AvisoDeAtencao } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
 import { Chips } from "@/components/Chips";
 import { Combobox } from "@/components/Combobox";
 import { Modal } from "@/components/Modal";
+import { diaBrasileiro, hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import {
   caixaFormSchema,
@@ -33,6 +34,17 @@ interface CaixaFormProps {
   onSalvar: (movimento: NovoMovimentoCaixa) => Promise<void>;
   /** Avisa a janela que está gravando (o botão do rodapé fica ocupado). */
   onOcupado?: (ocupado: boolean) => void;
+  /**
+   * O dia que está na tela do Caixa ("YYYY-MM-DD"). Se não for hoje, o
+   * formulário avisa antes de gravar que o lançamento entra no caixa de HOJE
+   * (o banco grava na hora de agora; #1232).
+   */
+  diaNaTela?: string;
+}
+
+/** "dd/mm" de um dia "YYYY-MM-DD". */
+function diaEMes(dia: string): string {
+  return diaBrasileiro(dia).slice(0, 5);
 }
 
 /**
@@ -48,7 +60,10 @@ export function CaixaForm({
   tipoInicial = "entrada",
   onSalvar,
   onOcupado,
+  diaNaTela,
 }: CaixaFormProps) {
+  const hoje = hojeLocal();
+  const outroDia = diaNaTela !== undefined && diaNaTela !== hoje;
   const [erro, setErro] = useState<string | null>(null);
   const idDaCategoria = useId();
   // Clicar duas vezes (ou Enter + clique) não grava duas vezes.
@@ -91,6 +106,13 @@ export function CaixaForm({
         <Aviso tipo="perigo" role="alert" className="text-corpo">
           {erro}
         </Aviso>
+      )}
+
+      {outroDia && (
+        <AvisoDeAtencao role="status">
+          Você está olhando o caixa de {diaEMes(diaNaTela)}, mas este lançamento entra no{" "}
+          <strong>caixa de hoje ({diaEMes(hoje)})</strong>, não no dia que está na tela.
+        </AvisoDeAtencao>
       )}
 
       <div className="space-y-2">
@@ -180,6 +202,8 @@ interface JanelaDoLancamentoProps {
   tipoInicial: TipoCaixa;
   onSalvar: (movimento: NovoMovimentoCaixa) => Promise<void>;
   onFechar: () => void;
+  /** O dia que está na tela do Caixa: fora de hoje, a janela avisa antes de gravar. */
+  diaNaTela?: string;
 }
 
 /**
@@ -188,11 +212,18 @@ interface JanelaDoLancamentoProps {
  * foco do Valor mora aqui e não no formulário (o mesmo jeito da
  * `JanelaDeConfirmar`).
  */
-export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar }: JanelaDoLancamentoProps) {
+export function JanelaDoLancamento({
+  categorias,
+  tipoInicial,
+  onSalvar,
+  onFechar,
+  diaNaTela,
+}: JanelaDoLancamentoProps) {
   const id = useId();
   const idDoForm = `lancamento-${id}`;
   const idDoValor = `lancamento-valor-${id}`;
   const [ocupado, setOcupado] = useState(false);
+  const outroDia = diaNaTela !== undefined && diaNaTela !== hojeLocal();
 
   useEffect(() => {
     document.getElementById(idDoValor)?.focus();
@@ -214,7 +245,7 @@ export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar
             Cancelar
           </Botao>
           <Botao variante="principal" type="submit" form={idDoForm} ocupado={ocupado}>
-            {ocupado ? "Salvando..." : "Registrar lançamento"}
+            {ocupado ? "Salvando..." : outroDia ? "Lançar no caixa de hoje" : "Registrar lançamento"}
           </Botao>
         </>
       }
@@ -226,6 +257,7 @@ export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar
         tipoInicial={tipoInicial}
         onSalvar={onSalvar}
         onOcupado={setOcupado}
+        diaNaTela={diaNaTela}
       />
     </Modal>
   );

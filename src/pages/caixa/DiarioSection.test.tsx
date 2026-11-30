@@ -8,7 +8,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { MovimentoCaixa } from "@/types/caixa";
-import { hojeLocal } from "@/lib/datas";
+import { diaBrasileiro, hojeLocal } from "@/lib/datas";
+import { diaAnterior } from "@/schemas/caixa";
 import { DiarioSection } from "./DiarioSection";
 
 // O fechamento de mentira: com `comValorDigitado`, ele avisa que há contagem
@@ -33,9 +34,9 @@ function mov(id: string, valor: number, forma: string | null): MovimentoCaixa {
   return { id, loja_id: "l", data: agora, ordem_servico_id: null, tipo: "entrada", forma_pagamento: forma, valor, descricao: null, categoria_id: null };
 }
 
-function abrir(movimentos: MovimentoCaixa[]) {
+function abrir(movimentos: MovimentoCaixa[], dia = hojeLocal()) {
   return renderizar(
-    <DiarioSection dia={hojeLocal()} lojaId="l" movimentos={movimentos} custoDasOrdens={new Map()} categorias={[]} onSalvar={vi.fn()} />,
+    <DiarioSection dia={dia} lojaId="l" movimentos={movimentos} custoDasOrdens={new Map()} categorias={[]} onSalvar={vi.fn()} />,
   );
 }
 
@@ -86,5 +87,23 @@ describe("DiarioSection", () => {
       within(screen.getByRole("dialog", { name: "Sair sem fechar o caixa?" })).getByRole("button", { name: "Sair sem fechar" }),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("olhando um dia passado, a janela avisa ANTES de gravar que entra no caixa de hoje (#1232)", async () => {
+    const { user } = abrir([], diaAnterior(hojeLocal()));
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
+    const janela = screen.getByRole("dialog", { name: "Novo lançamento" });
+    const hojeCurto = diaBrasileiro(hojeLocal()).slice(0, 5);
+    expect(within(janela).getByText(new RegExp(`caixa de hoje \\(${hojeCurto}\\)`))).toBeTruthy();
+    expect(within(janela).getByRole("button", { name: "Lançar no caixa de hoje" })).toBeTruthy();
+    expect(within(janela).queryByRole("button", { name: "Registrar lançamento" })).toBeNull();
+  });
+
+  it("em hoje, a janela de lançamento continua igual: sem aviso e com 'Registrar lançamento' (#1232)", async () => {
+    const { user } = abrir([]);
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
+    const janela = screen.getByRole("dialog", { name: "Novo lançamento" });
+    expect(within(janela).queryByText(/caixa de hoje/)).toBeNull();
+    expect(within(janela).getByRole("button", { name: "Registrar lançamento" })).toBeTruthy();
   });
 });

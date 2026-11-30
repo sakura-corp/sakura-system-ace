@@ -163,7 +163,8 @@ describe("Caixa: o que a revisão pegou", () => {
     await user.type(within(janela).getByLabelText("Valor"), "25");
     await user.click(within(janela).getByRole("combobox", { name: /Categoria/ }));
     await user.click(within(janela).getByRole("button", { name: "Venda avulsa" }));
-    const registrar = within(janela).getByRole("button", { name: "Registrar lançamento" });
+    // Olhando um dia passado, o botão diz onde o lançamento entra (#1232).
+    const registrar = within(janela).getByRole("button", { name: /^(Registrar lançamento|Lançar no caixa de hoje)$/ });
     for (let i = 0; i < cliques; i++) fireEvent.click(registrar);
   }
 
