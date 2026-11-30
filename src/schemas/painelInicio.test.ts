@@ -265,4 +265,49 @@ describe("hojeAteAgora", () => {
       frase: null,
     });
   });
+
+  it("a média é das 4 terças anteriores; a segunda de ontem e a 5ª terça atrás não entram", () => {
+    const r = hojeAteAgora(
+      [
+        os("2026-11-24", 300),
+        os("2026-11-23", 5000), // ontem, segunda: outro dia da semana
+        os("2026-11-17", 60),
+        os("2026-11-17", 40), // duas OS na mesma terça somam 100
+        os("2026-11-10", 200),
+        os("2026-11-03", 300),
+        os("2026-10-27", 400),
+        os("2026-10-20", 10000), // a 5ª terça atrás: fora
+      ],
+      "2026-11-24",
+    );
+    expect(r.vendidoHoje).toBe(300);
+    expect(r.media).toBe(250); // (100 + 200 + 300 + 400) / 4
+  });
+
+  it("terça sem venda (feriado, loja fechada) não puxa a média pra baixo", () => {
+    const r = hojeAteAgora(
+      [os("2026-11-24", 100), os("2026-11-17", 300), os("2026-11-03", 100)],
+      "2026-11-24",
+    );
+    expect(r.media).toBe(200); // (300 + 100) / 2: 10/11 e 27/10 não venderam
+  });
+
+  // As 4 terças anteriores venderam 200, 250, 250 e 300: média 250.
+  const tercasAnteriores = () => [
+    os("2026-11-17", 200),
+    os("2026-11-10", 250),
+    os("2026-11-03", 250),
+    os("2026-10-27", 300),
+  ];
+
+  it("acima: 280 contra 250 é 12% acima de uma terça comum", () => {
+    const r = hojeAteAgora([os("2026-11-24", 280), ...tercasAnteriores()], "2026-11-24");
+    expect(r).toEqual({
+      vendidoHoje: 280,
+      media: 250,
+      diferencaPercentual: 12,
+      direcao: "acima",
+      frase: "12% acima de uma terça comum",
+    });
+  });
 });

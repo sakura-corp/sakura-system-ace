@@ -5,7 +5,7 @@ import type { CartaoMetrica } from "@/types/configuracao";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
 import type { ModuloChave } from "@/types/operador";
-import { vendidoPorDia, type OrdemDasRelacoes } from "./relacoes";
+import { mediaDoDiaAberto, vendidoPorDia, type OrdemDasRelacoes, type VendidoNoDia } from "./relacoes";
 
 /**
  * As contas da tela Início, como funções puras.
@@ -305,7 +305,27 @@ export interface HojeAteAgora {
   frase: string | null;
 }
 
+/** Quantas semanas pra trás formam "um dia comum". */
+const SEMANAS_DO_DIA_COMUM = 4;
+
+/** O dia "AAAA-MM-DD" como meia-noite LOCAL (`new Date("AAAA-MM-DD")` viraria UTC). */
+function dataLocalDoDia(dia: string): Date {
+  const [ano, mes, d] = dia.split("-").map(Number);
+  return new Date(ano, mes - 1, d);
+}
+
+function vendidoNoDia(ordens: readonly OrdemDasRelacoes[], dia: string): VendidoNoDia {
+  return vendidoPorDia(ordens, { de: dia, ate: dia })[0];
+}
+
 export function hojeAteAgora(ordens: readonly OrdemDasRelacoes[], hoje: string): HojeAteAgora {
-  const vendidoHoje = vendidoPorDia(ordens, { de: hoje, ate: hoje })[0].valor;
-  return { vendidoHoje, media: null, diferencaPercentual: null, direcao: null, frase: null };
+  const data = dataLocalDoDia(hoje);
+  const vendidoHoje = vendidoNoDia(ordens, hoje).valor;
+  const mesmosDias: VendidoNoDia[] = [];
+  for (let semana = 1; semana <= SEMANAS_DO_DIA_COMUM; semana += 1) {
+    const dia = diaLocal(new Date(data.getFullYear(), data.getMonth(), data.getDate() - 7 * semana));
+    mesmosDias.push(vendidoNoDia(ordens, dia));
+  }
+  const media = mediaDoDiaAberto(mesmosDias);
+  return { vendidoHoje, media, diferencaPercentual: null, direcao: null, frase: null };
 }
