@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   contasVencendoAte,
+  hojeAteAgora,
   diasDesde,
   janelaDoMesAteODia,
   mesmaJanelaNoMesAnterior,
@@ -15,6 +16,7 @@ import {
 } from "./painelInicio";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
+import type { OrdemDasRelacoes } from "./relacoes";
 
 function conta(vencimento: string, valor: number, status: ContaPagar["status"] = "pendente") {
   return { vencimento, valor, status } as ContaPagar;
@@ -235,5 +237,32 @@ describe("mostraBlocosDeOS", () => {
     const todosMenosOS = (m: string) => m !== "ordens_servico";
     expect(mostraBlocosDeOS(todosMenosOS)).toBe(false);
     expect(mostraBlocosDeOS(() => false)).toBe(false);
+  });
+});
+
+// #1101: o cartão "Hoje até agora" — o vendido de hoje contra um dia comum igual.
+// 24/11/2026 é uma terça; 28/11/2026, um sábado.
+describe("hojeAteAgora", () => {
+  let proximoId = 0;
+  // Meio-dia em UTC: cai no mesmo dia em São Paulo e em UTC (test:fusos).
+  function os(dia: string, valor: number, status: OrdemDasRelacoes["status"] = "faturada"): OrdemDasRelacoes {
+    proximoId += 1;
+    return {
+      id: `os-${proximoId}`,
+      status,
+      data_abertura: `${dia}T12:00:00.000Z`,
+      itens: [{ quantidade: 1, preco_unitario: valor, desconto: 0 }],
+    };
+  }
+
+  it("sem nenhuma terça vendida antes: só o vendido de hoje, sem média nem frase", () => {
+    const r = hojeAteAgora([os("2026-11-24", 150.5), os("2026-11-24", 49.5)], "2026-11-24");
+    expect(r).toEqual({
+      vendidoHoje: 200,
+      media: null,
+      diferencaPercentual: null,
+      direcao: null,
+      frase: null,
+    });
   });
 });

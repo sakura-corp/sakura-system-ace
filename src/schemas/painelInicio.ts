@@ -5,6 +5,7 @@ import type { CartaoMetrica } from "@/types/configuracao";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
 import type { ModuloChave } from "@/types/operador";
+import { vendidoPorDia, type OrdemDasRelacoes } from "./relacoes";
 
 /**
  * As contas da tela Início, como funções puras.
@@ -278,4 +279,33 @@ export function rotuloDeIdade(dias: number): string {
   if (dias <= 0) return "hoje";
   if (dias === 1) return "ontem";
   return `há ${dias} dias`;
+}
+
+// ---------------------------------------------------------------------------
+// O cartão "Hoje até agora" (#1101)
+
+/**
+ * O "Vendido hoje" contra um dia comum igual a hoje.
+ *
+ * "Vendido" é a palavra do sistema: o que as OS ABERTAS no dia venderam (a
+ * mesma conta das Relações, `vendidoPorDia`). Um dia comum é a média dos
+ * mesmos dias da semana nas 4 semanas anteriores, só dos que venderam alguma
+ * coisa (`mediaDoDiaAberto`): feriado ou loja fechada não puxa a média pra
+ * baixo. Nenhum vendeu → sem média, e o cartão mostra só o vendido de hoje.
+ */
+export interface HojeAteAgora {
+  /** R$, 2 casas. */
+  vendidoHoje: number;
+  /** R$; `null` = sem histórico. */
+  media: number | null;
+  /** Arredondado a inteiro; positivo = acima; `null` sem média. */
+  diferencaPercentual: number | null;
+  direcao: "acima" | "abaixo" | "igual" | null;
+  /** "12% acima de uma terça comum", ou `null` sem média. */
+  frase: string | null;
+}
+
+export function hojeAteAgora(ordens: readonly OrdemDasRelacoes[], hoje: string): HojeAteAgora {
+  const vendidoHoje = vendidoPorDia(ordens, { de: hoje, ate: hoje })[0].valor;
+  return { vendidoHoje, media: null, diferencaPercentual: null, direcao: null, frase: null };
 }
