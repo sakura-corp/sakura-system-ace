@@ -97,6 +97,19 @@ describe("DiarioSection", () => {
     expect(within(janela).getByText(new RegExp(`caixa de hoje \\(${hojeCurto}\\)`))).toBeTruthy();
     expect(within(janela).getByRole("button", { name: "Lançar no caixa de hoje" })).toBeTruthy();
     expect(within(janela).queryByRole("button", { name: "Registrar lançamento" })).toBeNull();
+    const ontemCurto = diaBrasileiro(diaAnterior(hojeLocal())).slice(0, 5);
+    // Mesmo ano (ou ano diferente, com o ano por extenso), o dia da tela aparece no aviso.
+    expect(within(janela).getByRole("status").textContent).toMatch(new RegExp(`caixa de ${ontemCurto}`));
+  });
+
+  it("dia de outro ano: o aviso mostra o ano, pra as duas datas não parecerem iguais (#1232)", async () => {
+    const hoje = hojeLocal();
+    const anoPassado = `${Number(hoje.slice(0, 4)) - 1}-03-10`;
+    const { user } = abrir([], anoPassado);
+    await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
+    const aviso = within(screen.getByRole("dialog", { name: "Novo lançamento" })).getByRole("status");
+    expect(aviso.textContent).toContain(diaBrasileiro(anoPassado));
+    expect(aviso.textContent).toContain(`caixa de hoje (${diaBrasileiro(hoje)})`);
   });
 
   it("em hoje, a janela de lançamento continua igual: sem aviso e com 'Registrar lançamento' (#1232)", async () => {

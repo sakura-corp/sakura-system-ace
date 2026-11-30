@@ -35,16 +35,18 @@ interface CaixaFormProps {
   /** Avisa a janela que está gravando (o botão do rodapé fica ocupado). */
   onOcupado?: (ocupado: boolean) => void;
   /**
-   * O dia que está na tela do Caixa ("YYYY-MM-DD"). Se não for hoje, o
-   * formulário avisa antes de gravar que o lançamento entra no caixa de HOJE
-   * (o banco grava na hora de agora; #1232).
+   * O dia que está na tela do Caixa e o de hoje ("YYYY-MM-DD"), quando são
+   * diferentes: o formulário avisa antes de gravar que o lançamento entra no
+   * caixa de HOJE (o banco grava na hora de agora; #1232). A janela calcula
+   * "hoje" uma vez só e passa pra cá, pra o aviso e o botão nunca discordarem.
    */
-  diaNaTela?: string;
+  outroDia?: { naTela: string; hoje: string };
 }
 
-/** "dd/mm" de um dia "YYYY-MM-DD". */
-function diaEMes(dia: string): string {
-  return diaBrasileiro(dia).slice(0, 5);
+/** "dd/mm" de um dia "YYYY-MM-DD"; com o ano quando os dois anos diferem. */
+function diaCurto(dia: string, outro: string): string {
+  const completo = diaBrasileiro(dia);
+  return dia.slice(0, 4) === outro.slice(0, 4) ? completo.slice(0, 5) : completo;
 }
 
 /**
@@ -60,10 +62,8 @@ export function CaixaForm({
   tipoInicial = "entrada",
   onSalvar,
   onOcupado,
-  diaNaTela,
+  outroDia,
 }: CaixaFormProps) {
-  const hoje = hojeLocal();
-  const outroDia = diaNaTela !== undefined && diaNaTela !== hoje;
   const [erro, setErro] = useState<string | null>(null);
   const idDaCategoria = useId();
   // Clicar duas vezes (ou Enter + clique) não grava duas vezes.
@@ -110,8 +110,10 @@ export function CaixaForm({
 
       {outroDia && (
         <AvisoDeAtencao role="status">
-          Você está olhando o caixa de {diaEMes(diaNaTela)}, mas este lançamento entra no{" "}
-          <strong>caixa de hoje ({diaEMes(hoje)})</strong>, não no dia que está na tela.
+          Você está olhando o caixa de {diaCurto(outroDia.naTela, outroDia.hoje)}, mas este
+          lançamento entra no{" "}
+          <strong>caixa de hoje ({diaCurto(outroDia.hoje, outroDia.naTela)})</strong>, não no dia
+          que está na tela.
         </AvisoDeAtencao>
       )}
 
@@ -223,7 +225,8 @@ export function JanelaDoLancamento({
   const idDoForm = `lancamento-${id}`;
   const idDoValor = `lancamento-valor-${id}`;
   const [ocupado, setOcupado] = useState(false);
-  const outroDia = diaNaTela !== undefined && diaNaTela !== hojeLocal();
+  const hoje = hojeLocal();
+  const outroDia = diaNaTela !== undefined && diaNaTela !== hoje ? { naTela: diaNaTela, hoje } : undefined;
 
   useEffect(() => {
     document.getElementById(idDoValor)?.focus();
@@ -257,7 +260,7 @@ export function JanelaDoLancamento({
         tipoInicial={tipoInicial}
         onSalvar={onSalvar}
         onOcupado={setOcupado}
-        diaNaTela={diaNaTela}
+        outroDia={outroDia}
       />
     </Modal>
   );
