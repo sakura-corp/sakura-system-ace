@@ -3,7 +3,7 @@
 - **Tarefa**: #1101, Início com o calendário de altura fixa, "No pátio agora" por etapa e "Hoje até agora" (visual leva 8, trilha A)
 - **Chefe**: frontend
 - **Data**: 2026-11-30
-- **PR**: (o link está na descrição do PR desta branch, `claude/amazing-albattani-nwjb6c`)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1245
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
