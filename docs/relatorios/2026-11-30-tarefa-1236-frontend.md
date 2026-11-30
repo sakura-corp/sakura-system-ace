@@ -39,6 +39,11 @@
   - Com a barra do Windows simulada e a correção desligada de propósito: "não está colada no campo" (44 px) em 1600×900.
   - Com o código final: nenhum achado, com e sem a barra.
 
+- **No Electron do programa** (pedido do Tiago: "testa aí"), com o banco de mentira das telas (`TELAS_NO_ELECTRON=1`) e a barra própria de 40 px ligada como o `aplicarBarraDaJanela` faz:
+  - Caixa → Saída → Categoria: lista colada no campo (vão de 4 px), nenhum achado da medição, e a última categoria ("Manutenção e limpeza") escolhida com o mouse. A janela continua aberta depois.
+  - Nova OS, técnico da última linha, só com o teclado: abre com o foco, colada no campo (abre pra cima), setas + Enter escolhem, Esc fecha e mantém o valor.
+  - Com a correção desligada de propósito, o mesmo roteiro reprovou: lista 44 px longe do campo no Caixa. Fotos: `electron-caixa-com-barra.png` e `electron-os-tecnico.png`.
+
 ## O que passou sem eu ter visto reprovar
 - "Com a lista aberta, as setas e o Enter continuam escolhendo" (dentro do `Modal`).
 - Os testes que já existiam do `Combobox` e das janelas que usam ele (`janelasComFormulario`, OS, cliente, veículo).
@@ -58,7 +63,9 @@
 - **Teste no PC** (`docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez"), **caso B (abrir o programa)**, branch `claude/tarefa-1236-combobox`, Supabase de teste, login de gerente:
   1. Caixa → "Novo lançamento" → "Saída" → abrir Categoria. A lista aparece inteira e colada no campo, e dá pra escolher a última.
   2. Numa OS, abrir uma lista de escolha (técnico ou peça) e usar só o teclado (setas, Enter, Esc).
-  3. Importante: fazer no **programa instalado/Electron do Windows**, que é onde a barra própria existe. O navegador da varredura só simula a barra.
+  3. Importante: fazer no **programa instalado/Electron do Windows**, que é onde a barra própria existe.
+  - O que a sessão já fez: os passos 1 e 2 no Electron do programa, com banco de mentira e a barra ligada. Passou (acima).
+  - O que só uma pessoa faz: o login de gerente no **Supabase de teste**. A sessão não digita senha de serviço na internet. Falta isso, com dados de teste de verdade.
 - **A Sofia**: aprovar o PR.
 
 ## Onde parou
