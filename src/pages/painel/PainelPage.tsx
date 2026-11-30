@@ -471,7 +471,7 @@ function NoPatioAgora({ colunas, hoje }: { colunas: ColunasDoPatio; hoje: Date }
         No pátio agora
       </h2>
       {vazio ? (
-        <div className="flex flex-1 flex-col items-start justify-center gap-3 py-4">
+        <div className="flex flex-1 flex-col items-start justify-start gap-3 py-2">
           <p className="text-corpo text-texto-2">Nenhum carro no pátio agora</p>
           <LinkBotao to="/ordens-servico" variante="secundario" tamanho="pequeno">
             Abrir uma OS
@@ -527,15 +527,15 @@ function ColunaDoPatio({
           <button
             type="button"
             onClick={() => aoAbrir(ordem.id)}
-            className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-linha bg-fundo/40 p-2 text-left transition-colors duration-150 hover:border-linha-forte hover:bg-passar/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acao motion-reduce:transition-none"
+            className="flex min-h-14 w-full flex-col items-start gap-2 rounded-2xl border border-linha bg-fundo/40 p-2 text-left transition-colors duration-150 hover:border-linha-forte hover:bg-passar/50 min-[1280px]:flex-row min-[1280px]:items-center min-[1280px]:gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acao motion-reduce:transition-none"
           >
             <VeiculoIcone
               tipo={ordem.veiculo?.tipo ?? null}
               cor={ordem.veiculo?.cor}
               className="h-10 w-16 shrink-0"
             />
-            <span className="min-w-0">
-              <span className="block truncate text-corpo font-semibold text-texto">
+            <span className="w-full min-w-0">
+              <span className="block break-words text-corpo font-semibold text-texto">
                 {ordem.cliente?.nome ?? "—"}
               </span>
               <span className="block break-words text-rotulo text-texto-2">
@@ -543,7 +543,7 @@ function ColunaDoPatio({
                 {(ordem.veiculo?.marca || ordem.veiculo?.modelo) &&
                   ` · ${[ordem.veiculo?.marca, ordem.veiculo?.modelo].filter(Boolean).join(" ")}`}
               </span>
-              <span className="block truncate text-rotulo">
+              <span className="block text-rotulo">
                 <Idade desde={ordem.data_abertura} hoje={hoje} prefixo="No pátio" />
               </span>
             </span>
