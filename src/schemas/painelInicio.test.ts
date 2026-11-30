@@ -310,4 +310,84 @@ describe("hojeAteAgora", () => {
       frase: "12% acima de uma terça comum",
     });
   });
+
+  it("abaixo, num sábado: 230 contra 250 é 8% abaixo de UM sábado comum", () => {
+    const sabados = [
+      os("2026-11-28", 230),
+      os("2026-11-21", 200),
+      os("2026-11-14", 250),
+      os("2026-11-07", 250),
+      os("2026-10-31", 300),
+    ];
+    expect(hojeAteAgora(sabados, "2026-11-28")).toEqual({
+      vendidoHoje: 230,
+      media: 250,
+      diferencaPercentual: -8,
+      direcao: "abaixo",
+      frase: "8% abaixo de um sábado comum",
+    });
+  });
+
+  it("meio ponto arredonda igual dos dois lados (12,5% acima e abaixo viram 13%)", () => {
+    // A média das terças anteriores é 250: 281,25 é +12,5% e 218,75 é −12,5%.
+    expect(hojeAteAgora([os("2026-11-24", 281.25), ...tercasAnteriores()], "2026-11-24").frase).toBe(
+      "13% acima de uma terça comum",
+    );
+    expect(hojeAteAgora([os("2026-11-24", 218.75), ...tercasAnteriores()], "2026-11-24").frase).toBe(
+      "13% abaixo de uma terça comum",
+    );
+  });
+
+  it("diferença que arredonda pra 0% é igual a uma terça comum (dos dois lados)", () => {
+    const igual = {
+      media: 250,
+      diferencaPercentual: 0,
+      direcao: "igual",
+      frase: "igual a uma terça comum",
+    };
+    // 251 é 0,4% acima; 249 é 0,4% abaixo: os dois arredondam pra 0%.
+    expect(hojeAteAgora([os("2026-11-24", 251), ...tercasAnteriores()], "2026-11-24")).toEqual({
+      vendidoHoje: 251,
+      ...igual,
+    });
+    const abaixoQuaseNada = hojeAteAgora([os("2026-11-24", 249), ...tercasAnteriores()], "2026-11-24");
+    expect(abaixoQuaseNada).toEqual({ vendidoHoje: 249, ...igual });
+    expect(Object.is(abaixoQuaseNada.diferencaPercentual, 0)).toBe(true); // nunca "-0"
+  });
+
+  it("orçamento e recusado não contam, nem hoje nem na média", () => {
+    const r = hojeAteAgora(
+      [
+        os("2026-11-24", 100),
+        os("2026-11-24", 900, "orcamento"),
+        os("2026-11-24", 500, "recusado"),
+        os("2026-11-17", 1000, "orcamento"), // essa terça fica sem venda
+        os("2026-11-10", 200),
+      ],
+      "2026-11-24",
+    );
+    expect(r.vendidoHoje).toBe(100);
+    expect(r.media).toBe(200);
+    expect(r.frase).toBe("50% abaixo de uma terça comum");
+  });
+
+  it("OS aberta às 23h30 de segunda conta na segunda, mesmo já sendo terça em UTC", () => {
+    // Montada no fuso de quem roda: no Brasil vira "2026-11-24T02:30:00.000Z".
+    const tardeDaNoite = new Date(2026, 10, 23, 23, 30).toISOString();
+    if (process.env.TZ === "America/Sao_Paulo") {
+      expect(tardeDaNoite).toBe("2026-11-24T02:30:00.000Z");
+    }
+    const ordens: OrdemDasRelacoes[] = [
+      {
+        id: "os-noite",
+        status: "faturada",
+        data_abertura: tardeDaNoite,
+        itens: [{ quantidade: 1, preco_unitario: 400, desconto: 0 }],
+      },
+    ];
+    expect(hojeAteAgora(ordens, "2026-11-23").vendidoHoje).toBe(400);
+    expect(hojeAteAgora(ordens, "2026-11-24").vendidoHoje).toBe(0);
+    // Na segunda seguinte, ela entra na média de "uma segunda comum".
+    expect(hojeAteAgora(ordens, "2026-11-30").media).toBe(400);
+  });
 });

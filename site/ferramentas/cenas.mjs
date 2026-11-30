@@ -26,7 +26,7 @@ export const CENAS = [
   // ------------------------------------------------------------------ início
   { arquivo: "04-inicio", modulo: "Início", titulo: "Painel de início",
     rota: "/",
-    descricao: "A tela que abre depois do login. Três cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), o calendário do mês com feriados, aniversários de clientes e contas a vencer, e as listas de ordens de serviço abertas e veículos no pátio." },
+    descricao: "A tela que abre depois do login. Em destaque, o \"Hoje até agora\": quanto a loja já vendeu hoje, comparado com um dia comum da mesma semana. Ao lado, os cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), a Central do dia com o que pede atenção, o \"No pátio agora\" (os carros em serviço e os prontos pra retirar, cada um com o desenho do veículo) e o calendário do mês, que não muda de altura, com feriados, aniversários de clientes e contas a vencer." },
 
   // ---------------------------------------------------------------- clientes
   { arquivo: "05-clientes", modulo: "Clientes", titulo: "Lista de clientes",

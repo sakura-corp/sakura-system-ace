@@ -1,4 +1,5 @@
 import { diaLocal } from "@/lib/datas";
+import { paraCentavos } from "./dinheiro";
 import { resumirMovimentos, type CustoDaOrdem } from "./metricasCaixa";
 import { DIAS_DE_CONTAS_VENCENDO } from "@/types/configuracao";
 import type { CartaoMetrica } from "@/types/configuracao";
@@ -314,6 +315,17 @@ function dataLocalDoDia(dia: string): Date {
   return new Date(ano, mes - 1, d);
 }
 
+/** Pelo `getDay()`: domingo é 0. "Um" sábado e domingo; "uma" segunda a sexta. */
+const DIA_COMUM: readonly string[] = [
+  "um domingo comum",
+  "uma segunda comum",
+  "uma terça comum",
+  "uma quarta comum",
+  "uma quinta comum",
+  "uma sexta comum",
+  "um sábado comum",
+];
+
 function vendidoNoDia(ordens: readonly OrdemDasRelacoes[], dia: string): VendidoNoDia {
   return vendidoPorDia(ordens, { de: dia, ate: dia })[0];
 }
@@ -327,5 +339,20 @@ export function hojeAteAgora(ordens: readonly OrdemDasRelacoes[], hoje: string):
     mesmosDias.push(vendidoNoDia(ordens, dia));
   }
   const media = mediaDoDiaAberto(mesmosDias);
-  return { vendidoHoje, media, diferencaPercentual: null, direcao: null, frase: null };
+  if (media === null) {
+    return { vendidoHoje, media, diferencaPercentual: null, direcao: null, frase: null };
+  }
+  // Em centavos, pra a conta não tropeçar na vírgula. Arredonda pelo tamanho
+  // (12,5% acima e abaixo viram 13% dos dois lados); o `|| 0` tira o "-0".
+  const centavosDeHoje = paraCentavos(vendidoHoje);
+  const centavosDaMedia = paraCentavos(media);
+  const bruto = ((centavosDeHoje - centavosDaMedia) * 100) / centavosDaMedia;
+  const diferencaPercentual = Math.sign(bruto) * Math.round(Math.abs(bruto)) || 0;
+  const diaComum = DIA_COMUM[data.getDay()];
+  const direcao = diferencaPercentual > 0 ? "acima" : diferencaPercentual < 0 ? "abaixo" : "igual";
+  const frase =
+    direcao === "igual"
+      ? `igual a ${diaComum}`
+      : `${Math.abs(diferencaPercentual)}% ${direcao} de ${diaComum}`;
+  return { vendidoHoje, media, diferencaPercentual, direcao, frase };
 }

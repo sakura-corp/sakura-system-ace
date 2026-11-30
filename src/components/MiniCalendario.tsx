@@ -50,9 +50,19 @@ const APARENCIA_DO_EVENTO: Record<EventoCalendario["tipo"], { ponto: string; cor
   conta_vencida: { ponto: "bg-perigo", cor: "text-perigo", icone: TriangleAlert, nome: "Conta vencida" },
 };
 
-/** Quantas datas cabem à vista na lista; com mais, ela rola por dentro (nada cresce sem limite). */
+/**
+ * A área dos compromissos tem altura FIXA (#1101): a linha de cima (o rótulo e
+ * o "Voltar para hoje", que aparece e some) e espaço pra 3 datas à vista, com
+ * ou sem evento. Com mais de 3, a lista rola por dentro. Assim o calendário
+ * tem a mesma altura em qualquer mês, e o que está embaixo dele não pula.
+ */
+/** Quantas datas cabem à vista; com mais, a lista rola por dentro. */
 const DATAS_A_VISTA = 3;
-const ALTURA_DA_LISTA_PX = 148;
+const ALTURA_DA_LINHA_DE_CIMA_PX = 32;
+const ALTURA_DAS_3_DATAS_PX = 72;
+const ESPACO_ENTRE_PX = 8;
+/** Com a borda e o respiro de cima (13 px) o miolo de 112 px cabe nos 128 da área. */
+const ALTURA_DA_AREA_PX = 128;
 
 export function MiniCalendario({ ano, mes, eventos, aoMudarMes }: MiniCalendarioProps) {
   const agora = new Date();
@@ -112,7 +122,7 @@ export function MiniCalendario({ ano, mes, eventos, aoMudarMes }: MiniCalendario
         ) : (
           <span />
         )}
-        <p className="font-titulo text-subtitulo font-semibold text-texto">
+        <p className="whitespace-nowrap font-titulo text-subtitulo font-semibold text-texto">
           {NOMES_MES[mes]} de {ano}
         </p>
         {aoMudarMes ? (
@@ -128,17 +138,6 @@ export function MiniCalendario({ ano, mes, eventos, aoMudarMes }: MiniCalendario
           <span />
         )}
       </div>
-
-      {aoMudarMes && !noMesDeHoje && (
-        <Botao
-          variante="secundario"
-          tamanho="pequeno"
-          className="mb-3 w-full justify-center"
-          onClick={() => aoMudarMes(agora.getFullYear(), agora.getMonth())}
-        >
-          Voltar para hoje
-        </Botao>
-      )}
 
       <div className="grid grid-cols-7 gap-1 text-center text-rotulo">
         {DIAS_SEMANA.map((dia, i) => (
@@ -184,17 +183,36 @@ export function MiniCalendario({ ano, mes, eventos, aoMudarMes }: MiniCalendario
           );
         })}
       </div>
-      {datas.length > 0 && (
-        <div className="mt-3 border-t border-linha pt-3">
-          {datas.length > DATAS_A_VISTA ? (
-            <div style={{ height: ALTURA_DA_LISTA_PX }}>
-              <AreaRolavel>{lista}</AreaRolavel>
-            </div>
+      <div
+        data-lista-compromissos
+        className="mt-3 border-t border-linha pt-3"
+        style={{ height: ALTURA_DA_AREA_PX }}
+      >
+        <div
+          className="flex items-center justify-between gap-2"
+          style={{ height: ALTURA_DA_LINHA_DE_CIMA_PX, marginBottom: ESPACO_ENTRE_PX }}
+        >
+          <h3 className="text-rotulo font-semibold text-texto-2">Compromissos</h3>
+          {aoMudarMes && !noMesDeHoje && (
+            <Botao
+              variante="secundario"
+              tamanho="pequeno"
+              onClick={() => aoMudarMes(agora.getFullYear(), agora.getMonth())}
+            >
+              Voltar para hoje
+            </Botao>
+          )}
+        </div>
+        <div style={{ height: ALTURA_DAS_3_DATAS_PX }}>
+          {datas.length === 0 ? (
+            <p className="text-rotulo text-texto-3">Nenhum compromisso nestas datas</p>
+          ) : datas.length > DATAS_A_VISTA ? (
+            <AreaRolavel>{lista}</AreaRolavel>
           ) : (
             lista
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
