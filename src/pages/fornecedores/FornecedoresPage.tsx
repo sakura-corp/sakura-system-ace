@@ -43,6 +43,8 @@ export function FornecedoresPage() {
   const [contas, setContas] = useState<ContaPagar[] | null>([]);
   // O fornecedor aberto no perfil, pelo id: depois de recarregar, o perfil pega o dado novo.
   const [perfilAberto, setPerfilAberto] = useState<string | null>(null);
+  // A busca da lista fica aqui: voltar do perfil mantém o que foi digitado.
+  const [buscaDaLista, setBuscaDaLista] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -159,6 +161,8 @@ export function FornecedoresPage() {
         <FornecedoresSection
           fornecedores={fornecedores}
           aoAbrir={(f) => setPerfilAberto(f.id)}
+          busca={buscaDaLista}
+          aoBuscar={setBuscaDaLista}
           onRecarregar={() => carregar(true)}
         />
       ) : !lojaAtual ? (

@@ -48,21 +48,24 @@
 
 ## O que ficou de fora
 - Achados pequenos da revisão que não consertei:
-  - **Editar um fornecedor inativo reativa ele**: `paraNovoFornecedor` grava `ativo: true`. Já era assim na `main`, e o arquivo (`src/schemas/fornecedor.ts`) está fora da lista da issue.
-  - **Voltar do perfil perde a busca e o foco**: o perfil da peça tem o mesmo jeito; vale arrumar nos dois juntos.
-  - **Todas as contas a pagar da loja são buscadas a cada carga** da página: pode pesar numa loja com muito histórico.
-  - **Fornecedor cadastrado 2 vezes com o mesmo nome**: a conta aparece nos dois (o comentário agora diz isso).
-  - **A mensagem de erro do botão do WhatsApp cai dentro de um parágrafo** no cabeçalho do perfil: HTML inválido, mas só aparece quando abrir o WhatsApp falha.
+  - **Todas as contas a pagar da loja são buscadas a cada carga** da página, e **fornecedor cadastrado 2 vezes com o mesmo nome** divide a conta: os dois saem com a #1229 (coluna `fornecedor_id` nas contas a pagar), decisão da Sofia na revisão.
+  - **A mensagem de erro do botão do WhatsApp cai dentro de um parágrafo** no cabeçalho do perfil: só aparece quando abrir o WhatsApp falha. A Sofia decidiu deixar pra uma próxima passada no molde.
+  - **Voltar do perfil não devolve o foco** pra linha clicada (a busca agora volta). O perfil da peça tem o mesmo jeito.
 - Achados da revisão já consertados: o texto agora diz "vence em até 7 dias"; o perfil não abre quando a carga da loja nova falha (antes diria "nada em aberto"); a falha das contas não derruba mais a página, e o perfil avisa.
 - A tabela de Pedidos continua tabela (a issue pede o molde só na lista de fornecedores). O `PedidoCompraForm` não virou janela (a issue fala do formulário do fornecedor).
 - Por dentro da importação do XML, nada mudou (é da #1020).
 
+## Rodada 2 da revisão (30/11): os 3 ajustes pedidos
+- **Pedidos em 1024**: na linha ficou só o "Receber"; "Enviar pelo WhatsApp" foi pro "⋯", acima de "Cancelar pedido" (desligado quando o fornecedor não tem telefone; erro ao abrir aparece no aviso da aba). A coluna do WhatsApp saiu. Com só isso, a tabela ainda rolava 35 px de lado em 1024 (medido com `scrollWidth − clientWidth` da caixa da tabela); juntei o número e a data do pedido numa coluna só ("Pedido 34" com a data embaixo) e a rolagem foi a 0 em 1024 e 1600, nos dois temas. Fotos novas de Pedidos na mesma pasta.
+- **Editar um inativo não reativa mais**: `paraNovoFornecedor` não manda o `ativo` (o banco cria ativo pelo padrão `default true` da migration 0039; o "Novo fornecedor" ainda passa `ativo: true` no `criarFornecedor`). Testes novos da conta e de tela, **vistos reprovar** com o código de antes.
+- **Voltar do perfil mantém a busca**: o estado da busca subiu pra `FornecedoresPage`. Teste de página **visto reprovar** (a busca voltava vazia).
+- Testes novos de Pedidos (4), vistos reprovar antes da mudança: só "Receber" na linha e o "⋯" com os 2 itens; enviar abre a conversa com o telefone e registra; sem telefone o item fica desligado; erro aparece e nada é registrado.
+- Depois da rodada 2: 82 testes de Fornecedores verdes, `typecheck` e `eslint` limpos.
+- Comecei, por engano, a mudança contrária (o "Receber" da linha pro "⋯", a partir da sugestão da rodada 1); desfiz antes de commitar quando li a decisão da rodada 2.
+
 ## O que depende de alguém
-- **A Sofia**: aprovar o PR. Também conferir a decisão "conta ligada pelo nome na descrição" e dizer se quer a coluna de fornecedor nas contas a pagar (tarefa de backend).
-- **Lázaro, no PC (Supabase de teste)**: caso B de `docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez", branch `claude/tarefa-1098-fornecedores`:
-  1. Em Fornecedores, buscar um pelo nome e abrir o perfil. Ver os pedidos e quanto a loja deve.
-  2. Em Pedidos de compra, ver "Receber" e "Importar XML" sem abrir menu nenhum.
-  3. Excluir um fornecedor de teste: tem de aparecer a janela do programa com o nome dele.
+- **A Sofia**: aprovar o PR depois do teste no PC e de uma revisão nova com o commit da rodada 2. A ligação de verdade conta ↔ fornecedor é a #1229.
+- **Lázaro, no PC (Supabase de teste)**: caso B de `docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez", branch `claude/tarefa-1098-fornecedores`. O roteiro é a lista de caixas da revisão rodada 2 no PR (busca e voltar, inativo continua inativo, XML com parcelas, Receber, o "⋯" da linha, 1024 de largura, excluir, login sem Contas a Pagar).
 
 ## Onde parou
 Terminei.

@@ -8,14 +8,15 @@ import { buscarEnderecoPorCep } from "@/lib/viaCep";
 import {
   fornecedorFormSchema,
   paraNovoFornecedor,
+  type DadosDoFornecedor,
   paraValoresFormulario,
   type FornecedorFormValues,
 } from "@/schemas/fornecedor";
-import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
+import type { Fornecedor } from "@/types/fornecedor";
 
 interface FornecedorFormProps {
   fornecedorExistente?: Fornecedor;
-  onSalvar: (fornecedor: NovoFornecedor) => Promise<void>;
+  onSalvar: (fornecedor: DadosDoFornecedor) => Promise<void>;
   onCancelar: () => void;
 }
 

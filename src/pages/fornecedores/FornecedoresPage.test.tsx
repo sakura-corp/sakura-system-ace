@@ -147,6 +147,20 @@ describe("FornecedoresPage — perfil do fornecedor (#1098)", () => {
     expect(listarContasPagar).not.toHaveBeenCalled();
   });
 
+  it("buscar, abrir o perfil e voltar: a busca continua lá (revisão do #1228)", async () => {
+    operador = { id: "op-1", admin: false, permissoes: ["fornecedores"] };
+    listarFornecedores.mockResolvedValue([PIRELLI, { ...PIRELLI, id: "f-2", nome: "Michelin" }]);
+    const { user } = montar();
+
+    await user.type(await screen.findByRole("searchbox"), "pire");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Michelin/ })).toBeNull());
+    await user.click(screen.getByRole("button", { name: /^Pirelli/ }));
+    await user.click(await screen.findByRole("button", { name: /Voltar/ }));
+
+    expect(await screen.findByRole("searchbox")).toHaveValue("pire");
+    expect(screen.queryByRole("button", { name: /^Michelin/ })).toBeNull();
+  });
+
   it("as contas falhando não derrubam a lista, e o perfil avisa em vez de dizer que não deve nada", async () => {
     operador = { id: "op-1", admin: false, permissoes: ["fornecedores", "contas_pagar"] };
     listarFornecedores.mockResolvedValue([PIRELLI]);

@@ -33,7 +33,15 @@ export function paraValoresFormulario(fornecedor?: Fornecedor): FornecedorFormVa
 
 const paraTextoOuNulo = (valor: string) => (valor.trim() === "" ? null : valor.trim());
 
-export function paraNovoFornecedor(valores: FornecedorFormValues): NovoFornecedor {
+/**
+ * O que o formulário grava: tudo do cadastro, MENOS o `ativo`. Quem liga e
+ * desliga é o Inativar/Reativar; mandar `ativo: true` aqui reativava, sem
+ * ninguém pedir, o fornecedor inativo que só teve o telefone corrigido
+ * (revisão do #1228). O novo nasce ativo pelo padrão do banco (`default true`).
+ */
+export type DadosDoFornecedor = Omit<NovoFornecedor, "ativo">;
+
+export function paraNovoFornecedor(valores: FornecedorFormValues): DadosDoFornecedor {
   return {
     nome: valores.nome.trim(),
     cnpj: paraTextoOuNulo(valores.cnpj),
@@ -45,6 +53,5 @@ export function paraNovoFornecedor(valores: FornecedorFormValues): NovoFornecedo
     bairro: paraTextoOuNulo(valores.bairro),
     cidade: paraTextoOuNulo(valores.cidade),
     uf: paraTextoOuNulo(valores.uf),
-    ativo: true,
   };
 }

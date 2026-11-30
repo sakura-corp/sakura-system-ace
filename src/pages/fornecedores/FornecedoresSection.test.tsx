@@ -4,6 +4,7 @@
  * fornecedor, o formulário abre em janela com o foco no primeiro campo e
  * excluir passa pela janela de confirmação do programa (nunca o quadro do navegador).
  */
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import type { Fornecedor } from "@/types/fornecedor";
@@ -40,14 +41,21 @@ beforeEach(() => {
   vi.mocked(lib.excluirFornecedor).mockReset();
 });
 
-function montar(fornecedores: Fornecedor[] = [DISTRIBUIDORA], aoAbrir = vi.fn()) {
-  return renderizar(
+// A busca mora na página (revisão do #1228); aqui, um estado no lugar dela.
+function ComBusca(props: { fornecedores: Fornecedor[]; aoAbrir: (f: Fornecedor) => void }) {
+  const [busca, setBusca] = useState("");
+  return (
     <FornecedoresSection
-      fornecedores={fornecedores}
-      aoAbrir={aoAbrir}
+      {...props}
+      busca={busca}
+      aoBuscar={setBusca}
       onRecarregar={vi.fn().mockResolvedValue(undefined)}
-    />,
+    />
   );
+}
+
+function montar(fornecedores: Fornecedor[] = [DISTRIBUIDORA], aoAbrir = vi.fn()) {
+  return renderizar(<ComBusca fornecedores={fornecedores} aoAbrir={aoAbrir} />);
 }
 
 describe("FornecedoresSection — busca (#1098)", () => {
@@ -85,6 +93,19 @@ describe("FornecedoresSection — o formulário em janela", () => {
     const janela = await screen.findByRole("dialog");
     const nome = within(janela).getByDisplayValue("Distribuidora Exemplo");
     expect(document.activeElement).toBe(nome);
+  });
+
+  it("editar um fornecedor inativo e salvar não reativa ele (revisão do #1228)", async () => {
+    vi.mocked(lib.atualizarFornecedor).mockReset().mockResolvedValue(undefined);
+    const inativo = { ...DISTRIBUIDORA, ativo: false };
+    const { user } = montar([inativo]);
+    await user.click(screen.getByRole("button", { name: /^Mais ações .*Distribuidora Exemplo/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+    const janela = await screen.findByRole("dialog");
+    await user.click(within(janela).getByRole("button", { name: "Salvar alterações" }));
+
+    await waitFor(() => expect(lib.atualizarFornecedor).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(lib.atualizarFornecedor).mock.calls[0][1]).not.toHaveProperty("ativo");
   });
 
   it('o "Novo fornecedor" do topo também abre a janela, com o foco dentro dela', async () => {

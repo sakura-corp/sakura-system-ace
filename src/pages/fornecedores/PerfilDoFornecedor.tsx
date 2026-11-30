@@ -22,7 +22,8 @@ import {
 } from "@/schemas/perfilFornecedor";
 import { formatarQuantidade } from "@/schemas/quantidade";
 import type { ContaPagar } from "@/types/contaPagar";
-import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
+import type { DadosDoFornecedor } from "@/schemas/fornecedor";
+import type { Fornecedor } from "@/types/fornecedor";
 import type { PedidoCompra } from "@/types/pedidoCompra";
 import { nomePedido, STATUS_PEDIDO_LABEL, totalPedido } from "@/types/pedidoCompra";
 import { cidadeEUf, enderecoDoFornecedor, frasePorQueNaoExcluiu } from "./contatoDoFornecedor";
@@ -99,7 +100,7 @@ export function PerfilDoFornecedor({
   const pedidosEmAberto = pedidosDele.filter((p) => p.status === "pendente" || p.status === "parcial").length;
   const ultimoPedido = pedidosDele.find((p) => p.status !== "cancelado");
 
-  async function salvar(novo: NovoFornecedor) {
+  async function salvar(novo: DadosDoFornecedor) {
     await atualizarFornecedor(fornecedor.id, novo);
     setEditando(false);
     await onRecarregar();

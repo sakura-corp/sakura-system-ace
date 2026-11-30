@@ -8,7 +8,8 @@ import {
   excluirFornecedor,
 } from "@/lib/fornecedores";
 import { fornecedorCasaComBusca } from "@/schemas/perfilFornecedor";
-import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
+import type { DadosDoFornecedor } from "@/schemas/fornecedor";
+import type { Fornecedor } from "@/types/fornecedor";
 import { cidadeEUf, frasePorQueNaoExcluiu } from "./contatoDoFornecedor";
 import { FornecedorForm } from "./FornecedorForm";
 import { Botao } from "@/components/Botao";
@@ -22,6 +23,12 @@ interface FornecedoresSectionProps {
   fornecedores: Fornecedor[];
   /** Clicar no nome abre o perfil do fornecedor (#1098). */
   aoAbrir: (fornecedor: Fornecedor) => void;
+  /**
+   * A busca mora na página, não aqui: abrir o perfil tira esta lista da tela,
+   * e voltar tem de trazer o que a pessoa tinha digitado (revisão do #1228).
+   */
+  busca: string;
+  aoBuscar: (busca: string) => void;
   onRecarregar: () => Promise<void>;
 }
 
@@ -31,9 +38,14 @@ interface FornecedoresSectionProps {
  * cima e o contato embaixo, clicar no nome abre o perfil, e o resto (editar,
  * inativar, excluir) fica no "⋯". O formulário abre em janela.
  */
-export function FornecedoresSection({ fornecedores, aoAbrir, onRecarregar }: FornecedoresSectionProps) {
+export function FornecedoresSection({
+  fornecedores,
+  aoAbrir,
+  busca,
+  aoBuscar,
+  onRecarregar,
+}: FornecedoresSectionProps) {
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
   const [formulario, setFormulario] = useState<"novo" | Fornecedor | null>(null);
   const { confirmar, janela } = useConfirmar();
 
@@ -42,11 +54,12 @@ export function FornecedoresSection({ fornecedores, aoAbrir, onRecarregar }: For
     [fornecedores, busca],
   );
 
-  async function handleSalvar(fornecedor: NovoFornecedor) {
+  async function handleSalvar(fornecedor: DadosDoFornecedor) {
     if (formulario && formulario !== "novo") {
       await atualizarFornecedor(formulario.id, fornecedor);
     } else {
-      await criarFornecedor(fornecedor);
+      // Editar não mexe no ativo (é o Inativar/Reativar); o novo nasce ativo.
+      await criarFornecedor({ ...fornecedor, ativo: true });
     }
     setFormulario(null);
     await onRecarregar();
@@ -136,7 +149,7 @@ export function FornecedoresSection({ fornecedores, aoAbrir, onRecarregar }: For
           fornecedores.length > 0
             ? {
                 valor: busca,
-                aoMudar: setBusca,
+                aoMudar: aoBuscar,
                 rotulo: "Buscar fornecedor",
                 dica: "Buscar fornecedor por nome, CNPJ, telefone ou cidade…",
               }
