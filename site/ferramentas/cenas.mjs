@@ -31,28 +31,30 @@ export const CENAS = [
   // ---------------------------------------------------------------- clientes
   { arquivo: "05-clientes", modulo: "Clientes", titulo: "Lista de clientes",
     rota: "/clientes",
-    descricao: "Todos os clientes da empresa com busca por nome, telefone ou placa. O cadastro é compartilhado entre as lojas da mesma empresa, então um cliente que passa em duas lojas tem um histórico só." },
+    descricao: "Todos os clientes da empresa, cada um numa linha: o nome em cima e, embaixo, o telefone, a cidade e os veículos (pela placa). Clicar no nome abre a ficha; o '⋯' guarda 'Ver veículos', 'Editar' e 'Excluir cliente' (que pede confirmação com o nome). Em cima, a busca por nome, telefone ou CPF/CNPJ, a escolha da ordem (nome ou cidade, de A a Z ou de Z a A) e 'Todos / Sumiram / Retornos'. O único botão laranja é o 'Novo cliente'. O cadastro é compartilhado entre as lojas da mesma empresa, então um cliente que passa em duas lojas tem um histórico só." },
   { arquivo: "05b-cliente-veiculos", modulo: "Clientes", titulo: "Veículos de um cliente",
-    rota: "/clientes", passos: [{ clicar: "Ver veículos" }],
-    descricao: "Os carros de um cliente, abertos pelo 'Ver veículos' da lista. Cada carro leva pra ficha dele; carro cadastrado sem placa aparece pela marca e pelo modelo." },
-  // A caixinha não é botão nem link, então vai por seletor (#684).
+    rota: "/clientes", passos: [
+      { seletor: 'li:has-text("Ricardo Menezes") button[aria-label^="Mais ações"]' },
+      { clicar: "Ver veículos" },
+    ],
+    descricao: "Os carros de um cliente, abertos pelo 'Ver veículos' do '⋯' da linha. Cada carro leva pra ficha dele; carro cadastrado sem placa aparece pela marca e pelo modelo." },
   { arquivo: "05c-clientes-sumidos", modulo: "Clientes", titulo: "Clientes que sumiram",
     rota: "/clientes",
-    passos: [{ seletor: 'label:has-text("Só os clientes que sumiram") input[type="checkbox"]' }],
+    passos: [{ clicar: "Sumiram" }],
     descricao: "Quem não volta há mais de 6 meses (o número de meses dá pra mudar), começando por quem mais gastou: a última visita, o que fez naquela vez e quanto já gastou na loja. O botão do WhatsApp abre a conversa com a mensagem pronta pra chamar o cliente de volta. Conta só OS e vendas de balcão faturadas, de todas as lojas que a pessoa acessa." },
   { arquivo: "05d-clientes-retornos", modulo: "Clientes", titulo: "Retornos: quem deve voltar",
     rota: "/clientes",
-    passos: [{ seletor: 'label:has-text("Retornos: quem deve voltar") input[type="checkbox"]' }],
+    passos: [{ clicar: "Retornos" }],
     descricao: "Quem já deveria ter voltado (atrasados) e quem deve voltar nesta semana, calculado a partir do intervalo cadastrado em cada serviço (em dias ou em km) e da última OS faturada do carro. A data é uma previsão; quando vem do KM, diz 'estimado pelo KM'. O botão do WhatsApp abre a conversa com a mensagem pronta e a tela mostra quando o aviso foi aberto pela última vez. Quem está marcado como 'não mandar lembrete' não aparece." },
   { arquivo: "06-cliente-form", modulo: "Clientes", titulo: "Cadastro de cliente e veículos",
-    rota: "/clientes", passos: [{ clicar: "+ Novo cliente" }],
-    descricao: "Cadastro de pessoa física ou jurídica (os rótulos mudam sozinhos entre CPF/CNPJ e nome/razão social), endereço preenchido pelo CEP a caixinha 'Não mandar lembrete pra este cliente' e a lista de veículos do cliente: uma linha por carro, com o desenho na cor dele, a placa, a marca, o modelo e o ano. Cada carro abre na janela do veículo pra cadastrar ou mexer." },
+    rota: "/clientes", passos: [{ clicar: "Novo cliente" }],
+    descricao: "O cadastro abre em página própria (a lista some): em cima o botão de voltar e o título, depois os cartões 'Dados do cliente', 'Endereço' e 'Veículos', e o 'Salvar cliente' colado embaixo. Cadastro de pessoa física ou jurídica (os rótulos mudam sozinhos entre CPF/CNPJ e nome/razão social), endereço preenchido pelo CEP a caixinha 'Não mandar lembrete pra este cliente' e a lista de veículos do cliente: uma linha por carro, com o desenho na cor dele, a placa, a marca, o modelo e o ano. Cada carro abre na janela do veículo pra cadastrar ou mexer." },
 
   // A janela do veículo (#1096), preenchida: marca → modelo → ano, o tipo que veio do modelo e a cor.
   { arquivo: "06e-veiculo-janela", modulo: "Clientes", titulo: "Janela do veículo",
     rota: "/clientes",
     passos: [
-      { clicar: "+ Novo cliente" },
+      { clicar: "Novo cliente" },
       { clicar: "+ Adicionar veículo" },
       { digitar: "QWE1R23", em: '[role="dialog"] input[placeholder="ABC1D23"]' },
       { digitar: "Fiat", em: '[role="dialog"] input[role="combobox"] >> nth=0' },
@@ -81,7 +83,7 @@ export const CENAS = [
 
   { arquivo: "06c-ficha-cliente", modulo: "Clientes", titulo: "Ficha do cliente",
     rota: "/clientes/c4",
-    descricao: "O dinheiro de um cliente numa tela só: quanto ele deve (com o atrasado em destaque), quanto já comprou e quantas vezes veio, as contas pendentes, as OS e vendas dele e como pagou cada uma. Abre pelo nome do cliente em Clientes, na OS, em Contas a Receber e na ficha do veículo. Quem não tem o módulo de uma parte vê \"—\" e o porquê, nunca R$ 0,00." },
+    descricao: "O perfil do cliente: em destaque o total que ele já comprou (e em quantas compras); de apoio a última compra (e quantas visitas), os carros dele (a placa abre a ficha do veículo) e quanto deve, com o atrasado em vermelho. Embaixo, o que comprou (com a forma de pagamento de cada OS), o que deve e as contas já pagas, 6 de cada e o 'Ver todos'. Abre pelo nome do cliente em Clientes, na OS, em Contas a Receber e na ficha do veículo. Quem não tem o módulo de uma parte vê \"—\" e o porquê, nunca R$ 0,00." },
 
   // -------------------------------------------------------- ordens de serviço
   { arquivo: "07-ordens", modulo: "Ordens de Serviço", titulo: "Lista de ordens de serviço",

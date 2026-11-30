@@ -9,6 +9,8 @@
  * mensagem certa e registra a abertura, como os outros botões.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { Cliente } from "@/types/cliente";
 import type { Operador } from "@/types/operador";
@@ -181,7 +183,7 @@ beforeEach(() => {
 async function ligarFiltro() {
   const tela = renderizar(<ClientesPage />);
   await screen.findByText("Cliente Pouco");
-  await tela.user.click(screen.getByRole("checkbox", { name: /sumiram/i }));
+  await tela.user.click(screen.getByRole("button", { name: "Sumiram" }));
   await screen.findByRole("columnheader", { name: "Última visita" });
   return tela;
 }
@@ -283,50 +285,48 @@ describe("ClientesPage — trocar de loja com o filtro ligado", () => {
  * e põe o cursor no primeiro campo. Antes, com a lista rolada, o formulário
  * abria fora da vista e parecia que o clique não tinha feito nada.
  */
-describe("ClientesPage — abrir o formulário rola até ele (#969)", () => {
-  it("a canetinha pede a rolagem e põe o foco no primeiro campo do formulário", async () => {
-    const rolar = vi.fn();
-    Element.prototype.scrollIntoView = rolar;
-    const { user, container } = renderizar(<ClientesPage />);
-    await user.click(await screen.findByRole("button", { name: /^Editar .*Cliente Pouco/ }));
+describe("ClientesPage — abrir o cadastro (#969, #1097)", () => {
+  it("a canetinha abre a edição em página própria, com o cursor no Nome", async () => {
+    const { user } = renderizar(<ClientesPage />);
+    const linha = (await screen.findByText("Cliente Pouco")).closest("li")!;
+    await user.click(within(linha).getByRole("button", { name: /ações/i }));
+    await user.click(screen.getByRole("menuitem", { name: "Editar" }));
 
-    expect(container.querySelector("form")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Editar cliente" })).toBeInTheDocument();
     // O cursor vai pro Nome (onde se digita), não pro "Pessoa física" que vem
     // antes dele: digitando ali, nada seria escrito.
     expect(document.activeElement).toBe(screen.getByDisplayValue("Cliente Pouco"));
-    expect(rolar).toHaveBeenCalled();
   });
 
-  it("o \"+ Novo cliente\" também", async () => {
-    const rolar = vi.fn();
-    Element.prototype.scrollIntoView = rolar;
+  it('o "Novo cliente" põe o cursor num campo de texto do formulário', async () => {
     const { user, container } = renderizar(<ClientesPage />);
     await screen.findByText("Cliente Pouco");
-    await user.click(screen.getByRole("button", { name: /^\+ Novo/ }));
+    await user.click(screen.getByRole("button", { name: "Novo cliente" }));
 
     const formulario = container.querySelector("form")!;
     const foco = document.activeElement as HTMLInputElement;
     expect(formulario.contains(foco)).toBe(true);
     expect(foco.tagName).toBe("INPUT");
     expect(foco.type).toBe("text");
-    expect(rolar).toHaveBeenCalled();
   });
 
-  it("trocar de canetinha com o formulário aberto abre o outro, com os dados dele", async () => {
-    // A tabela fica na tela com o formulário aberto (só o cartão dos "sumidos"
-    // some). Sem a key, o formulário ficava com os dados do anterior, e salvar
-    // gravava o cliente A por cima do B.
-    Element.prototype.scrollIntoView = vi.fn();
+  it("editar outro cliente depois de voltar abre o outro, com os dados dele", async () => {
+    // O formulário tem key: sem ela, defaultValues só valem na montagem e salvar
+    // gravava o cliente A por cima do B (#969).
     const { user } = renderizar(<ClientesPage />);
-    await user.click(await screen.findByRole("button", { name: /^Editar .*Cliente Pouco/ }));
-    await user.click(screen.getByRole("button", { name: /^Editar .*Cliente Muito/ }));
+    let linha = (await screen.findByText("Cliente Pouco")).closest("li")!;
+    await user.click(within(linha).getByRole("button", { name: /ações/i }));
+    await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+    await user.click(await screen.findByRole("button", { name: "Cancelar" }));
 
-    expect(document.activeElement).toBe(screen.getByDisplayValue("Cliente Muito"));
+    linha = (await screen.findByText("Cliente Muito")).closest("li")!;
+    await user.click(within(linha).getByRole("button", { name: /ações/i }));
+    await user.click(screen.getByRole("menuitem", { name: "Editar" }));
+
+    expect(await screen.findByDisplayValue("Cliente Muito")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Cliente Pouco")).toBeNull();
   });
 });
-
-
 
 /**
  * A lista "Retornos" (FN-06, #381). As contas estão em schemas/retornos.test.ts;
@@ -384,7 +384,7 @@ describe("ClientesPage — retornos (#381)", () => {
   async function abrirRetornos() {
     const tela = renderizar(<ClientesPage />);
     await screen.findByText("Cliente Pouco");
-    await tela.user.click(screen.getByRole("checkbox", { name: /retornos/i }));
+    await tela.user.click(screen.getByRole("button", { name: "Retornos" }));
     await screen.findByRole("heading", { name: /atrasados/i });
     return tela;
   }
@@ -440,7 +440,7 @@ describe("ClientesPage — retornos (#381)", () => {
     listarOrdensParaRetornos.mockResolvedValue([]);
     const tela = renderizar(<ClientesPage />);
     await screen.findByText("Cliente Pouco");
-    await tela.user.click(screen.getByRole("checkbox", { name: /retornos/i }));
+    await tela.user.click(screen.getByRole("button", { name: "Retornos" }));
     expect(await screen.findByText(/cadastro de Serviços/)).toBeInTheDocument();
   });
 
@@ -448,7 +448,7 @@ describe("ClientesPage — retornos (#381)", () => {
     listarOrdensParaRetornos.mockRejectedValue(new Error("falhou a rede"));
     const tela = renderizar(<ClientesPage />);
     await screen.findByText("Cliente Pouco");
-    await tela.user.click(screen.getByRole("checkbox", { name: /retornos/i }));
+    await tela.user.click(screen.getByRole("button", { name: "Retornos" }));
     expect(await screen.findByText(/falhou a rede/)).toBeInTheDocument();
   });
 
@@ -517,10 +517,9 @@ describe("ClientesPage — a lista por página (#373)", () => {
   });
 
   function nomesDaLista(): string[] {
-    return screen
-      .getAllByRole("row")
-      .slice(1)
-      .map((linha) => within(linha).getAllByRole("cell")[0].textContent ?? "");
+    return within(screen.getByRole("list", { name: "Clientes" }))
+      .getAllByRole("listitem")
+      .map((linha) => within(linha).getAllByRole("button")[0].textContent ?? "");
   }
 
   beforeEach(() => {
@@ -541,16 +540,13 @@ describe("ClientesPage — a lista por página (#373)", () => {
     const { user } = renderizar(<ClientesPage />);
     await screen.findByText("Teste 000");
 
-    await user.click(screen.getByRole("button", { name: /^Nome/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Ordenar" }), "nome-desc");
 
     await screen.findByText("Teste 119");
     const nomes = nomesDaLista();
     expect(nomes[0]).toBe("Teste 119");
     expect(nomes[49]).toBe("Teste 070");
-    expect(screen.getByRole("columnheader", { name: /Nome/ })).toHaveAttribute(
-      "aria-sort",
-      "descending",
-    );
+    expect(screen.getByRole("combobox", { name: "Ordenar" })).toHaveValue("nome-desc");
     expect(listarClientesPagina).toHaveBeenLastCalledWith({
       de: 0,
       ate: 49,
@@ -594,7 +590,7 @@ describe("ClientesPage — a lista por página (#373)", () => {
     const { user } = renderizar(<ClientesPage />);
     await screen.findByText("Teste 000");
     await user.type(screen.getByRole("searchbox", { name: "Buscar cliente" }), "zzz");
-    await screen.findByText('Nenhum cliente encontrado com "zzz".');
+    await screen.findByText(/Nada encontrado com/);
     expect(screen.getByRole("searchbox", { name: "Buscar cliente" })).toHaveValue("zzz");
   });
 
@@ -603,7 +599,7 @@ describe("ClientesPage — a lista por página (#373)", () => {
     await screen.findByText("Teste 000");
     const campo = screen.getByRole("searchbox", { name: "Buscar cliente" });
     await user.type(campo, "zzz");
-    await screen.findByText('Nenhum cliente encontrado com "zzz".');
+    await screen.findByText(/Nada encontrado com/);
 
     let soltar: (() => void) | null = null;
     const banco = bancoComOsClientes(CENTO_E_VINTE);
@@ -622,7 +618,6 @@ describe("ClientesPage — a lista por página (#373)", () => {
   });
 
   it("excluir um cliente da página 2 recarrega a página 2", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     excluirCliente.mockResolvedValue(undefined);
     const { user } = renderizar(<ClientesPage />);
     await screen.findByText("Teste 000");
@@ -630,9 +625,10 @@ describe("ClientesPage — a lista por página (#373)", () => {
     await screen.findByText("Mostrando 51 a 100 de 120");
     listarClientesPagina.mockClear();
 
-    const linha = screen.getByText("Teste 050").closest("tr")!;
+    const linha = screen.getByText("Teste 050").closest("li")!;
     await user.click(within(linha).getByRole("button", { name: /mais ações|ações/i }));
     await user.click(screen.getByRole("menuitem", { name: /excluir cliente/i }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Excluir cliente" }));
 
     await vi.waitFor(() => expect(excluirCliente).toHaveBeenCalledWith("id-050"));
     await vi.waitFor(() =>
@@ -696,5 +692,83 @@ describe("ClientesPage — sem internet (#1017)", () => {
     tela.rerender(<ClientesPage />);
     await new Promise((r) => setTimeout(r, 20));
     expect(listarClientesPagina.mock.calls.length).toBe(chamadas);
+  });
+});
+
+describe("ClientesPage — a lista no molde de lista (#1097)", () => {
+  function clienteCompleto(): Cliente {
+    return {
+      ...cliente("c9", "Cliente Completo", "(16) 99999-0000"),
+      cidade: "Araraquara",
+      uf: "SP",
+      veiculos: [
+        { id: "v1", cliente_id: "c9", placa: "ABC1D23", marca: "Fiat", modelo: "Uno" },
+        { id: "v2", cliente_id: "c9", placa: "", marca: "Ford", modelo: "Ka" },
+      ],
+    } as Cliente;
+  }
+
+  beforeEach(() => {
+    listarClientesPagina.mockImplementation(bancoComOsClientes([clienteCompleto(), cliente("c1", "Cliente Pouco", null)]));
+    listarClientes.mockResolvedValue([clienteCompleto(), cliente("c1", "Cliente Pouco", null)]);
+  });
+
+  it("a linha mostra telefone, cidade e placa embaixo do nome", async () => {
+    renderizar(<ClientesPage />);
+    const nome = await screen.findByText("Cliente Completo");
+    const linha = nome.closest("li")!;
+    expect(linha).toHaveTextContent("(16) 99999-0000 · Araraquara/SP · ABC1D23, Ford Ka");
+  });
+
+  it('"Excluir cliente" pede confirmação com o nome e só exclui no botão da janela', async () => {
+    excluirCliente.mockResolvedValue(undefined);
+    const { user } = renderizar(<ClientesPage />);
+    const linha = (await screen.findByText("Cliente Completo")).closest("li")!;
+    await user.click(within(linha).getByRole("button", { name: /ações/i }));
+    await user.click(screen.getByRole("menuitem", { name: /excluir cliente/i }));
+
+    const janela = await screen.findByRole("dialog");
+    expect(janela).toHaveTextContent("Excluir o cliente Cliente Completo?");
+    expect(excluirCliente).not.toHaveBeenCalled();
+    await user.click(within(janela).getByRole("button", { name: "Cancelar" }));
+    expect(excluirCliente).not.toHaveBeenCalled();
+
+    await user.click(within(linha).getByRole("button", { name: /ações/i }));
+    await user.click(screen.getByRole("menuitem", { name: /excluir cliente/i }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Excluir cliente" }));
+    await vi.waitFor(() => expect(excluirCliente).toHaveBeenCalledWith("c9"));
+  });
+
+  it('"Novo cliente" abre o cadastro em página própria e a lista some', async () => {
+    const { user } = renderizar(<ClientesPage />);
+    await screen.findByText("Cliente Completo");
+    await user.click(screen.getByRole("button", { name: "Novo cliente" }));
+
+    expect(await screen.findByRole("heading", { name: "Novo cliente" })).toBeInTheDocument();
+    expect(screen.queryByText("Cliente Completo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "Buscar cliente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Clientes" })).not.toBeInTheDocument();
+  });
+
+  it("chegar com state.editarClienteId abre a edição daquele cliente", async () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/clientes", state: { editarClienteId: "c9" } }]}>
+        <ClientesPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { name: "Editar cliente" })).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Cliente Completo")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente Pouco")).not.toBeInTheDocument();
+  });
+
+  it("a ordem Nome (Z a A) vai pro banco", async () => {
+    const { user } = renderizar(<ClientesPage />);
+    await screen.findByText("Cliente Completo");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Ordenar" }), "nome-desc");
+    await vi.waitFor(() =>
+      expect(listarClientesPagina).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ordem: { coluna: "nome", crescente: false } }),
+      ),
+    );
   });
 });
