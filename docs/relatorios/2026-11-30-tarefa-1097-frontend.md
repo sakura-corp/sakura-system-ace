@@ -3,7 +3,7 @@
 - **Tarefa**: #1097, Visual leva 8 (trilha C): Clientes, a lista e o perfil do cliente no molde novo
 - **Chefe**: frontend
 - **Data**: 2026-11-30
-- **PR**: (o PR desta branch, `claude/trusting-mccarthy-45ss9y`)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1241
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
