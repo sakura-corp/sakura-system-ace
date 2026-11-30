@@ -213,9 +213,9 @@ describe("FichaClientePage", () => {
     expect(within(lista).getByText("Atrasada").closest("[data-selo]")).toHaveAttribute("data-selo", "perigo");
     expect(within(lista).getByText("Pendente").closest("[data-selo]")).toHaveAttribute("data-selo", "atencao");
     expect(screen.getAllByText("Faturada")[0].closest("[data-selo]")).toHaveAttribute("data-selo", "ok");
-    // de apoio: a última compra e os veículos
-    expect(within(cartao("Última compra")).getByText(/há 10 dias/)).toBeInTheDocument();
-    expect(within(cartao("Última compra")).getByText(/2 visitas/)).toBeInTheDocument();
+    // de apoio: a última visita e os veículos
+    expect(within(cartao("Última visita")).getByText(/há 10 dias/)).toBeInTheDocument();
+    expect(within(cartao("Última visita")).getByText(/2 visitas/)).toBeInTheDocument();
     expect(within(cartao("Veículos")).getByText("1")).toBeInTheDocument();
     expect(screen.queryByText(/não tem acesso/)).not.toBeInTheDocument();
   });
@@ -291,6 +291,7 @@ describe("FichaClientePage", () => {
     await screen.findByRole("heading", { name: "Carlos Eduardo Lima" });
     const comprou = secao(/O que comprou/);
     expect(within(comprou).queryByText(/Pix/)).not.toBeInTheDocument();
+    expect(within(comprou).getAllByText("sem acesso às OS")).toHaveLength(2);
     expect(within(comprou).queryByText(/à vista/)).not.toBeInTheDocument();
     expect(within(comprou).queryByRole("button", { name: /OS 4/ })).not.toBeInTheDocument();
     expect(within(comprou).getByText("OS 4")).toBeInTheDocument();

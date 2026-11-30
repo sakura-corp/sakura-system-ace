@@ -83,7 +83,7 @@ export const CENAS = [
 
   { arquivo: "06c-ficha-cliente", modulo: "Clientes", titulo: "Ficha do cliente",
     rota: "/clientes/c4",
-    descricao: "O perfil do cliente: em destaque o total que ele já comprou (e em quantas compras); de apoio a última compra (e quantas visitas), os carros dele (a placa abre a ficha do veículo) e quanto deve, com o atrasado em vermelho. Embaixo, o que comprou (com a forma de pagamento de cada OS), o que deve e as contas já pagas, 6 de cada e o 'Ver todos'. Abre pelo nome do cliente em Clientes, na OS, em Contas a Receber e na ficha do veículo. Quem não tem o módulo de uma parte vê \"—\" e o porquê, nunca R$ 0,00." },
+    descricao: "O perfil do cliente: em destaque o total que ele já comprou (e em quantas compras); de apoio a última visita (e quantas foram), os carros dele (a placa abre a ficha do veículo) e quanto deve, com o atrasado em vermelho. Embaixo, o que comprou (com a forma de pagamento de cada OS), o que deve e as contas já pagas, 6 de cada e o 'Ver todos'. Abre pelo nome do cliente em Clientes, na OS, em Contas a Receber e na ficha do veículo. Quem não tem o módulo de uma parte vê \"—\" e o porquê, nunca R$ 0,00." },
 
   // -------------------------------------------------------- ordens de serviço
   { arquivo: "07-ordens", modulo: "Ordens de Serviço", titulo: "Lista de ordens de serviço",

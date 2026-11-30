@@ -35,11 +35,11 @@ import { SeloDoStatusDaOrdem } from "./SeloDoStatusDaOrdem";
 /**
  * A ficha do cliente (#393), no molde de perfil da leva 8 (#1097):
  *
- *     ← Clientes
+ *     ← Voltar
  *     Carlos Eduardo Lima                              [Editar cliente]
  *     (16) 99000-1122  [WhatsApp]
  *
- *     ┌ Total comprado ───────┐ ┌ Última compra ┐ ┌ Veículos ┐ ┌ Deve ──────┐
+ *     ┌ Total comprado ───────┐ ┌ Última visita ┐ ┌ Veículos ┐ ┌ Deve ──────┐
  *     │ R$ 730,00             │ │ 20/11/2026    │ │ 1        │ │ R$ 550,00  │
  *     │ em 2 compras faturadas│ │ há 10 dias    │ │ [ABC1D23]│ │ ⚠ atrasado │
  *     └───────────────────────┘ └───────────────┘ └──────────┘ └────────────┘
@@ -150,7 +150,7 @@ export function FichaClientePage() {
   const acimaDoNome = (
     <div className="flex items-center gap-2 text-rotulo text-texto-2">
       <BotaoVoltar onClick={voltar} />
-      Clientes
+      Voltar
     </div>
   );
 
@@ -211,17 +211,18 @@ export function FichaClientePage() {
         inicio={
           // O lugar da placa fica reservado em toda linha: os nomes batem em coluna.
           <div className="flex w-24 items-center">
-            {ordem.placa && ordem.veiculo_id ? (
-              <LinkPlaca veiculoId={ordem.veiculo_id} placa={ordem.placa} />
+            {ordem.veiculo_id ? (
+              <LinkPlaca veiculoId={ordem.veiculo_id} placa={ordem.placa || "sem placa"} />
             ) : (
-              <span className="text-rotulo text-texto-2">{ordem.placa ?? "sem carro"}</span>
+              <span className="text-rotulo text-texto-2">{ordem.placa || "—"}</span>
             )}
           </div>
         }
         lado={
           <div className="flex items-center gap-6">
             <ColunaDaLinha rotulo="Forma" largura="w-44">
-              {textoDaForma(podeVerOS ? pagamentos.get(ordem.id) : undefined)}
+              {/* Sem o módulo, a forma nem chega: "—" pareceria "não gravada". */}
+              {podeVerOS ? textoDaForma(pagamentos.get(ordem.id)) : "sem acesso às OS"}
             </ColunaDaLinha>
             <ColunaDaLinha rotulo="Total" largura="w-28 text-right">
               <Valor valor={totalOrdem(ordem.itens ?? [])} />
@@ -348,7 +349,7 @@ export function FichaClientePage() {
       }}
       numerosDeApoio={[
         {
-          rotulo: "Última compra",
+          rotulo: "Última visita",
           valor: resumo.ultimaVisita ? diaBrasileiro(resumo.ultimaVisita) : "—",
           explicacao:
             "O dia mais recente em que ele passou pela loja com uma OS ou uma venda. Visitas são os dias diferentes (duas no mesmo dia contam como uma). Orçamento não conta.",
@@ -364,13 +365,9 @@ export function FichaClientePage() {
               "nenhum cadastrado"
             ) : (
               <span className="mt-1 flex flex-wrap gap-2">
-                {veiculos.map((v) =>
-                  v.placa ? (
-                    <LinkPlaca key={v.id} veiculoId={v.id} placa={v.placa} />
-                  ) : (
-                    <span key={v.id}>sem placa</span>
-                  ),
-                )}
+                {veiculos.map((v) => (
+                  <LinkPlaca key={v.id} veiculoId={v.id} placa={v.placa || "sem placa"} />
+                ))}
               </span>
             ),
         },
@@ -433,7 +430,8 @@ function ColunaDaLinha({ rotulo, largura, children }: { rotulo: string; largura:
   return (
     <div className={`min-w-0 ${largura}`}>
       <span className="block text-meta text-texto-2">{rotulo}</span>
-      <span className="block truncate text-rotulo font-medium text-texto">{children}</span>
+      {/* Quebra em vez de cortar: "Pix + Cartão de crédito · 3x" inteiro. */}
+      <span className="block text-rotulo font-medium break-words text-texto">{children}</span>
     </div>
   );
 }

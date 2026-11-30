@@ -74,6 +74,9 @@ export function ClientesPage() {
   // A ficha do cliente manda abrir a edição (state.editarClienteId); salvar ou
   // cancelar uma edição que veio de lá volta pra ficha.
   const [veioDaFicha, setVeioDaFicha] = useState(false);
+  // Buscando o cliente que a ficha pediu pra editar: a tela espera nele, sem
+  // a lista (um "Novo cliente" clicado no meio seria trocado pela edição).
+  const [abrindoDaFicha, setAbrindoDaFicha] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { confirmar, janela: janelaDeConfirmar } = useConfirmar();
@@ -212,6 +215,7 @@ export function ClientesPage() {
     if (!pedidoDaFicha || pedidoAtendido.current === pedidoDaFicha) return;
     pedidoAtendido.current = pedidoDaFicha;
     navigate(location.pathname, { replace: true, state: null });
+    setAbrindoDaFicha(true);
     listarClientes()
       .then((todos) => {
         const achado = todos.find((c) => c.id === pedidoDaFicha);
@@ -225,7 +229,8 @@ export function ClientesPage() {
       .catch((err) => {
         console.error("Erro ao abrir o cliente pra editar:", err);
         setErro(mensagemDeErro(err));
-      });
+      })
+      .finally(() => setAbrindoDaFicha(false));
   }, [pedidoDaFicha, navigate, location.pathname]);
 
   function fecharFormulario() {
@@ -283,6 +288,14 @@ export function ClientesPage() {
           { rotulo: "Excluir cliente", perigosa: true, aoClicar: () => void handleExcluir(cliente) },
         ]}
       />
+    );
+  }
+
+  if (abrindoDaFicha) {
+    return (
+      <p role="status" className="text-corpo text-texto-2">
+        Abrindo o cadastro do cliente…
+      </p>
     );
   }
 
