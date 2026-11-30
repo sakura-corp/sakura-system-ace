@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { CARTOES_INICIO_PADRAO } from "@/types/configuracao";
 import type {
   CartaoMetrica,
+  ConfiguracaoAtendimento,
   ConfiguracaoFiscalLoja,
   ConfiguracaoGarantia,
   ConfiguracaoPix,
@@ -117,6 +118,46 @@ export async function salvarLinkAvaliacao(lojaId: string, link: string | null): 
   if (error) throw error;
 }
 
+/**
+ * O atendimento e a garantia dos serviços da loja (migration 0094, #1033);
+ * `null` = a loja não informou nada. Lança o erro: quem chama decide (a tela
+ * avisa; o recibo segue sem a linha).
+ */
+export async function buscarConfiguracaoAtendimento(lojaId: string): Promise<ConfiguracaoAtendimento | null> {
+  const { data, error } = await supabase
+    .from("configuracoes_atendimento")
+    .select("loja_id, whatsapp, horario_funcionamento, garantia_servico_dias")
+    .eq("loja_id", lojaId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as ConfiguracaoAtendimento | null) ?? null;
+}
+
+/** Tudo vazio apaga a linha da loja (sem dado = sem linha); senão grava por loja. */
+export async function salvarConfiguracaoAtendimento(
+  lojaId: string,
+  dados: { whatsapp: string | null; horario_funcionamento: string | null; garantia_servico_dias: number | null },
+): Promise<void> {
+  if (dados.whatsapp === null && dados.horario_funcionamento === null && dados.garantia_servico_dias === null) {
+    const { error } = await supabase.from("configuracoes_atendimento").delete().eq("loja_id", lojaId);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase
+    .from("configuracoes_atendimento")
+    .upsert(
+      {
+        loja_id: lojaId,
+        whatsapp: dados.whatsapp,
+        horario_funcionamento: dados.horario_funcionamento,
+        garantia_servico_dias: dados.garantia_servico_dias,
+        atualizado_em: new Date().toISOString(),
+      },
+      { onConflict: "loja_id" },
+    );
+  if (error) throw error;
+}
+
 // As colunas que a tela lê, uma por uma — e NUNCA `select("*")`: a tabela
 // ainda tem a coluna antiga do token da Focus NFe (`focus_nfe_token`). A
 // migration 0070 (parte 2 do TR-04.2) a deixa vazia, mas num banco que ainda
@@ -147,6 +188,9 @@ const COLUNAS_FISCAIS = [
   "competencia_aliquota_confirmada",
   "aliquota_passo_a_passo",
   "percentual_tributos_simples",
+  "percentual_tributos_pecas",
+  "percentual_estimativa_icms_st",
+  "competencia_tributos_confirmada",
   "atualizado_em",
 ].join(",");
 
@@ -231,9 +275,17 @@ export type DadosFiscaisEditaveis = Omit<
   | "atualizado_em"
   | "competencia_aliquota_confirmada"
   | "focus_nfe_configurado"
+  | "competencia_tributos_confirmada"
   | "percentual_tributos_simples"
+  | "percentual_tributos_pecas"
+  | "percentual_estimativa_icms_st"
 > &
-  Partial<Pick<ConfiguracaoFiscalLoja, "percentual_tributos_simples">>;
+  Partial<
+    Pick<
+      ConfiguracaoFiscalLoja,
+      "percentual_tributos_simples" | "percentual_tributos_pecas" | "percentual_estimativa_icms_st"
+    >
+  >;
 
 export async function salvarConfiguracaoFiscal(
   lojaId: string,
@@ -264,6 +316,23 @@ export async function confirmarAliquotaCompetencia(
     {
       loja_id: lojaId,
       competencia_aliquota_confirmada: competencia,
+      atualizado_em: new Date().toISOString(),
+    },
+    { onConflict: "loja_id" },
+  );
+
+  if (error) throw error;
+}
+
+// "Confirmei a alíquota deste mês" dos tributos aproximados (#1040): o mesmo
+// jeito do confirmarAliquotaCompetencia acima (upsert, fora do formulário),
+// pra salvar os dados fiscais num computador não apagar a confirmação feita
+// no outro.
+export async function confirmarTributosDoMes(lojaId: string, competencia: string): Promise<void> {
+  const { error } = await supabase.from("configuracoes_fiscais_loja").upsert(
+    {
+      loja_id: lojaId,
+      competencia_tributos_confirmada: competencia,
       atualizado_em: new Date().toISOString(),
     },
     { onConflict: "loja_id" },

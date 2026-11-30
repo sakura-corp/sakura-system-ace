@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import {
   codigoTributacaoNacional,
   destinatarioIdentificadoNFCe,
   emitirNFCe,
+  emitirNFSe,
+  EsperaVencidaError,
   FocusNfeError,
   montarCorpoNFCe,
   montarCorpoNFSe,
@@ -49,6 +52,9 @@ function configuracaoFiscal(sobrescrever: Partial<ConfiguracaoFiscalLoja> = {}):
     competencia_aliquota_confirmada: null,
     aliquota_passo_a_passo: null,
     percentual_tributos_simples: null,
+    percentual_tributos_pecas: null,
+    percentual_estimativa_icms_st: null,
+    competencia_tributos_confirmada: null,
     atualizado_em: new Date().toISOString(),
     ...sobrescrever,
   };
@@ -616,6 +622,120 @@ describe("emitirNFCe — peça sem NCM", () => {
   });
 });
 
+// Achado na revisão da #1112: o pedido de emissão foi ACEITO, e a consulta
+// seguinte falhou por rede. Antes, o erro subia como um FocusNfeError comum,
+// sem a `ref`, e a tela voltava pro "Confirmar emissão" — clicar de novo dava
+// DUAS notas válidas pra mesma venda. Depois do envio aceito, qualquer falha
+// na consulta tem de virar EsperaVencidaError, com a `ref`.
+describe("emissão aceita e a consulta falha (nota dupla)", () => {
+  const aceito = { data: { ok: true, status: 202, dados: { status: "processando_autorizacao" } }, error: null };
+  const semRede = { data: null, error: new Error("Failed to fetch") };
+  const autorizado = { data: { ok: true, status: 200, dados: { status: "autorizado", numero: "10" } }, error: null };
+
+  beforeEach(() => {
+    invoke.mockReset();
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const dadosNFCe = () => ({
+    ordem: { id: "os-1", numero: 12, status: "faturada" } as OrdemServico,
+    itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+    cliente: null,
+    pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+    configuracaoFiscal: configuracaoFiscal(),
+  });
+
+  const dadosNFSe = (sobrescrever: Partial<ConfiguracaoFiscalLoja> = {}) => ({
+    ordem: { id: "os-1", numero: 12, status: "faturada" } as OrdemServico,
+    discriminacao: "Alinhamento",
+    valorServicos: 100,
+    cliente: clientePessoaFisica(),
+    codigoMunicipioCliente: "3503208",
+    configuracaoFiscal: configuracaoFiscal(sobrescrever),
+  });
+
+  async function falhaComARef(promessa: Promise<unknown>, prefixoRef: RegExp) {
+    const resultado = promessa.then(
+      () => null,
+      (erro: unknown) => erro,
+    );
+    await vi.runAllTimersAsync();
+    const erro = await resultado;
+    expect(erro).toBeInstanceOf(EsperaVencidaError);
+    expect((erro as EsperaVencidaError).ref).toMatch(prefixoRef);
+    expect((erro as Error).message).toMatch(/não emita de novo/);
+  }
+
+  it("NFC-e: a consulta sem internet vira EsperaVencidaError com a ref", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValue(semRede);
+    await falhaComARef(emitirNFCe(dadosNFCe()), /^os12-nfce-\d+$/);
+  });
+
+  it("NFS-e pelo Padrão Nacional (Simples): a consulta sem internet vira EsperaVencidaError com a ref", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValue(semRede);
+    await falhaComARef(emitirNFSe(dadosNFSe()), /^os12-nfsen-\d+$/);
+  });
+
+  it("NFS-e municipal: a consulta sem internet vira EsperaVencidaError com a ref", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValue(semRede);
+    await falhaComARef(
+      emitirNFSe(dadosNFSe({ regime_tributario: "lucro_presumido" })),
+      /^os12-nfse-\d+$/,
+    );
+  });
+
+  it("a consulta que o porteiro recusa também guarda a ref", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValue({
+      data: { ok: false, status: 500, dados: { mensagem: "Erro interno" } },
+      error: null,
+    });
+    await falhaComARef(emitirNFCe(dadosNFCe()), /^os12-nfce-\d+$/);
+  });
+
+  it("sem internet, o aviso não traz o \"tente de novo\" do erro de rede", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValue(semRede);
+    const resultado = emitirNFCe(dadosNFCe()).then(
+      () => null,
+      (erro: unknown) => erro,
+    );
+    await vi.runAllTimersAsync();
+    expect(((await resultado) as Error).message).not.toMatch(/tente de novo|para emitir/);
+  });
+
+  it("recusa do porteiro na consulta não muda esperando: para na hora, com a ref", async () => {
+    const recusa = () => ({
+      data: null,
+      error: new FunctionsHttpError(
+        new Response(JSON.stringify({ erro: "Sem permissão.", motivo: "sem_permissao" }), { status: 403 }),
+      ),
+    });
+    invoke.mockResolvedValueOnce(aceito).mockImplementation(async () => recusa());
+    await falhaComARef(emitirNFCe(dadosNFCe()), /^os12-nfce-\d+$/);
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("uma falha de rede no meio não derruba: a próxima consulta autorizada vale", async () => {
+    invoke.mockResolvedValueOnce(aceito).mockResolvedValueOnce(semRede).mockResolvedValue(autorizado);
+    const promessa = emitirNFCe(dadosNFCe());
+    await vi.runAllTimersAsync();
+    await expect(promessa).resolves.toMatchObject({ status: "autorizado", numero: "10" });
+  });
+
+  it("se o PRÓPRIO envio falha, o erro continua sendo o do envio (nada a conferir)", async () => {
+    invoke.mockResolvedValue(semRede);
+    const promessa = emitirNFCe(dadosNFCe()).then(
+      () => null,
+      (erro: unknown) => erro,
+    );
+    await vi.runAllTimersAsync();
+    const erro = await promessa;
+    expect(erro).toBeInstanceOf(FocusNfeError);
+    expect(erro).not.toBeInstanceOf(EsperaVencidaError);
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+});
+
 // #861: pessoa física sem CPF (ou com CPF pela metade) mandava o nome sem o
 // CPF, e a Focus recusa o `xNome` sozinho antes da SEFAZ ("Expected is one of
 // CNPJ, CPF, idEstrangeiro"). A regra é a do comentário da função: documento
@@ -724,5 +844,226 @@ describe("valorTotalNFCe", () => {
 
   it("desconta o desconto da linha", () => {
     expect(valorTotalNFCe([{ quantidade: 2, precoUnitario: 100, desconto: 15 }])).toBe(185);
+  });
+});
+
+// Tributos aproximados (Lei 12.741/2012, #1040). Alíquotas de teste, nunca as
+// de uma loja de verdade (o repositório é público).
+const LEI = "Alíquota efetiva do Simples Nacional, Lei 12.741/2012.";
+
+describe("tributos aproximados — NFC-e", () => {
+  const dadosNFCe = (sobrescrever: Partial<ConfiguracaoFiscalLoja> = {}) => ({
+    ordem: { numero: 1 } as never,
+    itens: [
+      // CSOSN 500 (com ST): 2 × 250 = 500 → 4% + 3% = R$ 35,00
+      { peca: peca({ id: "p-st", cst_ou_csosn: "500", cfop_padrao: "5405" }), quantidade: 2, precoUnitario: 250, desconto: 0 },
+      // Sem ST, com R$ 10 de desconto: 100 − 10 = 90 → 4% = R$ 3,60
+      { peca: peca({ id: "p-sem" }), quantidade: 1, precoUnitario: 100, desconto: 10 },
+    ],
+    cliente: null,
+    pagamentos: [{ formaPagamento: "dinheiro", valor: 590 }],
+    configuracaoFiscal: configuracaoFiscal(sobrescrever),
+  });
+
+  it("com a alíquota das peças: cada item leva o valor e a nota leva a frase", () => {
+    const corpo = montarCorpoNFCe(
+      dadosNFCe({ percentual_tributos_pecas: 4, percentual_estimativa_icms_st: 3 }),
+    );
+    expect(corpo.items.map((item) => item.valor_total_tributos)).toEqual(["35.00", "3.60"]);
+    // 38,60 ÷ 590 = 6,54%
+    expect(corpo.informacoes_adicionais_contribuinte).toBe(
+      `Tributos aproximados: R$ 38,60 (6,54%), inclui estimativa do ICMS-ST. ${LEI}`,
+    );
+    // O total da nota não muda.
+    expect(corpo.valor_total).toBe("590.00");
+  });
+
+  it("sem estimativa de ST: só a alíquota das peças, e a frase não fala em ST", () => {
+    const corpo = montarCorpoNFCe(dadosNFCe({ percentual_tributos_pecas: 4 }));
+    expect(corpo.items.map((item) => item.valor_total_tributos)).toEqual(["20.00", "3.60"]);
+    expect(corpo.informacoes_adicionais_contribuinte).toBe(`Tributos aproximados: R$ 23,60 (4,00%). ${LEI}`);
+  });
+
+  it("sem a alíquota das peças (vazia ou zero): a nota sai igual a antes", () => {
+    for (const percentual_tributos_pecas of [null, 0]) {
+      const corpo = montarCorpoNFCe(dadosNFCe({ percentual_tributos_pecas, percentual_estimativa_icms_st: 3 }));
+      expect(corpo).not.toHaveProperty("informacoes_adicionais_contribuinte");
+      for (const item of corpo.items) expect(item).not.toHaveProperty("valor_total_tributos");
+    }
+  });
+});
+
+describe("tributos aproximados — NFS-e", () => {
+  const dadosNFSe = (sobrescrever: Partial<ConfiguracaoFiscalLoja> = {}, discriminacao = "Alinhamento\nBalanceamento") => ({
+    ordem: { numero: 1 } as never,
+    discriminacao,
+    valorServicos: 150.000000001,
+    cliente: clientePessoaFisica(),
+    codigoMunicipioCliente: "3503208",
+    configuracaoFiscal: configuracaoFiscal(sobrescrever),
+  });
+  const LINHA = `Tributos aproximados: R$ 9,75 (6,50%). ${LEI}`;
+
+  it("municipal: a frase vai no fim da discriminação, separada por \"; \" (sem quebra de linha); o valor não muda", () => {
+    const corpo = montarCorpoNFSe(dadosNFSe({ percentual_tributos_simples: 6.5 }));
+    expect(corpo.servico.discriminacao).toBe(`Alinhamento; Balanceamento; ${LINHA}`);
+    expect(corpo.servico.valor_servicos).toBe(150);
+  });
+
+  it("nacional: a frase vai no fim da descrição do serviço; o valor e o pTotTribSN não mudam", () => {
+    const corpo = montarCorpoNFSeNacional(dadosNFSe({ percentual_tributos_simples: 6.5 }), {
+      agora: new Date("2026-11-02T13:15:00Z"),
+      numeroDps: 1,
+    });
+    expect(corpo.descricao_servico).toBe(`Alinhamento\nBalanceamento\n${LINHA}`);
+    expect(corpo.valor_servico).toBe(150);
+    expect(corpo.percentual_total_tributos_simples_nacional).toBe(6.5);
+  });
+
+  it("sem a alíquota do serviço: a discriminação sai como veio", () => {
+    expect(montarCorpoNFSe(dadosNFSe()).servico.discriminacao).toBe("Alinhamento; Balanceamento");
+    const nacional = montarCorpoNFSeNacional(dadosNFSe({ percentual_tributos_simples: 0 }), {
+      agora: new Date("2026-11-02T13:15:00Z"),
+      numeroDps: 1,
+    });
+    expect(nacional.descricao_servico).toBe("Alinhamento\nBalanceamento");
+  });
+
+  it("discriminação comprida: corta o resumo, nunca a frase dos tributos (2000 caracteres)", () => {
+    const corpo = montarCorpoNFSeNacional(
+      dadosNFSe({ percentual_tributos_simples: 6.5 }, "Serviço ".repeat(400)),
+      { agora: new Date("2026-11-02T13:15:00Z"), numeroDps: 1 },
+    );
+    expect(corpo.descricao_servico.length).toBeLessThanOrEqual(2000);
+    expect(corpo.descricao_servico.endsWith(`...\n${LINHA}`)).toBe(true);
+  });
+
+  it("municipal com OS muito longa: depois de trocar a quebra de linha por \"; \", continua até 2000", () => {
+    // 400 linhas de 4 caracteres com "\n" dão 1999; com "; " passariam de 2000.
+    const resumo = Array.from({ length: 400 }, () => "Serv").join("\n");
+    const comFrase = montarCorpoNFSe(dadosNFSe({ percentual_tributos_simples: 6.5 }, resumo));
+    expect(comFrase.servico.discriminacao.length).toBeLessThanOrEqual(2000);
+    expect(comFrase.servico.discriminacao.endsWith(`...; ${LINHA}`)).toBe(true);
+    expect(comFrase.servico.discriminacao).not.toContain("\n");
+    const semFrase = montarCorpoNFSe(dadosNFSe({}, resumo));
+    expect(semFrase.servico.discriminacao.length).toBeLessThanOrEqual(2000);
+    expect(semFrase.servico.discriminacao).not.toContain("\n");
+  });
+});
+
+// #1112: a SEFAZ recusou o CNPJ/CPF do destinatário (CNPJ recém-aberto que a
+// base dela ainda não tem). "Emitir sem identificar o cliente" manda a mesma
+// nota sem o destinatário; sem a opção, o corpo é o de sempre.
+describe("emitirNFCe — semDestinatario", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockImplementation(async (_nome: string, { body }: { body: { acao: string } }) => ({
+      data:
+        body.acao === "emitir"
+          ? { ok: true, status: 202, dados: { status: "processando_autorizacao" } }
+          : { ok: true, status: 200, dados: { status: "autorizado", numero: "7" } },
+      error: null,
+    }));
+  });
+
+  const clientePJ = clientePessoaFisica({
+    nome: "Transportes Exemplo Ltda",
+    tipo_pessoa: "juridica",
+    cpf_cnpj: "12.345.678/0001-99",
+  });
+  const dados = (cliente: Cliente | null) => ({
+    ordem: { id: "os-1", numero: 12, status: "faturada" } as OrdemServico,
+    itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+    cliente,
+    pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+    configuracaoFiscal: configuracaoFiscal(),
+  });
+  const corpoEnviado = () =>
+    invoke.mock.calls.find(([, { body }]) => body.acao === "emitir")?.[1].body.corpo;
+
+  it("com semDestinatario: o corpo sai sem CPF, CNPJ, nome e indicador de IE", async () => {
+    await emitirNFCe(dados(clientePJ), { semDestinatario: true });
+    const corpo = corpoEnviado();
+    expect(corpo).not.toHaveProperty("cnpj_destinatario");
+    expect(corpo).not.toHaveProperty("indicador_inscricao_estadual_destinatario");
+    expect(corpo.cpf_destinatario ?? "").toBe("");
+    expect(corpo.nome_destinatario ?? "").toBe("");
+    // O mesmo resultado de montarDestinatarioNFCe(null), o consumidor não identificado.
+    expect(corpo).toMatchObject(montarDestinatarioNFCe(null));
+  });
+
+  it("com semDestinatario, o resto da nota não muda", async () => {
+    await emitirNFCe(dados(clientePJ), { semDestinatario: true });
+    const comOpcao = corpoEnviado();
+    invoke.mockClear();
+    await emitirNFCe(dados(null));
+    const semCliente = corpoEnviado();
+    expect({ ...comOpcao, data_emissao: "" }).toEqual({ ...semCliente, data_emissao: "" });
+  });
+
+  it.each([undefined, {}, { semDestinatario: false }])(
+    "sem a opção (%j): o corpo é idêntico ao de hoje, com o CNPJ do cliente",
+    async (opcoes) => {
+      await emitirNFCe(dados(clientePJ), opcoes);
+      // A hora da emissão é a única coisa que muda de uma chamada pra outra.
+      const enviado = { ...corpoEnviado(), data_emissao: "" };
+      expect(enviado).toEqual({ ...montarCorpoNFCe(dados(clientePJ)), data_emissao: "" });
+      expect(enviado.cnpj_destinatario).toBe("12345678000199");
+      expect(enviado.nome_destinatario).toBe("Transportes Exemplo Ltda");
+    },
+  );
+});
+
+// #1112, teste no PC: a homologação pode não recusar o CNPJ. Só no `npm run dev`
+// (import.meta.env.DEV) e com VITE_SIMULAR_RECUSA_DESTINATARIO=1, a emissão
+// normal devolve a recusa de 17/11 sem pedir nada à Focus; o "Emitir sem
+// identificar o cliente" vai de verdade.
+describe("emitirNFCe — recusa simulada pro teste no PC", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockImplementation(async (_nome: string, { body }: { body: { acao: string } }) => ({
+      data:
+        body.acao === "emitir"
+          ? { ok: true, status: 202, dados: { status: "processando_autorizacao" } }
+          : { ok: true, status: 200, dados: { status: "autorizado", numero: "7" } },
+      error: null,
+    }));
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  const dados = () => ({
+    ordem: { id: "os-1", numero: 12, status: "faturada" } as OrdemServico,
+    itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+    cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-99" }),
+    pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+    configuracaoFiscal: configuracaoFiscal(),
+  });
+
+  it("ligada: a emissão normal volta recusada pelo destinatário, sem chamar a Focus", async () => {
+    vi.stubEnv("VITE_SIMULAR_RECUSA_DESTINATARIO", "1");
+    const resposta = await emitirNFCe(dados());
+    expect(resposta.status).toBe("erro_autorizacao");
+    expect(resposta.mensagem_sefaz).toMatch(/destinatário não cadastrado/);
+    expect(resposta.ref).toMatch(/^os12-nfce-\d+$/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("ligada: o 'sem identificar o cliente' emite de verdade", async () => {
+    vi.stubEnv("VITE_SIMULAR_RECUSA_DESTINATARIO", "1");
+    const resposta = await emitirNFCe(dados(), { semDestinatario: true });
+    expect(resposta.status).toBe("autorizado");
+    expect(invoke).toHaveBeenCalled();
+  });
+
+  it("ligada, mas fora do npm run dev (programa instalado): não simula", async () => {
+    vi.stubEnv("VITE_SIMULAR_RECUSA_DESTINATARIO", "1");
+    vi.stubEnv("DEV", false);
+    const resposta = await emitirNFCe(dados());
+    expect(resposta.status).toBe("autorizado");
+  });
+
+  it("desligada: emite normal", async () => {
+    const resposta = await emitirNFCe(dados());
+    expect(resposta.status).toBe("autorizado");
   });
 });

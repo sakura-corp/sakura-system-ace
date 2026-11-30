@@ -25,7 +25,8 @@ vi.mock("@/lib/ordensServico", () => ({
   registrarVendaBalcao: vi.fn(),
   VendaSemFaturamentoError: class extends Error {},
 }));
-vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A tela ouve a rede pelo `useConexao` (#1017): o banco de mentira avisa nada.
+vi.mock("@/lib/supabase", () => ({ supabase: {}, aoMudarARede: () => () => {} }));
 vi.mock("@/lib/clientes", () => ({
   listarClientesParaEscolha: async () => [],
   cadastrarClienteRapido: vi.fn(),
@@ -136,7 +137,7 @@ describe("OrdensServicoPage — carga velha que chega depois da nova (#903)", ()
 
     lojaAtual = { id: "loja-b", nome: "Loja B" };
     rerender();
-    const linha = (await screen.findByText("Cliente X")).closest("tr") as HTMLElement;
+    const linha = (await screen.findByText("Cliente X")).closest("li") as HTMLElement;
     expect(await within(linha).findByText(/70,00/)).toBeInTheDocument();
 
     await act(async () => {
@@ -144,7 +145,7 @@ describe("OrdensServicoPage — carga velha que chega depois da nova (#903)", ()
       await custoVelho.promessa;
     });
 
-    const linhaDepois = screen.getByText("Cliente X").closest("tr") as HTMLElement;
+    const linhaDepois = screen.getByText("Cliente X").closest("li") as HTMLElement;
     expect(within(linhaDepois).queryByText(TEXTO_CUSTO_NAO_INFORMADO)).not.toBeInTheDocument();
     expect(within(linhaDepois).getByText(/70,00/)).toBeInTheDocument();
   });

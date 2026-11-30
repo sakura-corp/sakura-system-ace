@@ -1,5 +1,6 @@
 import type { TipoVeiculo } from "@/types/cliente";
 import type { MotivoRecusa } from "@/schemas/orcamento";
+import type { OrigemCliente } from "@/schemas/origemCliente";
 import { somarValoresLiquidos } from "@/schemas/valorItem";
 
 /**
@@ -56,6 +57,46 @@ export type NovoItemOS = Omit<ItemOS, "id" | "ordem_servico_id" | "tecnico">;
 // comparar com o valor antigo pra acertar a diferença.
 export type PatchItemOS = NovoItemOS;
 
+export type ItemDaTrocaGravado = Pick<
+  ItemOS,
+  | "id"
+  | "tipo"
+  | "peca_id"
+  | "servico_id"
+  | "tecnico_id"
+  | "descricao"
+  | "quantidade"
+  | "preco_unitario"
+  | "desconto"
+>;
+
+/** O que cada linha do histórico da OS registra (coluna `tipo`, migration 0091). */
+export type TipoDoHistoricoOS = "troca" | "reabertura" | "correcao_valor";
+
+/**
+ * Uma linha do histórico da OS: troca de peça/serviço feita depois de faturar
+ * (#1145, migration 0087), reabertura de orçamento recusado (#1181) ou
+ * correção de valor (#1182).
+ */
+export interface TrocaDeOsFaturada {
+  id: string;
+  tipo: TipoDoHistoricoOS;
+  operador_nome: string | null;
+  motivo: string;
+  /** Os itens como estavam e como ficaram (com id, peça, serviço, quantidade, preço e desconto). */
+  itens_antes: ItemDaTrocaGravado[];
+  itens_depois: ItemDaTrocaGravado[];
+  total: number;
+  /**
+   * A correção de valor (#1182, migration 0092): o total antes e depois e
+   * como a diferença foi acertada. Nulos nas trocas de total igual antigas.
+   */
+  total_antes?: number | null;
+  total_depois?: number | null;
+  acerto?: "conta_aberta" | "pago_agora" | "a_receber" | "devolvido" | null;
+  criado_em: string;
+}
+
 export interface OrdemServico {
   id: string;
   /**
@@ -106,6 +147,13 @@ export interface OrdemServico {
    * aprovação, o banco guarda aqui a data antiga e põe a da aprovação em
    * `data_abertura`. */
   orcado_em?: string | null;
+  /**
+   * "De onde veio" DESTA vez (#1021, migration 0093) — na OS, no orçamento e
+   * na venda de balcão. Opcionais: banco anterior à 0093 não tem as colunas.
+   * Nulo = "Não informado".
+   */
+  origem?: OrigemCliente | null;
+  origem_detalhe?: string | null;
 }
 
 /** Guarda de tipo: a ordem já tem número de OS (não é orçamento). */
@@ -168,6 +216,9 @@ export interface NovaOrdemServico {
    */
   tipo?: TipoOrdem;
   status?: StatusOS;
+  /** "De onde veio" (#1021). Opcionais aqui: quem não manda grava nulo. */
+  origem?: OrigemCliente | null;
+  origem_detalhe?: string | null;
 }
 
 export type PatchOrdemServico = Partial<
@@ -180,6 +231,8 @@ export type PatchOrdemServico = Partial<
     | "vendedor_id"
     | "status"
     | "validade"
+    | "origem"
+    | "origem_detalhe"
   >
 >;
 

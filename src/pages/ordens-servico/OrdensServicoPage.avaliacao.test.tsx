@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
+import { vigiarFormDentroDeForm } from "@/testes/semFormDentroDeForm";
 import { CLIENTE_CONSUMIDOR_ID } from "@/types/cliente";
 import type { Operador } from "@/types/operador";
 
@@ -49,7 +50,8 @@ vi.mock("@/lib/ordensServico", () => ({
   registrarVendaBalcao: vi.fn(),
   VendaSemFaturamentoError: class extends Error {},
 }));
-vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A tela ouve a rede pelo `useConexao` (#1017): o banco de mentira avisa nada.
+vi.mock("@/lib/supabase", () => ({ supabase: {}, aoMudarARede: () => () => {} }));
 vi.mock("@/lib/caixa", () => ({ buscarCustoDasOrdens: async () => new Map() }));
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
@@ -90,6 +92,8 @@ function montar() {
 }
 
 afterEach(cleanup);
+// A trava de <form> dentro de <form> (#1130): este arquivo não usa o @/testes/tela.
+vigiarFormDentroDeForm();
 
 beforeEach(() => {
   localStorage.clear();

@@ -2,7 +2,13 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { dataHoraLocalComFuso, diaLocal, hojeLocal } from "./datas";
 import { supabase } from "./supabase";
 import { arredondarCentavo as arredondar } from "@/schemas/dinheiro";
+import { discriminacaoComTributos } from "@/schemas/discriminacaoNFSe";
 import { cfopSoNumeros } from "@/schemas/tributacao";
+import {
+  textoTributosAproximados,
+  tributosDasPecas,
+  tributosDoServico,
+} from "@/schemas/tributosAproximados";
 import { valorLiquidoDoItem } from "@/schemas/valorItem";
 import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 import type { Cliente } from "@/types/cliente";
@@ -188,6 +194,11 @@ export class EsperaVencidaError extends FocusNfeError {
 // nota continua processando do lado deles; dá pra consultar de novo depois).
 // A prefeitura costuma ser mais lenta que a SEFAZ (em 01/10/2026 a NFS-e
 // passou dos 30s e saiu autorizada logo depois), por isso espera o dobro.
+//
+// Só é chamada DEPOIS de o envio ter sido aceito. Daí em diante, consulta que
+// falha (sem internet, porteiro fora do ar) não quer dizer que a nota não
+// saiu: tenta de novo na próxima volta e, se não der, sai com a `ref` — nunca
+// com um erro comum, que devolveria a tela pro "Confirmar emissão" (#1112).
 async function aguardarAutorizacao(
   consultar: () => Promise<RespostaFocusNfe>,
   ref: string,
@@ -195,17 +206,32 @@ async function aguardarAutorizacao(
   tentativas: number,
 ): Promise<RespostaFocusNfe> {
   const intervaloMs = 3000;
+  let ultimaFalha: unknown = null;
   for (let i = 0; i < tentativas; i++) {
-    const resposta = await consultar();
-    if (resposta.status !== "processando_autorizacao") return resposta;
-    await aguardar(intervaloMs);
+    try {
+      const resposta = await consultar();
+      if (resposta.status !== "processando_autorizacao") return resposta;
+      ultimaFalha = null;
+    } catch (erro) {
+      ultimaFalha = erro;
+      // O porteiro RECUSOU (sem permissão, por exemplo): esperar não muda
+      // nada. Sai já, mas ainda com a `ref`, pra conferir depois.
+      if (motivoDaRecusa(erro)) break;
+    }
+    if (i < tentativas - 1) await aguardar(intervaloMs);
   }
   // A `ref` precisa ir junto. Sem ela, o caminho natural seria clicar em
   // "emitir" de novo e acabar com DUAS notas fiscais válidas pra mesma venda.
+  // A mensagem da falha não vai junto: a de rede diz "tente de novo", e aqui
+  // isso seria lido como "emita de novo".
+  const motivo = ultimaFalha
+    ? "Não consegui conferir se a nota saiu (a internet ou o servidor falhou). A nota já foi " +
+      "enviada e pode sair autorizada"
+    : `${quemAutoriza} está demorando mais que o normal pra responder. A nota já foi enviada e ` +
+      "deve sair autorizada em instantes";
   throw new EsperaVencidaError(
-    `${quemAutoriza} está demorando mais que o normal pra responder. A nota já foi enviada e ` +
-      'deve sair autorizada em instantes — não emita de novo. Espere um pouco e clique em ' +
-      '"Conferir de novo": quando ela sair, o sistema registra aqui.',
+    `${motivo} — não emita de novo. Espere um pouco e clique em "Conferir de novo": quando ` +
+      "ela sair, o sistema registra aqui.",
     ref,
   );
 }
@@ -439,6 +465,17 @@ export function montarCorpoNFCe({
     const aliquota = item.peca.aliquota_icms ?? 0;
     return aliquota > 0 ? soma + (valorLiquidoItem(item) * aliquota) / 100 : soma;
   }, 0);
+  // Tributos aproximados (Lei 12.741/2012, #1040): com a alíquota das peças
+  // da loja do Simples, cada item leva o seu valor e a nota leva a frase. A
+  // peça com CSOSN 500 (ICMS-ST) soma a estimativa do ST. Sem a alíquota,
+  // nenhum dos dois campos vai e o corpo fica igual ao de antes.
+  const tributos = tributosDasPecas(
+    itens.map((item) => ({
+      valor: valorLiquidoItem(item),
+      temST: (item.peca.cst_ou_csosn ?? "").trim() === "500",
+    })),
+    configuracaoFiscal,
+  );
 
   return {
     natureza_operacao: "VENDA AO CONSUMIDOR",
@@ -449,6 +486,14 @@ export function montarCorpoNFCe({
     finalidade_emissao: "1",
     cnpj_emitente: (configuracaoFiscal.cnpj ?? "").replace(/\D/g, ""),
     ...montarDestinatarioNFCe(cliente),
+    ...(tributos
+      ? {
+          informacoes_adicionais_contribuinte: textoTributosAproximados(tributos),
+          // O total (vTotTrib dos totais) tem que ser a soma dos itens, senão a
+          // SEFAZ recusa; `tributos.total` já é a soma das linhas arredondadas.
+          valor_total_tributos: formatarValor(tributos.total),
+        }
+      : {}),
     valor_produtos: formatarValor(valorProdutos),
     valor_desconto: "0.00",
     valor_total: formatarValor(valorProdutos),
@@ -459,7 +504,10 @@ export function montarCorpoNFCe({
     forma_pagamento: "0",
     icms_valor_total: formatarValor(valorIcmsTotal),
     modalidade_frete: "9",
-    items: itens.map((item, indice) => montarItemNFCe(item, indice + 1)),
+    items: itens.map((item, indice) => ({
+      ...montarItemNFCe(item, indice + 1),
+      ...(tributos ? { valor_total_tributos: formatarValor(tributos.linhas[indice]) } : {}),
+    })),
     formas_pagamento: pagamentos.map(
       (pagamento): FormaPagamentoNFCe => ({
         forma_pagamento: codigoFormaPagamentoSefaz(pagamento.formaPagamento),
@@ -472,7 +520,20 @@ export function montarCorpoNFCe({
 const MENSAGEM_SEM_TOKEN =
   "Token do Focus NFe não configurado — cadastre em Configurações → Dados fiscais da loja.";
 
-export async function emitirNFCe(dados: DadosEmissaoNFCe): Promise<RespostaFocusNfe> {
+export interface OpcoesEmissaoNFCe {
+  /**
+   * Emite como "consumidor não identificado", mesmo com o cliente tendo CPF ou
+   * CNPJ no cadastro (#1112): é o "Emitir sem identificar o cliente" da tela,
+   * depois que a SEFAZ recusou o documento do destinatário (ex.: CNPJ
+   * recém-aberto que a base dela ainda não tem). Sem a opção, nada muda.
+   */
+  semDestinatario?: boolean;
+}
+
+export async function emitirNFCe(
+  dados: DadosEmissaoNFCe,
+  opcoes: OpcoesEmissaoNFCe = {},
+): Promise<RespostaFocusNfe> {
   const { configuracaoFiscal, ordem } = dados;
   const numero = numeroParaNota(ordem);
   if (!configuracaoFiscal.focus_nfe_configurado) throw new FocusNfeError(MENSAGEM_SEM_TOKEN);
@@ -487,7 +548,11 @@ export async function emitirNFCe(dados: DadosEmissaoNFCe): Promise<RespostaFocus
 
   const lojaId = configuracaoFiscal.loja_id;
   const ref = montarRefNota(numero, "nfce");
-  const corpo = montarCorpoNFCe(dados);
+  // Sem destinatário = o mesmo corpo de `montarDestinatarioNFCe(null)`: só o
+  // cliente sai da nota; itens, pagamentos e totais são os mesmos.
+  const corpo = montarCorpoNFCe(opcoes.semDestinatario ? { ...dados, cliente: null } : dados);
+
+  if (!opcoes.semDestinatario && simularRecusaDoDestinatario()) return recusaSimulada(ref, corpo);
 
   await chamarFocusNfe<RespostaFocusNfe>(lojaId, { acao: "emitir", tipo: "nfce", ref, corpo });
 
@@ -501,6 +566,26 @@ export async function emitirNFCe(dados: DadosEmissaoNFCe): Promise<RespostaFocus
   // e ela é daqui, não da Focus NFe: garante que ela vá junto mesmo se a
   // resposta não a repetir.
   return { ...resposta, ref: resposta.ref ?? ref };
+}
+
+// Teste no PC da #1112: a homologação pode não recusar CNPJ nenhum. Com
+// `VITE_SIMULAR_RECUSA_DESTINATARIO=1 npm run dev`, a emissão normal devolve a
+// recusa de 17/11 sem pedir nada à Focus (o "Emitir sem identificar o
+// cliente" vai de verdade). `import.meta.env.DEV` é falso no programa
+// instalado: lá isto nunca liga, nem com a variável.
+function simularRecusaDoDestinatario(): boolean {
+  return Boolean(import.meta.env.DEV) && (import.meta.env.VITE_SIMULAR_RECUSA_DESTINATARIO || "") === "1";
+}
+
+function recusaSimulada(ref: string, corpo: NFCeCorpo): RespostaFocusNfe {
+  const documento = corpo.cnpj_destinatario
+    ? `CNPJ ${corpo.cnpj_destinatario}`
+    : `CPF ${corpo.cpf_destinatario || ""}`.trim();
+  return {
+    ref,
+    status: "erro_autorizacao",
+    mensagem_sefaz: `Rejeição: ${documento} do destinatário não cadastrado na Receita Federal`,
+  };
 }
 
 export async function consultarNFCe(ref: string, lojaId: string): Promise<RespostaFocusNfe> {
@@ -531,6 +616,26 @@ export interface DadosEmissaoNFSe {
   // EmitirNotaFiscalModal.tsx).
   codigoMunicipioCliente: string;
   configuracaoFiscal: ConfiguracaoFiscalLoja;
+}
+
+// A discriminação da NFS-e com a frase dos tributos aproximados no fim, numa
+// linha nova (Lei 12.741/2012, #1040), quando a loja do Simples informa a
+// alíquota do serviço. A base é o valor dos serviços da nota, que não muda.
+// Não achamos na doc da Focus (fora do alcance na hora) um campo de
+// informações complementares da NFS-e: por isso a frase vai na discriminação.
+// Se passar de 2000 caracteres, corta o resumo, nunca a frase.
+function discriminacaoDaNota(
+  discriminacao: string,
+  valorServicos: number,
+  configuracaoFiscal: ConfiguracaoFiscalLoja,
+  separador = "\n",
+): string {
+  const tributos = tributosDoServico(arredondar(valorServicos), configuracaoFiscal);
+  return discriminacaoComTributos(
+    discriminacao,
+    tributos && textoTributosAproximados(tributos),
+    separador,
+  );
 }
 
 export function montarCorpoNFSe({
@@ -572,7 +677,10 @@ export function montarCorpoNFSe({
       // corpo é texto com 2 casas), e soma de item em ponto flutuante pode
       // produzir coisa como 90.00000000000001 — que viraria isso no XML.
       aliquota: arredondar(configuracaoFiscal.aliquota_iss ?? 0),
-      discriminacao,
+      // No caminho municipal (ABRASF) cada prefeitura tem o seu marcador de
+      // linha, e a quebra de linha comum pode ser recusada ou sair embolada:
+      // aqui as linhas vão separadas por "; ", como era antes do #1040.
+      discriminacao: discriminacaoDaNota(discriminacao, valorServicos, configuracaoFiscal, "; "),
       iss_retido: "false",
       item_lista_servico: configuracaoFiscal.item_lista_servico || "14.01",
       codigo_tributario_municipio: configuracaoFiscal.codigo_tributario_municipio ?? undefined,
@@ -665,7 +773,7 @@ export function montarCorpoNFSeNacional(
     // O serviço é feito na loja.
     codigo_municipio_prestacao: municipio,
     codigo_tributacao_nacional_iss: codigoTributacaoNacional(configuracaoFiscal.item_lista_servico || "14.01"),
-    descricao_servico: discriminacao,
+    descricao_servico: discriminacaoDaNota(discriminacao, valorServicos, configuracaoFiscal),
     valor_servico: arredondar(valorServicos),
     tributacao_iss: 1, // 1 = operação tributável
     tipo_retencao_iss: 1, // 1 = não retido

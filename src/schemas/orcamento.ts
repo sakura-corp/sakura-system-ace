@@ -35,7 +35,7 @@ export function baixaEstoqueAoLancarItem(status: StatusOS): boolean {
   return contaNosNumeros({ status });
 }
 
-/** Só orçamento aberto pode ser aprovado (recusado é o fim da linha). */
+/** Só orçamento aberto pode ser aprovado (o recusado precisa ser reaberto antes). */
 export function podeAprovar(ordem: { status: StatusOS }): boolean {
   return ordem.status === "orcamento";
 }
@@ -51,15 +51,72 @@ export const STATUS_AO_APROVAR = "em_andamento" as const satisfies StatusOS;
 /**
  * Dá pra ir de `de` pra `para`?
  *   • orçamento → em andamento (aprovado) ou recusado;
- *   • recusado → nada (é o fim);
+ *   • recusado → só orçamento aberto, pelo "Reabrir" (#1181; no banco, só
+ *     pela função `reabrir_orcamento`, migration 0091). Nunca vira OS direto:
+ *     a aprovação é sempre a partir do orçamento aberto;
  *   • OS → nunca volta a orçamento (já tem número de OS, e o banco também
  *     proíbe: `ck_ordens_servico_numero_orcamento`);
  *   • entre os status de OS, nada muda nesta tarefa.
  */
 export function transicaoPermitida(de: StatusOS, para: StatusOS): boolean {
   if (de === "orcamento") return para === STATUS_AO_APROVAR || para === "recusado";
-  if (de === "recusado") return false;
+  if (de === "recusado") return para === "orcamento";
   return contaNosNumeros({ status: para });
+}
+
+/** Só o orçamento recusado pode ser reaberto (#1181). OS aprovada nunca volta. */
+export function podeReabrir(ordem: { status: StatusOS }): boolean {
+  return ordem.status === "recusado";
+}
+
+/** Por que o orçamento está sendo reaberto (obrigatório, um clique). */
+export const MOTIVOS_REABERTURA = ["cliente_voltou", "engano", "outro"] as const;
+export type MotivoReabertura = (typeof MOTIVOS_REABERTURA)[number];
+
+export const MOTIVO_REABERTURA_LABEL: Record<MotivoReabertura, string> = {
+  cliente_voltou: "Cliente voltou e aceitou",
+  engano: "Recusado por engano",
+  outro: "Outro",
+};
+
+/** O mínimo do motivo digitado no "Outro" (o mesmo check do histórico, 0087). */
+const MINIMO_DO_MOTIVO = 3;
+
+/**
+ * O texto que vai pro histórico da OS: o motivo e a recusa antiga, que o
+ * banco apaga da OS ao reabrir ("Cliente voltou e aceitou (tinha sido
+ * recusado em 23/11, motivo: Preço)"). O dia sai no relógio da loja
+ * (`diaLocal`): o banco não sabe o fuso.
+ */
+export function textoDaReabertura(
+  motivo: MotivoReabertura,
+  outroTexto: string,
+  recusa: { recusado_em?: string | null; motivo_recusa?: MotivoRecusa | null },
+): string {
+  const principal = motivo === "outro" ? outroTexto.trim() : MOTIVO_REABERTURA_LABEL[motivo];
+  const quando = recusa.recusado_em ? ` em ${diaBrasileiro(diaLocal(recusa.recusado_em)).slice(0, 5)}` : "";
+  const porque = recusa.motivo_recusa
+    ? `motivo: ${MOTIVO_RECUSA_LABEL[recusa.motivo_recusa]}`
+    : "sem motivo";
+  return `${principal} (tinha sido recusado${quando}, ${porque})`;
+}
+
+/**
+ * O que falta na janela de reabrir, ou `null` se dá pra mandar. A validade
+ * nova não pode ser vazia nem antes de hoje (dia de calendário).
+ */
+export function erroDaReabertura(
+  motivo: MotivoReabertura,
+  outroTexto: string,
+  validade: string,
+  hoje: string = hojeLocal(),
+): string | null {
+  if (motivo === "outro" && outroTexto.trim().length < MINIMO_DO_MOTIVO) {
+    return "Escreva o motivo da reabertura (pelo menos 3 letras).";
+  }
+  if (!validade) return "Escolha a nova validade do orçamento.";
+  if (validade < hoje) return "A nova validade não pode ser antes de hoje.";
+  return null;
 }
 
 /** Quantos dias o orçamento vale, se ninguém mudar (pedido da tarefa #379). */
@@ -138,7 +195,10 @@ export function valoresMensagemOrcamento(
 /**
  * Peça avulsa: digitada no orçamento sem escolher do cadastro (`peca_id`
  * nulo). Não mexe no estoque e não sai em NFC-e (não tem NCM) até ganhar um
- * cadastro. Só o orçamento cria; uma OS aprovada com "sem cadastro" mantém.
+ * cadastro. Só o orçamento cria. Desde a #1128 o orçamento só vira OS com
+ * cada peça avulsa ligada ao cadastro; OS antigas, aprovadas quando ainda
+ * existia "seguir sem cadastro", podem ter peça avulsa (a janela da nota
+ * cadastra).
  */
 export function ehPecaAvulsa(item: Pick<ItemOS, "tipo" | "peca_id">): boolean {
   return item.tipo === "peca" && !item.peca_id;
@@ -149,22 +209,22 @@ export function pecasAvulsas<T extends Pick<ItemOS, "tipo" | "peca_id">>(itens: 
 }
 
 /**
- * O que fazer com cada peça avulsa ao aprovar o orçamento:
+ * O que fazer com cada peça avulsa ao aprovar o orçamento (que é o mesmo
+ * passo de virar OS):
  *   • "existente": é uma peça que já está no cadastro → o item passa a
  *     apontar pra ela e baixa estoque;
  *   • "cadastrar": a tela cadastrou a peça na hora (`pecaId` é o da nova) →
- *     idem;
- *   • "sem_cadastro": fica avulsa, sem estoque (e sem NFC-e até cadastrar).
+ *     idem.
+ * Não existe mais "seguir sem cadastro" (#1128): peça sem cadastro não tem
+ * NCM, e a OS só descobria isso na hora da NFC-e, já faturada.
  */
 export type CaminhoAvulsa =
   | { caminho: "existente"; pecaId: string }
-  | { caminho: "cadastrar"; pecaId: string }
-  | { caminho: "sem_cadastro" };
+  | { caminho: "cadastrar"; pecaId: string };
 
-/** O caminho está completo? "existente"/"cadastrar" só valem com a peça escolhida. */
+/** O caminho está completo? Só vale com a peça escolhida (ou cadastrada). */
 function caminhoCompleto(escolha: CaminhoAvulsa | undefined): boolean {
   if (!escolha) return false;
-  if (escolha.caminho === "sem_cadastro") return true;
   return escolha.pecaId.trim() !== "";
 }
 
@@ -181,8 +241,8 @@ export function pendenciasDaAprovacao<T extends Pick<ItemOS, "id" | "tipo" | "pe
 
 /**
  * Os itens que ganham `peca_id` na aprovação ("existente" e "cadastrar"),
- * pra `aprovarOrcamento` gravar antes de baixar o estoque. "Sem cadastro"
- * não vincula, e escolha pra item que não é avulso é ignorada.
+ * pra `aprovarOrcamento` gravar antes de baixar o estoque. Escolha pra item
+ * que não é avulso é ignorada.
  */
 export function vinculosDaAprovacao(
   itens: readonly Pick<ItemOS, "id" | "tipo" | "peca_id">[],
@@ -190,7 +250,7 @@ export function vinculosDaAprovacao(
 ): { itemId: string; pecaId: string }[] {
   return pecasAvulsas(itens).flatMap((item) => {
     const escolha = escolhas.get(item.id);
-    if (!escolha || escolha.caminho === "sem_cadastro" || !caminhoCompleto(escolha)) return [];
+    if (!escolha || !caminhoCompleto(escolha)) return [];
     return [{ itemId: item.id, pecaId: escolha.pecaId }];
   });
 }

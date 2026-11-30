@@ -39,18 +39,18 @@ na frente de qualquer outra deste arquivo:
 - **Escopo**: os três (Gustavo, Lázaro e Tiago), **o programa das lojas**, com o mesmo acesso,
   sempre contra o **Supabase de teste**, nunca o de uma loja (decidido em 19/10/2026; antes o
   Gustavo era só o painel). Mudar isso é com a Sofia, e esta linha muda.
-- **Trabalha em branch e abre PR, mas nunca mescla.** Pede a revisão da Sofia no PR e para ali. A
-  `main` nem aceita sem a aprovação dela (ruleset `main protegida`). **Antes de pedir**, roda o
-  `/code-review` na própria sessão e cola o resumo no PR (27/10: a revisão gasta a cota de quem fez,
-  não a dela).
+- **Trabalha em branch e abre PR, mas nunca mescla.** Toda PR precisa da aprovação da
+  Sofia; revisão de colega não é exigida, só reserva quando ela estiver sem tokens (#1161; regra única:
+  `docs/revisao-cruzada.md`). **Antes de
+  pedir**, roda o `/code-review` e cola o resumo no PR (a revisão gasta a cota de quem fez).
 - **O Tiago tem três funções a mais** (Sofia, 27/10/2026; detalhe em `docs/equipe.md`, "As funções
   do Tiago"): **escreve o rascunho das tarefas** (etiqueta `rascunho`; ela aprova); **lidera o
   escritório** (o repositório privado `sakura-corp/escritorio`); e **o plantão**: quando a Sofia
   avisar que a cota dela acabou, mescla PR **só de documentação**, com o CI verde, a
-  revisão colada e a aprovação de outro da equipe. Programa das lojas, banco e publicar, nunca.
+  revisão do Claude colada. Programa das lojas, banco e publicar, nunca.
 - **Não publica, não libera e não mexe em banco.** Não dispara o Release, o "Liberar versão" nem o
-  "Atualizar o banco". Não roda SQL nem migration em Supabase nenhum, nem no de teste. Migration
-  nova pode ser escrita num PR, mas quem aplica é ela.
+  "Atualizar o banco". Não roda SQL nem migration em Supabase de loja, produção **nem no de teste**:
+  migration nova vai no PR e a Sofia aplica (regra única: `docs/supabase-de-teste.md`, "Quem aplica migration").
 - **Não mexe em versão publicada, tag, senha (secret), cofre (environment), regra do repositório
   (ruleset) nem configuração**, nem por um workflow novo ou modificado.
 - **Não substitui o "Onde parou"**, que é da Sofia. O andamento vai na descrição do PR (o do
@@ -132,7 +132,7 @@ Focus NFe. Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em
 ## 3. Regras que valem em toda sessão (o resto está em `docs/decisoes.md` e `docs/estrutura.md`)
 
 - **Git**: branch de trabalho → PR → **mesclar direto na `main`**, sem esperar aprovação (até existir
-  uma v1.0). **Só quando quem trabalha é a Sofia** (seção 0); os outros abrem o PR e param. Depois, dizer a ela em português simples o que mudou e o que ela precisa fazer.
+  uma v1.0). **Só quando quem trabalha é a Sofia** (seção 0) **ou sessão com ordem escrita dela** (frase "Quem mescla" do `CLAUDE.md`); os outros abrem o PR e param. Depois, dizer a ela em português simples o que mudou e o que ela precisa fazer.
 - **Migration nova**: idempotente (dropar o nome **final** do objeto antes de criar); termina com
   `insert into schema_versao (versao) values (N) on conflict do nothing;`; sobe
   `VERSAO_ESQUEMA_ESPERADA`; rodar `npm run gerar-instalacao`; ganha um
@@ -166,9 +166,9 @@ Focus NFe. Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 17/11/2026: visual novo, a leva inteira (#990) na `main`
-- **Na `main`** (nada publicado além da 0.9.58): as tarefas 1 a 15 (com Configurações #1062 e Relações #1076), a faxina (#1078: saem os nomes de cor antigos; as caixas de aviso viram a peça `Aviso`) e as sugestões (#1080: `Abas`, Combobox no campo novo, botão `perigo`, Dica abaixo da barra, peças sem uso apagadas). Mesclados pela ordem dela de 17/11 ("uma versão só, depois de Relações").
-- **Próximo**: publicar a versão do visual novo inteiro, quando ela pedir (canal de teste, depois o "Liberar").
-- **Com a Sofia**: as 26 sugestões que mexem em costume, conta ou banco, cada uma com a recomendação (#1079, `sofia`); no fim de semana, as telas novas e o faturar com um login de verdade; no Windows 11, a barra da janela e o ícone.
-- **Pontas soltas**: `StatusOrdemBadge` e `STATUS_COR` saem depois do #1038; as cenas do catálogo sem Diagnóstico, Pix, WhatsApp e Cartões do Início; as peças que ainda moram nas telas (`AvisoDeSalvo`, `BotaoDeLista`, `SecaoDeConfiguracao`, `SeloDoVencimento`, `Segmentos`, o cartão pequeno do Caixa).
-- **Atenção**: em 1024 com o menu aberto, a tabela das OS ainda rola de lado (item 24 da #1079).
+### 25/11/2026: os 3 socorros da OS na loja (v0.9.61 liberada)
+- **Liberada pras lojas a v0.9.61** (25/11): busca pela medida do pneu (#1183), reabrir orçamento recusado (#1188, 0091), corrigir valor de OS ou venda faturada com a diferença no Caixa de hoje (#1192, 0092), serviço que não some na busca (#1189). Bancos das lojas e o `ssace-teste` na 0092.
+- **Regra da correção** (`docs/decisoes.md`): desce mais do que falta receber → abate e devolve o excesso numa correção só; a diferença entra no Caixa Diário com lucro e custo zero.
+- **Andando**: #1190 (fechar a OS passo a passo) traz a `main` e acerta a junção com a #1182, depois teste no programa; #1171 e #1174 renumeram pra 0093 e 0094 (#1185).
+- **Próximo**: #1195 (detalhes da correção: taxa no cartão, Receber com trava, textos); #1191 (3 detalhes de tela, leva 8); #1184 (comissão da diferença); #1186 (busca do topo pela medida).
+- **Com a Sofia**: conferir na loja, com o dono, uma correção numa OS sem nota e o Caixa do dia; aplicar a 0093 e a 0094 quando os PRs ficarem prontos. Seguem abertas a #1161 e a #1079.

@@ -14,6 +14,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
+import { vigiarFormDentroDeForm } from "@/testes/semFormDentroDeForm";
 import type { Operador } from "@/types/operador";
 
 const faturarOrdem = vi.fn();
@@ -57,7 +58,8 @@ vi.mock("@/lib/ordensServico", () => ({
   OrdemMudouError: class OrdemMudouError extends Error {},
 }));
 vi.mock("@/lib/avisoQueSome", () => ({ avisar: (texto: string) => avisar(texto) }));
-vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A tela ouve a rede pelo `useConexao` (#1017): o banco de mentira avisa nada.
+vi.mock("@/lib/supabase", () => ({ supabase: {}, aoMudarARede: () => () => {} }));
 vi.mock("@/lib/caixa", () => ({ buscarCustoDasOrdens: async () => new Map() }));
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
@@ -97,10 +99,11 @@ vi.mock("@/contexts/AuthContext", () => ({
 const { OrdensServicoPage } = await import("./OrdensServicoPage");
 
 afterEach(cleanup);
+// A trava de <form> dentro de <form> (#1130): este arquivo não usa o @/testes/tela.
+vigiarFormDentroDeForm();
 beforeEach(() => {
   faturarOrdem.mockReset();
   avisar.mockReset();
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 
 /** Abre a janela pela linha e preenche metade no Pix, metade no cartão em 3x. */
@@ -111,7 +114,7 @@ async function faturarMetadePixMetadeCartao3x() {
       <OrdensServicoPage />
     </MemoryRouter>,
   );
-  await user.click(await screen.findByRole("button", { name: "Faturar" }));
+  await user.click(await screen.findByRole("button", { name: /^Faturar — / }));
   const janela = screen.getByRole("dialog", { name: "Faturar OS 148" });
   await user.click(within(janela).getByRole("checkbox", { name: /Dividir em mais de uma forma/ }));
   await user.clear(within(janela).getByRole("spinbutton", { name: "Valor da forma 1" }));
@@ -125,30 +128,44 @@ async function faturarMetadePixMetadeCartao3x() {
   // A conta que a pessoa vê embaixo, antes de confirmar.
   expect(within(janela).getByText(/Com os juros do cartão:\s*R\$\s*1\.025,00/)).toBeInTheDocument();
   await user.click(within(janela).getByRole("button", { name: "Confirmar faturamento" }));
+  // A pergunta de antes de faturar é a janela do programa, não mais o confirm() (#1088).
+  await user.click(await screen.findByRole("button", { name: "Faturar" }));
   return janela;
 }
 
 describe("OrdensServicoPage — o Faturar em janela", () => {
   it("grava o mesmo de antes: a mesma OS, as mesmas formas, valores e parcelas", async () => {
-    faturarOrdem.mockResolvedValue(undefined);
+    faturarOrdem.mockResolvedValue({ avisoTaxa: null });
     await faturarMetadePixMetadeCartao3x();
     await waitFor(() => expect(faturarOrdem).toHaveBeenCalledTimes(1));
     const [ordem, pagamentos, parcelas, previsao] = faturarOrdem.mock.calls[0];
     expect(ordem.id).toBe("os148");
     // 500 no Pix; 500 no cartão em 3x com 5% de juros = 525.
     expect(pagamentos).toEqual([
-      { formaPagamento: "pix", valor: 500 },
-      { formaPagamento: "cartao_credito", valor: 525 },
+      { formaPagamento: "pix", valor: 500, parcelas: 1 },
+      { formaPagamento: "cartao_credito", valor: 525, parcelas: 3 },
     ]);
     expect(parcelas).toBe(3);
     expect(previsao).toBeNull();
   });
 
   it("deu certo: a janela fecha e sai o aviso 'OS 148 faturada'", async () => {
-    faturarOrdem.mockResolvedValue(undefined);
+    faturarOrdem.mockResolvedValue({ avisoTaxa: null });
     await faturarMetadePixMetadeCartao3x();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(avisar).toHaveBeenCalledWith("OS 148 faturada");
+  });
+
+  it("faturou, mas a taxa da maquininha não foi guardada (#387): a janela fecha, sai o 'faturada' e o aviso fica no topo", async () => {
+    faturarOrdem.mockResolvedValue({
+      avisoTaxa: "A venda foi faturada, mas a taxa da maquininha não foi guardada: sem rede",
+    });
+    await faturarMetadePixMetadeCartao3x();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(avisar).toHaveBeenCalledWith("OS 148 faturada");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A venda foi faturada, mas a taxa da maquininha não foi guardada: sem rede",
+    );
   });
 
   it("deu errado: a janela fica aberta, com o erro dentro dela, e nenhum aviso de sucesso", async () => {

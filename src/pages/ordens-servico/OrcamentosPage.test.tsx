@@ -7,10 +7,13 @@ import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, userEvent, within } from "@/testes/tela";
+import { validadePadrao } from "@/schemas/orcamento";
 import type { OrdemServico } from "@/types/os";
 
 const aprovarOrcamento = vi.fn();
 const recusarOrcamento = vi.fn();
+const reabrirOrcamento = vi.fn();
+const listarTrocasDaOrdem = vi.fn();
 const listarOrcamentos = vi.fn();
 const listarOrdens = vi.fn();
 const listarOrdensDoVeiculo = vi.fn();
@@ -20,6 +23,8 @@ vi.mock("@/lib/ordensServico", () => ({
   listarOrdensDoVeiculo: (...a: unknown[]) => listarOrdensDoVeiculo(...a),
   aprovarOrcamento: (...a: unknown[]) => aprovarOrcamento(...a),
   recusarOrcamento: (...a: unknown[]) => recusarOrcamento(...a),
+  reabrirOrcamento: (...a: unknown[]) => reabrirOrcamento(...a),
+  listarTrocasDaOrdem: (...a: unknown[]) => listarTrocasDaOrdem(...a),
   criarOrcamento: vi.fn(),
   atualizarOrdem: vi.fn(),
   adicionarItensOrdem: vi.fn(),
@@ -131,29 +136,59 @@ beforeEach(() => {
   vi.clearAllMocks();
   listarOrcamentos.mockResolvedValue([noPrazo, vencido, recusado]);
   listarOrdensDoVeiculo.mockResolvedValue([]);
+  listarTrocasDaOrdem.mockResolvedValue([]);
   buscarConfiguracaoFiscal.mockResolvedValue({ nome_fantasia: "Loja Centro de Exemplo" });
 });
 
 describe("OrcamentosPage", () => {
-  it("sem o módulo Clientes, o botão de mandar pelo WhatsApp some (o telefone não chega pela janela)", async () => {
+  // Desde a #1091 (molde de lista), "Enviar" e "Imprimir" moram no "Mais
+  // ações" da linha; a ação da linha é o "Aprovar".
+  async function abrirMaisAcoes(user: ReturnType<typeof userEvent.setup>, documento: string) {
+    await user.click(await screen.findByRole("button", { name: `Mais ações — ${documento}` }));
+  }
+
+  it("sem o módulo Clientes, o mandar pelo WhatsApp some (o telefone não chega pela janela)", async () => {
     operadorAtual = { id: "op", admin: false, permissoes: ["ordens_servico"] };
-    montar();
-    await screen.findByText("Orçamento 1");
-    expect(screen.queryAllByTitle("Mandar o orçamento pelo WhatsApp")).toHaveLength(0);
+    const user = montar();
+    await abrirMaisAcoes(user, "Orçamento 1");
+    expect(screen.queryByRole("menuitem", { name: "Enviar pelo WhatsApp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Imprimir" })).toBeInTheDocument();
   });
 
-  it("com o módulo Clientes, o botão de mandar pelo WhatsApp continua", async () => {
-    montar();
-    await screen.findByText("Orçamento 1");
-    expect(screen.queryAllByTitle("Mandar o orçamento pelo WhatsApp").length).toBeGreaterThan(0);
+  it("com o módulo Clientes, o mandar pelo WhatsApp continua, no Mais ações", async () => {
+    const user = montar();
+    await abrirMaisAcoes(user, "Orçamento 1");
+    expect(screen.getByRole("menuitem", { name: "Enviar pelo WhatsApp" })).toBeInTheDocument();
+  });
+
+  it("a linha tem uma ação só, o Aprovar, e ele abre o orçamento já com a janela de aprovar, sem motivo", async () => {
+    const user = montar();
+    await user.click(await screen.findByRole("button", { name: "Aprovar — Orçamento 1" }));
+    const janela = screen.getByRole("dialog", { name: "Aprovar o Orçamento 1" });
+    expect(within(janela).getByLabelText("Quem aprovou?")).toBeInTheDocument();
+    expect(within(janela).queryByLabelText("Motivo da recusa (opcional)")).not.toBeInTheDocument();
+  });
+
+  it("o Recusar mora no fim do Mais ações e abre a janela que pede o motivo", async () => {
+    recusarOrcamento.mockResolvedValue(undefined);
+    const user = montar();
+    await abrirMaisAcoes(user, "Orçamento 1");
+    const itens = screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(itens.at(-1)).toBe("Recusar");
+    await user.click(screen.getByRole("menuitem", { name: "Recusar" }));
+    const janela = screen.getByRole("dialog", { name: "Recusar o Orçamento 1?" });
+    expect(within(janela).queryByLabelText("Quem aprovou?")).not.toBeInTheDocument();
+    await user.selectOptions(within(janela).getByLabelText("Motivo da recusa (opcional)"), "prazo");
+    await user.click(within(janela).getByRole("button", { name: "Recusar orçamento" }));
+    expect(recusarOrcamento).toHaveBeenCalledWith("o1", "prazo", "op");
   });
 
   it("Imprimir abre a folha do orçamento com os itens, o total e o telefone; o Imprimir da janela chama a impressão (#1019)", async () => {
     const user = montar();
     await screen.findByText("Orçamento 1");
 
-    const linha = screen.getByText("Orçamento 1").closest("tr")!;
-    await user.click(within(linha).getByRole("button", { name: "Imprimir Orçamento 1" }));
+    await abrirMaisAcoes(user, "Orçamento 1");
+    await user.click(screen.getByRole("menuitem", { name: "Imprimir" }));
 
     const janela = await screen.findByRole("dialog", { name: "Imprimir Orçamento 1" });
     const folha = (await within(janela).findByTitle("Pré-visualização do orçamento")) as HTMLIFrameElement;
@@ -181,8 +216,8 @@ describe("OrcamentosPage", () => {
     const user = montar();
     await screen.findByText("Orçamento 1");
 
-    const linha = screen.getByText("Orçamento 1").closest("tr")!;
-    await user.click(within(linha).getByRole("button", { name: "Imprimir Orçamento 1" }));
+    await abrirMaisAcoes(user, "Orçamento 1");
+    await user.click(screen.getByRole("menuitem", { name: "Imprimir" }));
     const janela = await screen.findByRole("dialog", { name: "Imprimir Orçamento 1" });
     const html =
       (await within(janela).findByTitle("Pré-visualização do orçamento")).getAttribute("srcdoc") ?? "";
@@ -195,8 +230,12 @@ describe("OrcamentosPage", () => {
     await screen.findByText("Orçamento 1");
     await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
 
-    const linha = screen.getByText("Ana Recusada").closest("tr")!;
-    expect(within(linha).queryByRole("button", { name: /^Imprimir/ })).not.toBeInTheDocument();
+    // Nem Imprimir, nem Aprovar, nem Recusar: o recusado já acabou.
+    expect(screen.queryByRole("button", { name: /^Aprovar/ })).not.toBeInTheDocument();
+    await abrirMaisAcoes(user, "Orçamento 3");
+    expect(screen.queryByRole("menuitem", { name: "Imprimir" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Recusar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Abrir o orçamento" })).toBeInTheDocument();
   });
 
   it("o orçamento aberto também tem Imprimir, ao lado do Enviar (#1019)", async () => {
@@ -335,6 +374,9 @@ describe("OrcamentosPage", () => {
     await user.click(screen.getByRole("button", { name: "Salvar peça de mentira" }));
     const janela = screen.getByRole("dialog", { name: "Peças sem cadastro" });
     await user.click(within(janela).getByRole("button", { name: "Voltar" }));
+    // A janela de aprovar continua por baixo: fecha ela e depois o orçamento.
+    const aprovar = screen.getByRole("dialog", { name: "Aprovar o Orçamento 4" });
+    await user.click(within(aprovar).getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("button", { name: "Confirmar aprovação" })).not.toBeInTheDocument();
 
@@ -373,9 +415,114 @@ describe("OrcamentosPage", () => {
     const user = montar();
 
     await user.click(await screen.findByText("Orçamento 1"));
-    await user.selectOptions(screen.getByLabelText("Motivo da recusa (opcional)"), "prazo");
+    // O motivo só aparece depois do "Recusar", na janela dele (#1091).
+    expect(screen.queryByLabelText("Motivo da recusa (opcional)")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Recusar" }));
+    await user.selectOptions(screen.getByLabelText("Motivo da recusa (opcional)"), "prazo");
+    await user.click(screen.getByRole("button", { name: "Recusar orçamento" }));
 
     expect(recusarOrcamento).toHaveBeenCalledWith("o1", "prazo", "op");
+  });
+});
+
+// #1181: o recusado reabre pela ação da linha na aba "Recusados" e pela faixa
+// do orçamento aberto; as duas abrem a mesma janela.
+describe("OrcamentosPage — reabrir orçamento recusado", () => {
+  const recusadoComRecusa = {
+    ...recusado,
+    motivo_recusa: "preco",
+    recusado_em: "2026-11-23T14:00:00",
+  } as unknown as OrdemServico;
+
+  beforeEach(() => {
+    listarOrcamentos.mockResolvedValue([noPrazo, vencido, recusadoComRecusa]);
+  });
+
+  it("a linha do recusado tem a ação Reabrir; reabrir chama a lib, avisa e volta pra aba Abertos", async () => {
+    reabrirOrcamento.mockResolvedValue({ aprovada: null, erroDaAprovacao: null });
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
+
+    await user.click(screen.getByRole("button", { name: /^Reabrir — / }));
+    const janela = screen.getByRole("dialog", { name: "Reabrir o Orçamento 3?" });
+    await user.click(within(janela).getByRole("button", { name: "Reabrir" }));
+
+    expect(reabrirOrcamento).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "o3" }),
+      "Cliente voltou e aceitou (tinha sido recusado em 23/11, motivo: Preço)",
+      validadePadrao(),
+      "op",
+      undefined,
+    );
+    expect(await screen.findByText("Orçamento 3 reaberto.")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Abertos/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("com 'Já aprovar agora', leva pra OS que nasceu", async () => {
+    reabrirOrcamento.mockResolvedValue({
+      aprovada: { ...recusadoComRecusa, numero: 52, status: "em_andamento" },
+      erroDaAprovacao: null,
+    });
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
+    await user.click(screen.getByRole("button", { name: /^Reabrir — / }));
+
+    await user.click(screen.getByRole("checkbox", { name: /Já aprovar agora/ }));
+    await user.type(screen.getByLabelText("Quem aprovou?"), "o cliente");
+    await user.click(screen.getByRole("button", { name: "Reabrir" }));
+
+    expect(reabrirOrcamento).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "o3" }),
+      expect.any(String),
+      validadePadrao(),
+      "op",
+      { aprovadoPor: "o cliente" },
+    );
+    expect(await screen.findByTestId("local")).toHaveTextContent('/ordens-servico{"abrirOrdemId":"o3"}');
+  });
+
+  it("a aprovação falhou: o orçamento fica reaberto e a tela diz o erro", async () => {
+    reabrirOrcamento.mockResolvedValue({
+      aprovada: null,
+      erroDaAprovacao: "O orçamento não foi aprovado e continua orçamento: Nenhum depósito ativo",
+    });
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
+    await user.click(screen.getByRole("button", { name: /^Reabrir — / }));
+    await user.click(screen.getByRole("checkbox", { name: /Já aprovar agora/ }));
+    await user.type(screen.getByLabelText("Quem aprovou?"), "o cliente");
+    await user.click(screen.getByRole("button", { name: "Reabrir" }));
+
+    expect(
+      await screen.findByText(/Orçamento 3 foi reaberto. O orçamento não foi aprovado e continua orçamento: Nenhum depósito ativo/),
+    ).toBeInTheDocument();
+  });
+
+  it("o recusado aberto tem o botão na faixa e mostra o histórico da OS", async () => {
+    reabrirOrcamento.mockResolvedValue({ aprovada: null, erroDaAprovacao: null });
+    listarTrocasDaOrdem.mockResolvedValue([
+      {
+        id: "h1",
+        tipo: "reabertura",
+        operador_nome: "Ana",
+        motivo: "Recusado por engano (tinha sido recusado em 20/11, sem motivo)",
+        total: 100,
+        criado_em: "2026-11-21T12:00:00.000Z",
+        itens_antes: [],
+        itens_depois: [],
+      },
+    ]);
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
+    await user.click(screen.getByText("Ana Recusada"));
+
+    expect(listarTrocasDaOrdem).toHaveBeenCalledWith("o3");
+    expect(await screen.findByText(/Reabertura · Ana · motivo: Recusado por engano/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reabrir orçamento" }));
+    expect(screen.getByRole("dialog", { name: "Reabrir o Orçamento 3?" })).toBeInTheDocument();
   });
 });
