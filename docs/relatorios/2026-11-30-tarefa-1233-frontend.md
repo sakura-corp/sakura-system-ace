@@ -3,7 +3,7 @@
 - **Tarefa**: #1233, OS faturada: o passo "Receber" mostra a diferença da correção que ficou a receber
 - **Chefe**: frontend
 - **Data**: 2026-11-30
-- **PR**: ver a descrição do PR desta branch (`claude/tarefa-1233-receber-correcao`)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1243
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
