@@ -10,7 +10,6 @@ import { CartaoNumero } from "@/components/CartaoNumero";
 import { useAuth } from "@/contexts/AuthContext";
 import { feriadosNacionais } from "@/lib/feriados";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
-import { hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { buscarCustoDasOrdens, listarMovimentosCaixa } from "@/lib/caixa";
 import { listarClientes } from "@/lib/clientes";
@@ -264,8 +263,7 @@ export function PainelPage() {
   // A conta vive em `schemas/painelInicio.ts`; aqui só se mostra. Só existe
   // pra quem tem o módulo OS (sem ele `ordens` vem vazio e o cartão some).
   const hojeAteAgoraDaLoja = useMemo(
-    () => hojeAteAgora(ordens, hojeLocal()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => hojeAteAgora(ordens, chaveDeHoje),
     [ordens, chaveDeHoje],
   );
 
@@ -374,7 +372,7 @@ export function PainelPage() {
                 aria-label="Hoje até agora"
                 className="col-span-3 min-w-0 min-[1280px]:col-span-1"
               >
-                <CartaoHojeAteAgora dados={hojeAteAgoraDaLoja} />
+                <CartaoHojeAteAgora dados={hojeAteAgoraDaLoja} falhou={falhouCarregar} />
               </section>
             )}
             {cartoesConfig.map((chave) => (
@@ -431,9 +429,8 @@ export function PainelPage() {
   );
 }
 
-/** Quantos carros cabem à vista numa coluna do pátio; com mais, ela rola por dentro. */
+/** A altura fixa de cada coluna do pátio; o que passa dela rola por dentro. */
 const ALTURA_DA_COLUNA_DO_PATIO_PX = 240;
-const CARROS_A_VISTA = 3;
 
 export interface ColunasDoPatio {
   emServico: OrdemServico[];
@@ -565,10 +562,10 @@ function ColunaDoPatio({
       <div style={{ height: ALTURA_DA_COLUNA_DO_PATIO_PX }}>
         {carros.length === 0 ? (
           <p className="text-rotulo text-texto-3">{semNenhum}</p>
-        ) : carros.length > CARROS_A_VISTA ? (
-          <AreaRolavel>{lista}</AreaRolavel>
         ) : (
-          lista
+          // Sempre dentro da área que rola: em tela estreita o carro fica em pé
+          // e 2 ou 3 já passam da altura fixa (a barra só aparece se precisar).
+          <AreaRolavel>{lista}</AreaRolavel>
         )}
       </div>
     </section>
@@ -580,7 +577,7 @@ function ColunaDoPatio({
  * comum da mesma semana escrita em palavras e seta (cor nunca sozinha). Sem
  * histórico, só o vendido. A conta é de `hojeAteAgora` (schemas); aqui só se mostra.
  */
-function CartaoHojeAteAgora({ dados }: { dados: HojeAteAgora }) {
+function CartaoHojeAteAgora({ dados, falhou }: { dados: HojeAteAgora; falhou: boolean }) {
   const { direcao, frase } = dados;
   const Seta = direcao === "acima" ? ArrowUp : direcao === "abaixo" ? ArrowDown : ArrowRight;
   const cor =
@@ -591,6 +588,9 @@ function CartaoHojeAteAgora({ dados }: { dados: HojeAteAgora }) {
       explicacao="Quanto as OS abertas hoje já venderam, comparado com a média dos mesmos dias da semana nas últimas 4 semanas (só dos dias em que a loja vendeu)."
       destaque
       className="h-full"
+      // Carga que falhou não vira "R$ 0,00" com cara de certo: o cartão diz
+      // que não leu (o mesmo jeito do "sem acesso" dos outros cartões).
+      semAcesso={falhou ? "Não deu pra carregar as OS" : undefined}
       variacao={
         direcao && frase ? (
           <span

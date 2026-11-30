@@ -11,6 +11,14 @@ import { screen } from "@/testes/tela";
 import { hojeLocal } from "@/lib/datas";
 import type { OrdemServico } from "@/types/os";
 
+// A lista do pátio e do calendário rola por dentro (AreaRolavel), que mede com
+// ResizeObserver; o jsdom não tem.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));

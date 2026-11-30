@@ -95,3 +95,14 @@ describe("MiniCalendario: altura fixa", () => {
     expect(area(dentro.container).style.height).toBe(alturaFora);
   });
 });
+
+describe("MiniCalendario: a lista dentro da área fixa", () => {
+  it("rola por dentro mesmo com até 3 datas (um nome comprido que quebra de linha não vaza)", () => {
+    const { container } = montar(2026, 7, [
+      evento(3, "Vence: Conta de luz da loja de baixo (R$ 450,00)"),
+      evento(10),
+    ]);
+    const area = container.querySelector("[data-lista-compromissos]") as HTMLElement;
+    expect(area.querySelector(".overflow-y-auto li")).toBeTruthy();
+  });
+});

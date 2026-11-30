@@ -56,8 +56,6 @@ const APARENCIA_DO_EVENTO: Record<EventoCalendario["tipo"], { ponto: string; cor
  * ou sem evento. Com mais de 3, a lista rola por dentro. Assim o calendário
  * tem a mesma altura em qualquer mês, e o que está embaixo dele não pula.
  */
-/** Quantas datas cabem à vista; com mais, a lista rola por dentro. */
-const DATAS_A_VISTA = 3;
 const ALTURA_DA_LINHA_DE_CIMA_PX = 32;
 const ALTURA_DAS_3_DATAS_PX = 72;
 const ESPACO_ENTRE_PX = 8;
@@ -206,10 +204,10 @@ export function MiniCalendario({ ano, mes, eventos, aoMudarMes }: MiniCalendario
         <div style={{ height: ALTURA_DAS_3_DATAS_PX }}>
           {datas.length === 0 ? (
             <p className="text-rotulo text-texto-3">Nenhum compromisso nestas datas</p>
-          ) : datas.length > DATAS_A_VISTA ? (
-            <AreaRolavel>{lista}</AreaRolavel>
           ) : (
-            lista
+            // Sempre dentro da área que rola: um nome comprido quebra de linha
+            // e 3 datas já passam dos 72 px (a barra só aparece se precisar).
+            <AreaRolavel>{lista}</AreaRolavel>
           )}
         </div>
       </div>

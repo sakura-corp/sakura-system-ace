@@ -14,6 +14,14 @@ import type { HojeAteAgora } from "@/schemas/painelInicio";
 import type { Operador } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
+// A lista do pátio e do calendário rola por dentro (AreaRolavel), que mede com
+// ResizeObserver; o jsdom não tem.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/clientes", () => ({ listarClientes: async () => [] }));
@@ -152,6 +160,13 @@ describe("PainelPage: No pátio agora", () => {
     expect(screen.queryByText("Veículos no pátio")).toBeNull();
   });
 
+  it("a coluna rola por dentro mesmo com poucos carros (o carro em pé, em tela estreita, não vaza do cartão)", async () => {
+    listarOrdens.mockResolvedValue([os({}), os({}), os({})]);
+    montar();
+    const coluna = await screen.findByRole("region", { name: "Em serviço" });
+    expect(coluna.querySelector(".overflow-y-auto li")).toBeTruthy();
+  });
+
   it("cada carro mostra o cliente, a placa e o modelo, a idade e o desenho do veículo", async () => {
     listarOrdens.mockResolvedValue([os({ cliente: { nome: "Ana Aberta" } })]);
     montar();
@@ -258,6 +273,16 @@ describe("PainelPage: Hoje até agora", () => {
     expect(faixa.textContent).toContain("−12% abaixo de uma terça comum");
     expect(faixa.className).toContain("text-perigo");
     expect(faixa.querySelector("svg")).toBeTruthy();
+  });
+
+  it("se a carga falhar, o cartão não mostra R$ 0,00 com cara de certo", async () => {
+    listarOrdens.mockRejectedValue(new Error("sem rede"));
+    montar();
+    const c = await cartao();
+    const texto = (c.textContent ?? "").replace(/\u00a0/g, " ");
+    expect(texto).not.toContain("R$ 0,00");
+    expect(texto).not.toContain("Ainda sem semanas");
+    expect(texto).toContain("Não deu pra carregar");
   });
 
   it("sem o módulo OS: o cartão não aparece", async () => {

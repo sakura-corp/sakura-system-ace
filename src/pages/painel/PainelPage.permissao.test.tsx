@@ -10,6 +10,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 
+// A lista do pátio e do calendário rola por dentro (AreaRolavel), que mede com
+// ResizeObserver; o jsdom não tem.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const listarClientes = vi.fn();
 vi.mock("@/lib/clientes", () => ({ listarClientes: (...a: unknown[]) => listarClientes(...a) }));
 const listarOrdens = vi.fn();
