@@ -46,6 +46,22 @@
      primeiro módulo dele), sem "sem permissão" (isso também fecha o teste no PC do #1210).
 - Depois: responder no PR #1206 "testei, ok" com um print.
 
+### Teste no PC da #1191: feito em 29/11 (passou)
+Programa rodando pelo `npm run dev` no PC do Tiago, no navegador do app, contra o banco de teste
+("Autocenter Exemplo (TESTE)", que ainda está sem a 0093 e a 0094; nada destes testes depende delas).
+O Tiago digitou os logins; a sessão fez o resto.
+1. **Faixa do recusado**: recusei o Orçamento 3 (motivo "Preço"). A faixa ficou vermelha, com ícone,
+   "Orçamento recusado — motivo: Preço." e o "Reabrir orçamento" à direita, sem laranja. Reabri
+   ("Cliente voltou e aceitou"): "Orçamento 3 reaberto", e ele voltou pros abertos.
+2. **Rascunho**: novo orçamento, digitei na Observação, esperei 35 s, saí sem salvar e voltei:
+   "Encontramos um rascunho não salvo deste orçamento. Restaurar?". Descartei depois.
+   Detalhe: o rascunho só grava a cada 30 s; saindo antes disso, não há aviso (é o jeito do programa).
+3. **Entrar no Início**: com o admin no Caixa, saí; entrei de novo com o admin e abriu no Início
+   (não no Caixa). Com a tela de login apontando pro Caixa, entrei com o `tiago-atendente` (tem Início,
+   não tem Caixa): abriu no Início, sem "sem permissão", com o menu sem o Caixa e os cartões de
+   dinheiro dizendo "Sem acesso a Caixa Diário".
+- Não testado: o login sem o Início (vai pro primeiro módulo, #1210) e o programa instalado (Electron).
+
 ## O que testei e VI reprovar
 - nada: não houve mudança de código, então não há teste novo.
 
@@ -60,7 +76,8 @@
 ## O que depende de alguém
 - **Sofia**: abrir a Leva 8 do painel de dia, confirmar que nenhum selo contradiz o PR e anotar o
   que achar estranho na #1220.
-- **Tiago (no PC)**: o teste no PC da #1191 acima (e, com ele, o do #1210).
+- **Tiago (no PC)**: o teste no PC da #1191 foi feito (acima). Falta, se quiser, o caso do login sem
+  o Início (`tiago-estoque`), que é o teste no PC do #1210.
 
 ## Como eu agi
 - A skill ajudou a não inventar código: a tarefa parecia de tela, mas era de conferência.
