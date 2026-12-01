@@ -590,7 +590,6 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
           arquivo={arquivoCancelando}
           onFechar={() => setArquivoCancelando(null)}
           onCancelado={carregar}
-          perguntarAntes
         />
       )}
 

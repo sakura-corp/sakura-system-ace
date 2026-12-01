@@ -80,7 +80,7 @@ describe("OrdemServicoForm — Cancelar a nota pela faixa do Corrigir a OS", () 
   it("com nota emitida, o gerente vê 'Cancelar a nota' e ele abre a janela de cancelar", async () => {
     const { user } = montar({ gerente: true });
     await user.click(screen.getByRole("button", { name: "Cancelar a nota" }));
-    expect(screen.getByText("Cancelar nota fiscal")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Cancelar a nota NFCe-123" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Corrigir a OS" })).not.toBeInTheDocument();
   });
 
@@ -94,7 +94,10 @@ describe("OrdemServicoForm — Cancelar a nota pela faixa do Corrigir a OS", () 
     const { user } = montar({ gerente: true, onNotaCancelada });
     await user.click(screen.getByRole("button", { name: "Cancelar a nota" }));
     await user.type(screen.getByPlaceholderText(/nota emitida por engano, valor errado/), "nota emitida por engano");
-    await user.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar nota" }));
+    // A última pergunta, com qual nota: só depois dela a nota é cancelada.
+    expect(cancelarArquivoEmitido).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Sim, cancelar a nota" }));
     expect(cancelarArquivoEmitido).toHaveBeenCalledOnce();
     expect(onNotaCancelada).toHaveBeenCalledOnce();
   });
@@ -104,7 +107,10 @@ describe("OrdemServicoForm — Cancelar a nota pela faixa do Corrigir a OS", () 
     await vi.waitFor(() => expect(listarArquivosDasOrdens).toHaveBeenCalledTimes(1));
     await user.click(screen.getByRole("button", { name: "Cancelar a nota" }));
     await user.type(screen.getByPlaceholderText(/nota emitida por engano, valor errado/), "nota emitida por engano");
-    await user.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar nota" }));
+    // A última pergunta, com qual nota: só depois dela a nota é cancelada.
+    expect(cancelarArquivoEmitido).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Sim, cancelar a nota" }));
     await vi.waitFor(() => expect(listarArquivosDasOrdens).toHaveBeenCalledTimes(2));
   });
 });

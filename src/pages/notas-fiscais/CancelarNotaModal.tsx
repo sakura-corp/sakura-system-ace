@@ -13,13 +13,6 @@ interface CancelarNotaModalProps {
   arquivo: NotaFiscalArquivo;
   onFechar: () => void;
   onCancelado: () => void;
-  /**
-   * Antes de mandar, a última pergunta na `JanelaDeConfirmar`, com o número e
-   * o cliente (#1095; #1079, item 1). Ligado em Notas Fiscais. A OS e a venda
-   * de balcão usam esta mesma janela e seguem como antes até a Sofia decidir
-   * levar a pergunta pra lá também (fora da lista de arquivos da #1095).
-   */
-  perguntarAntes?: boolean;
 }
 
 // A Focus NFe exige uma justificativa com pelo menos 15 caracteres pra
@@ -31,7 +24,6 @@ export function CancelarNotaModal({
   arquivo,
   onFechar,
   onCancelado,
-  perguntarAntes = false,
 }: CancelarNotaModalProps) {
   const [justificativa, setJustificativa] = useState("");
   const [cancelando, setCancelando] = useState(false);
@@ -44,23 +36,22 @@ export function CancelarNotaModal({
     const motivo = justificativa.trim();
     // A última palavra antes de ir lá fora (#1095; #1079, item 1): qual nota,
     // de quem, e o motivo que vai junto. Começa no "Cancelar" (Enter sem
-    // pensar não cancela nada).
-    if (perguntarAntes) {
-      const sim = await confirmar({
-        acao: "Cancelar a nota",
-        item: notaComCliente(arquivo),
-        explicacao: (
-          <div className="space-y-2">
-            <p>Ela deixa de valer na SEFAZ/prefeitura agora, e isso não dá pra desfazer.</p>
-            <p>
-              Justificativa: <span className="font-medium text-texto">“{motivo}”</span>
-            </p>
-          </div>
-        ),
-        botao: "Sim, cancelar a nota",
-      });
-      if (!sim) return;
-    }
+    // pensar não cancela nada). Vale em toda tela que cancela nota: Notas
+    // Fiscais, a OS e a venda de balcão (Sofia, 01/12).
+    const sim = await confirmar({
+      acao: "Cancelar a nota",
+      item: notaComCliente(arquivo),
+      explicacao: (
+        <div className="space-y-2">
+          <p>Ela deixa de valer na SEFAZ/prefeitura agora, e isso não dá pra desfazer.</p>
+          <p>
+            Justificativa: <span className="font-medium text-texto">“{motivo}”</span>
+          </p>
+        </div>
+      ),
+      botao: "Sim, cancelar a nota",
+    });
+    if (!sim) return;
     setErro("");
     setCancelando(true);
     try {
@@ -87,9 +78,7 @@ export function CancelarNotaModal({
   return (
     <>
       <Modal
-        // Sem a pergunta (OS e venda de balcão), o título e o botão são os de
-        // sempre; o número e o cliente aparecem no texto, logo abaixo.
-        titulo={perguntarAntes ? `Cancelar a nota ${nomeDaNota(arquivo)}` : "Cancelar nota fiscal"}
+        titulo={`Cancelar a nota ${nomeDaNota(arquivo)}`}
         onFechar={onFechar}
         rodape={
           <>
@@ -102,7 +91,7 @@ export function CancelarNotaModal({
               disabled={!justificativaValida}
               ocupado={cancelando}
             >
-              {cancelando ? "Cancelando..." : perguntarAntes ? "Cancelar nota" : "Confirmar cancelamento"}
+              {cancelando ? "Cancelando..." : "Cancelar nota"}
             </Botao>
           </>
         }
@@ -135,7 +124,7 @@ export function CancelarNotaModal({
           </label>
           <p id={contadorId} className="-mt-2 text-meta text-texto-2">
             {justificativaValida
-              ? `Pronto: já dá pra ${perguntarAntes ? "cancelar" : "confirmar"}.`
+              ? "Pronto: já dá pra cancelar."
               : `Falta${faltam === 1 ? "" : "m"} ${faltam} caractere${faltam === 1 ? "" : "s"}.`}
           </p>
 

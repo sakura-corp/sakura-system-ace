@@ -23,12 +23,7 @@ vi.mock("@/lib/notasFiscais", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("./CancelarNotaModal", () => ({
-  CancelarNotaModal: ({ arquivo, perguntarAntes }: { arquivo: NotaFiscalArquivo; perguntarAntes?: boolean }) => (
-    <p>
-      janela de cancelar {arquivo.id}
-      {perguntarAntes ? " (com a pergunta final)" : " (sem a pergunta final)"}
-    </p>
-  ),
+  CancelarNotaModal: ({ arquivo }: { arquivo: NotaFiscalArquivo }) => <p>janela de cancelar {arquivo.id}</p>,
 }));
 vi.mock("./NotaFiscalVisualModal", () => ({
   NotaFiscalVisualModal: ({ arquivo }: { arquivo: NotaFiscalArquivo }) => <p>janela do resumo {arquivo.id}</p>,
@@ -159,13 +154,13 @@ describe("ArquivosSection — a linha da nota (visual novo, #990)", () => {
     confirmDoWindows.mockRestore();
   });
 
-  it("'Cancelar nota' abre a janela com a pergunta final ligada (#1095)", async () => {
-    // A janela sozinha é provada no CancelarNotaModal.test.tsx; aqui, que
-    // Notas Fiscais liga a pergunta (se a ligação sumir, este teste reprova).
+  it("'Cancelar nota' abre a janela de cancelar a nota (#1095)", async () => {
+    // A pergunta final com o número é sempre feita pela própria janela, em
+    // toda tela (provada no CancelarNotaModal.test.tsx); aqui, que o menu a abre.
     await screen.findByText("Nº 2202");
     abrirMaisAcoes("autorizada");
     fireEvent.mouseDown(screen.getByRole("menuitem", { name: "Cancelar nota" }));
-    expect(screen.getByText("janela de cancelar autorizada (com a pergunta final)")).toBeInTheDocument();
+    expect(screen.getByText("janela de cancelar autorizada")).toBeInTheDocument();
   });
 
   it("desistir na janela não exclui nada", async () => {
