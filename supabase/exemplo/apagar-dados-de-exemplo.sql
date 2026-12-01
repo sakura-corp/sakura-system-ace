@@ -15,7 +15,9 @@
 --   • tudo o que é da loja de exemplo e é movimento: ordens de serviço e
 --     vendas (com os itens), caixa, fechamentos, contas a pagar e a receber,
 --     estoque (movimentos e contagens), pedidos de compra, comissões,
---     orçamentos, mensagens de WhatsApp registradas;
+--     orçamentos, mensagens de WhatsApp registradas, e o registro das notas
+--     fiscais emitidas ou enviadas nos testes (o arquivo XML no Storage fica:
+--     o Supabase não deixa apagar arquivo por SQL, e ele não atrapalha);
 --   • as cotações das peças e dos fornecedores de exemplo, e o computador
 --     de exemplo;
 --   • os funcionários SEM login da loja de exemplo;
@@ -32,7 +34,10 @@
 --     também fica (o script pula e conta quantos pulou).
 --
 -- A TRAVA: se o banco tiver cara de banco de loja (token da Focus NFe, nota
--- em produção ou nota registrada), o script para sem apagar NADA.
+-- em produção ou nota registrada em OUTRA loja que não a de exemplo), o
+-- script para sem apagar NADA. Nota da loja de exemplo não trava: é o teste
+-- de nota em homologação da equipe (em 01/12/2026 o ssace-teste tinha 6, e a
+-- trava antiga, que olhava qualquer nota, não deixava zerar o exemplo).
 -- ============================================================================
 
 begin;
@@ -45,7 +50,7 @@ declare
 begin
   if exists (select 1 from segredos_fiscais_loja)
      or exists (select 1 from configuracoes_fiscais_loja where focus_nfe_ambiente = 'producao')
-     or exists (select 1 from notas_fiscais_arquivos) then
+     or exists (select 1 from notas_fiscais_arquivos where loja_id <> loja_exemplo) then
     raise exception 'PAREI: este banco tem cara de banco de loja (token, nota em produção ou nota registrada). Nada foi apagado.';
   end if;
   if not exists (select 1 from lojas where id = loja_exemplo) then
@@ -62,7 +67,8 @@ begin
   delete from contagens_estoque     where loja_id = loja_exemplo;
   delete from estoque_movimentos    where loja_id = loja_exemplo;
   delete from pedidos_compra        where loja_id = loja_exemplo;
-  delete from ordens_servico        where loja_id = loja_exemplo;  -- leva os itens junto (e os orçamentos)
+  delete from notas_fiscais_arquivos where loja_id = loja_exemplo;  -- só o registro; o XML fica no Storage
+  delete from ordens_servico       where loja_id = loja_exemplo;  -- leva os itens junto (e os orçamentos)
   -- Cotação não é de loja: sai a das peças e fornecedores de exemplo (senão
   -- ela segura a peça e o fornecedor, que ficariam "em uso").
   delete from cotacoes_pecas
