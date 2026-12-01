@@ -37,7 +37,10 @@ export function NotasFiscaisPage() {
       />
 
       <div role="tabpanel" id="painel-notas" aria-labelledby={`aba-notas-${aba}`}>
-        <ArquivosSection tipo={aba} />
+        {/* `key`: cada aba monta a lista do zero, pra as notas da aba de antes
+            não ficarem na tela (com as ações funcionando) enquanto as da nova
+            carregam (revisão da #1095). */}
+        <ArquivosSection key={aba} tipo={aba} />
       </div>
     </div>
   );
