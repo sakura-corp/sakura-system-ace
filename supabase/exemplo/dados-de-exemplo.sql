@@ -59,13 +59,15 @@ declare
   loja_exemplo constant uuid := 'eeee0001-0000-4000-8000-000000000001';
   consumidor   constant uuid := '00000000-0000-0000-0000-00000000c000';
 begin
-  if exists (select 1 from segredos_fiscais_loja) then
+  -- Token e nota da loja de exemplo (o teste de nota em homologação da
+  -- equipe) não travam; de outra loja, travam. Produção trava sempre.
+  if exists (select 1 from segredos_fiscais_loja where loja_id <> loja_exemplo) then
     raise exception 'PAREI: este banco tem token da Focus NFe guardado. Parece banco de loja de verdade — os dados de exemplo só vão no Supabase de teste.';
   end if;
   if exists (select 1 from configuracoes_fiscais_loja where focus_nfe_ambiente = 'producao') then
     raise exception 'PAREI: este banco tem loja emitindo nota em produção. Os dados de exemplo só vão no Supabase de teste.';
   end if;
-  if exists (select 1 from notas_fiscais_arquivos) then
+  if exists (select 1 from notas_fiscais_arquivos where loja_id <> loja_exemplo) then
     raise exception 'PAREI: este banco tem nota fiscal registrada. Os dados de exemplo só vão no Supabase de teste.';
   end if;
   if exists (select 1 from ordens_servico where loja_id <> loja_exemplo) then
