@@ -64,9 +64,9 @@ Cada par sozinho segue a regra, mas juntar os dois, um depois do outro, mistura 
   - O teste de propriedade "igual à comparação de todas contra todas" não tem palavra de lado no gerador, então não exercita o filtro novo. Os testes de exemplo cobrem o filtro.
 
 ## O que depende de alguém
-- **Tiago, no PC** (`docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez", caso B), branch `claude/tarefa-1240-juntar-lados`:
-  1. Estoque → ⋯ → "Juntar peças repetidas": os pares do amortecedor LE/LD não aparecem.
-  2. Conferir um par → "Juntar estas duas": "Sim, juntar" aparece embaixo, sem rolar.
+- **Teste no PC: feito em 01/12** (o Tiago entrou no login e a sessão fez o resto, no navegador do app; resultado e prints no comentário do PR):
+  1. As duas peças "Amortecedor traseiro teste 1240 LE/LD" foram cadastradas. A lista de juntar não sugere nenhum par com "Amortecedor" (`tarefa-1240/pc-lista-com-pecas-1240.jpg`).
+  2. "Sim, juntar" aparece embaixo, sem rolar, e o foco fica no "Não, voltar" (`tarefa-1240/pc-rodape-sim-juntar.jpg`). Nada foi juntado.
 - **Sofia**: confirmar a regra nova. Peça sem lado que casa com os dois lados sai da lista de juntar. Peça sem lado que casa com um lado só continua (#708).
 
 ## Onde parou
