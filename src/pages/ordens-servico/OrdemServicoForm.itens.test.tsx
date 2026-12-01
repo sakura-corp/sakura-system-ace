@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import { OrdemServicoForm } from "./OrdemServicoForm";
+import { paraValoresFormulario } from "@/schemas/ordemServico";
 import type { Cliente } from "@/types/cliente";
 import type { Funcionario } from "@/types/funcionario";
 import type { ItemOS, OrdemServico } from "@/types/os";
@@ -306,17 +307,18 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
 
     await waitFor(() => expect(within(rodape()).getByText(/lucro previsto: custo não informado/)).toBeInTheDocument());
     expect(erro).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Encerrar e receber" })).toBeInTheDocument();
   });
 
   // Desde a trilha do fechamento (#1088), o "Encerrar OS" é o botão do passo
   // "conferir" ("Encerrar e receber"), embaixo à direita. Um laranja só: sem
-  // nada mudado, é ele; com alteração sem salvar, é o "Salvar" (e o encerrar
-  // espera, pra não perder o que foi mudado).
-  it("só um botão laranja: sem alteração, o Encerrar e receber; o Salvar fica discreto", () => {
+  // nada mudado, é ele (e o "Salvar alterações" nem aparece, #1238); com
+  // alteração sem salvar, é o "Salvar" (e o encerrar espera, pra não perder o
+  // que foi mudado).
+  it("só um botão laranja: sem alteração, o Encerrar e receber, e nada de Salvar", () => {
     montar({ ordemExistente: ordemComPneus() });
     expect(screen.getByRole("button", { name: "Encerrar e receber" }).className).toMatch(/bg-acao/);
-    expect(screen.getByRole("button", { name: "Salvar alterações" }).className).not.toMatch(/bg-acao/);
+    expect(screen.queryByRole("button", { name: "Salvar alterações" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Encerrar OS" })).toBeNull();
   });
 
@@ -327,5 +329,51 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     const encerrar = screen.getByRole("button", { name: "Encerrar e receber" });
     expect(encerrar).toBeDisabled();
     expect(encerrar.className).not.toMatch(/bg-acao/);
+  });
+});
+
+// #1238: depois de "Corrigir a OS" (que já grava tudo sozinha), o "Salvar
+// alterações" aparecia sem nada pra salvar. Numa OS que já existe ele só
+// aparece com algo digitado e ainda não salvo.
+describe("OrdemServicoForm — o Salvar alterações só com algo pra salvar (#1238)", () => {
+  const props = {
+    clientes, pecas, servicos, funcionarios, funcionarioAtualId: "func-1", ordens: [],
+    saldoPorPeca: new Map([["peca-1", 10], ["peca-2", 10]]), saldoCarregado: true,
+    onSalvarNova: vi.fn(), onSalvarEdicao: vi.fn(), onEditarItem: vi.fn(), onEncerrar: vi.fn(),
+    onCadastrarCliente: vi.fn(), onCadastrarVeiculo: vi.fn(), onCancelar: vi.fn(),
+  };
+  const salvarAlteracoes = () => screen.queryByRole("button", { name: "Salvar alterações" });
+  const problema = () => document.querySelector('textarea[name="descricao_problema"]') as HTMLTextAreaElement;
+
+  it("a OS volta do banco depois de uma correção: nada de Salvar; ao mudar um campo, ele aparece", async () => {
+    const { user, rerender } = montar({ ordemExistente: ordemComPneus() });
+    expect(salvarAlteracoes()).toBeNull();
+
+    // A correção grava e a tela recebe a OS de novo, já corrigida.
+    const corrigida = ordemComPneus();
+    corrigida.itens = corrigida.itens!.map((item) => ({ ...item, quantidade: 1 }));
+    rerender(<OrdemServicoForm {...props} ordemExistente={corrigida} />);
+    expect(salvarAlteracoes()).toBeNull();
+
+    await user.type(problema(), "barulho na roda");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+    expect(salvarAlteracoes()!.className).toMatch(/bg-acao/);
+  });
+
+  it("restaurar um rascunho conta como algo pra salvar: o Salvar aparece", async () => {
+    // O rascunho é o retrato do formulário, com a observação mudada.
+    const retrato = { ...paraValoresFormulario(ordemComPneus(), "func-1"), descricao_problema: "chiado no freio" };
+    localStorage.setItem("rascunho-os-os-1", JSON.stringify(retrato));
+
+    const { user } = montar({ ordemExistente: ordemComPneus() });
+    expect(salvarAlteracoes()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restaurar" }));
+    expect(problema().value).toBe("chiado no freio");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("OS nova continua com o Abrir ordem de serviço, mesmo sem nada digitado", () => {
+    montar();
+    expect(screen.getByRole("button", { name: "Abrir ordem de serviço" })).toBeInTheDocument();
   });
 });
