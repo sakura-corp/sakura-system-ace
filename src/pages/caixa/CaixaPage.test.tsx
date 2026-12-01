@@ -158,12 +158,16 @@ describe("Caixa: uma página só", () => {
 
 // Os achados da revisão final (#1089), cada um visto reprovar antes do conserto.
 describe("Caixa: o que a revisão pegou", () => {
-  async function preencherEGuardar(user: ReturnType<typeof renderizar>["user"], cliques = 1) {
+  async function preencherEGuardar(
+    user: ReturnType<typeof renderizar>["user"],
+    cliques = 1,
+    botao = "Registrar lançamento",
+  ) {
     const janela = screen.getByRole("dialog", { name: "Novo lançamento" });
     await user.type(within(janela).getByLabelText("Valor"), "25");
     await user.click(within(janela).getByRole("combobox", { name: /Categoria/ }));
     await user.click(within(janela).getByRole("button", { name: "Venda avulsa" }));
-    const registrar = within(janela).getByRole("button", { name: "Registrar lançamento" });
+    const registrar = within(janela).getByRole("button", { name: botao });
     for (let i = 0; i < cliques; i++) fireEvent.click(registrar);
   }
 
@@ -193,7 +197,8 @@ describe("Caixa: o que a revisão pegou", () => {
     fireEvent.change(screen.getByLabelText("Dia"), { target: { value: diaDeAntes } });
     expect(screen.getByText("Nenhum lançamento neste dia")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
-    await preencherEGuardar(user);
+    // Olhando um dia passado, o botão diz onde o lançamento entra (#1232).
+    await preencherEGuardar(user, 1, "Lançar no caixa de hoje");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.getByLabelText("Dia")).toHaveValue(new Date().toLocaleDateString("sv-SE"));
   });

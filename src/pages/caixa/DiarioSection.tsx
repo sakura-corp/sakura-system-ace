@@ -490,6 +490,7 @@ export function DiarioSection({
           tipoInicial={lancando.tipo}
           onSalvar={salvarLancamento}
           onFechar={() => setLancando(null)}
+          diaNaTela={dia}
         />
       )}
       {fechamentoAberto && (
