@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, CircleCheck, Wrench } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { AreaRolavel } from "@/components/AreaRolavel";
 import { LinkBotao } from "@/components/Botao";
-import { LinkPlaca } from "@/components/LinkPlaca";
 import { MiniCalendario, type EventoCalendario } from "@/components/MiniCalendario";
 import { VeiculoIcone } from "@/components/VeiculoIcone";
 import { Valor, Variacao } from "@/components/Valor";
@@ -20,7 +19,7 @@ import {
   DIAS_PARA_ALERTAR_OS,
   contasVencendoAte,
   diasDesde,
-  ehOsAberta,
+  hojeAteAgora,
   janelaDoMesAteODia,
   movimentosDaJanela,
   mesmaJanelaNoMesAnterior,
@@ -29,6 +28,7 @@ import {
   mostraBlocosDeOS,
   moduloQueFaltaAoCartao,
   rotuloDeIdade,
+  type HojeAteAgora,
   valoresPorCartao,
   variacoesPorCartao,
   SUBIR_E_BOM,
@@ -42,15 +42,8 @@ import {
   confirmarTributosDoMes,
 } from "@/lib/configuracoes";
 import { AvisoAliquotaCompetencia } from "@/components/AvisoAliquotaCompetencia";
-import { BotaoResumoDono, type EscolhaResumoDono } from "@/components/BotaoResumoDono";
-import {
-  numerosDoResumoDono,
-  periodoDoResumo,
-  textoResumoDono,
-  type PeriodoResumoDono,
-} from "@/schemas/whatsapp";
 import { CentralDoDia } from "@/components/CentralDoDia";
-import { nomeDoMesAnterior } from "@/schemas/centralDoDia";
+import { nomeDoMesAnterior, osProntaPraRetirar } from "@/schemas/centralDoDia";
 import { serieDoMesPorDia } from "@/schemas/serieDoMes";
 import { avisoAliquotaCompetencia } from "@/schemas/aliquotaCompetencia";
 import { avisoTributosDoMes, semAliquotaDeTributos } from "@/schemas/avisoTributos";
@@ -64,7 +57,6 @@ import type { CartaoMetrica, ConfiguracaoFiscalLoja } from "@/types/configuracao
 import type { Cliente } from "@/types/cliente";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
-import { nomeDocumento } from "@/types/os";
 import { MODULOS, temPermissao, type ModuloChave } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
@@ -267,48 +259,19 @@ export function PainelPage() {
     };
   }, [movimentos, custoDasOrdens, contas, chaveDeHoje, cartoesConfig]);
 
-  // Resumo pro dono (#397). Os dados são buscados DE NOVO na hora do clique,
-  // e o "hoje" também é o do clique: o Início não recarrega sozinho, e um PC
-  // parado nesta tela desde cedo mandaria pro dono os números de horas atrás
-  // (ou de ontem). As contas são as mesmas dos cartões (`numerosDoResumoDono`).
-  const escolhaDoResumo = (periodo: PeriodoResumoDono, rotulo: string): EscolhaResumoDono => ({
-    rotulo,
-    montarTexto: async ({ modelo, loja, podeVer }) => {
-      if (!lojaAtual) throw new Error("Nenhuma loja selecionada.");
-      const referencia = dataDaChave(chaveData(new Date()));
-      const [modeloDaLoja, movimentosAgora, ordensAgora, contasAgora] = await Promise.all([
-        modelo,
-        listarMovimentosCaixa(lojaAtual.id),
-        mostraBlocosDeOS(podeVer) ? listarOrdens(lojaAtual.id) : Promise.resolve([]),
-        podeVer("contas_pagar") ? listarContasPagar(lojaAtual.id) : Promise.resolve([]),
-      ]);
-      // Sem o custo o lucro sairia inflado: se falhar, o botão mostra o erro.
-      const custos = await buscarCustoDasOrdens(
-        movimentosAgora.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
-      );
-      return textoResumoDono({
-        loja,
-        periodo: periodoDoResumo(periodo, referencia, referencia),
-        modelo: modeloDaLoja,
-        numeros: numerosDoResumoDono({
-          periodo,
-          referencia,
-          hoje: referencia,
-          movimentos: movimentosAgora,
-          custoDaOrdem: custoDaOrdemPeloBanco(custos),
-          ordens: ordensAgora,
-          contas: contasAgora,
-          podeVer,
-        }),
-      });
-    },
-  });
-
-  const filaDeAtendimento = ordens
-    .filter(ehOsAberta)
-    .sort((a, b) => (a.data_abertura < b.data_abertura ? -1 : 1));
-
-  const veiculosNoPatio = filaDeAtendimento.filter((o) => o.veiculo);
+  const patio = useMemo(() => colunasDoPatio(ordens), [ordens]);
+  // A conta vive em `schemas/painelInicio.ts`; aqui só se mostra. Só existe
+  // pra quem tem o módulo OS (sem ele `ordens` vem vazio e o cartão some).
+  // O "agora" é o momento em que as OS chegaram: a comparação vai até este
+  // mesmo horário nas semanas anteriores (decisão da Sofia, 01/12). O
+  // `chaveDeHoje` refaz a conta quando o dia vira com a tela aberta: sem ele, o
+  // cartão seguiria mostrando o "hoje" de ontem enquanto o resto já é o dia novo.
+  const hojeAteAgoraDaLoja = useMemo(
+    () => hojeAteAgora(ordens, new Date()),
+    // O `chaveDeHoje` não entra na conta, só diz quando refazê-la (o dia virou).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ordens, chaveDeHoje],
+  );
 
   // Os eventos cobrem TODA a grade visível (42 dias), não só o mês corrente:
   // é isso que faz uma conta que vence dia 1º já aparecer no dia 31, no
@@ -363,18 +326,9 @@ export function PainelPage() {
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-titulo text-titulo font-bold text-texto">Início</h1>
-          <p className="text-corpo text-texto-2">Visão geral da loja, em tempo real</p>
-        </div>
-        {/* Some se o carregamento falhou: com os dados pela metade, o resumo
-            sairia com números errados com cara de certos. */}
-        {!carregando && !falhouCarregar && (
-          <BotaoResumoDono
-            escolhas={[escolhaDoResumo("dia", "Hoje"), escolhaDoResumo("mes", "Este mês")]}
-          />
-        )}
+      <header>
+        <h1 className="font-titulo text-titulo font-bold text-texto">Início</h1>
+        <p className="text-corpo text-texto-2">Visão geral da loja, em tempo real</p>
       </header>
 
       {erro && (
@@ -413,7 +367,20 @@ export function PainelPage() {
             dadosIncompletos={falhouCarregar}
           />
 
-          <div className="grid grid-cols-3 gap-4">
+          {/* O número em destaque (o "Hoje até agora") fica em cima à esquerda,
+              onde o olho bate primeiro. Abaixo de 1280 px de janela ele ocupa a
+              linha toda e os cartões vêm embaixo, sem espremer o número. */}
+          <div
+            className={`grid gap-4 ${podeVerOS ? "grid-cols-3 min-[1280px]:grid-cols-4" : "grid-cols-3"}`}
+          >
+            {podeVerOS && (
+              <section
+                aria-label="Hoje até agora"
+                className="col-span-3 min-w-0 min-[1280px]:col-span-1"
+              >
+                <CartaoHojeAteAgora dados={hojeAteAgoraDaLoja} falhou={falhouCarregar} />
+              </section>
+            )}
             {cartoesConfig.map((chave) => (
               <CartaoValor
                 key={chave}
@@ -446,30 +413,14 @@ export function PainelPage() {
             </div>
           )}
 
-          <div className={podeVerOS ? "grid grid-cols-[2fr_1fr] gap-4" : "grid grid-cols-1 gap-4"}>
-            {podeVerOS && (
-              <section className="sakura-card min-w-0 overflow-hidden" aria-labelledby="os-abertas-titulo">
-                <div className="flex items-center gap-2 px-[18px] pb-2 pt-4">
-                  <h2 id="os-abertas-titulo" className="font-titulo text-subtitulo font-semibold text-texto">
-                    OS abertas
-                  </h2>
-                  <span
-                    data-total-os
-                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-passar px-2 text-rotulo font-semibold text-texto"
-                  >
-                    {filaDeAtendimento.length}
-                    <span className="sr-only"> em aberto</span>
-                  </span>
-                </div>
-                {filaDeAtendimento.length === 0 ? (
-                  <p className="px-[18px] pb-4 text-corpo text-texto-2">
-                    Nenhuma ordem de serviço em aberto no momento.
-                  </p>
-                ) : (
-                  <OsAbertas ordens={filaDeAtendimento} hoje={hoje} />
-                )}
-              </section>
-            )}
+          {/* O pátio e o calendário na mesma grade: o calendário tem altura fixa,
+              e o pátio estica até a altura dele (nada pula ao trocar de mês). */}
+          <div
+            className={
+              podeVerOS ? "grid grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)] gap-4" : "grid grid-cols-1 gap-4"
+            }
+          >
+            {podeVerOS && <NoPatioAgora colunas={patio} hoje={hoje} />}
 
             <MiniCalendario
               ano={mesVisivel.ano}
@@ -478,121 +429,199 @@ export function PainelPage() {
               aoMudarMes={(ano, mes) => setMesVisivel({ ano, mes })}
             />
           </div>
-
-          {podeVerOS && (
-            <section className="sakura-card p-4">
-              <h2 className="mb-3 font-titulo text-subtitulo font-semibold text-texto">
-                Veículos no pátio
-              </h2>
-              {veiculosNoPatio.length === 0 ? (
-                <p className="text-corpo text-texto-2">
-                  Nenhum veículo no pátio no momento.
-                </p>
-              ) : (
-                <AreaPatio rola={veiculosNoPatio.length > VEICULOS_A_VISTA}>
-                  {veiculosNoPatio.map((ordem) => (
-                    <div
-                      key={ordem.id}
-                      className="flex items-center gap-3 rounded-2xl border border-linha bg-fundo/40 p-3"
-                    >
-                      <VeiculoIcone
-                        tipo={ordem.veiculo?.tipo ?? null}
-                        cor={ordem.veiculo?.cor}
-                        className="h-14 w-24 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-corpo font-semibold text-texto">
-                          {ordem.cliente?.nome ?? "—"}
-                        </p>
-                        <p className="truncate text-rotulo text-texto-2">
-                          {ordem.veiculo?.placa ?? "—"}
-                          {(ordem.veiculo?.marca || ordem.veiculo?.modelo) &&
-                            ` · ${[ordem.veiculo?.marca, ordem.veiculo?.modelo]
-                              .filter(Boolean)
-                              .join(" ")}`}
-                        </p>
-                        <p className="mt-0.5 text-rotulo">
-                          <Idade desde={ordem.data_abertura} hoje={hoje} prefixo="No pátio" />
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </AreaPatio>
-              )}
-            </section>
-          )}
         </>
       )}
     </div>
   );
 }
 
-/** Quantas linhas da tabela de OS cabem à vista; com mais, ela rola por dentro. */
-const OS_A_VISTA = 5;
-const ALTURA_DA_LINHA_DE_OS_PX = 52;
-/** Quantos carros do pátio cabem à vista (duas fileiras de três); com mais, rola por dentro. */
-const VEICULOS_A_VISTA = 6;
-const ALTURA_DO_PATIO_PX = 192;
+/** A altura fixa de cada coluna do pátio; o que passa dela rola por dentro. */
+const ALTURA_DA_COLUNA_DO_PATIO_PX = 240;
+
+export interface ColunasDoPatio {
+  emServico: OrdemServico[];
+  prontos: OrdemServico[];
+}
 
 /**
- * "OS abertas": a tabela do Início. Fica de tamanho fixo quando a lista passa de
- * `OS_A_VISTA` linhas (rola por dentro, o resto da tela não se mexe). O selo
- * "Em andamento" do conceito ficou de fora: a lista só tem OS aberta, e ele
- * repetiria a mesma palavra em toda linha (ponto pra Sofia decidir).
+ * Separa os carros do pátio nas duas colunas. "Em serviço" é a OS em andamento;
+ * "Pronto pra retirar" é a concluída e não faturada (a mesma regra do
+ * `carro_pronto` da Central do dia). Venda de balcão e OS sem veículo não têm
+ * carro no pátio, e a faturada já foi embora. O mais antigo vem primeiro: é o que está esperando
+ * há mais tempo.
  */
-function OsAbertas({ ordens, hoje }: { ordens: OrdemServico[]; hoje: Date }) {
+export function colunasDoPatio(ordens: readonly OrdemServico[]): ColunasDoPatio {
+  const doPatio = ordens
+    // Sem veículo não há carro no pátio (o bloco antigo "Veículos no pátio" já
+    // tirava): sem isto, um serviço avulso aparecia como um carro "—".
+    .filter((o) => o.tipo !== "venda_balcao" && !!o.veiculo)
+    .sort((a, b) => (a.data_abertura < b.data_abertura ? -1 : 1));
+  return {
+    emServico: doPatio.filter((o) => o.status === "em_andamento"),
+    prontos: doPatio.filter(osProntaPraRetirar),
+  };
+}
+
+/**
+ * "No pátio agora": junta o que eram a tabela "OS abertas" e o bloco "Veículos
+ * no pátio" (a mesma lista duas vezes). Duas colunas com o nome em cima: a cor
+ * nunca avisa sozinha, cada título tem ícone e palavra.
+ */
+function NoPatioAgora({ colunas, hoje }: { colunas: ColunasDoPatio; hoje: Date }) {
   const navigate = useNavigate();
-  const tabela = (
-    <table className="sakura-tabela">
-      <thead>
-        <tr>
-          <th className="sticky top-0 z-[1] bg-cartao">Nº</th>
-          <th className="sticky top-0 z-[1] bg-cartao">Cliente</th>
-          <th className="sticky top-0 z-[1] bg-cartao">Veículo</th>
-          <th className="sticky top-0 z-[1] bg-cartao">Aberta</th>
-        </tr>
-      </thead>
-      <tbody>
-        {ordens.map((ordem) => (
-          <tr
-            key={ordem.id}
-            onClick={() => navigate("/ordens-servico", { state: { abrirOrdemId: ordem.id } })}
-            className="cursor-pointer"
-          >
-            <td className="whitespace-nowrap text-texto-2">{nomeDocumento(ordem)}</td>
-            <td className="font-semibold">{ordem.cliente?.nome ?? "—"}</td>
-            <td>
-              {ordem.veiculo && ordem.veiculo_id ? (
-                <LinkPlaca veiculoId={ordem.veiculo_id} placa={ordem.veiculo.placa} />
-              ) : (
-                (ordem.veiculo?.placa ?? "—")
-              )}
-            </td>
-            <td>
-              <Idade desde={ordem.data_abertura} hoje={hoje} />
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-  if (ordens.length <= OS_A_VISTA) return <div className="overflow-x-auto">{tabela}</div>;
+  const vazio = colunas.emServico.length === 0 && colunas.prontos.length === 0;
   return (
-    // O cabeçalho + 5 linhas à vista; a sexta aparece cortada, o que mostra que tem mais.
-    <div style={{ height: ALTURA_DA_LINHA_DE_OS_PX * OS_A_VISTA + 80 }}>
-      <AreaRolavel>{tabela}</AreaRolavel>
-    </div>
+    <section className="sakura-card flex min-w-0 flex-col p-4" aria-label="No pátio agora">
+      <h2 className="mb-3 font-titulo text-subtitulo font-semibold text-texto">
+        No pátio agora
+      </h2>
+      {vazio ? (
+        <div className="flex flex-1 flex-col items-start justify-start gap-3 py-2">
+          <p className="text-corpo text-texto-2">Nenhum carro no pátio agora</p>
+          <LinkBotao to="/ordens-servico" variante="secundario" tamanho="pequeno">
+            Abrir uma OS
+          </LinkBotao>
+        </div>
+      ) : (
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-4">
+          <ColunaDoPatio
+            titulo="Em serviço"
+            cor="text-info"
+            icone={<Wrench aria-hidden="true" className="size-4 shrink-0" />}
+            carros={colunas.emServico}
+            semNenhum="Nenhum carro em serviço"
+            hoje={hoje}
+            aoAbrir={(id) => navigate("/ordens-servico", { state: { abrirOrdemId: id } })}
+          />
+          <ColunaDoPatio
+            titulo="Pronto pra retirar"
+            cor="text-ok"
+            icone={<CircleCheck aria-hidden="true" className="size-4 shrink-0" />}
+            carros={colunas.prontos}
+            semNenhum="Nenhum carro pronto"
+            hoje={hoje}
+            aoAbrir={(id) => navigate("/ordens-servico", { state: { abrirOrdemId: id } })}
+          />
+        </div>
+      )}
+    </section>
   );
 }
 
-/** Os carros do pátio: três por fileira; passando de duas fileiras, o bloco rola por dentro. */
-function AreaPatio({ rola, children }: { rola: boolean; children: React.ReactNode }) {
-  const grade = <div className="grid grid-cols-3 gap-3">{children}</div>;
-  if (!rola) return grade;
+function ColunaDoPatio({
+  titulo,
+  cor,
+  icone,
+  carros,
+  semNenhum,
+  hoje,
+  aoAbrir,
+}: {
+  titulo: string;
+  cor: string;
+  icone: React.ReactNode;
+  carros: OrdemServico[];
+  semNenhum: string;
+  hoje: Date;
+  aoAbrir: (ordemId: string) => void;
+}) {
+  const lista = (
+    <ul className="space-y-2 pr-3">
+      {carros.map((ordem) => (
+        <li key={ordem.id}>
+          <button
+            type="button"
+            onClick={() => aoAbrir(ordem.id)}
+            className="flex min-h-14 w-full flex-col items-start gap-2 rounded-2xl border border-linha bg-fundo/40 p-2 text-left transition-colors duration-150 hover:border-linha-forte hover:bg-passar/50 min-[1280px]:flex-row min-[1280px]:items-center min-[1280px]:gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acao motion-reduce:transition-none"
+          >
+            <VeiculoIcone
+              tipo={ordem.veiculo?.tipo ?? null}
+              cor={ordem.veiculo?.cor}
+              className="h-10 w-16 shrink-0"
+            />
+            <span className="w-full min-w-0">
+              <span className="block break-words text-corpo font-semibold text-texto">
+                {ordem.cliente?.nome ?? "—"}
+              </span>
+              <span className="block break-words text-rotulo text-texto-2">
+                {ordem.veiculo?.placa ?? "—"}
+                {(ordem.veiculo?.marca || ordem.veiculo?.modelo) &&
+                  ` · ${[ordem.veiculo?.marca, ordem.veiculo?.modelo].filter(Boolean).join(" ")}`}
+              </span>
+              <span className="block text-rotulo">
+                <Idade desde={ordem.data_abertura} hoje={hoje} prefixo="No pátio" />
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <div style={{ height: ALTURA_DO_PATIO_PX }}>
-      <AreaRolavel className="pr-3">{grade}</AreaRolavel>
-    </div>
+    <section className="flex min-w-0 flex-col" aria-label={titulo}>
+      <h3 className={`mb-2 flex items-center gap-2 text-rotulo font-semibold ${cor}`}>
+        {icone}
+        <span>{titulo}</span>
+        <span className="rounded-full bg-passar px-2 text-meta font-semibold text-texto">
+          {carros.length}
+          <span className="sr-only"> carros</span>
+        </span>
+      </h3>
+      <div style={{ height: ALTURA_DA_COLUNA_DO_PATIO_PX }}>
+        {carros.length === 0 ? (
+          <p className="text-rotulo text-texto-3">{semNenhum}</p>
+        ) : (
+          // Sempre dentro da área que rola: em tela estreita o carro fica em pé
+          // e 2 ou 3 já passam da altura fixa (a barra só aparece se precisar).
+          <AreaRolavel>{lista}</AreaRolavel>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * O cartão de destaque do Início: o vendido hoje, com a comparação com um dia
+ * comum da mesma semana, até este mesmo horário, escrita em palavras e seta
+ * (cor nunca sozinha). Sem histórico, só o vendido. A conta é de `hojeAteAgora` (schemas); aqui só se mostra.
+ */
+function CartaoHojeAteAgora({ dados, falhou }: { dados: HojeAteAgora; falhou: boolean }) {
+  const { direcao, frase } = dados;
+  const Seta = direcao === "acima" ? ArrowUp : direcao === "abaixo" ? ArrowDown : ArrowRight;
+  const cor =
+    direcao === "acima" ? "text-ok" : direcao === "abaixo" ? "text-perigo" : "text-texto-2";
+  return (
+    <CartaoNumero
+      titulo="Hoje até agora"
+      explicacao="Quanto as OS abertas hoje já venderam, comparado com a média dos mesmos dias da semana nas últimas 4 semanas, até este mesmo horário (só dos dias em que a loja vendeu)."
+      destaque
+      className="h-full"
+      // Carga que falhou não vira "R$ 0,00" com cara de certo: o cartão diz
+      // que não leu (o mesmo jeito do "sem acesso" dos outros cartões).
+      semAcesso={falhou ? "Não deu pra carregar as OS" : undefined}
+      variacao={
+        direcao && frase ? (
+          <span
+            data-direcao={direcao}
+            className={`inline-flex items-start gap-1 text-rotulo font-semibold ${cor}`}
+          >
+            <Seta aria-hidden="true" className="mt-0.5 size-[13px] shrink-0" strokeWidth={2.5} />
+            <span>
+              {direcao === "abaixo" ? "−" : ""}
+              {frase}
+            </span>
+          </span>
+        ) : (
+          // Sem direção: ou ainda não há semanas pra comparar, ou, cedo, um dia
+          // comum ainda não tinha vendido até esta hora (a frase vem da conta).
+          <span className="text-rotulo text-texto-2">
+            {frase ?? "Ainda sem semanas anteriores pra comparar"}
+          </span>
+        )
+      }
+    >
+      <Valor valor={dados.vendidoHoje} />
+    </CartaoNumero>
   );
 }
 

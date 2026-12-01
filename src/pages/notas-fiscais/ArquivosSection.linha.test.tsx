@@ -154,6 +154,15 @@ describe("ArquivosSection — a linha da nota (visual novo, #990)", () => {
     confirmDoWindows.mockRestore();
   });
 
+  it("'Cancelar nota' abre a janela de cancelar a nota (#1095)", async () => {
+    // A pergunta final com o número é sempre feita pela própria janela, em
+    // toda tela (provada no CancelarNotaModal.test.tsx); aqui, que o menu a abre.
+    await screen.findByText("Nº 2202");
+    abrirMaisAcoes("autorizada");
+    fireEvent.mouseDown(screen.getByRole("menuitem", { name: "Cancelar nota" }));
+    expect(screen.getByText("janela de cancelar autorizada")).toBeInTheDocument();
+  });
+
   it("desistir na janela não exclui nada", async () => {
     await screen.findByText("Nº 2202");
     abrirMaisAcoes("cancelada");

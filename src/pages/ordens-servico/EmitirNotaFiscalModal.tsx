@@ -749,15 +749,29 @@ export function EmitirNotaFiscalModal({
           </div>
 
           {tipoNota === "NFS-e" && (
-            <label className="flex flex-col gap-1 text-rotulo text-texto/90">
-              Código da cidade do cliente (IBGE)
+            <div className="flex flex-col gap-1 text-rotulo text-texto/90">
+              <label htmlFor="codigo-cidade-cliente">Código da cidade do cliente (IBGE)</label>
+              {/* O exemplo dentro do campo é um código, nunca a cidade do
+                  cliente: com a cidade ali o campo vazio parecia preenchido e
+                  a nota não saía (#1237). A cidade vai embaixo, como ajuda. */}
               <input
+                id="codigo-cidade-cliente"
                 value={codigoMunicipioCliente}
                 onChange={(e) => setCodigoMunicipioCliente(e.target.value)}
-                placeholder={cliente ? `${cliente.cidade ?? ""}/${cliente.uf ?? ""}` : ""}
-                className="w-full rounded-lg border border-borda-campo px-3 py-2 text-corpo text-texto focus:border-acao"
+                placeholder="Ex.: 3550308"
+                required
+                aria-describedby={cliente?.cidade ? "ajuda-cidade-cliente" : undefined}
+                className={`w-full rounded-lg border px-3 py-2 text-corpo text-texto focus:border-acao ${
+                  codigoMunicipioCliente.trim() ? "border-borda-campo" : "border-atencao"
+                }`}
               />
-            </label>
+              {cliente?.cidade && (
+                <span id="ajuda-cidade-cliente" className="text-texto/85">
+                  Cidade no cadastro do cliente: {cliente.cidade}
+                  {cliente.uf ? `/${cliente.uf}` : ""}
+                </span>
+              )}
+            </div>
           )}
 
           {/* A NFC-e já sabe identificar destinatário pessoa jurídica pelo

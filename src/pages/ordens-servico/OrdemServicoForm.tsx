@@ -2,6 +2,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { OrdemParaKmDoVeiculo } from "@/lib/ordensServico";
 import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { temPermissao } from "@/types/operador";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { LinkCliente } from "@/components/LinkCliente";
@@ -333,6 +336,34 @@ export function OrdemServicoForm({
     passoVisto === null || passoVisto === "conferir" ? "detalhes" : "fechamento";
   const [erroAviso, setErroAviso] = useState<string | null>(null);
 
+  // O que falta receber das correções (#1233): só a OS faturada, e só quando
+  // o passo "Receber" está à vista. Quem soma é o `buscarSituacaoDaCorrecao`
+  // (o mesmo número da janela "Corrigir a OS"). Guardado com a OS de onde veio:
+  // o valor de uma OS nunca aparece em outra.
+  const navigate = useNavigate();
+  const { operador } = useAuth();
+  const podeAbrirContasAReceber = temPermissao(operador, "contas_receber");
+  const [aReceberDaCorrecao, setAReceberDaCorrecao] = useState<{ ordem: OrdemServico; valor: number } | null>(null);
+  const buscarSituacaoRef = useRef(buscarSituacaoDaCorrecao);
+  buscarSituacaoRef.current = buscarSituacaoDaCorrecao;
+  const veReceberDaFaturada = ordemExistente?.status === "faturada" && passoVisto === "receber";
+  useEffect(() => {
+    const buscar = buscarSituacaoRef.current;
+    if (!veReceberDaFaturada || !ordemExistente || !buscar) return;
+    let valeAinda = true;
+    buscar(ordemExistente)
+      .then((situacao) => {
+        if (valeAinda) setAReceberDaCorrecao({ ordem: ordemExistente, valor: situacao.aReceberDeCorrecoes });
+      })
+      .catch((err) => {
+        // É um aviso a mais, não uma trava: sem o número, o passo fica como era.
+        console.error("Erro ao buscar o que falta receber da correção:", err);
+      });
+    return () => {
+      valeAinda = false;
+    };
+  }, [veReceberDaFaturada, ordemExistente]);
+
   const {
     register,
     control,
@@ -352,7 +383,10 @@ export function OrdemServicoForm({
   const rascunho = useRascunho(
     `rascunho-${modoOrcamento ? "orcamento" : "os"}-${ordemExistente?.id ?? "nova"}`,
     watch,
-    reset,
+    // Restaurar mantém os valores de quando a tela abriu como referência: o
+    // rascunho conta como alteração sem salvar, e o "Salvar alterações" (que
+    // só aparece com `isDirty`, #1238) aparece pra gravar.
+    (valores) => reset(valores, { keepDefaultValues: true }),
   );
 
   const itensExistentes = ordemExistente?.itens ?? [];
@@ -560,14 +594,14 @@ export function OrdemServicoForm({
     veiculos: VeiculoFormulario[],
   ) {
     const { clienteId, veiculoId } = await onCadastrarCliente(cliente, veiculos);
-    setValue("cliente_id", clienteId, { shouldValidate: true });
-    setValue("veiculo_id", veiculoId ?? "");
+    setValue("cliente_id", clienteId, { shouldValidate: true, shouldDirty: true });
+    setValue("veiculo_id", veiculoId ?? "", { shouldDirty: true });
     setCadastroRapido(null);
   }
 
   async function cadastrarVeiculoRapido(veiculo: VeiculoFormulario) {
     const veiculoId = await onCadastrarVeiculo(watch("cliente_id"), veiculo);
-    setValue("veiculo_id", veiculoId);
+    setValue("veiculo_id", veiculoId, { shouldDirty: true });
     setCadastroRapido(null);
   }
 
@@ -717,7 +751,10 @@ export function OrdemServicoForm({
               Concluir sem avisar
             </Botao>
           )}
-          {aba === "detalhes" && !ehRecusado && (
+          {/* Numa OS que já existe, o "Salvar alterações" só aparece com algo
+              digitado e ainda não salvo (#1238): depois de "Corrigir a OS",
+              que grava sozinha, ele aparecia sem nada pra salvar. */}
+          {aba === "detalhes" && !ehRecusado && (!ordemExistente || isDirty) && (
             <Botao
               variante={acaoDoPasso && !encerrarEspera ? "secundario" : "principal"}
               tamanho="grande"
@@ -1000,6 +1037,10 @@ export function OrdemServicoForm({
           erroAviso={erroAviso}
           onItensMudaram={onItensMudaram}
           aoAdiantarGarantia={() => setPassoEscolhido("garantia")}
+          aReceberDaCorrecao={
+            aReceberDaCorrecao?.ordem === ordemExistente ? aReceberDaCorrecao.valor : 0
+          }
+          aoAbrirContasAReceber={podeAbrirContasAReceber ? () => navigate("/contas-receber") : undefined}
         />
       )
     )}

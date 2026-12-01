@@ -45,14 +45,14 @@ export function DetalhesFields({
   const avisoKm = avisoKmMenor(kmDigitado, ultimoKm);
 
   function escolherCliente(novoClienteId: string) {
-    setValue("cliente_id", novoClienteId, { shouldValidate: true });
+    setValue("cliente_id", novoClienteId, { shouldValidate: true, shouldDirty: true });
 
     // Cliente com um carro só não deveria exigir uma segunda escolha — é o
     // caso da esmagadora maioria, e cada campo a menos no balcão conta
     // (item TR-02.5 do guia: não pedir de novo o que o sistema já sabe).
     // Com dois ou mais, escolher por conta própria seria adivinhação.
     const veiculos = clientes.find((c) => c.id === novoClienteId)?.veiculos ?? [];
-    setValue("veiculo_id", veiculos.length === 1 ? veiculos[0].id : "");
+    setValue("veiculo_id", veiculos.length === 1 ? veiculos[0].id : "", { shouldDirty: true });
   }
 
   return (
@@ -77,7 +77,7 @@ export function DetalhesFields({
             rotulo: `${veiculo.placa} — ${veiculo.marca ?? ""} ${veiculo.modelo ?? ""}`,
           }))}
           valor={veiculoId}
-          onMudar={(v) => setValue("veiculo_id", v)}
+          onMudar={(v) => setValue("veiculo_id", v, { shouldDirty: true })}
           desabilitado={!clienteId}
           opcaoVazia="Sem veículo vinculado"
           placeholder="Sem veículo vinculado"
@@ -108,7 +108,7 @@ export function DetalhesFields({
             {kmDigitado.trim() === "" && (
               <button
                 type="button"
-                onClick={() => setValue("km_entrada", String(ultimoKm))}
+                onClick={() => setValue("km_entrada", String(ultimoKm), { shouldDirty: true })}
                 className="ml-2 font-medium text-acao-clara hover:underline"
               >
                 usar
@@ -127,7 +127,7 @@ export function DetalhesFields({
             rotulo: funcionario.nome,
           }))}
           valor={watch("vendedor_id")}
-          onMudar={(v) => setValue("vendedor_id", v)}
+          onMudar={(v) => setValue("vendedor_id", v, { shouldDirty: true })}
           placeholder="Selecione o vendedor"
         />
       </Campo>
@@ -139,7 +139,7 @@ export function DetalhesFields({
         registroDetalhe={register("origem_detalhe")}
         sugestao={ordemAtualId ? undefined : origemSugerida(clienteEscolhido)}
         origemAtual={watch("origem")}
-        onSugerir={(origem) => setValue("origem", origem)}
+        onSugerir={(origem) => setValue("origem", origem, { shouldDirty: true })}
       />
 
       <Campo label="Observação" className="col-span-2">

@@ -14,7 +14,7 @@ export function DadosClienteFields({
   tipoPessoa: TipoPessoa;
 }) {
   return (
-    <Secao titulo="Dados do cliente">
+    <Secao>
       <div className="mb-4 flex gap-4">
         <label className="flex items-center gap-2 text-corpo">
           <input
