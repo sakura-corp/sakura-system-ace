@@ -132,6 +132,7 @@ oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas
 | Versionamento | SemVer. O que cada versão trouxe fica em "Empacotamento" (seção 7); o `CHANGELOG.md` parou na `0.9.2` | Só lançar versão testada |
 | Lint | ESLint 9 (flat config) só com `rules-of-hooks` + `exhaustive-deps`, mais a trava de fuso (item 48 da seção 6) | O plugin de hooks v7 traz regras experimentais que reprovariam o padrão "buscar ao abrir a tela" usado em todas as páginas |
 | Autenticação | Supabase Auth (e-mail e senha); o operador digita só o **usuário**, e o app monta `usuario@sakura.local` por baixo | Login rápido. Limitações na seção 6 |
+| Recarregar a página (30/11, #1234) | **Recarregar = sair, de propósito**: o login fica só na memória (`persistSession: false`). No navegador de teste o F5 tira do login; **no programa não há F5**: sem o menu da janela (`Menu.setApplicationMenu(null)`), F5, Ctrl+R e Ctrl+Shift+R não fazem nada. Conferido em 30/11 no programa montado (0.9.61), logado no Supabase de teste, com teclas de verdade do Windows no Início, no Caixa e numa OS | PC da loja é dividido: cada abertura pede login (decisão de segurança dela). O programa só recarrega sozinho ao trocar a conexão, ao entrar/sair da demonstração e no "Tentar de novo" do "perfil não carregou" |
 
 ### Segurança e permissões
 

@@ -46,6 +46,14 @@ interface FechamentoTabProps {
    * não sai não segura o carro. Sem isto (a venda de balcão), não aparece.
    */
   aoAdiantarGarantia?: () => void;
+  /**
+   * O que ainda falta receber das correções desta OS faturada ("fica a
+   * receber", #1233). Maior que zero: o passo "Receber" mostra a linha, pra
+   * ninguém achar que está tudo pago. Quem soma é `buscarSituacaoDaCorrecao`.
+   */
+  aReceberDaCorrecao?: number;
+  /** Abre Contas a Receber, onde a diferença é recebida. Sem o módulo, não vem. */
+  aoAbrirContasAReceber?: () => void;
 }
 
 function formatarData(iso: string | null | undefined): string {
@@ -117,6 +125,8 @@ function PainelDoFechamento({
   erroAviso,
   onItensMudaram,
   aoAdiantarGarantia,
+  aReceberDaCorrecao = 0,
+  aoAbrirContasAReceber,
 }: FechamentoTabProps & { fechamento: FechamentoDaOrdem }) {
   const tudo = passo === "tudo";
   const itens = ordem.itens ?? [];
@@ -247,6 +257,26 @@ function PainelDoFechamento({
               </dl>
             )}
           </div>
+          {faturada && aReceberDaCorrecao > 0 && (
+            // A correção subiu o valor e a diferença ficou a receber (#1233):
+            // ela é cobrada em Contas a Receber, nunca daqui.
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-atencao/40 p-4">
+              <div className="flex min-w-0 items-start gap-2">
+                <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-atencao" />
+                <div className="min-w-0">
+                  <p className="text-rotulo font-semibold text-atencao">Falta receber da correção</p>
+                  <p className="text-subtitulo font-semibold tabular-nums text-texto">
+                    {formatarMoeda(aReceberDaCorrecao)}
+                  </p>
+                </div>
+              </div>
+              {aoAbrirContasAReceber && (
+                <Botao tamanho="medio" onClick={aoAbrirContasAReceber}>
+                  Receber em Contas a Receber
+                </Botao>
+              )}
+            </div>
+          )}
           <div>
             <h3 className="mb-2 text-corpo font-semibold text-texto">Peças e serviços</h3>
             <ul className="divide-y divide-linha">

@@ -101,20 +101,30 @@ function pedacos(texto: string): string[] {
   return (texto.match(/\d+|[a-z]+/g) ?? []).sort();
 }
 
-/** As palavras que dizem o lado da peça, e o lado de cada uma. */
+/**
+ * As palavras que dizem o lado da peça, e o lado de cada uma. "esq": #1240.
+ * "dir" fica DE FORA de propósito: em autopeça é quase sempre direção
+ * ("Terminal dir LE"), e contar como lado direito faria essa peça "dizer os
+ * dois lados".
+ */
 const LADOS: Record<string, "e" | "d"> = {
   le: "e",
   esquerdo: "e",
   esquerda: "e",
+  esq: "e",
   ld: "d",
   direito: "d",
   direita: "d",
 };
 
+/** "L.E", "L/D", "l. e." viram "le"/"ld" antes de procurar o lado (#1240). */
+const LADO_COM_PONTO = /(^|[^a-z0-9])l\s*[./]\s*([ed])(?![a-z0-9])/g;
+
 /** O lado da peça ("e", "d", "de" se diz os dois) ou "" quando não diz. */
 function ladoDaPeca(descricao: string): string {
   const lados = new Set<string>();
-  for (const palavra of descricao.match(/[a-z]+/g) ?? []) {
+  const texto = descricao.replace(LADO_COM_PONTO, "$1l$2");
+  for (const palavra of texto.match(/[a-z]+/g) ?? []) {
     const lado = LADOS[palavra];
     if (lado) lados.add(lado);
   }
