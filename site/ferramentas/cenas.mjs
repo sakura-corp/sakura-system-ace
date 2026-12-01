@@ -26,6 +26,11 @@ export const CENAS = [
   // ------------------------------------------------------------------ início
   { arquivo: "04-inicio", modulo: "Início", titulo: "Painel de início",
     rota: "/",
+    // Com os mínimos acima do saldo, o cartão "O que comprar esta semana" da Central do dia mostra peças.
+    alterarLinhas: { pecas: {
+      p1: { estoque_minimo: 20 }, p2: { estoque_minimo: 14 }, p3: { estoque_minimo: 8 },
+      p4: { estoque_minimo: 10 }, p5: { estoque_minimo: 9 },
+    } },
     descricao: "A tela que abre depois do login. Em destaque, o \"Hoje até agora\": quanto a loja já vendeu hoje, comparado com um dia comum da mesma semana até este mesmo horário. Ao lado, os cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), a Central do dia com o que pede atenção, o \"No pátio agora\" (os carros em serviço e os prontos pra retirar, cada um com o desenho do veículo) e o calendário do mês, que não muda de altura, com feriados, aniversários de clientes e contas a vencer." },
 
   // ---------------------------------------------------------------- clientes
