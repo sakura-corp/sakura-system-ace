@@ -38,6 +38,8 @@
 - `largura:telas` (99 cenas, 1024 a 1600) e `contraste:telas` (os dois temas): verdes.
 - Fotos olhadas: login, conexão, Operadores, Lojas (1024, claro), a janela "Excluir a categoria Elétrica?" e o "Mensagens salvas." no pé grudado. Estão em `docs/referencia/visual-novo/andamento/16-configuracoes/leva-8/`.
 
+- **Mexi num arquivo fora da lista da issue**: `scripts/testar-electron.mjs`. O CI reprovou "está na loja Auto Center Modelo", que procura o nome da loja em Configurações; com a sanfona, a seção Lojas chega fechada. O teste agora clica em "Lojas" antes. Não rodei o `test:electron` neste PC (Windows); quem prova é o CI.
+
 ## O que ficou de fora
 - **Os textos de erro da conexão** ainda falam em "painel do Supabase" e "Rode as migrations": moram em `src/lib/conexao.ts`, fora da lista de arquivos da issue ("mexer fora: parar e perguntar"). Vale uma tarefa pequena.
 - **Operadores em tabela** (#1079, 9) e **tema automático** (#1079, 10): a issue manda não fazer.
