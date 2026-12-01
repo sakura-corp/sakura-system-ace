@@ -135,7 +135,7 @@ export function CancelarNotaModal({
           </label>
           <p id={contadorId} className="-mt-2 text-meta text-texto-2">
             {justificativaValida
-              ? "Pronto: já dá pra cancelar."
+              ? `Pronto: já dá pra ${perguntarAntes ? "cancelar" : "confirmar"}.`
               : `Falta${faltam === 1 ? "" : "m"} ${faltam} caractere${faltam === 1 ? "" : "s"}.`}
           </p>
 

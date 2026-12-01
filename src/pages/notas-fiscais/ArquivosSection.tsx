@@ -115,6 +115,10 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
   const ordens = dadosSaoDaLoja ? ordensGuardadas : SEM_ORDENS;
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  // O erro de CARREGAR a lista (mostrado pela própria lista, com "Tentar de
+  // novo"), separado do erro de uma ação (enviar, baixar, excluir), que vai na
+  // faixa vermelha em cima (revisão da #1095).
+  const [erroDeCarga, setErroDeCarga] = useState<string | null>(null);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [competencia, setCompetencia] = useState(competenciaAtual());
@@ -148,6 +152,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     }
     setCarregando(true);
     setErro(null);
+    setErroDeCarga(null);
     try {
       const [listaArquivos, listaOrdens] = await Promise.all([
         listarArquivos(tipo, carga.lojaId),
@@ -160,7 +165,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     } catch (err) {
       if (!carga.aindaEhAtual()) return;
       console.error("Erro ao carregar notas fiscais:", err);
-      setErro(mensagemDeErro(err));
+      setErroDeCarga(mensagemDeErro(err));
     } finally {
       if (carga.aindaEhAtual()) setCarregando(false);
     }
@@ -407,13 +412,9 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     );
   }
 
-  // Erro ao carregar com a lista vazia: quem mostra é a própria lista (com o
-  // "Tentar de novo"). Erro de uma ação (baixar, excluir): a faixa em cima.
-  const erroDaCarga = erro !== null && arquivos.length === 0;
-
   return (
     <div className="space-y-4">
-      {erro && !erroDaCarga && <AvisoDeErro>{erro}</AvisoDeErro>}
+      {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
 
       {!mostrarFormulario && (
         <div className="flex justify-end">
@@ -492,7 +493,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
 
       <MoldeLista
         rotulo={`Notas ${tipo === "nfe" ? "das peças" : "dos serviços"}`}
-        estado={carregando ? "carregando" : erroDaCarga ? "erro" : "pronto"}
+        estado={carregando ? "carregando" : erroDeCarga ? "erro" : "pronto"}
         itens={visiveis}
         chave={(arquivo) => arquivo.id}
         linha={linhaDaNota}
@@ -570,7 +571,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
         vazio={{
           frase: `Nenhuma nota ${tipo === "nfe" ? "das peças" : "dos serviços"} (${NOTA_LABEL[tipo]}) ainda. As emitidas pelo programa aparecem aqui sozinhas.`,
         }}
-        erro={erro ? { mensagem: erro, tentarDeNovo: carregar } : undefined}
+        erro={erroDeCarga ? { mensagem: erroDeCarga, tentarDeNovo: carregar } : undefined}
       />
 
       {arquivoVisualizando && (
