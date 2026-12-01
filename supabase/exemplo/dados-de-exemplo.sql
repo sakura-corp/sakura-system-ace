@@ -892,14 +892,14 @@ on conflict do nothing;
 -- 9g. Cinco peças pra Sugestão de compra (#1102): 4 meses de saídas no passado
 -- (venda e uso em OS), as entradas que fazem o saldo bater (nunca negativo em
 -- nenhum dia) e 3 pedidos RECEBIDOS do mesmo fornecedor (Autopeças Exemplo), pra
--- a frase da Sugestão dizer "leva 10 dias (medido nos últimos 5 pedidos)".
+-- a frase da Sugestão dizer "leva 10 dias (medido nos 3 pedidos recebidos)".
 -- Cada peça mostra uma regra:
 --   EX-013 venda regular: 1 por dia útil, saldo 8 hoje (baixo) -> entra na
 --          lista pelo ponto de pedido; vende ~0,7 por dia. Letras da reposição: esta e
 --          a EX-016 são A, a EX-014 é B, a EX-015 e a EX-017 são C (pelo preço de venda).
 --   EX-014 ficou ZERADA do dia 8 ao 22 do mês passado (as entradas pararam e a
 --          compra só chegou no dia 23): o ritmo conta só os dias com estoque, não
---          cai pela metade e a frase diz "ficou 15 dias zerado". Hoje está zerada
+--          cai pela metade e a frase diz "ficou uns 15 a 19 dias zerado" (o número exato muda com o calendário). Hoje está zerada
 --          e vendendo: fica em cima da lista.
 --   EX-015 venda irregular: vendia toda semana até uns 3 meses atrás e nas últimas
 --          12 semanas saiu em só 2 dias; saldo 0 e sem mínimo -> "pouco histórico:
@@ -912,8 +912,13 @@ on conflict do nothing;
 -- Os pedidos levam 8, 10 e 12 dias do pedido até a entrada "Pedido N" (mediana 10).
 -- O 3º chega no dia 23 do mês passado (conta feita pela data de hoje), por isso a
 -- peça zerada é calculada a partir do calendário e não de "N dias atrás".
--- Rodar o apagar- antes de rodar de novo em outro dia: os IDs são pelo "N dias
--- atrás" e o `on conflict do nothing` manteria as datas da rodada anterior.
+-- Segunda rodada em OUTRO dia: as saídas e entradas deste bloco têm ID por "N dias
+-- atrás", então rodar de novo noutro dia misturaria dias novos com entradas antigas
+-- (saldo negativo). Por isso o bloco dos movimentos só entra se ainda não houver
+-- NENHUM movimento com ID "eeee0020-"; havendo, a segunda rodada não mexe neles.
+-- Pra reiniciar as datas: apagar-dados-de-exemplo.sql e rodar este de novo.
+create temp table ex_bloco_novo on commit drop as
+  select not exists (select 1 from estoque_movimentos where id::text like 'eeee0020-%') as novo;
 
 -- O dia (contado em "dias atrás") do dia `k` do mês passado.
 create or replace function pg_temp.ex_mes(k int)
@@ -981,6 +986,10 @@ from (
 
 -- Os itens destes pedidos têm ID "eeee0017" (e não "eeee0013", o dos 2 pedidos
 -- da seção 9c): aquelas entradas e cotações pegam os itens pelo prefixo, e pegariam estes.
+-- Segunda rodada: sem movimentos novos, e portanto sem pedidos/itens/entradas novos.
+delete from ex_vendas where not (select novo from ex_bloco_novo);
+delete from ex_lotes  where not (select novo from ex_bloco_novo);
+
 -- Os 3 pedidos recebidos, do mais antigo pro mais novo (o número vem do banco).
 -- Prazo = dias do pedido até a entrada: 8, 10 e 12.
 insert into pedidos_compra (id, loja_id, fornecedor_id, status, data_pedido, observacao, criado_em)

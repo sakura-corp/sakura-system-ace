@@ -61,8 +61,10 @@ export async function carregarDadosDaSugestao(
   hoje: string,
 ): Promise<DadosDaSugestao> {
   const desde = inicioDaJanela(hoje, DIAS_DO_RITMO_DE_SAIDA);
-  const desdeOPrazo = inicioDaJanela(hoje, DIAS_PARA_MEDIR_O_PRAZO);
+  // Pedidos e entradas começam no MESMO dia (hoje − 365, meia-noite local): com
+  // dias diferentes, um pedido do primeiro dia entregue no mesmo dia ficava sem entrada.
   const diaDoPrazo = diaAnterior(hoje, DIAS_PARA_MEDIR_O_PRAZO);
+  const desdeOPrazo = inicioDaJanela(hoje, DIAS_PARA_MEDIR_O_PRAZO + 1);
 
   const [pecas, saldos, movimentos, entradasDePedido, cotacoesLidas, pedidos, recebidos] = await Promise.all([
     listarPecas(),
@@ -119,12 +121,12 @@ export async function carregarDadosDaSugestao(
         .order("id", { ascending: true })
         .range(de, ate),
     ),
-    // Os recebidos do último ano, só com o que o prazo precisa. Parcial,
+    // Os recebidos do último ano, só com o que o prazo precisa (a observação deixa o prazo ignorar pedido de nota importada). Parcial,
     // pendente e cancelado não medem prazo (ainda não chegou tudo, ou nunca chega).
     buscarTudoEmPaginas((de, ate) =>
       supabase
         .from("pedidos_compra")
-        .select("fornecedor_id, numero, data_pedido, status")
+        .select("fornecedor_id, numero, data_pedido, status, observacao")
         .eq("loja_id", lojaId)
         .eq("status", "recebido")
         .gte("data_pedido", diaDoPrazo)

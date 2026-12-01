@@ -153,7 +153,7 @@ describe("carregarDadosDaSugestao", () => {
       { status: "pendente", itens: [{ peca_id: "p1", quantidade_pedida: 5, quantidade_recebida: 0 }] },
     ];
     linhasPorTabela["pedidos_compra:recebido"] = [
-      { fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido" },
+      { fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido", observacao: "Importado da NF-e" },
     ];
 
     const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
@@ -167,7 +167,9 @@ describe("carregarDadosDaSugestao", () => {
     expect(d.movimentos).toHaveLength(2);
     expect(d.movimentos[1]).toMatchObject({ tipo: "entrada", referencia: "OS 7 (correção de item)" });
     expect(d.entradasDePedido).toEqual([expect.objectContaining({ referencia: "Pedido 3" })]);
-    expect(d.pedidosParaPrazo).toEqual([{ fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido" }]);
+    expect(d.pedidosParaPrazo).toEqual([
+      { fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido", observacao: "Importado da NF-e" },
+    ]);
     // Fornecedor inativo não entra nas cotações.
     expect(d.cotacoes).toEqual([
       { peca_id: "p1", fornecedor_id: "f1", fornecedor_nome: "A", preco: 10, criado_em: "2026-11-01T10:00:00Z" },
@@ -187,8 +189,9 @@ describe("carregarDadosDaSugestao", () => {
     // 10/11 menos 83 dias = 19/08 (12 semanas contando hoje), desde a meia-noite local.
     expect(gtes[0][0]).toBe("criado_em");
     expect(gtes[0][1]).toMatch(/^2026-08-19T00:00:00[+-]\d{2}:\d{2}$/);
-    // As entradas de pedido: um ano (10/11/2025 + 1 dia = 11/11/2025).
-    expect(gtes[1][1]).toMatch(/^2025-11-11T00:00:00[+-]\d{2}:\d{2}$/);
+    // As entradas de pedido começam no MESMO dia dos pedidos (10/11/2025, meia-noite local):
+    // pedido de hoje − 365 entregue no mesmo dia precisa ter a entrada lida.
+    expect(gtes[1][1]).toMatch(/^2025-11-10T00:00:00[+-]\d{2}:\d{2}$/);
     const eqs = mov.filter((c) => c.metodo === "eq").map((c) => c.args);
     expect(eqs).toContainEqual(["tipo", "entrada"]);
     expect(eqs).toContainEqual(["motivo", "compra"]);
@@ -202,5 +205,8 @@ describe("carregarDadosDaSugestao", () => {
     expect(ped.filter((c) => c.metodo === "eq" && c.args[0] === "loja_id")).toHaveLength(2);
     expect(ped.find((c) => c.metodo === "eq" && c.args[0] === "status")?.args).toEqual(["status", "recebido"]);
     expect(ped.find((c) => c.metodo === "gte")?.args).toEqual(["data_pedido", "2025-11-10"]);
+    // O prazo precisa da observação (pedido de nota importada por XML não mede prazo).
+    const selecaoRecebidos = ped.filter((c) => c.metodo === "select").map((c) => c.args[0] as string);
+    expect(selecaoRecebidos.some((t) => t.includes("observacao"))).toBe(true);
   });
 });
