@@ -3,7 +3,7 @@
 - **Tarefa**: #1229, contas a pagar ligadas ao fornecedor de verdade (coluna `fornecedor_id`)
 - **Chefe**: backend
 - **Data**: 2026-12-01
-- **PR**: (o PR desta branch, `claude/tarefa-1229-fornecedor-id`)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1265
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
