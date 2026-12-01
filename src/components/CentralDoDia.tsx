@@ -495,17 +495,22 @@ export function CentralDoDia({
                     <li key={p.chave} className="border-b border-linha last:border-b-0">
                       <div
                         data-linha-da-central
-                        className="flex items-center gap-3 px-5"
-                        style={{ height: ALTURA_DA_LINHA_PX }}
+                        className="flex items-center gap-3 px-5 py-1.5"
+                        style={{ minHeight: ALTURA_DA_LINHA_PX }}
                       >
                         <span className="w-[6.75rem] shrink-0">
                           <Selo tipo={selo.tipo} palavra={selo.palavra} icone={selo.icone} />
                         </span>
-                        <div className="min-w-0 flex-1" title={`${p.titulo} — ${p.detalhe}`}>
+                        <div className="min-w-16 flex-1" title={`${p.titulo} — ${p.detalhe}`}>
                           <p className="truncate text-corpo font-semibold text-texto">{p.titulo}</p>
                           <p className="truncate text-rotulo text-texto-2">{p.detalhe}</p>
                         </div>
-                        <div className="flex shrink-0 items-center justify-end gap-2 pr-2">
+                        {/* Os botões quebram linha em vez de empurrar a largura
+                            (#1250): a 1024, os do pacote da contabilidade não
+                            cabiam lado a lado e a Central passava 10 px. A linha
+                            que precisa cresce; o texto guarda um mínimo (min-w-16)
+                            pra não sumir. Em janela larga, nada muda. */}
+                        <div className="flex min-w-0 max-w-[60%] flex-wrap items-center justify-end gap-x-2 gap-y-1.5 pr-2">
                           {acoes(p)}
                         </div>
                       </div>
