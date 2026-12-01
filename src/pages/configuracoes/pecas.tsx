@@ -1,5 +1,13 @@
 import { Check, ChevronDown, type LucideIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Botao } from "@/components/Botao";
 import { Dica } from "@/components/Dica";
 
@@ -63,6 +71,35 @@ export function BotaoDeLista({
 }
 
 /**
+ * Quem está aberta numa página de seções (#1100; #1079, item 2): abrir uma
+ * fecha a outra. Com duas abertas ao mesmo tempo apareciam dois "Salvar"
+ * laranja, e não dava pra saber qual gravava o quê.
+ */
+interface Sanfona {
+  aberta: string | null;
+  alternar: (id: string) => void;
+}
+const SanfonaContexto = createContext<Sanfona | null>(null);
+
+/**
+ * Embrulha as seções de uma página pra só uma ficar aberta por vez.
+ * `inicial`: o `id` da que já chega aberta (`null`: nenhuma).
+ */
+export function SanfonaDeSecoes({
+  inicial = null,
+  children,
+}: {
+  inicial?: string | null;
+  children: ReactNode;
+}) {
+  const [aberta, setAberta] = useState<string | null>(inicial);
+  const alternar = (id: string) => setAberta((atual) => (atual === id ? null : id));
+  return (
+    <SanfonaContexto.Provider value={{ aberta, alternar }}>{children}</SanfonaContexto.Provider>
+  );
+}
+
+/**
  * Uma seção de Configurações: cartão com título, explicação e o conteúdo
  * (que só é montado quando a seção está aberta, como era: o que carrega os
  * próprios dados só busca quando alguém abre).
@@ -70,31 +107,56 @@ export function BotaoDeLista({
  * Faz o que a `SecaoRecolhivel` fazia, no visual novo: ícone do assunto, o
  * título em destaque, a explicação em cinza, a setinha que gira e o foco do
  * teclado visível. Diz também `aria-expanded` pro leitor de tela.
+ *
+ * Dentro de uma `SanfonaDeSecoes`, só uma fica aberta (o `id`, ou o título,
+ * diz qual é qual); fora dela, cada uma abre e fecha sozinha.
  */
 export function SecaoDeConfiguracao({
+  id,
   titulo,
   descricao,
   icone: Icone,
   abertaInicialmente = false,
   children,
 }: {
+  id?: string;
   titulo: string;
   descricao?: ReactNode;
   icone: LucideIcon;
   abertaInicialmente?: boolean;
   children: ReactNode;
 }) {
-  const [aberta, setAberta] = useState(abertaInicialmente);
+  const sanfona = useContext(SanfonaContexto);
+  const [abertaSozinha, setAbertaSozinha] = useState(abertaInicialmente);
+  const chave = id ?? titulo;
+  const aberta = sanfona ? sanfona.aberta === chave : abertaSozinha;
   const idDoConteudo = useId();
+  const cartaoRef = useRef<HTMLDivElement>(null);
+  // Só depois de um clique: abrir esta fecha a de cima, a página encolhe e o
+  // título desta podia sair da tela. Ao chegar na página, não rola nada.
+  const abriuNoClique = useRef(false);
+
+  useEffect(() => {
+    if (!aberta || !abriuNoClique.current) return;
+    abriuNoClique.current = false;
+    // `scrollIntoView` não existe em todo ambiente (o jsdom, por exemplo).
+    cartaoRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [aberta]);
+
+  function alternar() {
+    abriuNoClique.current = !aberta;
+    if (sanfona) sanfona.alternar(chave);
+    else setAbertaSozinha((atual) => !atual);
+  }
 
   return (
-    <div className="sakura-card p-6">
+    <div ref={cartaoRef} className="sakura-card scroll-mt-4 p-6">
       {/* O padrão de sanfona: o título é um <h3> e o botão está DENTRO dele, só
           com texto corrido (um <button> não aceita <h3> nem <p> por dentro). */}
       <h3>
         <button
           type="button"
-          onClick={() => setAberta((atual) => !atual)}
+          onClick={alternar}
           aria-expanded={aberta}
           aria-controls={aberta ? idDoConteudo : undefined}
           className="-m-2 flex w-[calc(100%+1rem)] items-start gap-4 rounded-xl p-2 text-left transition-colors hover:bg-passar"
@@ -116,7 +178,7 @@ export function SecaoDeConfiguracao({
       </h3>
 
       {aberta && (
-        <div id={idDoConteudo} className="mt-5">
+        <div id={idDoConteudo} className="mt-6">
           {children}
         </div>
       )}

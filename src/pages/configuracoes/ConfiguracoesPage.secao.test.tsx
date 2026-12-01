@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { render } from "@testing-library/react";
-import { screen } from "@/testes/tela";
+import { renderizar, screen } from "@/testes/tela";
 
 const loja = { id: "loja-a", nome: "Loja Teste", cidade: "Cidade Teste" };
 const operador = { id: "op-1", nome: "Admin Teste", usuario: "admin", admin: true, ativo: true, permissoes: [] };
@@ -106,6 +106,29 @@ describe("Configurações: ?secao=categorias-caixa", () => {
     naRota("/configuracoes");
     const botao = await screen.findByRole("button", { name: new RegExp(TITULO.replace(/[()]/g, "\\$&")) });
     expect(botao).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // #1100 (#1079, item 2): abrir uma seção fecha a que estava aberta, senão
+  // aparecem dois "Salvar" laranja na tela e não se sabe qual grava o quê.
+  it("abrir uma seção fecha a que estava aberta", async () => {
+    const { user } = renderizar(<ConfiguracoesPage />);
+    const lojas = await screen.findByRole("button", { name: /^Lojas/ });
+    const pix = screen.getByRole("button", { name: /^Pix \(cobrança e faturamento\)/ });
+    await user.click(lojas);
+    expect(lojas).toHaveAttribute("aria-expanded", "true");
+    await user.click(pix);
+    expect(pix).toHaveAttribute("aria-expanded", "true");
+    expect(lojas).toHaveAttribute("aria-expanded", "false");
+    // E clicar de novo na aberta fecha ela (fica nenhuma aberta).
+    await user.click(pix);
+    expect(pix).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("ao entrar, só a seção dos operadores está aberta", async () => {
+    naRota("/configuracoes");
+    const operadores = await screen.findByRole("button", { name: /^Operadores/ });
+    expect(operadores).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(1);
   });
 
   it("rola até a seção quando o navegador sabe rolar", async () => {
