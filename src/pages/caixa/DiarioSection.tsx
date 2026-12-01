@@ -400,7 +400,11 @@ export function DiarioSection({
         {/* ----------------------------------------------------- lateral */}
         <aside className="w-full min-w-0 space-y-6 @4xl:w-80 @4xl:shrink-0">
           <section className="sakura-card p-6">
-            <h2 className="font-titulo text-corpo font-semibold text-texto">Formas de pagamento do dia</h2>
+            {/* "Como recebeu", não "Formas de pagamento" (#1235): o Dinheiro
+                daqui é só o que entrou, e o "Dinheiro do dia" lá em cima já
+                desconta as saídas da gaveta. Sem a frase, um parece errado. */}
+            <h2 className="font-titulo text-corpo font-semibold text-texto">Como recebeu {quando}</h2>
+            <p className="mt-1 text-rotulo text-texto-2">Só as entradas, antes das saídas.</p>
             {formasDoDia.length === 0 ? (
               <p className="mt-3 text-corpo text-texto-2">Nada recebido neste dia.</p>
             ) : (
@@ -546,7 +550,7 @@ const EXPLICA = {
   saldo:
     "Entradas menos saídas do dia. Pix e cartão também entram aqui: não é o dinheiro da gaveta.",
   gaveta:
-    "O dinheiro vivo que entrou menos o que saiu da gaveta neste dia, sem o troco da manhã. O \"Esperado na gaveta\" do fechamento é este número mais o troco.",
+    "O dinheiro vivo que entrou menos o que saiu da gaveta neste dia, sem o troco da manhã. O \"Esperado na gaveta\" do fechamento é este número mais o troco. Por isso é diferente do Dinheiro em \"Como recebeu\", que mostra só o que entrou.",
   pixECartao: "O que entrou menos o que saiu por Pix e cartão neste dia: não passa pela gaveta.",
   lucro:
     "Entradas menos saídas, menos o custo das peças e dos serviços das ordens e vendas de balcão que receberam neste dia. Fica vermelho, com a seta pra baixo, quando o dia deu prejuízo.",

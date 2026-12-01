@@ -54,9 +54,36 @@ describe("DiarioSection", () => {
 
   it("a chave e o nome digitado à mão caem no mesmo lugar na lista de formas do dia", () => {
     abrir([mov("1", 50, "cartao_debito"), mov("2", 30, "Cartão de débito")]);
-    const cartoes = screen.getByRole("heading", { name: "Formas de pagamento do dia" }).parentElement!;
+    const cartoes = screen.getByRole("heading", { name: "Como recebeu hoje" }).parentElement!;
     expect(within(cartoes).getAllByText("Cartão de débito")).toHaveLength(1);
     expect(within(cartoes).getByText(/80,00/)).toBeTruthy();
+  });
+
+  // #1235: "Dinheiro do dia" (entradas menos saídas da gaveta) e o Dinheiro da
+  // lateral (só o que entrou) são números diferentes de propósito; os textos
+  // explicam, sem mudar conta.
+  it("a lateral se chama 'Como recebeu hoje' e diz que são só as entradas (#1235)", () => {
+    abrir([mov("1", 50, "dinheiro")]);
+    const lateral = screen.getByRole("heading", { name: "Como recebeu hoje" }).parentElement!;
+    expect(within(lateral).getByText("Só as entradas, antes das saídas.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Formas de pagamento do dia" })).toBeNull();
+  });
+
+  it("olhando outro dia, a lateral diz 'Como recebeu neste dia' (#1235)", () => {
+    renderizar(
+      <DiarioSection dia="2020-01-15" lojaId="l" movimentos={[]} custoDasOrdens={new Map()} categorias={[]} onSalvar={vi.fn()} />,
+    );
+    expect(screen.getByRole("heading", { name: "Como recebeu neste dia" })).toBeTruthy();
+  });
+
+  it("o '?' do 'Dinheiro do dia' explica a diferença com o Dinheiro de 'Como recebeu' (#1235)", async () => {
+    const { user } = abrir([]);
+    await user.click(screen.getByRole("button", { name: "O que é Dinheiro do dia?" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "O que é Dinheiro do dia" })).getByText(
+        /Por isso é diferente do Dinheiro em "Como recebeu", que mostra só o que entrou\./,
+      ),
+    ).toBeTruthy();
   });
 
   it("lançamento manual com texto livre continua como foi escrito", () => {
