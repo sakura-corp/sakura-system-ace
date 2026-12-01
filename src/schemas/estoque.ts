@@ -236,6 +236,12 @@ export const REGRAS_DA_SUGESTAO = {
       "Peça que saiu em menos de 3 dias nas 12 semanas vende de vez em quando: a média dela seria um " +
       "número inventado, então a sugestão usa o mínimo ou 'ter 1 e repor quando sair'.",
   },
+  minimoDeDiasComEstoqueNoMes: {
+    valor: 7,
+    explicacao:
+      "O mês passado só entra na comparação se a peça teve estoque em pelo menos 7 dias dele: vender 4 " +
+      "no único dia em que tinha não quer dizer que ela vende 4 por dia.",
+  },
   diasDePecaNova: {
     valor: 30,
     explicacao: "Peça cadastrada há menos de 30 dias ainda não tem história pra tirar média.",
@@ -357,6 +363,43 @@ interface Periodo {
   vendido: number;
   diasComEstoque: number;
   diasComSaida: number;
+  /** Dias do período em que a peça já existia (do cadastro em diante). */
+  diasDaPeca: number;
+}
+
+/**
+ * As datas da conta, calculadas UMA vez por chamada, e não uma vez por peça:
+ * com 8.000 peças, refazer os 84 dias e o nome do mês em cada uma levava
+ * quase um segundo pra abrir a tela.
+ */
+interface Calendario {
+  hoje: string;
+  /** Os dias da janela de 12 semanas, de hoje (posição 0) pra trás. */
+  dias: readonly string[];
+  /** O mês passado: o primeiro e o último dia, quantos dias tem e o nome. */
+  mes: { inicio: string; fim: string; diasNoMes: number; nome: string };
+}
+
+function montarCalendario(hoje: string): Calendario {
+  const dias = Array.from({ length: DIAS_DO_RITMO_DE_SAIDA }, (_, atras) => somarDias(hoje, -atras));
+  const mes = mesAnterior(hoje);
+  return {
+    hoje,
+    dias,
+    mes: {
+      inicio: `${mes.competencia}-01`,
+      fim: `${mes.competencia}-${String(mes.diasNoMes).padStart(2, "0")}`,
+      diasNoMes: mes.diasNoMes,
+      nome: mesPorExtenso(mes.competencia),
+    },
+  };
+}
+
+/** Quantos dias de `inicio` a `fim` (os dois inclusive) são do cadastro em diante. */
+function diasDesdeOCadastro(inicio: string, fim: string, criadaEm: string): number {
+  if (criadaEm <= inicio) return diasEntre(inicio, fim) + 1;
+  if (criadaEm > fim) return 0;
+  return diasEntre(criadaEm, fim) + 1;
 }
 
 /**
@@ -368,6 +411,11 @@ interface Periodo {
  * fraco por acaso. Errar pra mais é comprar um pouco antes; errar pra menos
  * é o carro no pátio esperando peça.
  *
+ * Mas o mês passado só entra na comparação com pelo menos 7 dias de estoque
+ * (`minimoDeDiasComEstoqueNoMes`): a peça que ficou zerada o mês todo e
+ * vendeu 4 no único dia em que teve viraria "4 por dia", e a sugestão
+ * mandaria comprar 100. Com tão poucos dias, quem fala são as 12 semanas.
+ *
  * Por que só os dias com estoque: peça que ficou zerada metade do mês não
  * vendeu porque não tinha, não porque ninguém quis. Dividir pelo mês inteiro
  * cortaria o ritmo pela metade e a próxima compra viria pequena — e a peça
@@ -378,38 +426,56 @@ interface Periodo {
  * motivos: compra, ajuste e venda mexem no que tinha na prateleira). Um dia
  * tem estoque quando começou com saldo, OU quando vendeu (se vendeu, tinha:
  * a compra que chegou de manhã e saiu de tarde).
+ *
+ * Dia antes do cadastro da peça (`criadaEm`, dia local) não conta pra nada:
+ * nem como dia com estoque, nem como dia zerado. A peça não existia.
  */
 function analisarRitmo(
-  dias: ReadonlyMap<string, DiaDaPeca>,
+  dias: ReadonlyMap<string, DiaDaPeca> | undefined,
   saldoHoje: number,
-  hoje: string,
+  calendario: Calendario,
+  criadaEm: string,
 ): Pick<
   ExplicacaoDaSugestao,
   "ritmoPorDia" | "fonteDoRitmo" | "mesPassado" | "dozeSemanas" | "diasZeradoNoPeriodo"
 > & { consumoPorDia: Map<string, number> } {
-  const diasDaJanela = DIAS_DO_RITMO_DE_SAIDA;
-  const mes = mesAnterior(hoje);
-  // Movimento com dia depois de hoje (relógio errado de algum computador)
-  // já está no saldo de hoje: ele é "depois" de todos os dias da janela.
-  let saldoNoFimDoDia = saldoHoje;
-  for (const [dia, movimento] of dias) if (dia > hoje) saldoNoFimDoDia -= movimento.liquido;
-
-  const doze: Periodo = { vendido: 0, diasComEstoque: 0, diasComSaida: 0 };
-  const doMes: Periodo = { vendido: 0, diasComEstoque: 0, diasComSaida: 0 };
+  const { mes, hoje } = calendario;
+  const janela = calendario.dias;
+  const doze: Periodo = { vendido: 0, diasComEstoque: 0, diasComSaida: 0, diasDaPeca: 0 };
+  const doMes: Periodo = { vendido: 0, diasComEstoque: 0, diasComSaida: 0, diasDaPeca: 0 };
   const consumoPorDia = new Map<string, number>();
-  for (let atras = 0; atras < diasDaJanela; atras++) {
-    const dia = somarDias(hoje, -atras);
-    const movimento = dias.get(dia) ?? { liquido: 0, consumo: 0 };
-    const saldoNoInicioDoDia = saldoNoFimDoDia - movimento.liquido;
-    saldoNoFimDoDia = saldoNoInicioDoDia;
-    const vendeu = semCauda(movimento.consumo) > 0;
-    const temEstoque = semCauda(saldoNoInicioDoDia) > 0 || vendeu;
-    if (movimento.consumo !== 0) consumoPorDia.set(dia, movimento.consumo);
-    const periodos = dia.startsWith(`${mes.competencia}-`) ? [doze, doMes] : [doze];
-    for (const periodo of periodos) {
-      periodo.vendido += movimento.consumo;
-      if (temEstoque) periodo.diasComEstoque += 1;
-      if (vendeu) periodo.diasComSaida += 1;
+
+  if (!dias || dias.size === 0) {
+    // Caminho curto (a maioria do catálogo): sem movimento, o saldo foi o
+    // mesmo a janela toda. Ou teve estoque todos os dias, ou nenhum.
+    doze.diasDaPeca = diasDesdeOCadastro(janela[janela.length - 1], hoje, criadaEm);
+    doMes.diasDaPeca = diasDesdeOCadastro(mes.inicio, mes.fim, criadaEm);
+    if (semCauda(saldoHoje) > 0) {
+      doze.diasComEstoque = doze.diasDaPeca;
+      doMes.diasComEstoque = doMes.diasDaPeca;
+    }
+  } else {
+    // Movimento com dia depois de hoje (relógio errado de algum computador)
+    // já está no saldo de hoje: ele é "depois" de todos os dias da janela.
+    let saldoNoFimDoDia = saldoHoje;
+    for (const [dia, movimento] of dias) if (dia > hoje) saldoNoFimDoDia -= movimento.liquido;
+    for (const dia of janela) {
+      if (dia < criadaEm) break; // daqui pra trás a peça ainda não existia
+      const movimento = dias.get(dia);
+      const liquido = movimento?.liquido ?? 0;
+      const consumo = movimento?.consumo ?? 0;
+      const saldoNoInicioDoDia = saldoNoFimDoDia - liquido;
+      saldoNoFimDoDia = saldoNoInicioDoDia;
+      const vendeu = semCauda(consumo) > 0;
+      const temEstoque = semCauda(saldoNoInicioDoDia) > 0 || vendeu;
+      if (consumo !== 0) consumoPorDia.set(dia, consumo);
+      const periodos = dia >= mes.inicio && dia <= mes.fim ? [doze, doMes] : [doze];
+      for (const periodo of periodos) {
+        periodo.diasDaPeca += 1;
+        periodo.vendido += consumo;
+        if (temEstoque) periodo.diasComEstoque += 1;
+        if (vendeu) periodo.diasComSaida += 1;
+      }
     }
   }
   // Nunca negativo: a correção pode estar na janela e a saída original não
@@ -418,9 +484,11 @@ function analisarRitmo(
   const vendidoDoze = Math.max(0, semCauda(doze.vendido));
   const porDiaMes = doMes.diasComEstoque > 0 ? vendidoMes / doMes.diasComEstoque : null;
   const porDiaDoze = doze.diasComEstoque > 0 ? vendidoDoze / doze.diasComEstoque : null;
+  const mesVale =
+    porDiaMes !== null && doMes.diasComEstoque >= REGRAS_DA_SUGESTAO.minimoDeDiasComEstoqueNoMes.valor;
 
   let fonteDoRitmo: FonteDoRitmo | null = null;
-  if (porDiaMes !== null && (porDiaDoze === null || porDiaMes > porDiaDoze)) fonteDoRitmo = "mes_passado";
+  if (mesVale && (porDiaDoze === null || porDiaMes > porDiaDoze)) fonteDoRitmo = "mes_passado";
   else if (porDiaDoze !== null) fonteDoRitmo = "doze_semanas";
   const ritmoPorDia =
     fonteDoRitmo === "mes_passado"
@@ -430,16 +498,16 @@ function analisarRitmo(
         : 0;
   const diasZeradoNoPeriodo =
     fonteDoRitmo === "mes_passado"
-      ? mes.diasNoMes - doMes.diasComEstoque
+      ? doMes.diasDaPeca - doMes.diasComEstoque
       : fonteDoRitmo === "doze_semanas"
-        ? diasDaJanela - doze.diasComEstoque
+        ? doze.diasDaPeca - doze.diasComEstoque
         : 0;
 
   return {
     ritmoPorDia,
     fonteDoRitmo,
     mesPassado: {
-      nome: mesPorExtenso(mes.competencia),
+      nome: mes.nome,
       vendido: vendidoMes,
       diasComEstoque: doMes.diasComEstoque,
       diasNoMes: mes.diasNoMes,
@@ -448,7 +516,7 @@ function analisarRitmo(
     dozeSemanas: {
       vendido: vendidoDoze,
       diasComEstoque: doze.diasComEstoque,
-      dias: diasDaJanela,
+      dias: janela.length,
       diasComSaida: doze.diasComSaida,
       porDia: porDiaDoze,
     },
@@ -512,6 +580,8 @@ export interface PedidoParaPrazo {
   /** "AAAA-MM-DD". */
   data_pedido: string;
   status: "pendente" | "parcial" | "recebido" | "cancelado";
+  /** Pra reconhecer o pedido que veio de nota importada (`ehPedidoDeNotaImportada`). */
+  observacao?: string | null;
 }
 
 /** De onde veio o ritmo: o mês-calendário anterior ou as últimas 12 semanas. */
@@ -685,6 +755,31 @@ function letraDaReposicao(
   return new Map(curva.linhas.map(({ linha, letra }) => [linha.peca.id, letra]));
 }
 
+/**
+ * O começo da observação que a importação de nota XML grava no pedido
+ * (`observacaoDaImportacao`, em `src/lib/pedidosCompra.ts`, copiado aqui
+ * porque `src/schemas/` é conta pura e não importa de `src/lib/`).
+ */
+const INICIOS_DA_NOTA_IMPORTADA = ["Importado da NFe", "Importado de nota fiscal XML"] as const;
+
+/**
+ * O pedido nasceu da importação de uma nota fiscal pelo XML (#1020): ele é
+ * criado já "recebido", com a data de hoje e a entrada no mesmo dia. Não é
+ * um pedido que esperou o fornecedor, então não mede prazo nenhum — contar
+ * daria "o fornecedor leva 0 dias", e a peça seria pedida tarde demais.
+ *
+ * Reconhece pelo texto que a importação grava ("Importado da NFe nº 123
+ * (chave …)", ou sem a chave, nas notas de antes da #1020) e, por garantia,
+ * pela chave de acesso de 44 dígitos que o `buscarPedidoDaNota` procura.
+ */
+export function ehPedidoDeNotaImportada(observacao: string | null | undefined): boolean {
+  if (!observacao) return false;
+  return (
+    INICIOS_DA_NOTA_IMPORTADA.some((inicio) => observacao.startsWith(inicio)) ||
+    /chave \d{44}/.test(observacao)
+  );
+}
+
 /** A referência que o recebimento grava na entrada (`nomePedido`): "Pedido 12". */
 function referenciaDoPedido(numero: number): string {
   return `Pedido ${numero}`;
@@ -696,7 +791,8 @@ function referenciaDoPedido(numero: number): string {
  * referência dele ("Pedido 12") — é quando o pedido ficou completo.
  *
  * Só pedido `recebido`: o parcial ainda não acabou de chegar e o cancelado
- * nunca chegou. Pedido sem entrada achada, ou com entrada antes do pedido
+ * nunca chegou. O que veio de nota importada também fica fora: nasce
+ * recebido no mesmo dia e diria "0 dias". Pedido sem entrada achada, ou com entrada antes do pedido
  * (data digitada errada), fica fora: é melhor medir com menos pedidos do que
  * com um número inventado.
  *
@@ -717,7 +813,7 @@ function prazoPorFornecedor(
   }
   const medidosPorFornecedor = new Map<string, { data: string; numero: number; dias: number }[]>();
   for (const pedido of pedidos) {
-    if (pedido.status !== "recebido") continue;
+    if (pedido.status !== "recebido" || ehPedidoDeNotaImportada(pedido.observacao)) continue;
     const chegada = ultimaChegada.get(referenciaDoPedido(pedido.numero));
     if (!chegada) continue;
     const dias = diasEntre(pedido.data_pedido, chegada);
@@ -769,6 +865,26 @@ function quantidadeEmTexto(numero: number): string {
 function ritmoEmTexto(porDia: number): string {
   const texto = formatoRitmo.format(porDia);
   return texto === "0" && porDia > 0 ? formatoRitmoPequeno.format(porDia) : texto;
+}
+
+const formatosDaConta = [2, 3, 4, 5, 6].map(
+  (casas) =>
+    [casas, new Intl.NumberFormat("pt-BR", { maximumFractionDigits: casas, useGrouping: false })] as const,
+);
+
+/**
+ * O ritmo como aparece na conta do "ideal" ("0,71 por dia × 30 dias"), com
+ * as casas que bastam pra conta fechar de cabeça: começa com 2 e só põe mais
+ * quando, arredondado, o ritmo × os dias não daria o ideal mostrado (0,70 ×
+ * 30 = 21, mas o ideal é 22 porque o ritmo é 0,7004). Se nem com 6 casas
+ * fechar, diz "cerca de" em vez de mostrar uma conta que não bate.
+ */
+function ritmoDaConta(ritmo: number, diasDaConta: number, ideal: number): string {
+  for (const [casas, formato] of formatosDaConta) {
+    const mostrado = Math.round(ritmo * 10 ** casas) / 10 ** casas;
+    if (Math.ceil(semCauda(mostrado * diasDaConta)) === ideal) return formato.format(mostrado);
+  }
+  return `cerca de ${ritmoEmTexto(ritmo)}`;
 }
 
 function dias(numero: number): string {
@@ -829,8 +945,17 @@ export function fraseDaSugestao(
   }
 
   const { mesPassado, dozeSemanas, prazo } = explicacao;
+  // O mês passado com menos de 7 dias de estoque não entra na comparação: a
+  // frase diz isso no lugar do "por dia", pra ninguém achar que foi usado.
+  const mesVale =
+    mesPassado.porDia !== null &&
+    mesPassado.diasComEstoque >= REGRAS_DA_SUGESTAO.minimoDeDiasComEstoqueNoMes.valor;
   const porDiaDoMes =
-    mesPassado.porDia === null ? "sem estoque o mês todo" : `${ritmoEmTexto(mesPassado.porDia)} por dia`;
+    mesPassado.porDia === null
+      ? "sem estoque o mês todo"
+      : mesVale
+        ? `${ritmoEmTexto(mesPassado.porDia)} por dia`
+        : `só ${dias(mesPassado.diasComEstoque)} com estoque: pouco pra valer`;
   const porDiaDoze =
     dozeSemanas.porDia === null
       ? `sem estoque nas ${semanas} semanas`
@@ -838,7 +963,7 @@ export function fraseDaSugestao(
   const partes = [
     `Vendeu ${quantidadeEmTexto(mesPassado.vendido)} em ${mesPassado.nome} (${porDiaDoMes}) ` +
       `e ${quantidadeEmTexto(dozeSemanas.vendido)} nas últimas ${semanas} semanas (${porDiaDoze}), ` +
-      "contando só os dias com estoque; usei o maior.",
+      `contando só os dias com estoque; ${mesVale ? "usei o maior" : `usei as ${semanas} semanas`}.`,
   ];
   if (explicacao.diasZeradoNoPeriodo > 0 && explicacao.fonteDoRitmo) {
     const onde =
@@ -858,13 +983,18 @@ export function fraseDaSugestao(
         `(padrão: menos de ${REGRAS_DA_SUGESTAO.minimoDePedidosMedidos.valor} pedidos recebidos).`,
     );
   }
-  const alvo = explicacao.alvoDoMinimo
-    ? `${quantidadeEmTexto(explicacao.alvo)} (o mínimo cadastrado)`
-    : quantidadeEmTexto(Math.ceil(semCauda(explicacao.alvo)));
-  partes.push(
-    `Com ${explicacao.cobertura} dias de cobertura e ${explicacao.folga} de folga ` +
-      `(letra ${explicacao.letra}), o ideal é ter ${alvo}.`,
-  );
+  if (explicacao.alvoDoMinimo) {
+    partes.push(`O ideal é ter ${quantidadeEmTexto(explicacao.alvo)} (o mínimo cadastrado).`);
+  } else {
+    const diasDaConta = prazo.dias + explicacao.cobertura + explicacao.folga;
+    const ideal = Math.ceil(semCauda(explicacao.alvo));
+    partes.push(
+      `O ideal é ter ${quantidadeEmTexto(ideal)} ` +
+        `(${ritmoDaConta(explicacao.ritmoPorDia, diasDaConta, ideal)} por dia × ${diasDaConta} dias: ` +
+        `${prazo.dias} de prazo, ${explicacao.cobertura} de cobertura e ${explicacao.folga} de folga ` +
+        `da letra ${explicacao.letra}).`,
+    );
+  }
   partes.push(fraseDoQueTemEDoQueComprar(linha));
   if (explicacao.vendasGrandes.length > 0) {
     const quais = explicacao.vendasGrandes.map(
@@ -913,6 +1043,7 @@ export function montarSugestaoCompra(dados: {
   const pedidoPorPeca = jaPedidoPorPeca(dados.pedidos);
   const cotacaoPorPeca = melhorCotacaoPorPeca(dados.cotacoes);
   const prazos = prazoPorFornecedor(dados.pedidosParaPrazo, dados.entradasDePedido);
+  const calendario = montarCalendario(dados.hoje);
 
   // O ritmo de TODAS as peças ativas vem primeiro: a letra de uma depende
   // do quanto as outras vendem (a curva é sobre o total).
@@ -920,10 +1051,15 @@ export function montarSugestaoCompra(dados: {
     .filter((peca) => peca.ativo)
     .map((peca) => {
       const saldo = dados.saldos.get(peca.id) ?? 0;
+      // O dia do cadastro, no fuso da loja. Data que não dá pra ler conta
+      // como peça antiga: melhor que sumir com os dias de estoque dela.
+      const dia = diaLocal(peca.criado_em);
+      const criadaEm = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
       return {
         peca,
         saldo,
-        ritmo: analisarRitmo(movimentosPorPeca.get(peca.id) ?? new Map(), saldo, dados.hoje),
+        criadaEm,
+        ritmo: analisarRitmo(movimentosPorPeca.get(peca.id), saldo, calendario, criadaEm),
       };
     });
   const letras = letraDaReposicao(
@@ -931,14 +1067,14 @@ export function montarSugestaoCompra(dados: {
   );
 
   const linhas: { linha: LinhaSugestaoCompra; grupo: number }[] = [];
-  for (const { peca, saldo, ritmo } of ativas) {
+  for (const { peca, saldo, criadaEm, ritmo } of ativas) {
     if (saldo < 0) continue;
     const vendeu = ritmo.dozeSemanas.vendido > 0;
     const minimo = peca.estoque_minimo;
     const temMinimo = minimo != null;
 
     const diasComSaida = ritmo.dozeSemanas.diasComSaida;
-    const diasDeCadastro = diasEntre(diaLocal(peca.criado_em), dados.hoje);
+    const diasDeCadastro = criadaEm ? diasEntre(criadaEm, dados.hoje) : Number.POSITIVE_INFINITY;
     const pecaNova = diasDeCadastro < regras.diasDePecaNova.valor;
     const poucasSaidas = diasComSaida < regras.minimoDeDiasComSaida.valor;
     const poucoHistorico: ExplicacaoDaSugestao["poucoHistorico"] =

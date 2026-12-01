@@ -10,6 +10,7 @@ import type { ExplicacaoDaSugestao } from "./estoque";
 import {
   acharPorCodigoExato,
   agruparPorFornecedor,
+  ehPedidoDeNotaImportada,
   fraseDaSugestao,
   lerQuantidadeDigitada,
   lerSaldo,
@@ -911,7 +912,7 @@ describe("montarSugestaoCompra — a frase de cada linha (#1102)", () => {
         "contando só os dias com estoque; usei o maior. " +
         "Ficou 11 dias zerado em outubro; contei só os dias com estoque. " +
         "O fornecedor leva 9 dias (medido nos últimos 5 pedidos). " +
-        "Com 15 dias de cobertura e 5 de folga (letra A), o ideal é ter 29. " +
+        "O ideal é ter 29 (1 por dia × 29 dias: 9 de prazo, 15 de cobertura e 5 de folga da letra A). " +
         "Tem 2 e já pediu 4: recomendo comprar 23.",
     );
   });
@@ -1017,7 +1018,7 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
       "Vendeu 6 em outubro (0,2 por dia) e 42 nas últimas 12 semanas (0,5 por dia), " +
         "contando só os dias com estoque; usei o maior. " +
         "O fornecedor leva 7 dias (padrão: menos de 3 pedidos recebidos). " +
-        "Com 15 dias de cobertura e 0 de folga (letra C), o ideal é ter 11. " +
+        "O ideal é ter 11 (0,5 por dia × 22 dias: 7 de prazo, 15 de cobertura e 0 de folga da letra C). " +
         "Tem 3 e já pediu 9: o que já foi pedido cobre, não precisa comprar agora.",
     );
   });
@@ -1028,16 +1029,39 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
       { fornecedor: null, estoque_minimo: 12, saldo: 3, jaPedido: 0, quantidadeSugerida: 9 },
     );
     expect(frase).toContain(" Sem fornecedor com cotação: contei 7 dias de entrega. ");
-    expect(frase).toMatch(/o ideal é ter 12 \(o mínimo cadastrado\)\. Tem 3: recomendo comprar 9\.$/);
+    expect(frase).toMatch(/ O ideal é ter 12 \(o mínimo cadastrado\)\. Tem 3: recomendo comprar 9\.$/);
   });
 
-  it("quanto ter da venda aparece arredondado pra cima, como a compra", () => {
-    // 0,5 × 22 = 11 seria exato; com 0,52 dá 11,44 → "o ideal é ter 12".
+  it("quanto ter da venda aparece arredondado pra cima, como a compra, e com a conta", () => {
+    // 0,52 × 22 = 11,44 → "o ideal é ter 12".
     const frase = fraseDaSugestao(
-      { ...base, alvo: 11.44 },
+      { ...base, ritmoPorDia: 0.52, alvo: 11.44 },
       { ...comFornecedor, saldo: 3, jaPedido: 0, quantidadeSugerida: 9 },
     );
-    expect(frase).toContain("o ideal é ter 12. Tem 3: recomendo comprar 9.");
+    expect(frase).toContain(
+      " O ideal é ter 12 (0,52 por dia × 22 dias: 7 de prazo, 15 de cobertura e 0 de folga da letra C). " +
+        "Tem 3: recomendo comprar 9.",
+    );
+  });
+
+  it("a conta do ideal fecha de cabeça: ritmo com 2 casas", () => {
+    // 0,712 × 30 = 21,36 → 22. Mostrado: 0,71 × 30 = 21,3 → 22 também.
+    const frase = fraseDaSugestao(
+      { ...base, ritmoPorDia: 0.712, prazo: { dias: 10, medido: true, pedidosMedidos: 3 }, letra: "A", folga: 5, alvo: 21.36 },
+      { ...comFornecedor, saldo: 0, jaPedido: 0, quantidadeSugerida: 22 },
+    );
+    expect(frase).toContain(
+      " O ideal é ter 22 (0,71 por dia × 30 dias: 10 de prazo, 15 de cobertura e 5 de folga da letra A). ",
+    );
+  });
+
+  it("quando 2 casas não fecham a conta, mostra as casas que fecham", () => {
+    // 0,7004 × 30 = 21,012 → 22; mas 0,70 × 30 = 21 daria 21. Com 4 casas fecha.
+    const frase = fraseDaSugestao(
+      { ...base, ritmoPorDia: 0.7004, prazo: { dias: 10, medido: true, pedidosMedidos: 3 }, letra: "A", folga: 5, alvo: 21.012 },
+      { ...comFornecedor, saldo: 0, jaPedido: 0, quantidadeSugerida: 22 },
+    );
+    expect(frase).toContain(" O ideal é ter 22 (0,7004 por dia × 30 dias: ");
   });
 
   it("dias zerado: nas 12 semanas, e no singular", () => {
@@ -1084,6 +1108,160 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
       " Atenção: em 12/10 saíram 31 e em 20/10 saíram 15 de uma vez " +
       "(mais de 3 vezes a média da semana); continua na conta.";
     expect(frase.slice(-aviso.length)).toBe(aviso);
+  });
+});
+
+describe("montarSugestaoCompra — revisão final (#1102)", () => {
+  it("reconhece o pedido que veio de nota importada pelo XML (o texto de observacaoDaImportacao)", () => {
+    const chave = "35261012345678000190550010000012341000012345";
+    expect(ehPedidoDeNotaImportada(`Importado da NFe nº 1234 (chave ${chave})`)).toBe(true);
+    expect(ehPedidoDeNotaImportada(`Importado de nota fiscal XML (chave ${chave})`)).toBe(true);
+    expect(ehPedidoDeNotaImportada("Importado da NFe nº 1234")).toBe(true); // de antes da #1020, sem chave
+    expect(ehPedidoDeNotaImportada("Importado de nota fiscal XML")).toBe(true);
+    expect(ehPedidoDeNotaImportada(`Pedido por telefone; nota com chave ${chave}`)).toBe(true);
+    expect(ehPedidoDeNotaImportada("Entregar na terça")).toBe(false);
+    expect(ehPedidoDeNotaImportada("")).toBe(false);
+    expect(ehPedidoDeNotaImportada(null)).toBe(false);
+    expect(ehPedidoDeNotaImportada(undefined)).toBe(false);
+  });
+
+  describe("pedido de nota importada não mede prazo (nasce recebido no mesmo dia: daria 0)", () => {
+    const nota = (numero: number, dia: string): PedidoParaPrazo => ({
+      fornecedor_id: "f1",
+      numero,
+      data_pedido: dia,
+      status: "recebido",
+      observacao: `Importado da NFe nº ${numero}00 (chave 3526101234567800019055001000001234100001234${numero})`,
+    });
+    const real = (numero: number, dia: string): PedidoParaPrazo => ({
+      fornecedor_id: "f1",
+      numero,
+      data_pedido: dia,
+      status: "recebido",
+      observacao: null,
+    });
+    const chegou = (numero: number, dia: string) => entrada("outra", dia, 1, "compra", `Pedido ${numero}`);
+    const prazoDa = (pedidosParaPrazo: PedidoParaPrazo[], entradasDePedido: MovimentoParaConsumo[]) =>
+      explicacaoDe(
+        sugestao({
+          pecas: [peca("p1", { estoque_minimo: 1 })],
+          saldos: { p1: 0 },
+          cotacoes: [cotacao("p1", "f1", "Ana Pneus", 10, "2026-11-01")],
+          pedidosParaPrazo,
+          entradasDePedido,
+        }),
+        "p1",
+      ).prazo;
+
+    it("5 notas importadas: prazo padrão de 7 dias, não 0", () => {
+      const dias = ["2026-10-01", "2026-10-08", "2026-10-15", "2026-10-22", "2026-10-29"];
+      expect(
+        prazoDa(
+          dias.map((dia, i) => nota(i + 1, dia)),
+          dias.map((dia, i) => chegou(i + 1, dia)),
+        ),
+      ).toEqual({ dias: 7, medido: false, pedidosMedidos: 0 });
+    });
+
+    it("3 notas + 3 pedidos de verdade: mede só os de verdade", () => {
+      expect(
+        prazoDa(
+          [
+            real(1, "2026-09-01"), // 10
+            real(2, "2026-09-10"), // 12
+            real(3, "2026-09-20"), // 14
+            nota(4, "2026-10-20"),
+            nota(5, "2026-10-25"),
+            nota(6, "2026-10-30"),
+          ],
+          [
+            chegou(1, "2026-09-11"),
+            chegou(2, "2026-09-22"),
+            chegou(3, "2026-10-04"),
+            chegou(4, "2026-10-20"),
+            chegou(5, "2026-10-25"),
+            chegou(6, "2026-10-30"),
+          ],
+        ),
+      ).toEqual({ dias: 12, medido: true, pedidosMedidos: 3 });
+    });
+  });
+
+  describe("mês passado com poucos dias de estoque não entra na comparação", () => {
+    it("zerada o mês todo, chegaram 4 e saíram 4 no dia 30: não vira 4 por dia", () => {
+      // Setembro: 1 por dia de 1 a 10 e zerou. Outubro: só o dia 30 (4 e 4).
+      // 12 semanas: 14 vendidos em 13 (19 a 31/08) + 10 + 1 = 24 dias com
+      // estoque = 0,583 por dia. Outubro (4 em 1 dia) teria dado 4 por dia e
+      // quanto ter 4 × 22 = 88; com as 12 semanas, 0,583 × 22 = 12,8 → 13.
+      const linhas = sugestao({
+        pecas: [peca("p1")],
+        saldos: { p1: 0 },
+        movimentos: [
+          ...vendaTodoDia("p1", "2026-09-01", "2026-09-10", 1),
+          entrada("p1", "2026-10-30", 4),
+          saida("p1", "2026-10-30", 4),
+        ],
+      });
+      const explicacao = explicacaoDe(linhas, "p1");
+      expect(explicacao.mesPassado).toMatchObject({ vendido: 4, diasComEstoque: 1, porDia: 4 });
+      expect(explicacao.fonteDoRitmo).toBe("doze_semanas");
+      expect(explicacao.ritmoPorDia).toBeCloseTo(14 / 24, 10);
+      expect(linhas[0].quantidadeSugerida).toBe(13);
+      expect(explicacao.frase).toMatch(
+        /^Vendeu 4 em outubro \(só 1 dia com estoque: pouco pra valer\) e 14 nas últimas 12 semanas \(0,6 por dia\), contando só os dias com estoque; usei as 12 semanas\. /,
+      );
+    });
+
+    it("com 7 dias de estoque no mês, o mês passado vale; com 6, não", () => {
+      const comDias = (dias: number) =>
+        explicacaoDe(
+          sugestao({
+            pecas: [peca("p1")],
+            saldos: { p1: 0 },
+            movimentos: vendaTodoDia("p1", "2026-10-01", `2026-10-0${dias}`, 2),
+          }),
+          "p1",
+        );
+      expect(comDias(7)).toMatchObject({ fonteDoRitmo: "mes_passado", ritmoPorDia: 2 });
+      expect(comDias(6).fonteDoRitmo).toBe("doze_semanas");
+    });
+  });
+
+  describe("dias antes de a peça existir não contam (nem com estoque, nem zerado)", () => {
+    it("criada em 22/10 e nunca zerou: não diz que ficou 43 dias zerada", () => {
+      const linhas = sugestao({
+        hoje: "2026-12-01",
+        pecas: [peca("p1", { criado_em: meioDia("2026-10-22") })],
+        saldos: { p1: 9 },
+        movimentos: [
+          entrada("p1", "2026-10-22", 50, "ajuste", "Estoque inicial (cadastro do produto)"),
+          ...vendaTodoDia("p1", "2026-10-22", "2026-12-01", 1),
+        ],
+      });
+      const explicacao = explicacaoDe(linhas, "p1");
+      expect(explicacao.dozeSemanas).toMatchObject({ vendido: 41, diasComEstoque: 41 });
+      expect(explicacao.diasZeradoNoPeriodo).toBe(0);
+      expect(explicacao.frase).not.toContain("zerado");
+    });
+
+    it("sem a entrada do estoque inicial, os dias antes do cadastro também não viram dia com estoque", () => {
+      // Cadastrada em 05/11 com saldo lançado de outro jeito: o saldo
+      // reconstruído "existiria" antes do cadastro. Novembro: 52 vendidos em
+      // 26 dias (5 a 30/11) = 2 por dia, e não 52 / 30.
+      const linhas = sugestao({
+        hoje: "2026-12-10",
+        pecas: [peca("p1", { criado_em: meioDia("2026-11-05") })],
+        saldos: { p1: 5 },
+        movimentos: [
+          ...vendaTodoDia("p1", "2026-11-05", "2026-11-30", 2),
+          ...vendaTodoDia("p1", "2026-12-01", "2026-12-10", 1),
+        ],
+      });
+      const explicacao = explicacaoDe(linhas, "p1");
+      expect(explicacao.mesPassado).toMatchObject({ vendido: 52, diasComEstoque: 26, porDia: 2 });
+      expect(explicacao.dozeSemanas.diasComEstoque).toBe(36);
+      expect(explicacao.diasZeradoNoPeriodo).toBe(0);
+    });
   });
 });
 
