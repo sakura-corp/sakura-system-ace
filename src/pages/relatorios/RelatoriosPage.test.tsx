@@ -10,9 +10,7 @@
  *   erro nelas não apaga o resto nem vira "Sem acesso" (#389);
  * - período sem venda: frase + botão que volta pro mês.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hojeLocal } from "@/lib/datas";
-import { periodoDoAtalho } from "@/schemas/relacoes";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 import type { ItemOS, OrdemServico } from "@/types/os";
@@ -88,14 +86,24 @@ function ordem(dia: string, cliente: string, itens: ItemOS[]): OrdemServico {
   } as unknown as OrdemServico;
 }
 
+// O relógio fica parado num dia do meio do mês (#1248): no dia 1º, "Este mês"
+// e "Hoje" são o mesmo período e a tela marca o mais curto ("Hoje"); no dia 1º
+// de janeiro, "Este ano" também. Com o relógio de verdade, o teste reprovava
+// todo dia 1º.
+const HOJE = "2026-11-18";
 // Dois meses: este (Pneu, 1.000 vendidos, 400 de sobra) e o passado (Palheta, 200 e 150).
-const MES_PASSADO = periodoDoAtalho("mes_passado", hojeLocal()).de.slice(0, 8) + "10";
 const DOIS_MESES = [
-  ordem(hojeLocal(), "João", [item("Pneu", 1000, 600)]),
-  ordem(MES_PASSADO, "Maria", [item("Palheta", 200, 50)]),
+  ordem(HOJE, "João", [item("Pneu", 1000, 600)]),
+  ordem("2026-10-10", "Maria", [item("Palheta", 200, 50)]),
 ];
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   operador = { id: "op", admin: true, permissoes: [] };
   listarContasPagar.mockReset().mockResolvedValue([]);
   listarContasReceber.mockReset().mockResolvedValue([]);
