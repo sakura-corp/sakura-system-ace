@@ -123,3 +123,26 @@ describe("CartaoNumero", () => {
     });
   });
 });
+
+describe("CartaoNumero: destaque (#1101)", () => {
+  it("o cartão de destaque se marca como tal e escreve o número maior; o comum não", () => {
+    const { unmount } = render(
+      <CartaoNumero titulo="Hoje até agora" destaque>
+        <Valor valor={1334.5} />
+      </CartaoNumero>,
+    );
+    const destacado = screen.getByText("Hoje até agora").closest("[data-cartao-numero]") as HTMLElement;
+    expect(destacado.hasAttribute("data-destaque")).toBe(true);
+    expect(destacado.querySelector("p.text-capa-curto")).toBeTruthy();
+    unmount();
+
+    render(
+      <CartaoNumero titulo="Recebido no mês">
+        <Valor valor={1334.5} />
+      </CartaoNumero>,
+    );
+    const comum = screen.getByText("Recebido no mês").closest("[data-cartao-numero]") as HTMLElement;
+    expect(comum.hasAttribute("data-destaque")).toBe(false);
+    expect(comum.querySelector("p.text-metrica")).toBeTruthy();
+  });
+});

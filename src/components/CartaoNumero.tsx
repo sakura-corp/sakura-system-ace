@@ -34,6 +34,8 @@ export function CartaoNumero({
   semAcesso,
   para,
   fio,
+  destaque,
+  className = "",
   children,
 }: {
   titulo: string;
@@ -51,13 +53,25 @@ export function CartaoNumero({
   para?: string;
   /** Os valores do fio de gráfico, um por dia. Sem eles, o cartão não tem fio. */
   fio?: readonly number[] | null;
+  /**
+   * O cartão de destaque da tela (#1101): o número que decide. Só UM por tela.
+   * O número é maior e a borda e o fundo trazem o toque do carmesim (a marca).
+   */
+  destaque?: boolean;
+  /** Pra quem chama esticar o cartão na grade (ex.: `h-full`). */
+  className?: string;
   /** O número: um `<Valor />`, ou um texto curto. */
   children: ReactNode;
 }) {
   return (
     <div
       data-cartao-numero
-      className={`sakura-card @container relative px-[18px] pb-3.5 pt-4 ${
+      data-destaque={destaque ? "" : undefined}
+      className={`sakura-card @container relative px-[18px] pb-3.5 pt-4 ${className} ${
+        destaque
+          ? "border-carmesim/50 bg-gradient-to-br from-carmesim/[0.14] to-transparent"
+          : ""
+      } ${
         para
           ? "transition-[border-color,transform,background-color] duration-200 hover:-translate-y-0.5 hover:border-linha-forte hover:bg-passar/50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
           : ""
@@ -98,7 +112,9 @@ export function CartaoNumero({
               o texto de baixo quebra a linha sozinho: com ele fixo, uma frase
               comprida (a do KM, na ficha do veículo) saía do cartão. */}
           <div>
-            <p className="whitespace-nowrap font-titulo text-metrica font-bold tracking-[-0.02em] tabular-nums">
+            <p
+              className={`whitespace-nowrap font-titulo font-bold ${destaque ? "text-capa-curto" : "text-metrica"} tracking-[-0.02em] tabular-nums`}
+            >
               {/* O número conta de zero até o valor (tarefa 5): só aparência. */}
               <ContarAoAparecer.Provider value>{children}</ContarAoAparecer.Provider>
             </p>

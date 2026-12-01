@@ -11,6 +11,14 @@ import { screen } from "@/testes/tela";
 import { hojeLocal } from "@/lib/datas";
 import type { OrdemServico } from "@/types/os";
 
+// A lista do pátio e do calendário rola por dentro (AreaRolavel), que mede com
+// ResizeObserver; o jsdom não tem.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
@@ -58,7 +66,9 @@ function ordem(id: string, nome: string) {
     id,
     numero: 1,
     cliente_id: "c1",
-    veiculo_id: null,
+    // Com carro: OS sem veículo não aparece no pátio (#1101).
+    veiculo_id: `v-${id}`,
+    veiculo: { placa: "AAA1A00", tipo: "carro" },
     data_abertura: `${hojeLocal()}T15:00:00.000Z`,
     status: "em_andamento",
     cliente: { nome },
