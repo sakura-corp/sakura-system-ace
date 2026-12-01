@@ -6,7 +6,7 @@
  */
 import { render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 
@@ -17,8 +17,8 @@ vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => lista
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 // A barra de rolagem própria (AreaRolavel) mede com ResizeObserver, que o jsdom
 // não tem. Ela só aparece quando uma lista passa do que cabe à vista, e isso
-// depende do mês: em janeiro o calendário tem mais datas (feriados) e a lista
-// dele passa a rolar (#1248).
+// depende do mês: num mês com mais datas no calendário (feriados, como
+// dezembro e janeiro), a lista dele passa a rolar (#1248).
 vi.mock("@/components/AreaRolavel", () => ({
   AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -63,7 +63,17 @@ function montar() {
   );
 }
 
+const HOJE_DO_TESTE = new Date(2026, 10, 18, 12, 0);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  // O relógio fica parado num dia de novembro/2026 (#1248): o calendário, o
+  // pátio e as OS do dia mudam com o mês, e o teste não pode mudar junto.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(HOJE_DO_TESTE);
   movimentosDoBanco = [];
   contasDoBanco = [];
   abrirWhatsappSemNumero.mockReset().mockResolvedValue(undefined);
@@ -115,7 +125,7 @@ describe("PainelPage — permissão pra OS", () => {
 // #397: o botão "Resumo pro dono" só pra quem tem Caixa ou Relações (a mesma
 // regra dos cartões de dinheiro). Linha que a pessoa não pode ver sai do texto.
 describe("PainelPage — resumo pro dono", () => {
-  const hoje = new Date();
+  const hoje = HOJE_DO_TESTE;
   const agora = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 0, 30).toISOString();
 
   it("sem Caixa e sem Relações: o botão não aparece", async () => {
