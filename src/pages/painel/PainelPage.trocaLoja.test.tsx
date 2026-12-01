@@ -14,6 +14,13 @@ import type { OrdemServico } from "@/types/os";
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A barra de rolagem própria (AreaRolavel) mede com ResizeObserver, que o jsdom
+// não tem. Ela só aparece quando uma lista passa do que cabe à vista, e isso
+// depende do mês: em dezembro o calendário tem mais datas (feriados) e a lista
+// dele passa a rolar (#1248).
+vi.mock("@/components/AreaRolavel", () => ({
+  AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
 vi.mock("@/lib/clientes", () => ({ listarClientes: async () => [] }));
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => [],

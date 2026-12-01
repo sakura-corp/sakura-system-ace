@@ -91,11 +91,19 @@ function montar() {
   );
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 // A trava de <form> dentro de <form> (#1130): este arquivo não usa o @/testes/tela.
 vigiarFormDentroDeForm();
 
 beforeEach(() => {
+  // O relógio fica parado em novembro/2026 (#1248): a OS de exemplo é de
+  // 02/11 e a lista abre no filtro "Este mês"; com o relógio de verdade, ela
+  // sumia da lista a partir de dezembro.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   localStorage.clear();
   status = "faturada";
   tipo = "os";
