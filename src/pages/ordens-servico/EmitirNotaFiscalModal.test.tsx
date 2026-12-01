@@ -29,6 +29,9 @@
  *    nota" por referência digitada não sabe o que foi mandado e não guarda.
  * 11. A NFS-e leva o resumo da OS na discriminação (uma linha por serviço) e
  *     o valor dos serviços não muda (#1040).
+ * 12. NFS-e: o campo do código da cidade vazio não mostra a cidade do
+ *     cliente dentro dele (parecia preenchido); o exemplo é um código e a
+ *     cidade do cadastro aparece embaixo, como ajuda (#1237).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
@@ -947,5 +950,50 @@ describe("EmitirNotaFiscalModal — NFS-e guarda o valor que foi na nota (#1142)
     await waitFor(() => expect(salvarArquivoEmitido).toHaveBeenCalledTimes(1));
     expect((salvarArquivoEmitido.mock.calls[0][0] as { valores: unknown }).valores).toBeNull();
     expect(emitirNFSe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EmitirNotaFiscalModal — código da cidade da NFS-e vazio parecia preenchido (#1237)", () => {
+  const montarNFSe = () =>
+    renderizar(
+      <EmitirNotaFiscalModal ordem={ordem(itens1237())} tipoNota="NFS-e" onFechar={vi.fn()} onEmitido={vi.fn()} />,
+    );
+  const itens1237 = () => [
+    {
+      id: "s-1", ordem_servico_id: "os-1", tipo: "servico", peca_id: null, servico_id: "s1", tecnico_id: null,
+      descricao: "Alinhamento", quantidade: 1, preco_unitario: 80, desconto: 0, custo_unitario: null,
+    },
+  ];
+  const campoCidade = () =>
+    screen.findByRole("textbox", { name: "Código da cidade do cliente (IBGE)" }) as Promise<HTMLInputElement>;
+
+  it("cliente sem código: o campo fica vazio com um código de exemplo, e a cidade aparece embaixo", async () => {
+    clienteDaOrdem.mockReturnValue({
+      id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null, codigo_municipio: null,
+      cidade: "Araraquara", uf: "SP",
+    });
+    montarNFSe();
+    const campo = await campoCidade();
+    expect(campo).toHaveValue("");
+    expect(campo.placeholder).toBe("Ex.: 3550308");
+    expect(campo.placeholder).not.toMatch(/Araraquara/);
+    expect(campo).toBeRequired();
+    expect(campo).toHaveAccessibleDescription("Cidade no cadastro do cliente: Araraquara/SP");
+  });
+
+  it("cliente com código no cadastro: o campo continua vindo preenchido", async () => {
+    clienteDaOrdem.mockReturnValue({
+      id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null, codigo_municipio: "3503208",
+      cidade: "Araraquara", uf: "SP",
+    });
+    montarNFSe();
+    await waitFor(async () => expect(await campoCidade()).toHaveValue("3503208"));
+  });
+
+  it("cliente sem cidade no cadastro: não mostra a ajuda vazia", async () => {
+    clienteDaOrdem.mockReturnValue({ id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null });
+    montarNFSe();
+    await campoCidade();
+    expect(screen.queryByText(/Cidade no cadastro do cliente/)).not.toBeInTheDocument();
   });
 });
