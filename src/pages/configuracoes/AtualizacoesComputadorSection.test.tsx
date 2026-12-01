@@ -4,7 +4,7 @@
  * o botão Salvar não é travado (aviso, nunca tranca).
  */
 import { act } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reiniciarConexaoParaTeste } from "@/hooks/useConexao";
 import { renderizar, screen, waitFor } from "@/testes/tela";
 import { AtualizacoesComputadorSection } from "./AtualizacoesComputadorSection";
@@ -16,6 +16,10 @@ beforeEach(() => {
     canalAtualizacao: async () => "normal",
     definirCanalAtualizacao: async () => undefined,
   };
+});
+
+afterEach(() => {
+  delete (window as unknown as { sakuraApp?: unknown }).sakuraApp;
 });
 
 describe("AtualizacoesComputadorSection — sem internet (#374)", () => {

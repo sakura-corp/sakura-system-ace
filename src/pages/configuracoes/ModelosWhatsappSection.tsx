@@ -71,7 +71,10 @@ function FormularioDeMensagens({
 }: ModelosWhatsappSectionProps) {
   const { confirmar, janela } = useConfirmar();
   const [erro, setErro] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<"salvo" | "nada" | null>(null);
+  const [aviso, setAviso] = useState<"salvo" | "apagado" | "nada" | "cancelado" | null>(null);
+  // O erro da carga do contato fica junto do contato, e não some quando a
+  // pessoa salva as mensagens (os campos continuam travados por causa dele).
+  const [erroContato, setErroContato] = useState<string | null>(null);
   // O contato vem de outra tabela, numa busca própria. Carga que falhou: os
   // campos ficam travados e ele não é gravado, senão um "Salvar" em branco
   // apagaria o contato que está guardado e a tela não chegou a mostrar.
@@ -118,7 +121,7 @@ function FormularioDeMensagens({
         if (cancelado) return;
         console.error("Erro ao carregar o contato da contabilidade:", err);
         setContatoFalhou(true);
-        setErro(mensagemDeErro(err));
+        setErroContato(mensagemDeErro(err));
       })
       .finally(() => {
         if (!cancelado) setCarregandoContato(false);
@@ -155,29 +158,42 @@ function FormularioDeMensagens({
         explicacao: "Os campos do contato estão vazios. Salvando, ele sai desta loja.",
         botao: "Apagar contato",
       });
-      if (!certeza) return;
+      if (!certeza) {
+        setAviso("cancelado");
+        return;
+      }
     }
 
+    // O link e os modelos vêm da página: o que gravou faz ela recarregar,
+    // mesmo que outra parte falhe depois (senão, ao reabrir a seção, a tela
+    // mostraria o valor velho do que já está no banco).
+    let paginaPrecisaRecarregar = false;
     try {
       if (linkMudou) {
         await salvarLinkAvaliacao(lojaId, valores.link || null);
         gravado.link = valores.link;
+        paginaPrecisaRecarregar = true;
       }
       if (contatoMudou) {
         await salvarContatoContabilidade(lojaId, contatoNovo);
         gravado.contato = { ...valores.contato };
       }
-      await Promise.all(
+      // Todos tentam, mesmo se um falhar; o erro aparece depois.
+      const resultados = await Promise.allSettled(
         modelosMudados.map(async (chave) => {
           await salvarModeloWhatsapp(lojaId, chave as ChaveModeloWhatsapp, valores.modelos[chave]);
           gravado.modelos[chave] = valores.modelos[chave];
+          paginaPrecisaRecarregar = true;
         }),
       );
-      if (linkMudou || modelosMudados.length > 0) await onSalvo();
+      const falha = resultados.find((r) => r.status === "rejected");
+      if (falha) throw falha.reason;
       setAviso("salvo");
     } catch (err) {
       console.error("Erro ao salvar as mensagens de WhatsApp:", err);
       setErro(mensagemDeErro(err));
+    } finally {
+      if (paginaPrecisaRecarregar) await onSalvo();
     }
   }
 
@@ -198,6 +214,7 @@ function FormularioDeMensagens({
       resetField("contato.nome", { defaultValue: "" });
       resetField("contato.whatsapp", { defaultValue: "" });
       resetField("contato.email", { defaultValue: "" });
+      setAviso("apagado");
     } catch (err) {
       console.error("Erro ao apagar o contato da contabilidade:", err);
       setErro(mensagemDeErro(err));
@@ -257,6 +274,12 @@ function FormularioDeMensagens({
           </Botao>
         </div>
 
+        {erroContato && (
+          <AvisoDeErro className="mt-4">
+            Não deu pra carregar o contato, então ele fica travado (as mensagens ainda salvam).{" "}
+            {erroContato}
+          </AvisoDeErro>
+        )}
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <div className="min-w-0">
             <label htmlFor="contab-nome" className={classeRotulo}>
@@ -340,9 +363,12 @@ function FormularioDeMensagens({
         {erro && <AvisoDeErro className="mb-4">{erro}</AvisoDeErro>}
         <div className="flex flex-wrap items-center justify-end gap-4">
           {aviso === "salvo" && <AvisoDeSalvo>Mensagens salvas.</AvisoDeSalvo>}
-          {aviso === "nada" && (
+          {aviso === "apagado" && <AvisoDeSalvo>Contato apagado.</AvisoDeSalvo>}
+          {(aviso === "nada" || aviso === "cancelado") && (
             <p role="status" className="text-corpo text-texto-2">
-              Nada mudou desde o último salvar.
+              {aviso === "nada"
+                ? "Nada mudou desde o último salvar."
+                : "Nada foi salvo. Preencha o contato de novo ou salve pra apagar."}
             </p>
           )}
           <Botao type="submit" variante="principal" ocupado={isSubmitting}>

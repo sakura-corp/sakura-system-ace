@@ -140,6 +140,20 @@ describe("Mensagens de WhatsApp: um Salvar só", () => {
     expect(screen.queryByText("Mensagens salvas.")).not.toBeInTheDocument();
   });
 
+  // Revisão da #1100: o link gravou e um modelo falhou. A página precisa
+  // recarregar mesmo assim, senão reabrir a seção mostra o link velho.
+  it("erro no meio do salvar: o que gravou recarrega a página e o erro aparece", async () => {
+    salvarModeloWhatsapp.mockRejectedValue(new Error("falha no modelo"));
+    const { user, onSalvo } = montar();
+    await user.type(screen.getByLabelText("Link de avaliação no Google"), "https://g.page/r/x");
+    await user.type(screen.getByRole("textbox", { name: primeiro.titulo }), "!");
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(salvarLinkAvaliacao).toHaveBeenCalled();
+    expect(onSalvo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Mensagens salvas.")).not.toBeInTheDocument();
+  });
+
   it("sem mudança nenhuma, Salvar não grava nada e diz que não havia o que salvar", async () => {
     const { user, onSalvo } = montar();
     await screen.findByLabelText("Nome da contabilidade");

@@ -124,6 +124,21 @@ describe("Configurações: ?secao=categorias-caixa", () => {
     expect(pix).toHaveAttribute("aria-expanded", "false");
   });
 
+  // A revisão da #1100: com a sanfona, abrir outra seção fecha esta sozinha.
+  // O que foi digitado e ainda não salvo não pode sumir com isso.
+  it("abrir outra seção e voltar não perde o que foi digitado sem salvar", async () => {
+    const { user } = renderizar(<ConfiguracoesPage />);
+    const garantia = await screen.findByRole("button", { name: /^Texto de garantia/ });
+    await user.click(garantia);
+    const caixa = await screen.findByRole("textbox");
+    await user.type(caixa, "Rascunho da garantia");
+    await user.click(screen.getByRole("button", { name: /^Juros de parcelamento/ }));
+    expect(garantia).toHaveAttribute("aria-expanded", "false");
+    expect(caixa).not.toBeVisible();
+    await user.click(garantia);
+    expect(screen.getByDisplayValue("Rascunho da garantia")).toBeVisible();
+  });
+
   it("ao entrar, só a seção dos operadores está aberta", async () => {
     naRota("/configuracoes");
     const operadores = await screen.findByRole("button", { name: /^Operadores/ });

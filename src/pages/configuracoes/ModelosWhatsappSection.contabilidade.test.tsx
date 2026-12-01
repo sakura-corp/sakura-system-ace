@@ -132,6 +132,7 @@ describe("Contato da contabilidade", () => {
     );
     await waitFor(() => expect(salvarContatoContabilidade).toHaveBeenCalledWith("loja-a", null));
     expect(screen.getByLabelText("Nome da contabilidade")).toHaveValue("");
+    expect(await screen.findByText("Contato apagado.")).toBeInTheDocument();
   });
 
   it("esvaziar tudo e salvar também apaga", async () => {
@@ -146,6 +147,24 @@ describe("Contato da contabilidade", () => {
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Apagar contato" }),
     );
     await waitFor(() => expect(salvarContatoContabilidade).toHaveBeenCalledWith("loja-a", null));
+  });
+
+  // Revisão da #1100: dizer "Cancelar" pra apagar o contato não salva nada,
+  // e a tela precisa dizer isso (senão parece que as mensagens gravaram).
+  it("esvaziar o contato e cancelar na janela: nada grava e a tela avisa", async () => {
+    buscarContatoContabilidade.mockResolvedValue({ nome: "Marta", whatsapp: "11900000000", email: null });
+    const { user } = montar();
+    await screen.findByDisplayValue("Marta");
+    await user.clear(screen.getByLabelText("Nome da contabilidade"));
+    await user.clear(screen.getByLabelText("WhatsApp da contabilidade"));
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancelar" }),
+    );
+    expect(salvarContatoContabilidade).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Nada foi salvo. Preencha o contato de novo ou salve pra apagar."),
+    ).toBeInTheDocument();
   });
 
   it("erro do banco aparece em português e não diz 'salvo'", async () => {

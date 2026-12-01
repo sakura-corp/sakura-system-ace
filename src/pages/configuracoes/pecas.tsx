@@ -130,6 +130,8 @@ export function SecaoDeConfiguracao({
   const [abertaSozinha, setAbertaSozinha] = useState(abertaInicialmente);
   const chave = id ?? titulo;
   const aberta = sanfona ? sanfona.aberta === chave : abertaSozinha;
+  const [jaAbriu, setJaAbriu] = useState(aberta);
+  if (aberta && !jaAbriu) setJaAbriu(true);
   const idDoConteudo = useId();
   const cartaoRef = useRef<HTMLDivElement>(null);
   // Só depois de um clique: abrir esta fecha a de cima, a página encolhe e o
@@ -177,8 +179,12 @@ export function SecaoDeConfiguracao({
         </button>
       </h3>
 
-      {aberta && (
-        <div id={idDoConteudo} className="mt-6">
+      {/* Monta na primeira vez que abre (o que busca os próprios dados só busca
+          quando alguém abre) e, depois, só ESCONDE ao fechar: com a sanfona,
+          abrir outra seção fecha esta sozinha, e desmontar jogaria fora o que
+          foi digitado e ainda não salvo (revisão da #1100). */}
+      {jaAbriu && (
+        <div id={idDoConteudo} hidden={!aberta} className="mt-6">
           {children}
         </div>
       )}
