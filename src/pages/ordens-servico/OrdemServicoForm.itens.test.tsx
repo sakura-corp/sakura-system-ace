@@ -377,3 +377,46 @@ describe("OrdemServicoForm — o Salvar alterações só com algo pra salvar (#1
     expect(screen.getByRole("button", { name: "Abrir ordem de serviço" })).toBeInTheDocument();
   });
 });
+
+// Revisão do #1257: o cliente, o veículo, o "usar" do KM, o vendedor e a
+// origem mudam por setValue; sem marcar alteração, o "Salvar alterações" não
+// aparecia e a troca não tinha como ser gravada.
+describe("OrdemServicoForm — trocar cliente, veículo ou KM conta como alteração (#1238)", () => {
+  const clientesComCarros = [
+    {
+      id: "cliente-1", nome: "Maria da Silva", tipo_pessoa: "fisica",
+      veiculos: [
+        { id: "veic-1", placa: "ABC1D23", marca: "Fiat", modelo: "Uno", km_atual: 50000 },
+        { id: "veic-2", placa: "XYZ9K88", marca: "VW", modelo: "Gol", km_atual: 80000 },
+      ],
+    },
+    { id: "cliente-2", nome: "João Pereira", tipo_pessoa: "fisica", veiculos: [] },
+  ] as unknown as Cliente[];
+  const salvarAlteracoes = () => screen.queryByRole("button", { name: "Salvar alterações" });
+  const osComVeiculo = () => ({ ...ordemComPneus(), veiculo_id: "veic-1" }) as OrdemServico;
+  const escolher = async (user: ReturnType<typeof montar>["user"], indice: number, rotulo: string | RegExp) => {
+    await user.click(screen.getAllByRole("combobox")[indice]);
+    await user.click(screen.getByRole("button", { name: rotulo }));
+  };
+
+  it("trocar o veículo pelo combobox mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await escolher(user, 1, /XYZ9K88/);
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("trocar o cliente mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await escolher(user, 0, "João Pereira");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("o \"usar\" do KM mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "usar" }));
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+});

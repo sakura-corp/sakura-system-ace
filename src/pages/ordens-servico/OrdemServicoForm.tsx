@@ -594,14 +594,14 @@ export function OrdemServicoForm({
     veiculos: VeiculoFormulario[],
   ) {
     const { clienteId, veiculoId } = await onCadastrarCliente(cliente, veiculos);
-    setValue("cliente_id", clienteId, { shouldValidate: true });
-    setValue("veiculo_id", veiculoId ?? "");
+    setValue("cliente_id", clienteId, { shouldValidate: true, shouldDirty: true });
+    setValue("veiculo_id", veiculoId ?? "", { shouldDirty: true });
     setCadastroRapido(null);
   }
 
   async function cadastrarVeiculoRapido(veiculo: VeiculoFormulario) {
     const veiculoId = await onCadastrarVeiculo(watch("cliente_id"), veiculo);
-    setValue("veiculo_id", veiculoId);
+    setValue("veiculo_id", veiculoId, { shouldDirty: true });
     setCadastroRapido(null);
   }
 
