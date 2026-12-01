@@ -1,12 +1,13 @@
 import { diaLocal } from "@/lib/datas";
-import { paraCentavos } from "./dinheiro";
+import { deCentavos, paraCentavos } from "./dinheiro";
+import { contaNosNumeros } from "./orcamento";
 import { resumirMovimentos, type CustoDaOrdem } from "./metricasCaixa";
 import { DIAS_DE_CONTAS_VENCENDO } from "@/types/configuracao";
 import type { CartaoMetrica } from "@/types/configuracao";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
 import type { ModuloChave } from "@/types/operador";
-import { mediaDoDiaAberto, vendidoPorDia, type OrdemDasRelacoes, type VendidoNoDia } from "./relacoes";
+import { vendidoDaOrdem, vendidoPorDia, type OrdemDasRelacoes } from "./relacoes";
 
 /**
  * As contas da tela Início, como funções puras.
@@ -302,18 +303,15 @@ export interface HojeAteAgora {
   /** Arredondado a inteiro; positivo = acima; `null` sem média. */
   diferencaPercentual: number | null;
   direcao: "acima" | "abaixo" | "igual" | null;
-  /** "12% acima de uma terça comum", ou `null` sem média. */
+  /**
+   * "12% acima de uma terça comum"; "Até esta hora, uma terça comum ainda não
+   * tinha vendido" (média zero até a hora, sem porcentagem); `null` sem histórico.
+   */
   frase: string | null;
 }
 
 /** Quantas semanas pra trás formam "um dia comum". */
 const SEMANAS_DO_DIA_COMUM = 4;
-
-/** O dia "AAAA-MM-DD" como meia-noite LOCAL (`new Date("AAAA-MM-DD")` viraria UTC). */
-function dataLocalDoDia(dia: string): Date {
-  const [ano, mes, d] = dia.split("-").map(Number);
-  return new Date(ano, mes - 1, d);
-}
 
 /** Pelo `getDay()`: domingo é 0. "Um" sábado e domingo; "uma" segunda a sexta. */
 const DIA_COMUM: readonly string[] = [
@@ -326,29 +324,72 @@ const DIA_COMUM: readonly string[] = [
   "um sábado comum",
 ];
 
-function vendidoNoDia(ordens: readonly OrdemDasRelacoes[], dia: string): VendidoNoDia {
-  return vendidoPorDia(ordens, { de: dia, ate: dia })[0];
+/**
+ * O vendido de cada um dos 4 mesmos dias da semana antes de hoje, em centavos:
+ * o do dia inteiro (diz se a loja vendeu naquele dia) e o até o mesmo horário
+ * de agora (é o que se compara). A palavra "Vendido" é a de Relações: os mesmos
+ * status (`contaNosNumeros`) e o mesmo valor (`vendidoDaOrdem`).
+ */
+function mesmosDiasAteAgora(ordens: readonly OrdemDasRelacoes[], agora: Date) {
+  const dias = [];
+  for (let semana = 1; semana <= SEMANAS_DO_DIA_COMUM; semana += 1) {
+    // Mesmo horário LOCAL, 7 × semana dias antes (o `Date` local resolve a virada de mês).
+    const corte = new Date(
+      agora.getFullYear(),
+      agora.getMonth(),
+      agora.getDate() - 7 * semana,
+      agora.getHours(),
+      agora.getMinutes(),
+      agora.getSeconds(),
+      agora.getMilliseconds(),
+    );
+    dias.push({ dia: diaLocal(corte), corte: corte.getTime(), inteiro: 0, ateAgora: 0 });
+  }
+  for (const o of ordens) {
+    if (!contaNosNumeros(o)) continue;
+    const dia = diaLocal(o.data_abertura);
+    const alvo = dias.find((d) => d.dia === dia);
+    if (!alvo) continue;
+    const centavos = paraCentavos(vendidoDaOrdem(o));
+    alvo.inteiro += centavos;
+    if (new Date(o.data_abertura).getTime() <= alvo.corte) alvo.ateAgora += centavos;
+  }
+  return dias;
 }
 
-export function hojeAteAgora(ordens: readonly OrdemDasRelacoes[], hoje: string): HojeAteAgora {
-  const data = dataLocalDoDia(hoje);
-  const vendidoHoje = vendidoNoDia(ordens, hoje).valor;
-  const mesmosDias: VendidoNoDia[] = [];
-  for (let semana = 1; semana <= SEMANAS_DO_DIA_COMUM; semana += 1) {
-    const dia = diaLocal(new Date(data.getFullYear(), data.getMonth(), data.getDate() - 7 * semana));
-    mesmosDias.push(vendidoNoDia(ordens, dia));
+/**
+ * "Hoje até agora" (decisão da Sofia, 01/12, opção A): o vendido de hoje contra
+ * a média dos mesmos dias da semana nas 4 semanas anteriores, **até o mesmo
+ * horário de agora** (a mesma ideia do "do dia 1º até o mesmo dia" do mês).
+ * Só entram na média os dias que venderam alguma coisa no dia INTEIRO (feriado
+ * e loja fechada não puxam pra baixo); o valor de cada um é o vendido até a
+ * hora. Média zero até a hora: sem porcentagem, só uma frase.
+ */
+export function hojeAteAgora(ordens: readonly OrdemDasRelacoes[], agora: Date): HojeAteAgora {
+  const vendidoHoje = vendidoPorDia(ordens, { de: diaLocal(agora), ate: diaLocal(agora) })[0].valor;
+  const abertos = mesmosDiasAteAgora(ordens, agora).filter((d) => d.inteiro > 0);
+  if (abertos.length === 0) {
+    return { vendidoHoje, media: null, diferencaPercentual: null, direcao: null, frase: null };
   }
-  const media = mediaDoDiaAberto(mesmosDias);
-  if (media === null) {
-    return { vendidoHoje, media, diferencaPercentual: null, direcao: null, frase: null };
+  const centavosDaMedia = Math.round(
+    abertos.reduce((soma, d) => soma + d.ateAgora, 0) / abertos.length,
+  );
+  const media = deCentavos(centavosDaMedia);
+  const diaComum = DIA_COMUM[agora.getDay()];
+  if (centavosDaMedia === 0) {
+    return {
+      vendidoHoje,
+      media,
+      diferencaPercentual: null,
+      direcao: null,
+      frase: `Até esta hora, ${diaComum} ainda não tinha vendido`,
+    };
   }
   // Em centavos, pra a conta não tropeçar na vírgula. Arredonda pelo tamanho
   // (12,5% acima e abaixo viram 13% dos dois lados); o `|| 0` tira o "-0".
   const centavosDeHoje = paraCentavos(vendidoHoje);
-  const centavosDaMedia = paraCentavos(media);
   const bruto = ((centavosDeHoje - centavosDaMedia) * 100) / centavosDaMedia;
   const diferencaPercentual = Math.sign(bruto) * Math.round(Math.abs(bruto)) || 0;
-  const diaComum = DIA_COMUM[data.getDay()];
   const direcao = diferencaPercentual > 0 ? "acima" : diferencaPercentual < 0 ? "abaixo" : "igual";
   const frase =
     direcao === "igual"

@@ -262,10 +262,9 @@ export function PainelPage() {
   const patio = useMemo(() => colunasDoPatio(ordens), [ordens]);
   // A conta vive em `schemas/painelInicio.ts`; aqui só se mostra. Só existe
   // pra quem tem o módulo OS (sem ele `ordens` vem vazio e o cartão some).
-  const hojeAteAgoraDaLoja = useMemo(
-    () => hojeAteAgora(ordens, chaveDeHoje),
-    [ordens, chaveDeHoje],
-  );
+  // O "agora" é o momento em que as OS chegaram: a comparação vai até este
+  // mesmo horário nas semanas anteriores (decisão da Sofia, 01/12).
+  const hojeAteAgoraDaLoja = useMemo(() => hojeAteAgora(ordens, new Date()), [ordens]);
 
   // Os eventos cobrem TODA a grade visível (42 dias), não só o mês corrente:
   // é isso que faz uma conta que vence dia 1º já aparecer no dia 31, no
@@ -574,8 +573,8 @@ function ColunaDoPatio({
 
 /**
  * O cartão de destaque do Início: o vendido hoje, com a comparação com um dia
- * comum da mesma semana escrita em palavras e seta (cor nunca sozinha). Sem
- * histórico, só o vendido. A conta é de `hojeAteAgora` (schemas); aqui só se mostra.
+ * comum da mesma semana, até este mesmo horário, escrita em palavras e seta
+ * (cor nunca sozinha). Sem histórico, só o vendido. A conta é de `hojeAteAgora` (schemas); aqui só se mostra.
  */
 function CartaoHojeAteAgora({ dados, falhou }: { dados: HojeAteAgora; falhou: boolean }) {
   const { direcao, frase } = dados;
@@ -585,7 +584,7 @@ function CartaoHojeAteAgora({ dados, falhou }: { dados: HojeAteAgora; falhou: bo
   return (
     <CartaoNumero
       titulo="Hoje até agora"
-      explicacao="Quanto as OS abertas hoje já venderam, comparado com a média dos mesmos dias da semana nas últimas 4 semanas (só dos dias em que a loja vendeu)."
+      explicacao="Quanto as OS abertas hoje já venderam, comparado com a média dos mesmos dias da semana nas últimas 4 semanas, até este mesmo horário (só dos dias em que a loja vendeu)."
       destaque
       className="h-full"
       // Carga que falhou não vira "R$ 0,00" com cara de certo: o cartão diz
@@ -604,7 +603,11 @@ function CartaoHojeAteAgora({ dados, falhou }: { dados: HojeAteAgora; falhou: bo
             </span>
           </span>
         ) : (
-          <span className="text-rotulo text-texto-2">Ainda sem semanas anteriores pra comparar</span>
+          // Sem direção: ou ainda não há semanas pra comparar, ou, cedo, um dia
+          // comum ainda não tinha vendido até esta hora (a frase vem da conta).
+          <span className="text-rotulo text-texto-2">
+            {frase ?? "Ainda sem semanas anteriores pra comparar"}
+          </span>
         )
       }
     >

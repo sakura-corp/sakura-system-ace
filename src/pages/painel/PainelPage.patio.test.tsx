@@ -275,6 +275,24 @@ describe("PainelPage: Hoje até agora", () => {
     expect(faixa.querySelector("svg")).toBeTruthy();
   });
 
+  it("de manhã, com a média até a hora zerada: a frase neutra, sem porcentagem nem vermelho", async () => {
+    listarOrdens.mockResolvedValue([os({ valor: 0 })]);
+    respostaDoHojeAteAgora = {
+      vendidoHoje: 0,
+      media: 0,
+      diferencaPercentual: null,
+      direcao: null,
+      frase: "Até esta hora, uma terça comum ainda não tinha vendido",
+    };
+    montar();
+    const c = await cartao();
+    const texto = c.textContent ?? "";
+    expect(texto).toContain("Até esta hora, uma terça comum ainda não tinha vendido");
+    expect(texto).not.toContain("Ainda sem semanas");
+    expect(texto).not.toMatch(/%/);
+    expect(c.querySelector(".text-perigo")).toBeNull();
+  });
+
   it("se a carga falhar, o cartão não mostra R$ 0,00 com cara de certo", async () => {
     listarOrdens.mockRejectedValue(new Error("sem rede"));
     montar();
