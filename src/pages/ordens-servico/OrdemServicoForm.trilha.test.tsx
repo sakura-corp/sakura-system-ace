@@ -14,23 +14,27 @@
  * WhatsApp são de mentira.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "@testing-library/react";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import type { Cliente } from "@/types/cliente";
 import type { Funcionario } from "@/types/funcionario";
 import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import type { ItemOS, OrdemServico, StatusOS } from "@/types/os";
+import type { SituacaoDaCorrecao } from "@/lib/ordensServico";
+import { useLocation } from "react-router-dom";
 
-const { listarArquivosDasOrdens, quandoAvisouCarroPronto, abrirConversaWhatsapp } = vi.hoisted(() => ({
+const { listarArquivosDasOrdens, quandoAvisouCarroPronto, abrirConversaWhatsapp, login } = vi.hoisted(() => ({
   listarArquivosDasOrdens: vi.fn(),
   quandoAvisouCarroPronto: vi.fn(),
   abrirConversaWhatsapp: vi.fn(),
+  login: { permissoes: [] as string[] },
 }));
 vi.mock("@/lib/notasFiscais", () => ({ listarArquivosDasOrdens }));
 vi.mock("@/lib/avisoDaOrdem", () => ({ quandoAvisouCarroPronto }));
 vi.mock("@/lib/whatsapp", () => ({ abrirConversaWhatsapp }));
 vi.mock("@/lib/configuracoes", () => ({ buscarTextoGarantia: async () => "" }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ operador: { id: "op", admin: false, permissoes: [] }, lojaAtual: { id: "loja-1" } }),
+  useAuth: () => ({ operador: { id: "op", admin: false, permissoes: login.permissoes }, lojaAtual: { id: "loja-1" } }),
 }));
 vi.mock("@/lib/caixa", () => ({ buscarCustoDasOrdens: async () => new Map() }));
 vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
@@ -46,7 +50,13 @@ beforeEach(() => {
   listarArquivosDasOrdens.mockReset().mockResolvedValue([]);
   quandoAvisouCarroPronto.mockReset().mockResolvedValue(null);
   abrirConversaWhatsapp.mockReset().mockResolvedValue(undefined);
+  login.permissoes = [];
 });
+
+/** Onde o programa está: pra ver pra onde um link levou. */
+function OndeEstou() {
+  return <p data-testid="onde-estou">{useLocation().pathname}</p>;
+}
 
 const funcionarios = [
   { id: "func-1", loja_id: "loja-1", nome: "Carlos", cargo: "Mecânico", ativo: true },
@@ -88,24 +98,27 @@ function montar(os: OrdemServico, extra: Partial<Parameters<typeof OrdemServicoF
     ...extra,
   };
   const resultado = renderizar(
-    <OrdemServicoForm
-      ordemExistente={os}
-      abaInicial="fechamento"
-      clientes={clientes}
-      pecas={[]}
-      servicos={[]}
-      funcionarios={funcionarios}
-      funcionarioAtualId="func-1"
-      ordens={[]}
-      saldoPorPeca={new Map()}
-      saldoCarregado
-      onSalvarNova={vi.fn()}
-      onSalvarEdicao={vi.fn().mockResolvedValue(undefined)}
-      onEditarItem={vi.fn().mockResolvedValue(undefined)}
-      onCadastrarCliente={vi.fn()}
-      onCadastrarVeiculo={vi.fn()}
-      {...props}
-    />,
+    <>
+      <OrdemServicoForm
+        ordemExistente={os}
+        abaInicial="fechamento"
+        clientes={clientes}
+        pecas={[]}
+        servicos={[]}
+        funcionarios={funcionarios}
+        funcionarioAtualId="func-1"
+        ordens={[]}
+        saldoPorPeca={new Map()}
+        saldoCarregado
+        onSalvarNova={vi.fn()}
+        onSalvarEdicao={vi.fn().mockResolvedValue(undefined)}
+        onEditarItem={vi.fn().mockResolvedValue(undefined)}
+        onCadastrarCliente={vi.fn()}
+        onCadastrarVeiculo={vi.fn()}
+        {...props}
+      />
+      <OndeEstou />
+    </>,
   );
   return { ...resultado, ...props };
 }
@@ -352,5 +365,57 @@ describe("OrdemServicoForm — a trilha do fechamento (#1088)", () => {
   it("orçamento não tem trilha", () => {
     montar(ordem("orcamento"), { modoOrcamento: true });
     expect(screen.queryByRole("region", { name: "Fechar a OS" })).toBeNull();
+  });
+});
+
+// #1233: depois de "Corrigir a OS" subindo o valor com "fica a receber", a
+// diferença é uma conta em Contas a Receber; o passo "Receber" da OS faturada
+// tem de mostrar que ainda falta, senão quem abre a OS acha que está tudo pago.
+describe("OrdemServicoForm — o que falta receber da correção (#1233)", () => {
+  function situacao(aReceberDeCorrecoes: number): SituacaoDaCorrecao {
+    return { contaDoFaturamentoEmAberto: null, caixaDeHojeFechado: false, comissaoDoPeriodoPaga: false, aReceberDeCorrecoes };
+  }
+
+  async function abrirOPassoReceber(user: ReturnType<typeof montar>["user"]) {
+    await within(trilha()).findByText(/Passo 3 de 4/);
+    await user.click(within(trilha()).getByRole("button", { name: /Receber.*voltar/ }));
+    return screen.getByRole("region", { name: "Receber" });
+  }
+
+  it("com diferença pendente: mostra a linha com o valor e o link leva pra Contas a Receber", async () => {
+    login.permissoes = ["ordens_servico", "contas_receber"];
+    const buscarSituacaoDaCorrecao = vi.fn().mockResolvedValue(situacao(120.5));
+    const { user } = montar(ordem("faturada"), { buscarSituacaoDaCorrecao });
+    const receber = await abrirOPassoReceber(user);
+    const linha = await within(receber).findByText("Falta receber da correção");
+    expect(linha.parentElement).toHaveTextContent(/R\$\s*120,50/);
+    expect(buscarSituacaoDaCorrecao).toHaveBeenCalledWith(expect.objectContaining({ id: "os-1" }));
+    await user.click(within(receber).getByRole("button", { name: "Receber em Contas a Receber" }));
+    expect(screen.getByTestId("onde-estou")).toHaveTextContent("/contas-receber");
+  });
+
+  // Ler as contas a receber pede o módulo Contas a Receber OU Funcionários
+  // (migration 0061). Com Funcionários e sem Contas a Receber, o número chega,
+  // mas o botão levaria a uma tela sem acesso. (Só com Ordens de Serviço, o
+  // banco devolve a lista vazia e a linha não aparece: anotado no PR.)
+  it("com Funcionários e sem Contas a Receber: mostra a linha, mas sem o link", async () => {
+    login.permissoes = ["ordens_servico", "funcionarios"];
+    const { user } = montar(ordem("faturada"), { buscarSituacaoDaCorrecao: vi.fn().mockResolvedValue(situacao(80)) });
+    const receber = await abrirOPassoReceber(user);
+    expect(await within(receber).findByText("Falta receber da correção")).toBeInTheDocument();
+    expect(within(receber).queryByRole("button", { name: "Receber em Contas a Receber" })).toBeNull();
+  });
+
+  it("sem diferença pendente: o passo fica como era", async () => {
+    login.permissoes = ["ordens_servico", "contas_receber"];
+    const buscarSituacaoDaCorrecao = vi.fn().mockResolvedValue(situacao(0));
+    const { user } = montar(ordem("faturada"), { buscarSituacaoDaCorrecao });
+    const receber = await abrirOPassoReceber(user);
+    await waitFor(() => expect(buscarSituacaoDaCorrecao).toHaveBeenCalled());
+    // Espera a resposta chegar na tela, senão olharia antes do número.
+    await act(() => buscarSituacaoDaCorrecao.mock.results[0].value);
+    expect(within(receber).getByText("Total da OS")).toBeInTheDocument();
+    expect(within(receber).queryByText("Falta receber da correção")).toBeNull();
+    expect(within(receber).queryByRole("button", { name: "Receber em Contas a Receber" })).toBeNull();
   });
 });
