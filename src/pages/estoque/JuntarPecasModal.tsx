@@ -1,10 +1,11 @@
 import { ArrowLeft } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Botao } from "@/components/Botao";
 import { Modal } from "@/components/Modal";
 import { mensagemDeErro } from "@/lib/errors";
 import { buscarPecasPorIds, juntarPecas, resumoPecaParaJuntar } from "@/lib/pecas";
 import {
+  AVISO_LADOS_OPOSTOS,
   avisoDoCusto,
   camposDaQueSai,
   camposDiferentes,
@@ -147,6 +148,22 @@ export function JuntarPecasModal({
     [analise, escolhas],
   );
 
+  // A pergunta final está à vista no rodapé (#1240), e o leitor de tela a lê junto dos botões.
+  const perguntaId = useId();
+  const emConfirmacao = analise !== null && confirmando && previa?.completa === true;
+  // O par aberto tem o mesmo código em lados opostos? (o aviso volta na conferência)
+  const ladosOpostosNaAnalise = useMemo(
+    () =>
+      analise !== null &&
+      (pares ?? []).some(
+        (p) =>
+          p.ladosOpostos &&
+          ((p.a.id === analise.fica.id && p.b.id === analise.sai.id) ||
+            (p.a.id === analise.sai.id && p.b.id === analise.fica.id)),
+      ),
+    [analise, pares],
+  );
+
   const diferentes = useMemo(
     () => (analise ? camposDiferentes(analise.fica, analise.sai) : []),
     [analise],
@@ -220,10 +237,53 @@ export function JuntarPecasModal({
       descricao="O sistema procura peças que parecem ser a mesma. Nada é juntado sozinho: você confere e confirma uma de cada vez."
       largura="4xl"
       onFechar={juntando ? () => {} : onFechar}
+      // #1240: a confirmação fica no rodapé (sempre à vista), no lugar do
+      // "Fechar"; no fim do corpo ela ficava fora da vista numa janela comprida.
+      notaDoRodape={
+        emConfirmacao && analise ? (
+          <p id={perguntaId}>
+            Tem certeza? A peça <strong className="text-texto">{nomeDaPeca(analise.sai)}</strong>{" "}
+            será apagada e não dá para desfazer.
+          </p>
+        ) : undefined
+      }
       rodape={
-        <Botao onClick={onFechar} disabled={juntando}>
-          Fechar
-        </Botao>
+        emConfirmacao ? (
+          <>
+            {/* `key` própria: sem ela o React reaproveita o botão "Juntar estas
+                duas" como "Sim, juntar", e o foco ficava nele (Enter duas
+                vezes juntava). O foco vai pro "Não, voltar". */}
+            <Botao
+              key="nao"
+              onClick={() => setConfirmando(false)}
+              disabled={juntando}
+              autoFocus
+              aria-describedby={perguntaId}
+            >
+              Não, voltar
+            </Botao>
+            <Botao
+              key="sim"
+              variante="principal"
+              onClick={handleJuntar}
+              ocupado={juntando}
+              aria-describedby={perguntaId}
+            >
+              {juntando ? "Juntando..." : "Sim, juntar"}
+            </Botao>
+          </>
+        ) : (
+          <>
+            <Botao key="fechar" onClick={onFechar} disabled={juntando}>
+              Fechar
+            </Botao>
+            {analise && previa?.completa && (
+              <Botao key="juntar" variante="principal" onClick={() => setConfirmando(true)}>
+                Juntar estas duas
+              </Botao>
+            )}
+          </>
+        )
       }
     >
       <div className="space-y-4">
@@ -245,6 +305,7 @@ export function JuntarPecasModal({
               <CartaoPeca titulo="Peça que fica" peca={analise.fica} />
               <CartaoPeca titulo="Peça que sai (será apagada)" peca={analise.sai} />
             </div>
+            {ladosOpostosNaAnalise && <AvisoDeAtencao>{AVISO_LADOS_OPOSTOS}</AvisoDeAtencao>}
             <Botao onClick={trocarQuemFica} disabled={juntando}>
               Trocar: a outra é que fica
             </Botao>
@@ -329,27 +390,8 @@ export function JuntarPecasModal({
               </section>
             )}
 
-            {!previa.completa ? (
+            {!previa.completa && (
               <AvisoDeAtencao>Por isso o botão de juntar está desligado para este par.</AvisoDeAtencao>
-            ) : confirmando ? (
-              <div role="group" aria-label="Confirmar a junção" className="space-y-3 rounded-xl border border-perigo/40 px-4 py-3">
-                <p className="text-corpo">
-                  Tem certeza? A peça <strong>{nomeDaPeca(analise.sai)}</strong> será apagada e não
-                  dá para desfazer.
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <Botao variante="principal" onClick={handleJuntar} ocupado={juntando}>
-                    {juntando ? "Juntando..." : "Sim, juntar"}
-                  </Botao>
-                  <Botao onClick={() => setConfirmando(false)} disabled={juntando}>
-                    Não, voltar
-                  </Botao>
-                </div>
-              </div>
-            ) : (
-              <Botao variante="principal" onClick={() => setConfirmando(true)}>
-                Juntar estas duas
-              </Botao>
             )}
           </div>
         ) : erroAoCarregar ? (
@@ -390,6 +432,7 @@ export function JuntarPecasModal({
                       <p className="font-medium text-texto">{nomeDaPeca(par.b)}</p>
                       <p className="text-texto-2">{codigosDaPeca(par.b)}</p>
                       <p>Motivo: {MOTIVO_PARECIDA_ROTULO[par.motivo]}</p>
+                      {par.ladosOpostos && <AvisoDeAtencao>{AVISO_LADOS_OPOSTOS}</AvisoDeAtencao>}
                     </div>
                     <Botao
                       onClick={() => abrirPar(par)}
