@@ -24,6 +24,7 @@ afterEach(() => {
 });
 
 const listarClientes = vi.fn();
+const buscarCliente = vi.fn();
 const listarClientesPagina = vi.fn();
 const excluirCliente = vi.fn();
 const listarOrdensFaturadasDosClientes = vi.fn();
@@ -38,6 +39,7 @@ const listarDonosDosVeiculos = vi.fn();
 vi.mock("@/lib/clientes", () => ({
   COLUNAS_DA_LISTA_DE_CLIENTES: ["nome", "cidade"],
   listarClientes: () => listarClientes(),
+  buscarCliente: (...a: unknown[]) => buscarCliente(...a),
   listarClientesPagina: (...a: unknown[]) => listarClientesPagina(...a),
   criarCliente: vi.fn(),
   atualizarCliente: vi.fn(),
@@ -711,6 +713,7 @@ describe("ClientesPage — a lista no molde de lista (#1097)", () => {
   beforeEach(() => {
     listarClientesPagina.mockImplementation(bancoComOsClientes([clienteCompleto(), cliente("c1", "Cliente Pouco", null)]));
     listarClientes.mockResolvedValue([clienteCompleto(), cliente("c1", "Cliente Pouco", null)]);
+    buscarCliente.mockResolvedValue(clienteCompleto());
   });
 
   it("a linha mostra telefone, cidade e placa embaixo do nome", async () => {
@@ -759,6 +762,20 @@ describe("ClientesPage — a lista no molde de lista (#1097)", () => {
     expect(await screen.findByRole("heading", { name: "Editar cliente" })).toBeInTheDocument();
     expect(screen.getByDisplayValue("Cliente Completo")).toBeInTheDocument();
     expect(screen.queryByText("Cliente Pouco")).not.toBeInTheDocument();
+    // Busca só aquele cliente, e não o cadastro inteiro da empresa.
+    expect(buscarCliente).toHaveBeenCalledWith("c9");
+    expect(listarClientes).not.toHaveBeenCalled();
+  });
+
+  it("state.editarClienteId de um cliente que não existe mais: diz que não achou", async () => {
+    buscarCliente.mockResolvedValue(null);
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/clientes", state: { editarClienteId: "sumiu" } }]}>
+        <ClientesPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Não achei esse cliente/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Editar cliente" })).not.toBeInTheDocument();
   });
 
   it("a ordem Nome (Z a A) vai pro banco", async () => {

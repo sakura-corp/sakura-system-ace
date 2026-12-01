@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, userEvent, within } from "@/testes/tela";
 import type { FichaDoCliente } from "@/lib/fichaCliente";
 import type { Operador } from "@/types/operador";
+import { CLIENTE_CONSUMIDOR_ID } from "@/types/cliente";
 
 const buscarFichaDoCliente = vi.fn();
 vi.mock("@/lib/fichaCliente", () => ({
@@ -337,6 +338,16 @@ describe("FichaClientePage", () => {
     await screen.findByRole("heading", { name: "Carlos Eduardo Lima" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Editar cliente" }));
     expect(screen.getByText("Em Clientes, editar: c1")).toBeInTheDocument();
+  });
+
+  it("na ficha do Consumidor final não há 'Editar cliente' (ele não se edita pela lista)", async () => {
+    buscarFichaDoCliente.mockResolvedValue(
+      ficha({ cliente: { id: CLIENTE_CONSUMIDOR_ID, nome: "Consumidor final", telefone: null } }),
+    );
+    montar();
+
+    await screen.findByRole("heading", { name: "Consumidor final" });
+    expect(screen.queryByRole("button", { name: "Editar cliente" })).not.toBeInTheDocument();
   });
 
   it("sem o módulo Clientes, não há 'Editar cliente'", async () => {

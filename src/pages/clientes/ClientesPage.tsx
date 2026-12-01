@@ -15,6 +15,7 @@ import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
 import { useListaPaginada } from "@/hooks/useListaPaginada";
 import {
   atualizarCliente,
+  buscarCliente,
   COLUNAS_DA_LISTA_DE_CLIENTES,
   criarCliente,
   excluirCliente,
@@ -206,8 +207,9 @@ export function ClientesPage() {
     }
   }
 
-  // A ficha pediu pra editar um cliente: busca ele (a lista da tela é paginada,
-  // ele pode não estar nela), abre o formulário e limpa o pedido, pra não
+  // A ficha pediu pra editar um cliente: busca só ele no banco (a lista da tela
+  // é paginada, ele pode não estar nela; baixar o cadastro inteiro pra achar
+  // um era lento em loja grande), abre o formulário e limpa o pedido, pra não
   // abrir de novo a cada carga (mesmo jeito da OS, em OrdensServicoPage).
   const pedidoDaFicha = (location.state as { editarClienteId?: string } | null)?.editarClienteId;
   const pedidoAtendido = useRef<string | null>(null);
@@ -216,9 +218,8 @@ export function ClientesPage() {
     pedidoAtendido.current = pedidoDaFicha;
     navigate(location.pathname, { replace: true, state: null });
     setAbrindoDaFicha(true);
-    listarClientes()
-      .then((todos) => {
-        const achado = todos.find((c) => c.id === pedidoDaFicha);
+    buscarCliente(pedidoDaFicha)
+      .then((achado) => {
         if (!achado) {
           setErro("Não achei esse cliente. Ele pode ter sido excluído.");
           return;

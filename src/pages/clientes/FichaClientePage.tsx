@@ -29,6 +29,7 @@ import {
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { tempoDesde } from "@/schemas/fichaVeiculo";
 import { nomeOrdem, totalOrdem } from "@/types/os";
+import { ehConsumidor } from "@/types/cliente";
 import { temPermissao } from "@/types/operador";
 import { SeloDoStatusDaOrdem } from "./SeloDoStatusDaOrdem";
 
@@ -330,7 +331,9 @@ export function FichaClientePage() {
         ) : undefined
       }
       acaoPrincipal={
-        podeVerCadastro
+        // O Consumidor final não se edita pela tela de Clientes (ela nem o
+        // lista): o botão levaria a um "não achei esse cliente".
+        podeVerCadastro && !ehConsumidor(cliente.id)
           ? {
               rotulo: "Editar cliente",
               aoClicar: () => navigate("/clientes", { state: { editarClienteId: cliente.id } }),
