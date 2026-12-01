@@ -383,7 +383,10 @@ export function OrdemServicoForm({
   const rascunho = useRascunho(
     `rascunho-${modoOrcamento ? "orcamento" : "os"}-${ordemExistente?.id ?? "nova"}`,
     watch,
-    reset,
+    // Restaurar mantém os valores de quando a tela abriu como referência: o
+    // rascunho conta como alteração sem salvar, e o "Salvar alterações" (que
+    // só aparece com `isDirty`, #1238) aparece pra gravar.
+    (valores) => reset(valores, { keepDefaultValues: true }),
   );
 
   const itensExistentes = ordemExistente?.itens ?? [];
@@ -591,14 +594,14 @@ export function OrdemServicoForm({
     veiculos: VeiculoFormulario[],
   ) {
     const { clienteId, veiculoId } = await onCadastrarCliente(cliente, veiculos);
-    setValue("cliente_id", clienteId, { shouldValidate: true });
-    setValue("veiculo_id", veiculoId ?? "");
+    setValue("cliente_id", clienteId, { shouldValidate: true, shouldDirty: true });
+    setValue("veiculo_id", veiculoId ?? "", { shouldDirty: true });
     setCadastroRapido(null);
   }
 
   async function cadastrarVeiculoRapido(veiculo: VeiculoFormulario) {
     const veiculoId = await onCadastrarVeiculo(watch("cliente_id"), veiculo);
-    setValue("veiculo_id", veiculoId);
+    setValue("veiculo_id", veiculoId, { shouldDirty: true });
     setCadastroRapido(null);
   }
 
@@ -748,7 +751,10 @@ export function OrdemServicoForm({
               Concluir sem avisar
             </Botao>
           )}
-          {aba === "detalhes" && !ehRecusado && (
+          {/* Numa OS que já existe, o "Salvar alterações" só aparece com algo
+              digitado e ainda não salvo (#1238): depois de "Corrigir a OS",
+              que grava sozinha, ele aparecia sem nada pra salvar. */}
+          {aba === "detalhes" && !ehRecusado && (!ordemExistente || isDirty) && (
             <Botao
               variante={acaoDoPasso && !encerrarEspera ? "secundario" : "principal"}
               tamanho="grande"
