@@ -226,7 +226,8 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
       {linhas.length === 0 ? (
         <p className="text-corpo text-texto-2">Nenhuma peça precisa de compra agora.</p>
       ) : (
-        <div className="overflow-x-auto sakura-card">
+        // `@container`: a frase de cada linha mede a largura VISÍVEL da caixa (abaixo).
+        <div className="@container overflow-x-auto sakura-card">
           <table className="sakura-tabela">
             <thead>
               <tr>
@@ -294,7 +295,9 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
                       toque nem pra quem usa leitor de tela, e a loja só confia no número que entende. */}
                   <tr>
                     <td colSpan={10} className="pt-0! text-rotulo text-texto-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                      {/* Presa à esquerda e da largura visível da caixa: em 1024 a tabela rola de
+                          lado, e a frase não pode depender dessa rolagem pra ser lida inteira. */}
+                      <div className="sticky left-[1.125rem] flex max-w-[calc(100cqw-2.25rem)] flex-wrap items-center gap-2">
                         {poucoHistorico && <Selo tipo="neutro" palavra="Pouco histórico" />}
                         {vendasGrandes.length > 0 && <Selo tipo="atencao" palavra="Venda grande" />}
                         <span id={idDaFrase}>{l.explicacao.frase}</span>
