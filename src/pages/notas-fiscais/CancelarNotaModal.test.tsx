@@ -41,7 +41,7 @@ function montar(arquivo: NotaFiscalArquivo = NOTA) {
   const onCancelado = vi.fn();
   const onFechar = vi.fn();
   const tela = renderizar(
-    <CancelarNotaModal arquivo={arquivo} onFechar={onFechar} onCancelado={onCancelado} perguntarAntes />,
+    <CancelarNotaModal arquivo={arquivo} onFechar={onFechar} onCancelado={onCancelado} />,
   );
   return { ...tela, onCancelado, onFechar };
 }
@@ -99,13 +99,5 @@ describe("CancelarNotaModal", () => {
     await user.type(screen.getByRole("textbox", { name: /Justificativa/ }), MOTIVO);
     await user.click(screen.getByRole("button", { name: "Cancelar nota" }));
     expect(screen.getByRole("dialog", { name: "Cancelar a nota nfce-2202.xml?" })).toBeInTheDocument();
-  });
-
-  it("sem a pergunta (OS e venda de balcão): o título e o botão de sempre, e cancela direto", async () => {
-    const { user } = renderizar(<CancelarNotaModal arquivo={NOTA} onFechar={() => {}} onCancelado={() => {}} />);
-    expect(screen.getByRole("dialog", { name: "Cancelar nota fiscal" })).toHaveTextContent("Nº 2202");
-    await user.type(screen.getByRole("textbox", { name: /Justificativa/ }), MOTIVO);
-    await user.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
-    expect(cancelarArquivoEmitido).toHaveBeenCalledWith(NOTA, MOTIVO);
   });
 });

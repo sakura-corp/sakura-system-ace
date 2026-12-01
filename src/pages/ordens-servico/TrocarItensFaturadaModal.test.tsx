@@ -482,7 +482,7 @@ describe("TrocarItensFaturadaModal", () => {
       await screen.findByText(/Esta OS tem nota emitida/),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Cancelar a nota/ }));
-    expect(screen.getByText("Cancelar nota fiscal")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Cancelar a nota nfce-1.xml" })).toBeInTheDocument();
   });
 
   it("caixa fechado e OS que mudou (erros do banco) mostram a mensagem", async () => {
