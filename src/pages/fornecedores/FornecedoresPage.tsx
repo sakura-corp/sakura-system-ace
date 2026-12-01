@@ -4,18 +4,22 @@ import { Abas } from "@/components/Abas";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
+import { listarContasPagar } from "@/lib/contasPagar";
+import { hojeLocal } from "@/lib/datas";
 import { listarDepositos } from "@/lib/depositos";
 import { mensagemDeErro } from "@/lib/errors";
 import { listarFornecedores } from "@/lib/fornecedores";
 import { listarPecasJanela } from "@/lib/pecas";
 import { listarPedidos } from "@/lib/pedidosCompra";
 import { temPermissao } from "@/types/operador";
+import type { ContaPagar } from "@/types/contaPagar";
 import type { Deposito } from "@/types/deposito";
 import type { Fornecedor } from "@/types/fornecedor";
 import type { PedidoCompra } from "@/types/pedidoCompra";
 import type { PecaJanela } from "@/types/peca";
 import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 import { FornecedoresSection } from "./FornecedoresSection";
+import { PerfilDoFornecedor } from "./PerfilDoFornecedor";
 import { PedidosCompraSection } from "./PedidosCompraSection";
 import { SugestaoCompraSection } from "./SugestaoCompraSection";
 
@@ -26,6 +30,8 @@ export function FornecedoresPage() {
   // A Sugestão de compra lê saldo e saídas do estoque: só quem tem Estoque a vê
   // (a página já exige Fornecedores pela rota). Sem o módulo, a aba não existe.
   const podeSugestao = temPermissao(operador, "estoque");
+  // As contas a pagar do perfil ("quanto a loja deve"): sem o módulo, nem são buscadas.
+  const podeContas = temPermissao(operador, "contas_pagar");
   // A Central do dia manda pra cá já na aba da sugestão.
   const abaPedida = (useLocation().state as { aba?: string } | null)?.aba;
   const [aba, setAba] = useState<Aba>(abaPedida === "sugestao" && podeSugestao ? "sugestao" : "cadastro");
@@ -33,6 +39,12 @@ export function FornecedoresPage() {
   const [pecas, setPecas] = useState<PecaJanela[]>([]);
   const [pedidos, setPedidos] = useState<PedidoCompra[]>([]);
   const [depositos, setDepositos] = useState<Deposito[]>([]);
+  // null: a busca das contas falhou (o resto da página segue; o perfil avisa).
+  const [contas, setContas] = useState<ContaPagar[] | null>([]);
+  // O fornecedor aberto no perfil, pelo id: depois de recarregar, o perfil pega o dado novo.
+  const [perfilAberto, setPerfilAberto] = useState<string | null>(null);
+  // A busca da lista fica aqui: voltar do perfil mantém o que foi digitado.
+  const [buscaDaLista, setBuscaDaLista] = useState("");
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -51,18 +63,25 @@ export function FornecedoresPage() {
     if (!semPiscar) setCarregando(true);
     setErro(null);
     try {
-      const [fornecedoresCarregados, pecasCarregadas, pedidosCarregados, depositosCarregados] =
+      const [fornecedoresCarregados, pecasCarregadas, pedidosCarregados, depositosCarregados, contasCarregadas] =
         await Promise.all([
           listarFornecedores(),
           listarPecasJanela(),
           listarPedidos(carga.lojaId),
           listarDepositos(carga.lojaId),
+          podeContas
+            ? listarContasPagar(carga.lojaId).catch((err: unknown) => {
+                console.error("Erro ao carregar as contas a pagar do perfil:", err);
+                return null;
+              })
+            : Promise.resolve([] as ContaPagar[]),
         ]);
       if (!carga.aindaEhAtual()) return;
       setFornecedores(fornecedoresCarregados);
       setPecas(pecasCarregadas);
       setPedidos(pedidosCarregados);
       setDepositos(depositosCarregados);
+      setContas(contasCarregadas);
       carga.gravou();
     } catch (err) {
       console.error("Erro ao carregar fornecedores:", err);
@@ -82,6 +101,33 @@ export function FornecedoresPage() {
   // (fornecedores e peças são globais, não dependem da loja).
   const pedidosNaTela = dadosSaoDaLoja ? pedidos : [];
   const depositosNaTela = dadosSaoDaLoja ? depositos : [];
+  const contasNaTela = dadosSaoDaLoja ? contas : [];
+  const contasFalharam = podeContas && contasNaTela === null;
+  const fornecedorDoPerfil = perfilAberto ? fornecedores.find((f) => f.id === perfilAberto) : undefined;
+
+  // O perfil aberto toma o lugar das abas (o cabeçalho dele é o da ficha).
+  // Carga da loja nova com erro: o perfil não abre (diria "nada em aberto" sem saber).
+  if (fornecedorDoPerfil && !carregando && aba === "cadastro" && dadosSaoDaLoja) {
+    return (
+      <div className="space-y-6">
+        {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
+        {contasFalharam && (
+          <AvisoDeAtencao>
+            Não deu pra carregar as contas a pagar, então o quanto a loja deve não aparece. Tente abrir de novo.
+          </AvisoDeAtencao>
+        )}
+        <PerfilDoFornecedor
+          fornecedor={fornecedorDoPerfil}
+          fornecedores={fornecedores}
+          pedidos={pedidosNaTela}
+          contas={podeContas && contasNaTela !== null ? contasNaTela : null}
+          hoje={hojeLocal()}
+          onVoltar={() => setPerfilAberto(null)}
+          onRecarregar={() => carregar(true)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -112,7 +158,13 @@ export function FornecedoresPage() {
       {carregando ? (
         <p className="text-corpo text-texto-2">Carregando...</p>
       ) : aba === "cadastro" ? (
-        <FornecedoresSection fornecedores={fornecedores} onRecarregar={() => carregar()} />
+        <FornecedoresSection
+          fornecedores={fornecedores}
+          aoAbrir={(f) => setPerfilAberto(f.id)}
+          busca={buscaDaLista}
+          aoBuscar={setBuscaDaLista}
+          onRecarregar={() => carregar(true)}
+        />
       ) : !lojaAtual ? (
         <AvisoDeAtencao>
           Seu usuário não tem loja atribuída. Fale com o administrador.

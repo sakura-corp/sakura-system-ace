@@ -6,7 +6,7 @@
  */
 import { act, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@/testes/tela";
 import { hojeLocal } from "@/lib/datas";
 import type { OrdemServico } from "@/types/os";
@@ -22,6 +22,13 @@ globalThis.ResizeObserver ??= class {
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A barra de rolagem própria (AreaRolavel) mede com ResizeObserver, que o jsdom
+// não tem. Ela só aparece quando uma lista passa do que cabe à vista, e isso
+// depende do mês: num mês com mais datas no calendário (feriados, como
+// dezembro e janeiro), a lista dele passa a rolar (#1248).
+vi.mock("@/components/AreaRolavel", () => ({
+  AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
 vi.mock("@/lib/clientes", () => ({ listarClientes: async () => [] }));
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => [],
@@ -91,7 +98,15 @@ function montar() {
     );
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  // O relógio fica parado num dia de novembro/2026 (#1248): o calendário, o
+  // pátio e as OS do dia mudam com o mês, e o teste não pode mudar junto.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   lojaAtual = { id: "loja-a", nome: "Loja A" };
   listarOrdens.mockReset();
 });

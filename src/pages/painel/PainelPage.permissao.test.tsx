@@ -6,29 +6,28 @@
  */
 import { render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 
-// A lista do pátio e do calendário rola por dentro (AreaRolavel), que mede com
-// ResizeObserver; o jsdom não tem.
-globalThis.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-} as unknown as typeof ResizeObserver;
 
 const listarClientes = vi.fn();
 vi.mock("@/lib/clientes", () => ({ listarClientes: (...a: unknown[]) => listarClientes(...a) }));
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
-const movimentosDoBanco: unknown[] = [];
+// A barra de rolagem própria (AreaRolavel) mede com ResizeObserver, que o jsdom
+// não tem. Desde a #1101 as listas do pátio e do calendário ficam sempre
+// dentro dela.
+vi.mock("@/components/AreaRolavel", () => ({
+  AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+let movimentosDoBanco: unknown[] = [];
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => movimentosDoBanco,
   buscarCustoDasOrdens: async () => new Map(),
 }));
-const contasDoBanco: unknown[] = [];
+let contasDoBanco: unknown[] = [];
 vi.mock("@/lib/contasPagar", () => ({ listarContasPagar: async () => contasDoBanco }));
 vi.mock("@/lib/fechamentoCaixa", () => ({ listarFechamentosCaixa: async () => [] }));
 const abrirWhatsappSemNumero = vi.fn();
@@ -64,7 +63,19 @@ function montar() {
   );
 }
 
+const HOJE_DO_TESTE = new Date(2026, 10, 18, 12, 0);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  // O relógio fica parado num dia de novembro/2026 (#1248): o calendário, o
+  // pátio e as OS do dia mudam com o mês, e o teste não pode mudar junto.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(HOJE_DO_TESTE);
+  movimentosDoBanco = [];
+  contasDoBanco = [];
   abrirWhatsappSemNumero.mockReset().mockResolvedValue(undefined);
   listarClientes.mockReset();
   listarClientes.mockResolvedValue([]);
