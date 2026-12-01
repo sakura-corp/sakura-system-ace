@@ -2,6 +2,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { OrdemParaKmDoVeiculo } from "@/lib/ordensServico";
 import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { temPermissao } from "@/types/operador";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { LinkCliente } from "@/components/LinkCliente";
@@ -332,6 +335,34 @@ export function OrdemServicoForm({
   const aba: "detalhes" | "fechamento" =
     passoVisto === null || passoVisto === "conferir" ? "detalhes" : "fechamento";
   const [erroAviso, setErroAviso] = useState<string | null>(null);
+
+  // O que falta receber das correções (#1233): só a OS faturada, e só quando
+  // o passo "Receber" está à vista. Quem soma é o `buscarSituacaoDaCorrecao`
+  // (o mesmo número da janela "Corrigir a OS"). Guardado com a OS de onde veio:
+  // o valor de uma OS nunca aparece em outra.
+  const navigate = useNavigate();
+  const { operador } = useAuth();
+  const podeAbrirContasAReceber = temPermissao(operador, "contas_receber");
+  const [aReceberDaCorrecao, setAReceberDaCorrecao] = useState<{ ordem: OrdemServico; valor: number } | null>(null);
+  const buscarSituacaoRef = useRef(buscarSituacaoDaCorrecao);
+  buscarSituacaoRef.current = buscarSituacaoDaCorrecao;
+  const veReceberDaFaturada = ordemExistente?.status === "faturada" && passoVisto === "receber";
+  useEffect(() => {
+    const buscar = buscarSituacaoRef.current;
+    if (!veReceberDaFaturada || !ordemExistente || !buscar) return;
+    let valeAinda = true;
+    buscar(ordemExistente)
+      .then((situacao) => {
+        if (valeAinda) setAReceberDaCorrecao({ ordem: ordemExistente, valor: situacao.aReceberDeCorrecoes });
+      })
+      .catch((err) => {
+        // É um aviso a mais, não uma trava: sem o número, o passo fica como era.
+        console.error("Erro ao buscar o que falta receber da correção:", err);
+      });
+    return () => {
+      valeAinda = false;
+    };
+  }, [veReceberDaFaturada, ordemExistente]);
 
   const {
     register,
@@ -1000,6 +1031,10 @@ export function OrdemServicoForm({
           erroAviso={erroAviso}
           onItensMudaram={onItensMudaram}
           aoAdiantarGarantia={() => setPassoEscolhido("garantia")}
+          aReceberDaCorrecao={
+            aReceberDaCorrecao?.ordem === ordemExistente ? aReceberDaCorrecao.valor : 0
+          }
+          aoAbrirContasAReceber={podeAbrirContasAReceber ? () => navigate("/contas-receber") : undefined}
         />
       )
     )}
