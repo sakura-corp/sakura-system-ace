@@ -364,6 +364,10 @@ export function CentralDoDia({
           ir("/estoque", "Ver no estoque")
         );
       case "contabilidade_notas":
+        // Com a coluna estreita (a janela de 1024, #1250), os dois botões não
+        // cabem lado a lado com o texto: o do WhatsApp fica só com o ícone e o
+        // link só com "cadastrar". O nome inteiro continua pro leitor de tela
+        // e na dica. A linha não cresce: o cartão mostra sempre 4 (14/11).
         return (
           <>
             <Botao tamanho="pequeno" onClick={gerarPacote} disabled={pacote !== null} ocupado={pacote !== null}>
@@ -381,6 +385,7 @@ export function CentralDoDia({
                   marcadoresDaContabilidade(contato.nome, lojaAtual?.nome, mesDoPacote(hoje)),
                 )}
                 rotulo="Abrir conversa"
+                soIconeNoEstreito
                 titulo="Abrir a conversa no WhatsApp com a mensagem pronta (o pacote .zip você anexa)"
                 aoAbrir={() => {
                   if (!lojaAtual) return;
@@ -397,9 +402,10 @@ export function CentralDoDia({
               <button
                 type="button"
                 onClick={() => navigate("/configuracoes")}
-                className="text-rotulo font-medium text-texto underline underline-offset-2"
+                title="cadastrar o WhatsApp do contador"
+                className="whitespace-nowrap text-rotulo font-medium text-texto underline underline-offset-2"
               >
-                cadastrar o WhatsApp do contador
+                cadastrar <span className="@max-[30rem]:sr-only">o WhatsApp do contador</span>
               </button>
             )}
             {avisoPacote && (
@@ -475,7 +481,9 @@ export function CentralDoDia({
           </div>
         </div>
 
-        <div className="min-w-0" style={{ height: ALTURA_DO_CARTAO_PX }}>
+        {/* @container: a linha do pacote da contabilidade encolhe os botões
+            quando esta coluna fica estreita (#1250, ver acoes()). */}
+        <div className="@container min-w-0" style={{ height: ALTURA_DO_CARTAO_PX }}>
           {erro ? (
             <p className="m-5 rounded-xl bg-perigo/[0.13] px-3 py-2 text-perigo">{erro}</p>
           ) : carregando ? (

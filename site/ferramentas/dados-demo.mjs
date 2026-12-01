@@ -13,6 +13,13 @@ import { runnerImport } from "vite";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+// Os dados montam "hoje" e "hoje mais cedo" com o relógio DESTE processo, e a
+// tela abre no fuso de Brasília (percorrer-telas.mjs). Com o Node em UTC (o
+// CI), entre 03h e 08h UTC as OS "de hoje" caíam no dia anterior em Brasília;
+// no dia 1º sumiam do "Este mês" e as cenas delas reprovavam (#1248). Os dados
+// passam a nascer no mesmo fuso da tela.
+process.env.TZ = "America/Sao_Paulo";
+
 const { module: demo } = await runnerImport(join(RAIZ, "src/demo/index.ts"), {
   configFile: false,
   logLevel: "error",

@@ -25,6 +25,12 @@ import { MEDIR_LARGURA } from "./medir-largura.mjs";
 // notebook Full HD com o zoom de 125% do Windows.
 const LARGURAS = [1024, 1280, 1366, 1536, 1600];
 const ALTURA = 768;
+// Os dias em que o Painel é medido com o relógio parado (#1250, explicado em
+// varrer()): o dia 2 tem o aviso do pacote da contabilidade; o dia 16, não.
+const PAINEL_EM_DIAS_FIXOS = [
+  { rotulo: "dia 2, com o aviso da contabilidade", hora: new Date("2026-11-02T10:00:00-03:00"), comAviso: true },
+  { rotulo: "dia 16, sem o aviso", hora: new Date("2026-11-16T10:00:00-03:00"), comAviso: false },
+];
 // Até quantas telas que falharam ganham a segunda chance (#911).
 const MAXIMO_PRA_REPETIR = 5;
 
@@ -84,6 +90,44 @@ async function varrer() {
   const feitas = [...primeira.feitas];
   let falhas = primeira.falhas;
 
+  // O Painel muda com o dia do mês (#1250): nos primeiros dias, a Central do
+  // dia ganha o aviso do pacote da contabilidade, com dois botões a mais, e
+  // foi só aí que ela passou 10 px a 1024. Com o relógio de verdade, a
+  // varredura só via isso no comecinho do mês. Por isso o Painel é medido
+  // também com o relógio parado num dia com o aviso e num dia sem. A data é
+  // no passado de propósito: com o relógio na frente da hora de verdade, a
+  // sessão de mentira vence e cai no login.
+  // Cada um tem a sua segunda chance aqui mesmo, e o que falhar duas vezes
+  // entra nas falhas só depois da segunda chance geral, lá embaixo (lá ele
+  // seria repetido sem o relógio parado). Antes de medir, confere se o aviso
+  // está mesmo lá (ou não): se os dados de mentira ou a regra do aviso
+  // mudarem, a medida do "dia 2" passaria verde sem ter medido o aviso.
+  // Com falha em massa, não roda: só atrasaria um resultado que já é vermelho.
+  const falhasDoPainel = [];
+  const painelMedidoEm = [];
+  if (primeira.falhas.length <= MAXIMO_PRA_REPETIR) {
+    for (const { rotulo, hora, comAviso } of PAINEL_EM_DIAS_FIXOS) {
+      let erro;
+      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        const extra = await percorrerTelas(
+          async (cena, pagina) => {
+            const botoes = await pagina.getByRole("button", { name: "Gerar o pacote" }).count();
+            if ((botoes > 0) !== comAviso) {
+              throw new Error(`o aviso da contabilidade ${comAviso ? "não apareceu" : "apareceu"} no Painel`);
+            }
+            await aoChegar({ ...cena, titulo: `${cena.titulo} (${rotulo})` }, pagina);
+          },
+          (cena) => cena.arquivo === "04-inicio",
+          { menu: MENU, horaFixa: hora },
+        );
+        erro = extra.falhas[0]?.[1];
+        if (!erro) break;
+      }
+      if (erro) falhasDoPainel.push([`04-inicio (${rotulo})`, erro]);
+      else painelMedidoEm.push(rotulo);
+    }
+  }
+
   // Uma segunda chance pras cenas que falharam, num navegador novo (#911),
   // como o comparar:electron já faz (lição 82). Com a máquina ocupada, a tela
   // pode navegar sozinha no meio da medição (o "entrar de novo" depois que a
@@ -111,6 +155,7 @@ async function varrer() {
   } else if (falhas.length > MAXIMO_PRA_REPETIR) {
     console.log(`\n${falhas.length} telas falharam: falha em massa, sem segunda chance.`);
   }
+  falhas.push(...falhasDoPainel);
 
   // A mesma caixa costuma reprovar em várias larguras, e a mesma linha de
   // tabela em várias telas. O que importa é quantos LUGARES estão errados.
@@ -129,6 +174,7 @@ async function varrer() {
   }
 
   console.log(`\n${feitas.length} telas percorridas, cada uma em ${LARGURAS.join(", ")} de largura.`);
+  if (painelMedidoEm.length) console.log(`Painel de início medido também com o relógio parado: ${painelMedidoEm.join("; ")}.`);
   // Tela que só passou na segunda chance aparece no resumo: se a mesma tela
   // tropeça em toda rodada, isso é sinal de tela instável, não de máquina lenta.
   for (const [arquivo, erro] of recuperadas) {

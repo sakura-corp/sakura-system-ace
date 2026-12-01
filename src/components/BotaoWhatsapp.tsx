@@ -30,6 +30,7 @@ export function BotaoWhatsapp({
   titulo,
   tamanho = "pequeno",
   aoAbrir,
+  soIconeNoEstreito = false,
 }: {
   telefone: string | null | undefined;
   /** Montado por quem chama, a partir do modelo daquela loja. */
@@ -40,6 +41,11 @@ export function BotaoWhatsapp({
   tamanho?: TamanhoDoBotao;
   /** Chamado depois de abrir — é onde a abertura é registrada. */
   aoAbrir?: () => void;
+  /**
+   * Num `@container` com menos de 30rem, mostra só o ícone (o texto continua
+   * como nome do botão pro leitor de tela). Pra linha apertada (#1250).
+   */
+  soIconeNoEstreito?: boolean;
 }) {
   const [erro, setErro] = useState<string | null>(null);
   const [abrindo, setAbrindo] = useState(false);
@@ -67,8 +73,9 @@ export function BotaoWhatsapp({
         ocupado={abrindo}
         title={titulo ?? "Abrir a conversa no WhatsApp com a mensagem pronta"}
         icone={<IconeWhatsapp />}
+        className={soIconeNoEstreito ? "@max-[30rem]:w-8 @max-[30rem]:justify-center @max-[30rem]:gap-0 @max-[30rem]:px-0" : ""}
       >
-        {rotulo}
+        {soIconeNoEstreito ? <span className="@max-[30rem]:sr-only">{rotulo}</span> : rotulo}
       </Botao>
       {erro && <p className="mt-1 text-rotulo text-perigo">{erro}</p>}
     </>
