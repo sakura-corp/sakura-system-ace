@@ -3,13 +3,9 @@ import { TriangleAlert } from "lucide-react";
 /** O campo do visual novo (#990, tarefa 8): a classe `sakura-campo`, das peças. */
 export const inputClasse = "sakura-campo";
 
-export function Secao({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-3 text-corpo font-semibold text-texto">{titulo}</h3>
-      {children}
-    </section>
-  );
+/** O título da seção agora é da `SecaoDoFormulario` do molde (ClienteForm). */
+export function Secao({ children }: { children: React.ReactNode }) {
+  return <div>{children}</div>;
 }
 
 export function Campo({

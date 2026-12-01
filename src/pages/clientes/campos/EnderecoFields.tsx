@@ -24,7 +24,7 @@ export function EnderecoFields({
   }
 
   return (
-    <Secao titulo="Endereço">
+    <Secao>
       <div className="grid grid-cols-3 gap-4">
         <Campo label="CEP">
           <input
