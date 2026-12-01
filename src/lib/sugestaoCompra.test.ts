@@ -17,19 +17,21 @@ vi.mock("./supabase", () => ({
   supabase: {
     from(tabela: string) {
       const construtor: Record<string, unknown> = {};
-      // A consulta com `.like()` é a das correções de item da OS: responde
-      // as linhas de "<tabela>:like", pra não misturar com as saídas.
-      let usouLike = false;
+      // A consulta com `.like()` é a das entradas "Pedido N" e a com
+      // `.eq("status", "recebido")` é a dos pedidos que medem o prazo:
+      // respondem as linhas de "<tabela>:like" e "<tabela>:recebido".
+      let sufixo = "";
       for (const metodo of ["select", "eq", "in", "gte", "order", "like"]) {
         construtor[metodo] = (...args: unknown[]) => {
-          if (metodo === "like") usouLike = true;
+          if (metodo === "like") sufixo = ":like";
+          if (metodo === "eq" && args[0] === "status" && args[1] === "recebido") sufixo = ":recebido";
           chamadas.push({ tabela, metodo, args });
           return construtor;
         };
       }
       construtor.range = (...args: unknown[]) => {
         chamadas.push({ tabela, metodo: "range", args });
-        const chave = usouLike ? `${tabela}:like` : tabela;
+        const chave = `${tabela}${sufixo}`;
         return Promise.resolve({ data: linhasPorTabela[chave] ?? [], error: null });
       };
       return construtor;
@@ -121,16 +123,27 @@ describe("gerarPedidosDaSugestao", () => {
 });
 
 describe("carregarDadosDaSugestao", () => {
-  it("lê só saídas de venda/uso em OS dos últimos 90 dias da loja, e junta o resto", async () => {
+  it("lê todos os movimentos das 12 semanas, as entradas \"Pedido N\" e os pedidos recebidos do ano, e junta o resto", async () => {
     listarPecas.mockResolvedValue([
-      { id: "p1", descricao: "Pneu", unidade: "UN", estoque_minimo: 4, ativo: true, custo: 1 },
+      {
+        id: "p1",
+        descricao: "Pneu",
+        unidade: "UN",
+        estoque_minimo: 4,
+        ativo: true,
+        custo: 1,
+        preco_venda: "350.00",
+        criado_em: "2026-01-05T10:00:00Z",
+      },
+      { id: "p2", descricao: "Sem preço", unidade: null, estoque_minimo: null, ativo: true, preco_venda: null, criado_em: "2026-01-05T10:00:00Z" },
     ]);
     listarSaldos.mockResolvedValue(new Map([["p1", 2]]));
     linhasPorTabela.estoque_movimentos = [
-      { peca_id: "p1", tipo: "saida", motivo: "venda", quantidade: 3, criado_em: "2026-11-01T10:00:00-03:00" },
+      { peca_id: "p1", tipo: "saida", motivo: "venda", quantidade: 3, criado_em: "2026-11-01T10:00:00-03:00", referencia: "Venda 1" },
+      { peca_id: "p1", tipo: "entrada", motivo: "ajuste", quantidade: 1, criado_em: "2026-11-02T10:00:00-03:00", referencia: "OS 7 (correção de item)" },
     ];
     linhasPorTabela["estoque_movimentos:like"] = [
-      { peca_id: "p1", tipo: "entrada", motivo: "ajuste", quantidade: 1, criado_em: "2026-11-02T10:00:00-03:00", referencia: "OS 7 (correção de item)" },
+      { peca_id: "p1", tipo: "entrada", motivo: "compra", quantidade: 5, criado_em: "2026-06-10T10:00:00-03:00", referencia: "Pedido 3" },
     ];
     linhasPorTabela.cotacoes_pecas = [
       { peca_id: "p1", fornecedor_id: "f1", preco: 10, criado_em: "2026-11-01T10:00:00Z", fornecedor: { nome: "A", ativo: true } },
@@ -139,16 +152,22 @@ describe("carregarDadosDaSugestao", () => {
     linhasPorTabela.pedidos_compra = [
       { status: "pendente", itens: [{ peca_id: "p1", quantidade_pedida: 5, quantidade_recebida: 0 }] },
     ];
+    linhasPorTabela["pedidos_compra:recebido"] = [
+      { fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido" },
+    ];
 
     const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
 
+    // O preço de venda chega como texto do banco (numeric) e vira número; sem preço, null.
     expect(d.pecas).toEqual([
-      { id: "p1", descricao: "Pneu", unidade: "UN", estoque_minimo: 4, ativo: true },
+      { id: "p1", descricao: "Pneu", unidade: "UN", estoque_minimo: 4, ativo: true, preco_venda: 350, criado_em: "2026-01-05T10:00:00Z" },
+      { id: "p2", descricao: "Sem preço", unidade: null, estoque_minimo: null, ativo: true, preco_venda: null, criado_em: "2026-01-05T10:00:00Z" },
     ]);
     expect(d.saldos.get("p1")).toBe(2);
-    // A saída e a volta pela correção de item da OS (que abate o consumo).
     expect(d.movimentos).toHaveLength(2);
     expect(d.movimentos[1]).toMatchObject({ tipo: "entrada", referencia: "OS 7 (correção de item)" });
+    expect(d.entradasDePedido).toEqual([expect.objectContaining({ referencia: "Pedido 3" })]);
+    expect(d.pedidosParaPrazo).toEqual([{ fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido" }]);
     // Fornecedor inativo não entra nas cotações.
     expect(d.cotacoes).toEqual([
       { peca_id: "p1", fornecedor_id: "f1", fornecedor_nome: "A", preco: 10, criado_em: "2026-11-01T10:00:00Z" },
@@ -156,23 +175,32 @@ describe("carregarDadosDaSugestao", () => {
     expect(d.pedidos).toHaveLength(1);
 
     const mov = chamadas.filter((c) => c.tabela === "estoque_movimentos");
-    expect(mov.find((c) => c.metodo === "eq")?.args).toEqual(["loja_id", "loja-1"]);
-    expect(mov.find((c) => c.metodo === "in")?.args).toEqual(["motivo", ["venda", "uso_em_os"]]);
-    // 10/11 menos 89 dias = 13/08, desde a meia-noite local, com o fuso no fim.
-    const gte = mov.find((c) => c.metodo === "gte")?.args as string[];
-    expect(gte[0]).toBe("criado_em");
-    expect(gte[1]).toMatch(/^2026-08-13T00:00:00[+-]\d{2}:\d{2}$/);
-    // A segunda consulta: só entrada/ajuste com a referência da correção de
-    // item (0071), da loja, na mesma janela. O ajuste da Contagem não vem.
-    const like = chamadas.find((c) => c.tabela === "estoque_movimentos" && c.metodo === "like");
-    expect(like?.args).toEqual(["referencia", "%(correção de item)"]);
+    // As duas leituras de movimento são da loja; nenhuma filtra o motivo com `in`
+    // (a das 12 semanas precisa de TODOS os motivos pra reconstruir o saldo do dia).
+    expect(mov.filter((c) => c.metodo === "eq" && c.args[0] === "loja_id").map((c) => c.args[1])).toEqual([
+      "loja-1",
+      "loja-1",
+    ]);
+    expect(mov.find((c) => c.metodo === "in")).toBeUndefined();
+    const gtes = mov.filter((c) => c.metodo === "gte").map((c) => c.args as string[]);
+    expect(gtes).toHaveLength(2);
+    // 10/11 menos 83 dias = 19/08 (12 semanas contando hoje), desde a meia-noite local.
+    expect(gtes[0][0]).toBe("criado_em");
+    expect(gtes[0][1]).toMatch(/^2026-08-19T00:00:00[+-]\d{2}:\d{2}$/);
+    // As entradas de pedido: um ano (10/11/2025 + 1 dia = 11/11/2025).
+    expect(gtes[1][1]).toMatch(/^2025-11-11T00:00:00[+-]\d{2}:\d{2}$/);
     const eqs = mov.filter((c) => c.metodo === "eq").map((c) => c.args);
     expect(eqs).toContainEqual(["tipo", "entrada"]);
-    expect(eqs).toContainEqual(["motivo", "ajuste"]);
-    expect(eqs.filter((a) => a[0] === "loja_id")).toHaveLength(2);
-    expect(mov.filter((c) => c.metodo === "gte")).toHaveLength(2);
+    expect(eqs).toContainEqual(["motivo", "compra"]);
+    expect(chamadas.find((c) => c.tabela === "estoque_movimentos" && c.metodo === "like")?.args).toEqual([
+      "referencia",
+      "Pedido %",
+    ]);
+
     const ped = chamadas.filter((c) => c.tabela === "pedidos_compra");
     expect(ped.find((c) => c.metodo === "in")?.args).toEqual(["status", ["pendente", "parcial"]]);
-    expect(ped.find((c) => c.metodo === "eq")?.args).toEqual(["loja_id", "loja-1"]);
+    expect(ped.filter((c) => c.metodo === "eq" && c.args[0] === "loja_id")).toHaveLength(2);
+    expect(ped.find((c) => c.metodo === "eq" && c.args[0] === "status")?.args).toEqual(["status", "recebido"]);
+    expect(ped.find((c) => c.metodo === "gte")?.args).toEqual(["data_pedido", "2025-11-10"]);
   });
 });

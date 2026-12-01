@@ -171,7 +171,7 @@ begin
       ('clientes',            (select count(*) from clientes where id::text like 'eeee%'), 8),
       ('veiculos',            (select count(*) from veiculos where id::text like 'eeee%'), 9),
       ('funcionarios',        (select count(*) from funcionarios where loja_id = loja), 3),
-      ('pecas',               (select count(*) from pecas where id::text like 'eeee%'), 12),
+      ('pecas',               (select count(*) from pecas where id::text like 'eeee%'), 17),
       ('fornecedores',        (select count(*) from fornecedores where id::text like 'eeee%'), 2),
       ('ordens_servico',      (select count(*) from ordens_servico where loja_id = loja and numero is not null), 14),
       ('orcamentos',          (select count(*) from ordens_servico where loja_id = loja and numero is null), 2),
@@ -183,9 +183,9 @@ begin
       ('fechamentos_caixa',   (select count(*) from fechamentos_caixa where loja_id = loja), 2),
       ('comissoes_fechamentos',(select count(*) from comissoes_fechamentos where loja_id = loja), 1),
       ('computadores',        (select count(*) from computadores where loja_id = loja), 1),
-      ('pedidos_compra',      (select count(*) from pedidos_compra where loja_id = loja), 2),
-      ('pedidos_compra_itens',(select count(*) from pedidos_compra_itens i join pedidos_compra p on p.id = i.pedido_compra_id where p.loja_id = loja), 4),
-      ('cotacoes_pecas',      (select count(*) from cotacoes_pecas where peca_id::text like 'eeee%'), 4),
+      ('pedidos_compra',      (select count(*) from pedidos_compra where loja_id = loja), 5),
+      ('pedidos_compra_itens',(select count(*) from pedidos_compra_itens i join pedidos_compra p on p.id = i.pedido_compra_id where p.loja_id = loja), 11),
+      ('cotacoes_pecas',      (select count(*) from cotacoes_pecas where peca_id::text like 'eeee%'), 9),
       ('contagens_estoque',   (select count(*) from contagens_estoque where loja_id = loja), 2),
       ('contas_pagar',        (select count(*) from contas_pagar where loja_id = loja), 5),
       ('contas_receber',      (select count(*) from contas_receber where loja_id = loja), 3),
@@ -473,8 +473,8 @@ begin
   -- B16. peça com o fiscal preenchido (#957: sem isso a SEFAZ recusa a NFC-e
   -- "sem informação de ICMS"). Loja de exemplo é Simples Nacional → CSOSN:
   -- pneu (EX-001 a EX-004) 500 + 5405; o resto 102 + 5102; origem 0.
-  if (select count(*) from pecas where id::text like 'eeee0006%') <> 12 then
-    raise exception 'FALHOU (B16): esperava 12 peças de exemplo, achou %',
+  if (select count(*) from pecas where id::text like 'eeee0006%') <> 17 then
+    raise exception 'FALHOU (B16): esperava 17 peças de exemplo, achou %',
       (select count(*) from pecas where id::text like 'eeee0006%');
   end if;
   for linha in
