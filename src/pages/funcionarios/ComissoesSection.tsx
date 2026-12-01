@@ -329,7 +329,9 @@ function frasesDaLinha(
   const conta = contaDaComissao(linha, null);
   const frases: string[] = [];
   if (linha.funcionarioId === SEM_FUNCIONARIO) {
-    frases.push("Não gera comissão pra ninguém: OS sem vendedor escolhido, ou item sem técnico.");
+    frases.push(
+      `${formatarMoeda(linha.lucroTotal)} de lucro ficou sem dono (OS sem vendedor escolhido, ou item sem técnico): não gera comissão pra ninguém.`,
+    );
   } else if (linha.percentual === null) {
     frases.push('Sem porcentagem: a comissão fica em zero até preencher "Comissão (%)" no cadastro.');
   }
@@ -369,17 +371,11 @@ function LinhaFuncionario({
   const frases = frasesDaLinha(linha, jaPagoEmOutros);
   return (
     <>
-      <tr>
-        <td className="!h-auto !py-3 font-medium text-texto">
-          {linha.nome}
-          {frases.length > 0 && (
-            <span className="mt-1 flex max-w-80 flex-col gap-1 whitespace-normal">
-              {frases.map((frase) => (
-                <FraseDeAtencao key={frase}>{frase}</FraseDeAtencao>
-              ))}
-            </span>
-          )}
-        </td>
+      {/* Com frase, a linha não tem borda embaixo: a frase vem logo abaixo,
+          na largura toda da tabela, e é dela (#1099). Dentro da célula do
+          nome, ela espremia a coluna e a tabela passava da janela em 1024. */}
+      <tr className={frases.length > 0 ? "[&>td]:!border-b-0" : undefined}>
+        <td className="font-medium text-texto">{linha.nome}</td>
         <td className="text-right">
           {linha.percentual === null ? (
             <span className="text-texto-2">—</span>
@@ -421,6 +417,17 @@ function LinhaFuncionario({
           </Botao>
         </td>
       </tr>
+      {frases.length > 0 && (
+        <tr>
+          <td colSpan={7} className="!h-auto !pt-0 !pb-3">
+            <span className="flex flex-col gap-1">
+              {frases.map((frase) => (
+                <FraseDeAtencao key={frase}>{frase}</FraseDeAtencao>
+              ))}
+            </span>
+          </td>
+        </tr>
+      )}
       {divergencia && (
         <tr>
           <td colSpan={7} className="!h-auto !py-3">

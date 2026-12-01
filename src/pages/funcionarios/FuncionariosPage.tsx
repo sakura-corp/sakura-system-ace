@@ -100,6 +100,9 @@ export function FuncionariosPage() {
   }
 
   useEffect(() => {
+    // Outra loja, outro funcionário: o perfil aberto fecha (voltar pra loja
+    // de antes mostra a lista, não reabre o perfil sozinho).
+    setPerfilAberto(null);
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lojaAtual?.id]);
@@ -151,8 +154,20 @@ export function FuncionariosPage() {
     ? funcionariosNaTela.find((f) => f.id === perfilAberto)
     : undefined;
 
+  // O perfil só fica "pronto" com os dados de comissão E os pagamentos desta
+  // loja na mão: sem os pagamentos, ofereceria "Pagar comissão" num período
+  // já pago (revisão da #1099).
+  const estadoDoPerfil =
+    comissoesNaTela && !carregandoComissoes && cargaPagamentos.dadosSaoDaLoja
+      ? "pronto"
+      : erroComissoes && !carregandoComissoes
+        ? "erro"
+        : "carregando";
+
   // O perfil aberto toma o lugar das abas (o cabeçalho dele é o da ficha).
-  if (funcionarioDoPerfil && lojaAtual && !carregando && aba === "cadastro") {
+  // Sem esperar o `carregando`: recarregar depois de editar ou inativar não
+  // desmonta o perfil (o período escolhido nele não se perde).
+  if (funcionarioDoPerfil && lojaAtual && aba === "cadastro") {
     return (
       <div className="space-y-6">
         {erro && <Aviso tipo="perigo" role="alert">{erro}</Aviso>}
@@ -160,9 +175,7 @@ export function FuncionariosPage() {
           funcionario={funcionarioDoPerfil}
           funcionarios={funcionariosNaTela}
           comissoes={comissoesNaTela}
-          estadoComissoes={
-            comissoesNaTela ? "pronto" : erroComissoes && !carregandoComissoes ? "erro" : "carregando"
-          }
+          estadoComissoes={estadoDoPerfil}
           pagamentos={pagamentosNaTela}
           lojaId={lojaAtual.id}
           nomeLoja={lojaAtual.nome ?? ""}

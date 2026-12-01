@@ -358,7 +358,7 @@ export function PerfilDoFuncionario({
           listaDoPerfil({
             titulo: "Pagamentos de comissão",
             lista: {
-              estado: "pronto",
+              estado: pronto ? "pronto" : "carregando",
               itens: pagamentosDele,
               chave: (p: ComissaoFechamento) => p.id,
               linha: linhaDoPagamento,
