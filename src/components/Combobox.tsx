@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export interface OpcaoCombobox {
   valor: string;
@@ -56,6 +56,86 @@ function normalizar(texto: string): string {
     .toLowerCase();
 }
 
+// A lista aberta (#1236). Ela é desenhada `fixed`, por cima de tudo, na posição
+// do campo: presa dentro do corpo de uma janela (que rola), ela saía cortada,
+// e só o pedaço que cabia aparecia. Continua DENTRO do campo no HTML (não vai
+// pra um portal no `body`), de propósito: o "saiu do campo?" do `onBlur`, a
+// trava do Tab do `Modal` e o Enter do balcão (que acha o `<form>` pelo
+// `closest`) dependem disso.
+const ALTURA_MAXIMA_DA_LISTA = 240; // a do antigo `max-h-60`
+const ESPACO_ATE_O_CAMPO = 4; // o do antigo `mt-1`
+const FOLGA_DA_BORDA_DA_TELA = 8;
+
+function campoForaDeVista(campo: HTMLElement, r: DOMRect): boolean {
+  for (let caixa = campo.parentElement; caixa; caixa = caixa.parentElement) {
+    const estilo = getComputedStyle(caixa);
+    if (estilo.overflowX === "visible" && estilo.overflowY === "visible") continue;
+    const c = caixa.getBoundingClientRect();
+    if (r.bottom <= c.top || r.top >= c.bottom || r.right <= c.left || r.left >= c.right) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Põe a lista no lugar, direto no elemento (sem passar pelo estado do React:
+ * a conta depende de medir a lista já posicionada).
+ *
+ * O cuidado que a revisão achou: `fixed` nem sempre conta a partir da tela.
+ * Um ancestral com `backdrop-filter`, `filter` ou `transform` vira a referência
+ * dele: o fundo da janela (que, no Windows instalado, começa 40 px abaixo do
+ * topo, embaixo da barra própria; na demonstração, mais embaixo ainda), o
+ * `sakura-card` de uma página, e a janela ou a tela durante a animação de
+ * entrada. Então: posiciona pela tela, mede onde a lista caiu de verdade e
+ * desconta a diferença. Vale pra qualquer referência, sem precisar saber qual.
+ */
+function posicionarLista(campo: HTMLElement, lista: HTMLElement) {
+  const r = campo.getBoundingClientRect();
+  const alturaDaTela = document.documentElement.clientHeight || window.innerHeight;
+  // `scrollHeight` conta o conteúdo inteiro, mesmo com a altura limitada. O
+  // jsdom (testes) não mede nada e devolve 0: aí vale a altura máxima.
+  const precisa = Math.min(ALTURA_MAXIMA_DA_LISTA, lista.scrollHeight || ALTURA_MAXIMA_DA_LISTA);
+  const espacoEmbaixo = alturaDaTela - r.bottom - ESPACO_ATE_O_CAMPO - FOLGA_DA_BORDA_DA_TELA;
+  const espacoEmCima = r.top - ESPACO_ATE_O_CAMPO - FOLGA_DA_BORDA_DA_TELA;
+  // Pra cima só quando embaixo não cabe E em cima tem mais espaço: perto do
+  // fim da janela, a lista inteira aparece em vez de passar da tela.
+  const praCima = espacoEmbaixo < precisa && espacoEmCima > espacoEmbaixo;
+  const espaco = Math.max(praCima ? espacoEmCima : espacoEmbaixo, 0);
+
+  // Onde a lista tem que aparecer, contado a partir da tela.
+  const esquerda = r.left;
+  const bordaColada = praCima ? r.top - ESPACO_ATE_O_CAMPO : r.bottom + ESPACO_ATE_O_CAMPO;
+
+  const s = lista.style;
+  s.position = "fixed";
+  // O campo rolou pra fora da área visível (do corpo da janela, por exemplo):
+  // a lista some junto, em vez de ficar flutuando sem o campo.
+  s.visibility = campoForaDeVista(campo, r) ? "hidden" : "";
+  s.width = `${r.width}px`;
+  s.maxHeight = `${Math.min(ALTURA_MAXIMA_DA_LISTA, espaco)}px`;
+  s.left = `${esquerda}px`;
+  if (praCima) {
+    s.top = "";
+    s.bottom = `${alturaDaTela - bordaColada}px`;
+  } else {
+    s.bottom = "";
+    s.top = `${bordaColada}px`;
+  }
+
+  // Mede onde caiu e desconta a diferença da referência. Sem largura medida
+  // (jsdom, ou a lista ainda não desenhada), não há o que corrigir.
+  const caiu = lista.getBoundingClientRect();
+  if (caiu.width === 0) return;
+  const dx = caiu.left - esquerda;
+  const dy = (praCima ? caiu.bottom : caiu.top) - bordaColada;
+  if (Math.abs(dx) > 0.5) s.left = `${esquerda - dx}px`;
+  if (Math.abs(dy) > 0.5) {
+    if (praCima) s.bottom = `${alturaDaTela - bordaColada + dy}px`;
+    else s.top = `${bordaColada - dy}px`;
+  }
+}
+
 // Select "de verdade" (nativo) some depois de escolher — a usuária pediu pra
 // continuar mostrando a lista completa ao abrir, mas também deixar digitar
 // pra filtrar (nenhum <select> HTML faz isso ao mesmo tempo). Sem biblioteca
@@ -82,6 +162,7 @@ export function Combobox({
   // (e sem nada digitado), o Enter não escolhe nada: ver `aoTeclar`.
   const [andouPelasSetas, setAndouPelasSetas] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listaRef = useRef<HTMLDivElement>(null);
 
   const rotuloSelecionado =
     opcoes.find((o) => o.valor === valor)?.rotulo ??
@@ -104,6 +185,31 @@ export function Combobox({
   // deslocamento em cada lugar que precisa dela.
   const deslocamento = mostrarOpcaoVazia ? 1 : 0;
   const indiceAcaoExtra = acaoExtra ? deslocamento + opcoesFiltradas.length : -1;
+
+  // Põe a lista no lugar ANTES de o navegador desenhar (layout effect: sem
+  // piscar no canto da tela), e acompanha o campo enquanto ela está aberta:
+  // rolar a janela, a tela ou qualquer caixa (o `capture` pega a rolagem de
+  // todas) e mudar o tamanho da janela do programa. O filtro muda a altura da
+  // lista, por isso ele também recalcula. E o fim de uma animação (a janela
+  // abrindo, a tela entrando): durante ela a referência do `fixed` é a caixa
+  // que se mexe, e a conta feita ali fica velha quando ela para.
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    function posicionar() {
+      const campo = inputRef.current;
+      const lista = listaRef.current;
+      if (campo && lista) posicionarLista(campo, lista);
+    }
+    posicionar();
+    window.addEventListener("scroll", posicionar, true);
+    window.addEventListener("resize", posicionar);
+    document.addEventListener("animationend", posicionar, true);
+    return () => {
+      window.removeEventListener("scroll", posicionar, true);
+      window.removeEventListener("resize", posicionar);
+      document.removeEventListener("animationend", posicionar, true);
+    };
+  }, [aberto, opcoesFiltradas.length, mostrarOpcaoVazia]);
 
   function abrir() {
     if (desabilitado) return;
@@ -235,7 +341,13 @@ export function Combobox({
       />
 
       {aberto && (
-        <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-linha bg-janela py-1 shadow-xl">
+        <div
+          ref={listaRef}
+          // A posição é posta direto no elemento (ver `posicionarLista`); a
+          // marca é por onde a varredura de largura acha a lista.
+          data-combobox-lista=""
+          className="fixed z-20 overflow-y-auto rounded-lg border border-linha bg-janela py-1 shadow-xl"
+        >
           {mostrarOpcaoVazia && (
             <button
               type="button"

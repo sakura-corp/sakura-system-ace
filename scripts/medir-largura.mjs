@@ -27,6 +27,9 @@
 //    A lista de OS tem que caber inteira em 1366, sem rolar (#425): a barra
 //    de rolar de lado fica no pé da tabela, e com a lista comprida ninguém
 //    chega nela.
+// 6. Uma lista de escolha (Combobox) aberta aparece inteira? Ela abria presa
+//    dentro do corpo da janela, que rola: só o pedaço que cabia aparecia, e
+//    o resto ficava escondido atrás do rodapé (#1236, categorias do Caixa).
 
 export const MEDIR_LARGURA = ({ semRolar = false } = {}) => {
   const larguraJanela = document.documentElement.clientWidth;
@@ -170,6 +173,48 @@ export const MEDIR_LARGURA = ({ semRolar = false } = {}) => {
         tipo: "o fundo de degradê repete e vaza na borda (background-origin/repeat)",
         caminho: caminho(elemento),
         excesso: borda,
+      });
+    }
+  }
+
+  // 6. A lista aberta do Combobox aparece inteira (#1236). Pergunta ao
+  //    navegador o que está desenhado em cima, no meio e embaixo da lista: se
+  //    não é a própria lista, ela está cortada (ou coberta) ali. É a pergunta
+  //    de quem olha a tela, e pega qualquer causa (overflow de um ancestral,
+  //    rodapé por cima, lista passando da janela).
+  //    E pergunta se ela está COLADA no campo: a lista inteira, mas 40 px longe
+  //    dele, foi o que a revisão achou com a barra própria do Windows.
+  for (const lista of document.querySelectorAll("[data-combobox-lista]")) {
+    if (!(lista instanceof HTMLElement) || !visivel(lista)) continue;
+    // Escondida de propósito: o campo dela rolou pra fora da área visível.
+    if (getComputedStyle(lista).visibility === "hidden") continue;
+    const r = lista.getBoundingClientRect();
+    const campo = lista.previousElementSibling;
+    if (campo instanceof HTMLElement) {
+      const c = campo.getBoundingClientRect();
+      const vao = r.top >= c.bottom ? r.top - c.bottom : c.top - r.bottom;
+      const longe = Math.max(Math.abs(vao), Math.abs(r.left - c.left));
+      if (longe > 8) {
+        achados.push({
+          tipo: "a lista de escolha aberta não está colada no campo",
+          caminho: caminho(lista),
+          excesso: Math.round(longe),
+        });
+      }
+    }
+    const x = r.left + Math.min(12, r.width / 2);
+    const pontos = [r.top + 3, r.top + r.height / 2, r.bottom - 3];
+    const escondidos = pontos.filter((y) => {
+      if (y < 0 || y >= alturaJanela || x < 0 || x >= larguraJanela) return true;
+      const emCima = document.elementFromPoint(x, y);
+      return !emCima || !lista.contains(emCima);
+    });
+    if (escondidos.length > 0) {
+      achados.push({
+        tipo: "a lista de escolha aberta aparece cortada",
+        caminho: caminho(lista),
+        // Quantos dos três pontos (em cima, no meio, embaixo) não aparecem.
+        excesso: escondidos.length,
       });
     }
   }
