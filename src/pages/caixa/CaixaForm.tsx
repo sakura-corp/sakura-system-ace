@@ -2,11 +2,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { Aviso } from "@/components/Aviso";
+import { Aviso, AvisoDeAtencao } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
 import { Chips } from "@/components/Chips";
 import { Combobox } from "@/components/Combobox";
 import { Modal } from "@/components/Modal";
+import { diaBrasileiro, hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import {
   caixaFormSchema,
@@ -33,6 +34,19 @@ interface CaixaFormProps {
   onSalvar: (movimento: NovoMovimentoCaixa) => Promise<void>;
   /** Avisa a janela que está gravando (o botão do rodapé fica ocupado). */
   onOcupado?: (ocupado: boolean) => void;
+  /**
+   * O dia que está na tela do Caixa e o de hoje ("YYYY-MM-DD"), quando são
+   * diferentes: o formulário avisa antes de gravar que o lançamento entra no
+   * caixa de HOJE (o banco grava na hora de agora; #1232). A janela calcula
+   * "hoje" uma vez só e passa pra cá, pra o aviso e o botão nunca discordarem.
+   */
+  outroDia?: { naTela: string; hoje: string };
+}
+
+/** "dd/mm" de um dia "YYYY-MM-DD"; com o ano quando os dois anos diferem. */
+function diaCurto(dia: string, outro: string): string {
+  const completo = diaBrasileiro(dia);
+  return dia.slice(0, 4) === outro.slice(0, 4) ? completo.slice(0, 5) : completo;
 }
 
 /**
@@ -48,6 +62,7 @@ export function CaixaForm({
   tipoInicial = "entrada",
   onSalvar,
   onOcupado,
+  outroDia,
 }: CaixaFormProps) {
   const [erro, setErro] = useState<string | null>(null);
   const idDaCategoria = useId();
@@ -86,11 +101,20 @@ export function CaixaForm({
   }
 
   return (
-    <form id={idDoForm} onSubmit={handleSubmit(aoSubmeter)} className="space-y-6">
+    <form id={idDoForm} onSubmit={handleSubmit(aoSubmeter)} className={outroDia ? "space-y-5" : "space-y-6"}>
       {erro && (
         <Aviso tipo="perigo" role="alert" className="text-corpo">
           {erro}
         </Aviso>
+      )}
+
+      {/* Curto e numa linha: com ele, a janela ainda cabe em 1366 × 700 sem rolar. */}
+      {outroDia && (
+        <AvisoDeAtencao role="status" className="text-rotulo">
+          Entra no{" "}
+          <strong>caixa de hoje ({diaCurto(outroDia.hoje, outroDia.naTela)})</strong>, não no de{" "}
+          {diaCurto(outroDia.naTela, outroDia.hoje)}, que está na tela.
+        </AvisoDeAtencao>
       )}
 
       <div className="space-y-2">
@@ -180,6 +204,8 @@ interface JanelaDoLancamentoProps {
   tipoInicial: TipoCaixa;
   onSalvar: (movimento: NovoMovimentoCaixa) => Promise<void>;
   onFechar: () => void;
+  /** O dia que está na tela do Caixa: fora de hoje, a janela avisa antes de gravar. */
+  diaNaTela?: string;
 }
 
 /**
@@ -188,11 +214,19 @@ interface JanelaDoLancamentoProps {
  * foco do Valor mora aqui e não no formulário (o mesmo jeito da
  * `JanelaDeConfirmar`).
  */
-export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar }: JanelaDoLancamentoProps) {
+export function JanelaDoLancamento({
+  categorias,
+  tipoInicial,
+  onSalvar,
+  onFechar,
+  diaNaTela,
+}: JanelaDoLancamentoProps) {
   const id = useId();
   const idDoForm = `lancamento-${id}`;
   const idDoValor = `lancamento-valor-${id}`;
   const [ocupado, setOcupado] = useState(false);
+  const hoje = hojeLocal();
+  const outroDia = diaNaTela !== undefined && diaNaTela !== hoje ? { naTela: diaNaTela, hoje } : undefined;
 
   useEffect(() => {
     document.getElementById(idDoValor)?.focus();
@@ -214,7 +248,7 @@ export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar
             Cancelar
           </Botao>
           <Botao variante="principal" type="submit" form={idDoForm} ocupado={ocupado}>
-            {ocupado ? "Salvando..." : "Registrar lançamento"}
+            {ocupado ? "Salvando..." : outroDia ? "Lançar no caixa de hoje" : "Registrar lançamento"}
           </Botao>
         </>
       }
@@ -226,6 +260,7 @@ export function JanelaDoLancamento({ categorias, tipoInicial, onSalvar, onFechar
         tipoInicial={tipoInicial}
         onSalvar={onSalvar}
         onOcupado={setOcupado}
+        outroDia={outroDia}
       />
     </Modal>
   );
