@@ -33,11 +33,14 @@
 --     e não atrapalha. Cadastro de exemplo que esteja em uso em outra loja
 --     também fica (o script pula e conta quantos pulou).
 --
--- A TRAVA: se o banco tiver cara de banco de loja (token da Focus NFe, nota
--- em produção ou nota registrada em OUTRA loja que não a de exemplo), o
--- script para sem apagar NADA. Nota da loja de exemplo não trava: é o teste
--- de nota em homologação da equipe (em 01/12/2026 o ssace-teste tinha 6, e a
--- trava antiga, que olhava qualquer nota, não deixava zerar o exemplo).
+-- A TRAVA: se o banco tiver cara de banco de loja, o script para sem apagar
+-- NADA. Cara de loja é: qualquer loja (inclusive a de exemplo) com a Focus
+-- NFe em PRODUÇÃO, ou token da Focus NFe / nota registrada em OUTRA loja que
+-- não a de exemplo. Token e nota da loja de exemplo, em homologação, não
+-- travam: é o teste de nota fiscal da equipe. Em 01/12/2026 o ssace-teste
+-- tinha um token e 6 notas assim, e a trava antiga, que olhava qualquer
+-- token e qualquer nota, não deixava zerar o exemplo. O token da loja de
+-- exemplo fica (é configuração da loja), e o teste de nota segue valendo.
 -- ============================================================================
 
 begin;
@@ -48,7 +51,7 @@ declare
   r record;
   pulados int := 0;
 begin
-  if exists (select 1 from segredos_fiscais_loja)
+  if exists (select 1 from segredos_fiscais_loja where loja_id <> loja_exemplo)
      or exists (select 1 from configuracoes_fiscais_loja where focus_nfe_ambiente = 'producao')
      or exists (select 1 from notas_fiscais_arquivos where loja_id <> loja_exemplo) then
     raise exception 'PAREI: este banco tem cara de banco de loja (token, nota em produção ou nota registrada). Nada foi apagado.';

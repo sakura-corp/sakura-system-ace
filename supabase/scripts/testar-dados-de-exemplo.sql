@@ -729,6 +729,9 @@ insert into notas_fiscais_arquivos (tipo, competencia, nome_arquivo, storage_pat
 insert into notas_fiscais_arquivos (tipo, competencia, nome_arquivo, storage_path, loja_id)
   values ('nfe', '2026-10-01', 'nota-teste.xml', 'nfe/2026-10/nota-teste.xml',
           'eeee0001-0000-4000-8000-000000000001');
+-- ... e o token de homologação da loja de exemplo também não trava, e fica.
+insert into segredos_fiscais_loja (loja_id, focus_nfe_token)
+  values ('eeee0001-0000-4000-8000-000000000001', 'token-de-homologacao-de-mentira');
 
 -- E2. a OS de mentira da Loja 1 sai (senão a trava do exemplo, com razão, recusa)
 delete from ordens_servico where id = 'd1d1d1d1-0000-4000-8000-000000000001';
@@ -758,9 +761,15 @@ do $$ begin
      or not exists (select 1 from lojas where id = '00000000-0000-0000-0000-000000000001') then
     raise exception 'FALHOU (E2): o apagar mexeu no Consumidor ou na Loja 1';
   end if;
+  if not exists (select 1 from segredos_fiscais_loja where loja_id = 'eeee0001-0000-4000-8000-000000000001') then
+    raise exception 'FALHOU (E2): o apagar tirou o token da loja de exemplo (é configuração, fica)';
+  end if;
 end $$;
 
+-- E3. o exemplo volta, mesmo com o token de homologação da loja de exemplo
+-- ainda guardado (ele não trava o dados-de-exemplo); depois sai, pra contagem
 \ir ../exemplo/dados-de-exemplo.sql
+delete from segredos_fiscais_loja where loja_id = 'eeee0001-0000-4000-8000-000000000001';
 
 do $$
 declare linha record;
