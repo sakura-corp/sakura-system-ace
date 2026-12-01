@@ -226,16 +226,30 @@ function dias(n: number): string {
   return `${n} ${n === 1 ? "dia" : "dias"}`;
 }
 
-/** A linha cinza do item: "tem 6 · dura 9 dias" ou "zerado há 3 dias". */
+/**
+ * A linha cinza do item: "tem 6 · dura 9 dias" ou "zerado há 3 dias". Com
+ * `leitura`, o saldo leva a unidade ("tem 6 unidades"), pro leitor de tela.
+ */
 export function textoDoItemDeCompra(
   item: Pick<ItemDoCartaoDeCompra, "saldo" | "diasQueDura" | "zeradoHaDias">,
+  leitura?: string | null,
 ): string {
   if (item.saldo === 0) {
     if (item.zeradoHaDias === null) return "zerado";
     return item.zeradoHaDias === 0 ? "zerado hoje" : `zerado há ${dias(item.zeradoHaDias)}`;
   }
-  const tem = `tem ${quantidade(item.saldo)}`;
+  const saldo = leitura === undefined ? quantidade(item.saldo) : quantidadeComUnidade(item.saldo, leitura);
+  const tem = `tem ${saldo}`;
   return item.diasQueDura === null ? tem : `${tem} · dura ${dias(item.diasQueDura)}`;
+}
+
+/** O rodapé do cartão: o total das linhas com preço e quantas ficaram sem. */
+export function textoDoTotalEstimado(
+  cartao: Pick<CartaoDeCompra, "totalEstimado" | "semPreco" | "idsDaLista">,
+): string {
+  if (cartao.semPreco >= cartao.idsDaLista.length) return "nenhuma peça com preço pra somar";
+  const total = `total estimado ${formatarMoeda(cartao.totalEstimado)}`;
+  return cartao.semPreco > 0 ? `${total} (${cartao.semPreco} sem preço)` : total;
 }
 
 /**

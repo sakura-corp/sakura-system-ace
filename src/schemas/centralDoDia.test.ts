@@ -21,6 +21,7 @@ import {
   montarCartaoDeCompra,
   quantidadeComUnidade,
   textoDoItemDeCompra,
+  textoDoTotalEstimado,
   type DadosDaCompra,
   type EntradaCentralDoDia,
   type EstadoDaCompra,
@@ -748,6 +749,23 @@ describe("o cartão 'O que comprar esta semana' (#1103)", () => {
       expect(textoDoItemDeCompra({ ...base, saldo: 0, diasQueDura: 0, zeradoHaDias: 3 })).toBe("zerado há 3 dias");
       expect(textoDoItemDeCompra({ ...base, saldo: 0, diasQueDura: 0, zeradoHaDias: 1 })).toBe("zerado há 1 dia");
       expect(textoDoItemDeCompra({ ...base, saldo: 0, diasQueDura: null, zeradoHaDias: null })).toBe("zerado");
+    });
+
+    it("a versão pro leitor de tela leva a unidade no saldo", () => {
+      expect(textoDoItemDeCompra(base, "UN")).toBe("tem 6 unidades · dura 9 dias");
+      expect(textoDoItemDeCompra({ ...base, saldo: 1.5, diasQueDura: null }, "L")).toBe("tem 1,5 L");
+      expect(textoDoItemDeCompra({ ...base, saldo: 0, zeradoHaDias: 3 }, "UN")).toBe("zerado há 3 dias");
+    });
+
+    it("o total estimado: valor, e quantas peças ficaram sem preço", () => {
+      const cartao = (totalEstimado: number, semPreco: number, quantas: number) => ({
+        itens: [], maisN: 0, totalEstimado, semPreco, poucoHistorico: false,
+        idsDaLista: Array.from({ length: quantas }, (_, i) => `p${i}`),
+      });
+      expect(textoDoTotalEstimado(cartao(1234.5, 0, 3))).toMatch(/^total estimado R\$\s1\.234,50$/);
+      expect(textoDoTotalEstimado(cartao(10, 2, 5))).toMatch(/^total estimado R\$\s10,00 \(2 sem preço\)$/);
+      expect(textoDoTotalEstimado(cartao(10, 1, 5))).toMatch(/\(1 sem preço\)$/);
+      expect(textoDoTotalEstimado(cartao(0, 4, 4))).toBe("nenhuma peça com preço pra somar");
     });
 
     it("quantidade com a unidade, pro leitor de tela", () => {
