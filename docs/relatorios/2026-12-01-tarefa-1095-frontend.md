@@ -28,6 +28,7 @@
 - **A garantia que vence mais cedo vem primeiro** (`GarantiasPage.test.tsx`): troquei a ordem de propósito (mais tarde primeiro) e o teste reprovou com a lista invertida; voltei e passou.
 - **Cancelar a nota passa pela janela de confirmar com o número** (`CancelarNotaModal.test.tsx`): tirei a pergunta de propósito e 3 testes reprovaram (cancelava sem perguntar); voltei e passaram.
 - **Excluir nota pela janela do programa, mês mais novo e busca em todos os meses** (`ArquivosSection.linha.test.tsx`): rodei os 4 testes novos contra a tela antiga da `main` e os 4 reprovaram; com a tela nova, passam.
+- **Notas Fiscais liga a pergunta final** (`ArquivosSection.linha.test.tsx`, pedido da revisão da Sofia): troquei pra `perguntarAntes={false}` de propósito e o teste reprovou; voltei e passou.
 - Os 7 testes novos de Garantias (selo, "Vence logo", ordem, aba vazia, busca) reprovaram antes de a tela existir.
 
 ## O que passou sem eu ter visto reprovar
