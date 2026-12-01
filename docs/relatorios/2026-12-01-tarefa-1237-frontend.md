@@ -42,7 +42,14 @@ Na janela "Emitir NFS-e" (`EmitirNotaFiscalModal.tsx`):
 - "cliente com código no cadastro: o campo continua vindo preenchido" (guarda o comportamento antigo).
 - "cliente sem cidade no cadastro: não mostra a ajuda vazia" (passava antes porque não havia ajuda).
 - Os 54 testes da janela, `typecheck`, `lint` (0 erros; 3 avisos antigos em outros arquivos)
-  e `contraste`. `test:fusos`: ver a descrição do PR (rodava quando o PR foi aberto).
+  e `contraste`.
+- `test:fusos` no PC: 3 de 3.866 testes falharam nos dois fusos, nenhum desta tarefa e todos do
+  Windows: 2 estouraram o tempo de 5 s (`checar-segredos`, `regras-de-lint`) e o
+  `gruposDre.test.ts` procura uma linha da 0088 terminando em `\n`, e o Windows grava `\r\n`. No CI
+  (Linux) a suíte inteira passou.
+- No CI, a primeira rodada reprovou a "Largura nas telas" no **Painel de início** a 1024 (+9px),
+  outra tela: era o defeito da #1250, consertado na `main` logo depois (#1255). Trouxe a `main` pra
+  branch e o CI rodou de novo.
 - **Tela renderizada de verdade** (Playwright, banco de mentira, OS 145 com o cliente sem código e
   com código, temas escuro e claro): campo vazio com "Ex.: 3550308", borda amarela, cidade embaixo;
   medição de contraste (inclui a borda do campo, 3:1) e de largura sem nenhum achado. Fiz isso com
