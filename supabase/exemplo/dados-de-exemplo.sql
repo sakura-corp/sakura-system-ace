@@ -17,7 +17,9 @@
 -- maquininha nas duas vendas no cartão), contas a pagar e a
 -- receber (pagas, abertas e atrasadas), 2 fechamentos de caixa, 1 comissão
 -- paga, 2 pedidos de compra (um recebido e um aberto) com as cotações, 2
--- contagens de estoque e 1 computador da loja. As datas são contadas a partir do dia
+-- contagens de estoque e 1 computador da loja; mais 5 peças (EX-013 a EX-017) com 4 meses de
+-- saídas e 3 pedidos recebidos de um fornecedor, pra a Sugestão de compra (#1102) ter o que
+-- mostrar (seção 9g). As datas são contadas a partir do dia
 -- em que o script roda, então a loja sempre parece "de agora".
 --
 -- TUDO É FICTÍCIO. Nome, CPF, CNPJ, telefone, e-mail e endereço foram
@@ -232,9 +234,12 @@ on conflict do nothing;
 -- A categoria é procurada pelo nome (as padrão da instalação); se alguém
 -- renomeou, a peça só fica sem categoria.
 insert into pecas (id, codigo_interno, descricao, unidade, preco_custo, preco_venda, ncm,
-                   marca, medida, estoque_minimo, prazo_garantia_dias, categoria_id)
+                   marca, medida, estoque_minimo, prazo_garantia_dias, categoria_id, criado_em)
+-- Cadastro de 130 dias atrás: a Sugestão de compra (#1102) trata peça criada há
+-- menos de 30 dias como "pouco histórico", e estas já vendem há meses.
 select v.id::uuid, v.codigo, v.descricao, 'UN', v.custo, v.venda, v.ncm,
-       'Exemplo', v.medida, v.minimo, v.garantia, (select id from categorias where nome = v.categoria)
+       'Exemplo', v.medida, v.minimo, v.garantia, (select id from categorias where nome = v.categoria),
+       pg_temp.ex_quando(130, '09:00')
 from (values
   ('eeee0006-0000-4000-8000-000000000001', 'EX-001', 'Pneu 175/70 R14 (exemplo)',      260.00, 389.90, '40111000', '175/70 R14', 4, 365, 'Pneus'),
   ('eeee0006-0000-4000-8000-000000000002', 'EX-002', 'Pneu 185/65 R15 (exemplo)',      300.00, 449.90, '40111000', '185/65 R15', 4, 365, 'Pneus'),
@@ -882,6 +887,177 @@ insert into computadores (id, nome_maquina, apelido, versao_app, canal, sistema,
   ('eeee0011-0000-4000-8000-000000000001', 'BALCAO-EXEMPLO', 'Balcão (exemplo)', '0.9.55', 'normal',
    'Windows 11 (exemplo)', 'eeee0001-0000-4000-8000-000000000001',
    pg_temp.ex_quando(30, '08:00'), pg_temp.ex_quando(1, '17:45'))
+on conflict do nothing;
+
+-- 9g. Cinco peças pra Sugestão de compra (#1102): 4 meses de saídas no passado
+-- (venda e uso em OS), as entradas que fazem o saldo bater (nunca negativo em
+-- nenhum dia) e 3 pedidos RECEBIDOS do mesmo fornecedor (Autopeças Exemplo), pra
+-- a frase da Sugestão dizer "leva 10 dias (medido nos 3 pedidos recebidos)".
+-- Cada peça mostra uma regra:
+--   EX-013 venda regular: 1 por dia útil, saldo 8 hoje (baixo) -> entra na
+--          lista pelo ponto de pedido; vende ~0,7 por dia. Letras da reposição: esta e
+--          a EX-016 são A, a EX-014 é B, a EX-015 e a EX-017 são C (pelo preço de venda).
+--   EX-014 ficou ZERADA do dia 8 ao 22 do mês passado (as entradas pararam e a
+--          compra só chegou no dia 23): o ritmo conta só os dias com estoque, não
+--          cai pela metade e a frase diz "ficou uns 15 a 19 dias zerado" (o número exato muda com o calendário). Hoje está zerada
+--          e vendendo: fica em cima da lista.
+--   EX-015 venda irregular: vendia toda semana até uns 3 meses atrás e nas últimas
+--          12 semanas saiu em só 2 dias; saldo 0 e sem mínimo -> "pouco histórico:
+--          melhor ter 1 e repor quando sair".
+--   EX-016 venda grande: vende 1 por semana e num dia saíram 12 de uma vez (mais de
+--          3 vezes a média da semana) -> o aviso aparece, e a venda segue na conta.
+--          Saldo 2.
+--   EX-017 peça nova (cadastrada há 10 dias) com 2 vendas -> "pouco histórico"
+--          pelo cadastro recente; tem mínimo 3 e saldo 1, então usa o mínimo.
+-- Os pedidos levam 8, 10 e 12 dias do pedido até a entrada "Pedido N" (mediana 10).
+-- O 3º chega no dia 23 do mês passado (conta feita pela data de hoje), por isso a
+-- peça zerada é calculada a partir do calendário e não de "N dias atrás".
+-- Segunda rodada em OUTRO dia: as saídas e entradas deste bloco têm ID por "N dias
+-- atrás", então rodar de novo noutro dia misturaria dias novos com entradas antigas
+-- (saldo negativo). Por isso o bloco dos movimentos só entra se ainda não houver
+-- NENHUM movimento com ID "eeee0020-"; havendo, a segunda rodada não mexe neles.
+-- Pra reiniciar as datas: apagar-dados-de-exemplo.sql e rodar este de novo.
+create temp table ex_bloco_novo on commit drop as
+  select not exists (select 1 from estoque_movimentos where id::text like 'eeee0020-%') as novo;
+
+-- O dia (contado em "dias atrás") do dia `k` do mês passado.
+create or replace function pg_temp.ex_mes(k int)
+returns int
+language sql
+stable
+as $$
+  select (pg_temp.ex_dia(0) - ((date_trunc('month', pg_temp.ex_dia(0)::timestamp) - interval '1 month')::date + (k - 1)))::int;
+$$;
+
+insert into pecas (id, codigo_interno, descricao, unidade, preco_custo, preco_venda, ncm,
+                   marca, medida, estoque_minimo, prazo_garantia_dias, categoria_id,
+                   cst_ou_csosn, cfop_padrao, origem, cest, criado_em)
+select v.id::uuid, v.codigo, v.descricao, 'UN', v.custo, v.venda, v.ncm,
+       'Exemplo', null, v.minimo, 0, (select id from categorias where nome = v.categoria),
+       v.csosn, v.cfop, '0', v.cest, pg_temp.ex_quando(v.cadastro, '09:00')
+from (values
+  ('eeee0006-0000-4000-8000-000000000013', 'EX-013', 'Pastilha de freio premium (exemplo): venda regular', 210.00, 310.00, '87083090', 4,    'Freios',       '0107500', '102', '5102', 130),
+  ('eeee0006-0000-4000-8000-000000000014', 'EX-014', 'Palheta limpador 24" (exemplo): zerou no mês passado', 12.00, 24.00, '85129000', 4, 'Outras Peças', '0105500', '102', '5102', 130),
+  ('eeee0006-0000-4000-8000-000000000015', 'EX-015', 'Fluido de freio DOT 5.1 (exemplo): venda irregular', 10.00,  29.00, '38190000', null, 'Freios',      '2806300', '102', '5102', 130),
+  ('eeee0006-0000-4000-8000-000000000016', 'EX-016', 'Coxim do motor (exemplo): venda grande',  55.00, 160.00, '87088000', null, 'Suspensão',    '0107500', '102', '5102', 130),
+  ('eeee0006-0000-4000-8000-000000000017', 'EX-017', 'Válvula de pneu TPMS (exemplo): peça nova', 40.00,  95.00, '84818099', 3,    'Outras Peças', '1007900', '102', '5102', 10)
+) as v(id, codigo, descricao, custo, venda, ncm, minimo, categoria, cest, csosn, cfop, cadastro)
+on conflict do nothing;
+
+-- As saídas: venda nos dias pares, uso em OS nos ímpares (as duas contam como consumo).
+create temp table ex_vendas on commit drop as
+with dias as (select generate_series(1, 118) as d)
+select 13 as peca_n, d as dias_atras, 1::numeric as qtd from dias
+ where extract(isodow from pg_temp.ex_dia(d)) < 6
+union all
+-- Zerada do dia 8 ao 22 do mês passado: sem estoque, não vende.
+select 14, d, 1 from dias
+ where extract(isodow from pg_temp.ex_dia(d)) < 6
+   and d not between pg_temp.ex_mes(22) and pg_temp.ex_mes(8)
+union all
+-- Toda semana até uns 3 meses atrás; nas últimas 12 semanas, só 2 dias.
+select 15, d, 1 from dias where (d >= 85 and d % 7 = 0) or d in (50, 15)
+union all
+-- 1 por semana, mais 12 de uma vez há 20 dias.
+select 16, d, 1 from dias where d % 7 = 3
+union all select 16, 20, 12
+union all select 17, 6, 1
+union all select 17, 3, 1;
+
+-- Os lotes de entrada de cada peça: cada um cobre as saídas até a chegada do
+-- próximo (então o saldo nunca fica negativo), e o último ainda deixa o saldo
+-- que a peça tem hoje. `pedido` = 1, 2 ou 3 (os recebidos abaixo); null = compra
+-- inicial avulsa.
+create temp table ex_lotes on commit drop as
+select l.peca_n, l.chegada, l.pedido,
+       coalesce((select sum(v.qtd) from ex_vendas v
+                  where v.peca_n = l.peca_n and v.dias_atras <= l.chegada
+                    and v.dias_atras > coalesce(l.proxima, 0)), 0) + l.saldo_hoje as qtd
+from (
+  select t.*, lead(t.chegada) over (partition by t.peca_n order by t.chegada desc) as proxima
+  from (values
+    (13, 120, 1, 0), (13,  60, 2, 8),
+    (14, 120, 1, 0), (14, pg_temp.ex_mes(23), 3, 0),
+    (15, 120, 1, 0),
+    (16, 120, 1, 0), (16,  60, 2, 2),
+    (17,   9, null::int, 1)
+  ) as t(peca_n, chegada, pedido, saldo_hoje)
+) l;
+
+-- Os itens destes pedidos têm ID "eeee0017" (e não "eeee0013", o dos 2 pedidos
+-- da seção 9c): aquelas entradas e cotações pegam os itens pelo prefixo, e pegariam estes.
+-- Segunda rodada: sem movimentos novos, e portanto sem pedidos/itens/entradas novos.
+delete from ex_vendas where not (select novo from ex_bloco_novo);
+delete from ex_lotes  where not (select novo from ex_bloco_novo);
+
+-- Os 3 pedidos recebidos, do mais antigo pro mais novo (o número vem do banco).
+-- Prazo = dias do pedido até a entrada: 8, 10 e 12.
+insert into pedidos_compra (id, loja_id, fornecedor_id, status, data_pedido, observacao, criado_em)
+select ('eeee0012-0000-4000-8000-0000000000' || lpad((2 + p.pedido)::text, 2, '0'))::uuid,
+       'eeee0001-0000-4000-8000-000000000001', 'eeee0007-0000-4000-8000-000000000002', 'recebido',
+       pg_temp.ex_dia(c.chegada + p.prazo), 'Reposição para a Sugestão de compra (exemplo)',
+       pg_temp.ex_quando(c.chegada + p.prazo, '09:00')
+from (values (1, 8), (2, 10), (3, 12)) as p(pedido, prazo)
+join (select pedido, max(chegada) as chegada from ex_lotes where pedido is not null group by pedido) c
+  on c.pedido = p.pedido
+order by p.pedido
+on conflict do nothing;
+
+insert into pedidos_compra_itens (id, pedido_compra_id, peca_id, quantidade_pedida, preco_unitario, quantidade_recebida)
+select ('eeee0017-0000-4000-8000-0000000001' || lpad(row_number() over (order by l.pedido, l.peca_n)::text, 2, '0'))::uuid,
+       ('eeee0012-0000-4000-8000-0000000000' || lpad((2 + l.pedido)::text, 2, '0'))::uuid,
+       ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid,
+       l.qtd, pe.preco_custo, l.qtd
+from ex_lotes l
+join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid
+where l.pedido is not null
+on conflict do nothing;
+
+-- A entrada de cada item recebido ("Pedido N", como receberItensPedido grava).
+-- É dela que a Sugestão tira o dia em que o pedido chegou.
+insert into estoque_movimentos (id, peca_id, tipo, quantidade, motivo, referencia, loja_id, deposito_id, criado_em)
+select ('eeee0020-0000-4000-8000-03' || lpad(l.peca_n::text, 2, '0') || lpad(l.chegada::text, 3, '0') || '00000')::uuid,
+       ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid,
+       'entrada', l.qtd, 'compra', 'Pedido ' || p.numero,
+       'eeee0001-0000-4000-8000-000000000001', 'eeee0002-0000-4000-8000-000000000001',
+       pg_temp.ex_quando(l.chegada, '08:00')
+from ex_lotes l
+join pedidos_compra p on p.id = ('eeee0012-0000-4000-8000-0000000000' || lpad((2 + l.pedido)::text, 2, '0'))::uuid
+where l.pedido is not null
+on conflict do nothing;
+
+-- A compra avulsa da peça nova.
+insert into estoque_movimentos (id, peca_id, tipo, quantidade, motivo, referencia, loja_id, deposito_id, criado_em)
+select ('eeee0020-0000-4000-8000-04' || lpad(l.peca_n::text, 2, '0') || lpad(l.chegada::text, 3, '0') || '00000')::uuid,
+       ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid,
+       'entrada', l.qtd, 'compra', 'Compra inicial (exemplo)',
+       'eeee0001-0000-4000-8000-000000000001', 'eeee0002-0000-4000-8000-000000000001',
+       pg_temp.ex_quando(l.chegada, '08:00')
+from ex_lotes l
+where l.pedido is null
+on conflict do nothing;
+
+-- As saídas.
+insert into estoque_movimentos (id, peca_id, tipo, quantidade, motivo, referencia, loja_id, deposito_id, criado_em)
+select ('eeee0020-0000-4000-8000-0' || (case when v.dias_atras % 2 = 0 then '1' else '2' end)
+         || lpad(v.peca_n::text, 2, '0') || lpad(v.dias_atras::text, 3, '0') || '00000' )::uuid,
+       ('eeee0006-0000-4000-8000-0000000000' || lpad(v.peca_n::text, 2, '0'))::uuid,
+       'saida', v.qtd,
+       case when v.dias_atras % 2 = 0 then 'venda' else 'uso_em_os' end,
+       case when v.dias_atras % 2 = 0 then 'Venda (exemplo)' else 'OS (exemplo)' end,
+       'eeee0001-0000-4000-8000-000000000001', 'eeee0002-0000-4000-8000-000000000001',
+       pg_temp.ex_quando(v.dias_atras, '11:00')
+from ex_vendas v
+on conflict do nothing;
+
+-- A cotação do fornecedor pras 5 peças (a Sugestão compra pelo fornecedor da
+-- cotação mais barata; é por ela que o prazo medido aparece na frase).
+insert into cotacoes_pecas (id, peca_id, fornecedor_id, preco, criado_em)
+select ('eeee0014-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid,
+       ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
+       'eeee0007-0000-4000-8000-000000000002', pe.preco_custo, pg_temp.ex_quando(3, '10:00')
+from generate_series(13, 17) as n
+join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------

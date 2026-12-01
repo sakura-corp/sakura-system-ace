@@ -11,6 +11,7 @@ import {
   type GrupoPorFornecedor,
   type MovimentoParaConsumo,
   type PecaParaSugestao,
+  type PedidoParaPrazo,
   type PedidoParaSugestao,
 } from "@/schemas/estoque";
 
@@ -23,6 +24,22 @@ export interface DadosDaSugestao {
   movimentos: MovimentoParaConsumo[];
   cotacoes: CotacaoParaSugestao[];
   pedidos: PedidoParaSugestao[];
+  /** Pedidos já recebidos (último ano): é deles que sai o prazo medido do fornecedor. */
+  pedidosParaPrazo: PedidoParaPrazo[];
+  /** Entradas "Pedido N" (último ano): o dia em que cada pedido recebido chegou. */
+  entradasDePedido: MovimentoParaConsumo[];
+}
+
+// Pra medir o prazo olha-se um ano pra trás: dá pra pegar 5 pedidos recebidos
+// mesmo de fornecedor que se compra pouco, sem ler o histórico inteiro.
+const DIAS_PARA_MEDIR_O_PRAZO = 365;
+
+/** `hoje` ("AAAA-MM-DD") menos `dias` dias, ainda como "AAAA-MM-DD" (conta em UTC, sem fuso). */
+function diaAnterior(hoje: string, dias: number): string {
+  const [ano, mes, dia] = hoje.split("-").map(Number);
+  const d = new Date(Date.UTC(ano, mes - 1, dia - dias));
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${dois(d.getUTCMonth() + 1)}-${dois(d.getUTCDate())}`;
 }
 
 /** Meia-noite local de `hoje` menos (dias - 1) dias, com o fuso no fim. */
@@ -44,36 +61,44 @@ export async function carregarDadosDaSugestao(
   hoje: string,
 ): Promise<DadosDaSugestao> {
   const desde = inicioDaJanela(hoje, DIAS_DO_RITMO_DE_SAIDA);
+  // Pedidos e entradas começam no MESMO dia (hoje − 365, meia-noite local): com
+  // dias diferentes, um pedido do primeiro dia entregue no mesmo dia ficava sem entrada.
+  const diaDoPrazo = diaAnterior(hoje, DIAS_PARA_MEDIR_O_PRAZO);
+  const desdeOPrazo = inicioDaJanela(hoje, DIAS_PARA_MEDIR_O_PRAZO + 1);
 
-  const [pecas, saldos, movimentos, devolucoes, cotacoesLidas, pedidos] = await Promise.all([
+  const [pecas, saldos, movimentos, entradasDePedido, cotacoesLidas, pedidos, recebidos] = await Promise.all([
     listarPecas(),
     listarSaldos(lojaId),
-    // Só saída de venda e de uso em OS: ajuste e compra não são consumo.
+    // UMA leitura de tudo que mexeu no estoque nas 12 semanas, de todos os tipos
+    // e motivos (venda, uso em OS, compra, ajuste, devolução...). Precisa de
+    // tudo porque o saldo de cada dia é reconstruído de trás pra frente a
+    // partir do saldo de hoje: faltar um movimento erra o saldo de todos os dias
+    // antes dele, e o dia zerado deixaria de sair da divisão. Quem separa o que
+    // é consumo (e a devolução por correção de item de OS, 0071) é a conta em
+    // src/schemas/estoque.ts. `referencia` vem junto por causa dessa devolução.
     buscarTudoEmPaginas((de, ate) =>
       supabase
         .from("estoque_movimentos")
-        .select("peca_id, tipo, motivo, quantidade, criado_em")
+        .select("peca_id, tipo, motivo, quantidade, criado_em, referencia")
         .eq("loja_id", lojaId)
-        .eq("tipo", "saida")
-        .in("motivo", ["venda", "uso_em_os"])
         .gte("criado_em", desde)
         .order("criado_em", { ascending: true })
         .order("id", { ascending: true })
         .range(de, ate),
     ),
-    // A peça que VOLTOU porque um item de OS foi corrigido pra menos (0071:
-    // "entrada"/"ajuste", referência "<documento> (correção de item)"): abate
-    // o consumo (Sofia, revisão do #989). O `like` só traz poucas linhas; quem
-    // confere o fim exato da referência é `ehDevolucaoPorCorrecaoDeOS`.
+    // As entradas de recebimento de pedido ("Pedido <numero>", gravadas por
+    // receberItensPedido), de um ano: o movimento não guarda o pedido nem a
+    // data de recebimento, então a chegada do pedido é o dia dessa entrada.
+    // Um ano e não 12 semanas porque o prazo olha os 5 últimos pedidos.
     buscarTudoEmPaginas((de, ate) =>
       supabase
         .from("estoque_movimentos")
         .select("peca_id, tipo, motivo, quantidade, criado_em, referencia")
         .eq("loja_id", lojaId)
         .eq("tipo", "entrada")
-        .eq("motivo", "ajuste")
-        .like("referencia", "%(correção de item)")
-        .gte("criado_em", desde)
+        .eq("motivo", "compra")
+        .like("referencia", "Pedido %")
+        .gte("criado_em", desdeOPrazo)
         .order("criado_em", { ascending: true })
         .order("id", { ascending: true })
         .range(de, ate),
@@ -96,6 +121,19 @@ export async function carregarDadosDaSugestao(
         .order("id", { ascending: true })
         .range(de, ate),
     ),
+    // Os recebidos do último ano, só com o que o prazo precisa (a observação deixa o prazo ignorar pedido de nota importada). Parcial,
+    // pendente e cancelado não medem prazo (ainda não chegou tudo, ou nunca chega).
+    buscarTudoEmPaginas((de, ate) =>
+      supabase
+        .from("pedidos_compra")
+        .select("fornecedor_id, numero, data_pedido, status, observacao")
+        .eq("loja_id", lojaId)
+        .eq("status", "recebido")
+        .gte("data_pedido", diaDoPrazo)
+        .order("data_pedido", { ascending: true })
+        .order("id", { ascending: true })
+        .range(de, ate),
+    ),
   ]);
 
   return {
@@ -105,12 +143,14 @@ export async function carregarDadosDaSugestao(
       unidade: p.unidade,
       estoque_minimo: p.estoque_minimo,
       ativo: p.ativo,
+      // A letra ABC da reposição pesa a venda pelo preço; sem preço a peça cai na letra C.
+      preco_venda: p.preco_venda === null ? null : Number(p.preco_venda),
+      // Peça criada há menos de 30 dias conta como "pouco histórico".
+      criado_em: p.criado_em,
     })),
     saldos,
-    movimentos: [
-      ...(movimentos as unknown as MovimentoParaConsumo[]),
-      ...(devolucoes as unknown as MovimentoParaConsumo[]),
-    ],
+    movimentos: movimentos as unknown as MovimentoParaConsumo[],
+    entradasDePedido: entradasDePedido as unknown as MovimentoParaConsumo[],
     // Cotação de fornecedor inativo (ou sem nome) não vira sugestão de compra.
     cotacoes: (cotacoesLidas as unknown as CotacaoLida[])
       .filter((c) => c.fornecedor !== null && c.fornecedor.ativo !== false)
@@ -122,6 +162,7 @@ export async function carregarDadosDaSugestao(
         criado_em: c.criado_em,
       })),
     pedidos: pedidos as unknown as PedidoParaSugestao[],
+    pedidosParaPrazo: recebidos as unknown as PedidoParaPrazo[],
   };
 }
 

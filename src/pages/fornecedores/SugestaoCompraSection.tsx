@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Botao } from "@/components/Botao";
 import { Modal } from "@/components/Modal";
 import { Selo } from "@/components/Selo";
@@ -12,8 +12,7 @@ import {
 } from "@/lib/sugestaoCompra";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import {
-  DIAS_DE_FOLGA_SUGESTAO,
-  DIAS_DO_RITMO_DE_SAIDA,
+  REGRAS_DA_SUGESTAO,
   agruparPorFornecedor,
   lerQuantidadeDigitada,
   montarSugestaoCompra,
@@ -211,10 +210,13 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
   return (
     <div className="space-y-4">
       <p className="text-corpo text-texto-2">
-        Peças no estoque mínimo ou que, no ritmo dos últimos {DIAS_DO_RITMO_DE_SAIDA} dias, acabam em
-        menos de {DIAS_DE_FOLGA_SUGESTAO} dias. A quantidade sugerida cobre o mínimo mais o que sai em{" "}
-        {DIAS_DE_FOLGA_SUGESTAO} dias, menos o que já foi pedido. O fornecedor e o preço são os da
-        cotação mais barata.
+        Peças no estoque mínimo ou que vão acabar antes de a compra chegar. O ritmo de venda é o
+        maior entre o mês passado e as últimas {REGRAS_DA_SUGESTAO.semanasDoRitmo.valor} semanas,
+        contando só os dias em que a peça tinha estoque (o dia em que faltou não puxa a média pra
+        baixo). A quantidade sugerida cobre o prazo do fornecedor mais{" "}
+        {REGRAS_DA_SUGESTAO.diasDeCobertura.valor} dias de cobertura, menos o que já foi pedido; o
+        fornecedor e o preço são os da cotação mais barata. É só uma sugestão: quem decide é você, e
+        a quantidade pode ser mudada em cada linha.
       </p>
 
       {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
@@ -224,7 +226,8 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
       {linhas.length === 0 ? (
         <p className="text-corpo text-texto-2">Nenhuma peça precisa de compra agora.</p>
       ) : (
-        <div className="overflow-x-auto sakura-card">
+        // `@container`: a frase de cada linha mede a largura VISÍVEL da caixa (abaixo).
+        <div className="@container overflow-x-auto sakura-card">
           <table className="sakura-tabela">
             <thead>
               <tr>
@@ -243,8 +246,11 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
             <tbody>
               {linhas.map((l) => {
                 const quantidade = quantidadeDa(l.peca_id, l.quantidadeSugerida);
+                const idDaFrase = `frase-sugestao-${l.peca_id}`;
+                const { poucoHistorico, vendasGrandes } = l.explicacao;
                 return (
-                  <tr key={l.peca_id}>
+                  <Fragment key={l.peca_id}>
+                  <tr>
                     <td className="font-medium">{l.descricao}</td>
                     <td className="whitespace-nowrap text-right">
                       {l.saldo}
@@ -267,6 +273,8 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
                         aria-label={`Quantidade de ${l.descricao}`}
                         value={l.peca_id in editadas ? editadas[l.peca_id] : String(l.quantidadeSugerida)}
                         aria-invalid={quantidade === null}
+                        // A frase embaixo da linha é a explicação desta quantidade.
+                        aria-describedby={idDaFrase}
                         onChange={(e) => setEditadas((antes) => ({ ...antes, [l.peca_id]: e.target.value }))}
                         className="sakura-campo sakura-campo-filtro w-24! px-2!"
                       />
@@ -283,6 +291,20 @@ export function SugestaoCompraSection({ lojaId, operadorId, onPedidosCriados }: 
                         : formatarMoeda(totalDaLinha(quantidade, l.preco))}
                     </td>
                   </tr>
+                  {/* A explicação fica à vista, em texto: dica de passar o mouse não aparece no
+                      toque nem pra quem usa leitor de tela, e a loja só confia no número que entende. */}
+                  <tr>
+                    <td colSpan={10} className="pt-0! text-rotulo text-texto-2">
+                      {/* Presa à esquerda e da largura visível da caixa: em 1024 a tabela rola de
+                          lado, e a frase não pode depender dessa rolagem pra ser lida inteira. */}
+                      <div className="sticky left-[1.125rem] flex max-w-[calc(100cqw-2.25rem)] flex-wrap items-center gap-2">
+                        {poucoHistorico && <Selo tipo="neutro" palavra="Pouco histórico" />}
+                        {vendasGrandes.length > 0 && <Selo tipo="atencao" palavra="Venda grande" />}
+                        <span id={idDaFrase}>{l.explicacao.frase}</span>
+                      </div>
+                    </td>
+                  </tr>
+                  </Fragment>
                 );
               })}
             </tbody>
