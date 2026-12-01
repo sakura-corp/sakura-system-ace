@@ -326,6 +326,16 @@ export const CENAS = [
   { arquivo: "27-caixa-form", modulo: "Caixa Diário", titulo: "Lançamento manual no caixa",
     rota: "/caixa", passos: [{ clicar: "Novo lançamento" }],
     descricao: "Dinheiro que entrou ou saiu sem passar por uma ordem de serviço — venda de sucata, pagamento de fornecedor, troco. Na ordem do balcão: entrada ou saída, o valor, a forma de pagamento escolhida na lista e a categoria, que é o que faz esses valores aparecerem organizados nos relatórios." },
+  // A lista de categorias aberta (#1236): ela abria cortada pelo corpo da janela, que rola.
+  // A varredura de largura confere que a lista aparece inteira.
+  { arquivo: "27b-caixa-form-categoria", modulo: "Caixa Diário", titulo: "Lançamento no caixa: escolher a categoria",
+    rota: "/caixa",
+    passos: [
+      { clicar: "Novo lançamento" },
+      { clicar: "Saída" },
+      { seletor: '[role="dialog"] input[role="combobox"]' },
+    ],
+    descricao: "A categoria é escolhida numa lista que abre por cima da janela, inteira, e dá pra digitar pra filtrar. Sem espaço embaixo, a lista abre pra cima." },
   { arquivo: "28-caixa-entradas", modulo: "Caixa Diário", titulo: "Entradas",
     rota: "/caixa", passos: [{ clicar: "Entradas" }],
     descricao: "O filtro Entradas da lista do dia: só o dinheiro que entrou no dia escolhido, com o total embaixo." },
