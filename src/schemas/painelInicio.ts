@@ -190,16 +190,16 @@ export function variacoesPorCartao(
 }
 
 /**
- * Quem pode ver os blocos "OS abertas" e "Veículos no pátio" do Início (#367).
- * A OS só responde a quem tem o módulo Ordens de Serviço (migration 0076); sem
- * ele, os dois blocos SOMEM da tela (não ficam com "—") e o Início nem pede as
- * OS ao banco. Decisão da Sofia.
+ * Quem pode ver os blocos de OS do Início: o "No pátio agora" e o cartão "Hoje
+ * até agora" (#367, #1101). A OS só responde a quem tem o módulo Ordens de
+ * Serviço (migration 0076); sem ele, os dois SOMEM da tela (não ficam com "—")
+ * e o Início nem pede as OS ao banco. Decisão da Sofia.
  */
 export const MODULOS_DOS_BLOCOS_DE_OS: readonly ModuloChave[] = ["ordens_servico"];
 
 /**
- * A OS que conta como "aberta" no bloco "OS abertas" do Início: a que está em
- * andamento. O resumo pro dono (#397) conta pela mesma regra.
+ * A OS que conta como "aberta" no resumo pro dono (#397): a que está em
+ * andamento. É a mesma regra da coluna "Em serviço" do "No pátio agora".
  */
 export function ehOsAberta(ordem: { status: string }): boolean {
   return ordem.status === "em_andamento";
