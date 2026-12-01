@@ -10,8 +10,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { renderizar, screen, within } from "@/testes/tela";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { renderizar, screen, userEvent, within } from "@/testes/tela";
 import type { Cliente } from "@/types/cliente";
 import type { Operador } from "@/types/operador";
 import type { OrdemDoCliente } from "@/schemas/clientesSumidos";
@@ -25,6 +25,7 @@ afterEach(() => {
 
 const listarClientes = vi.fn();
 const buscarCliente = vi.fn();
+const atualizarCliente = vi.fn();
 const listarClientesPagina = vi.fn();
 const excluirCliente = vi.fn();
 const listarOrdensFaturadasDosClientes = vi.fn();
@@ -42,7 +43,7 @@ vi.mock("@/lib/clientes", () => ({
   buscarCliente: (...a: unknown[]) => buscarCliente(...a),
   listarClientesPagina: (...a: unknown[]) => listarClientesPagina(...a),
   criarCliente: vi.fn(),
-  atualizarCliente: vi.fn(),
+  atualizarCliente: (...a: unknown[]) => atualizarCliente(...a),
   excluirCliente: (...a: unknown[]) => excluirCliente(...a),
 }));
 vi.mock("@/lib/clientesSumidos", () => ({
@@ -765,6 +766,42 @@ describe("ClientesPage — a lista no molde de lista (#1097)", () => {
     // Busca só aquele cliente, e não o cadastro inteiro da empresa.
     expect(buscarCliente).toHaveBeenCalledWith("c9");
     expect(listarClientes).not.toHaveBeenCalled();
+  });
+
+  /** A ficha (/clientes/c9) e, por cima dela no histórico, Clientes com o pedido de editar. */
+  function abrirEdicaoPelaFicha() {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter
+        initialEntries={["/clientes/c9", { pathname: "/clientes", state: { editarClienteId: "c9" } }]}
+        initialIndex={1}
+      >
+        <Routes>
+          <Route path="/clientes" element={<ClientesPage />} />
+          <Route path="/clientes/:id" element={<p>Ficha do cliente aberta</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    return { user };
+  }
+
+  it("editar pela ficha e cancelar volta pra ficha", async () => {
+    const { user } = abrirEdicaoPelaFicha();
+    await screen.findByRole("heading", { name: "Editar cliente" });
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText("Ficha do cliente aberta")).toBeInTheDocument();
+  });
+
+  it("editar pela ficha e salvar volta pra ficha, sem recarregar a lista que saiu da tela", async () => {
+    atualizarCliente.mockResolvedValue(undefined);
+    const { user } = abrirEdicaoPelaFicha();
+    await screen.findByRole("heading", { name: "Editar cliente" });
+    listarClientesPagina.mockClear();
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+
+    expect(await screen.findByText("Ficha do cliente aberta")).toBeInTheDocument();
+    expect(atualizarCliente).toHaveBeenCalledWith("c9", expect.anything(), expect.anything());
+    expect(listarClientesPagina).not.toHaveBeenCalled();
   });
 
   it("state.editarClienteId de um cliente que não existe mais: diz que não achou", async () => {

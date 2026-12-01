@@ -340,6 +340,22 @@ describe("FichaClientePage", () => {
     expect(screen.getByText("Em Clientes, editar: c1")).toBeInTheDocument();
   });
 
+  it("clicar na palavra 'Voltar', e não só na seta, volta pra tela de antes", async () => {
+    buscarFichaDoCliente.mockResolvedValue(ficha());
+    render(
+      <MemoryRouter initialEntries={["/de-onde-veio", "/clientes/c1"]} initialIndex={1}>
+        <Routes>
+          <Route path="/clientes/:id" element={<FichaClientePage />} />
+          <Route path="/de-onde-veio" element={<p>Tela de antes</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("heading", { name: "Carlos Eduardo Lima" });
+    await userEvent.setup().click(screen.getByText("Voltar"));
+    expect(await screen.findByText("Tela de antes")).toBeInTheDocument();
+  });
+
   it("na ficha do Consumidor final não há 'Editar cliente' (ele não se edita pela lista)", async () => {
     buscarFichaDoCliente.mockResolvedValue(
       ficha({ cliente: { id: CLIENTE_CONSUMIDOR_ID, nome: "Consumidor final", telefone: null } }),

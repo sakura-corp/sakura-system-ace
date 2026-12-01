@@ -2,6 +2,7 @@ import { Search, SearchX } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Aviso } from "../Aviso";
 import { Botao } from "../Botao";
+import { useDepoisDe } from "@/hooks/useDepoisDe";
 
 /**
  * O molde de lista do visual da leva 8 (#1085, parte 4/5 #1135): o jeito
@@ -101,19 +102,6 @@ export type PropsDoMoldeLista<T> = FiltrosDaLista & {
 
 /** Depois de quanto tempo o esqueleto aparece (Doherty: até 0,4 s parece na hora). */
 export const ESPERA_DO_ESQUELETO_MS = 400;
-
-function useDepoisDe(ms: number, ligado: boolean): boolean {
-  const [passou, setPassou] = useState(false);
-  useEffect(() => {
-    if (!ligado) {
-      setPassou(false);
-      return;
-    }
-    const relogio = window.setTimeout(() => setPassou(true), ms);
-    return () => window.clearTimeout(relogio);
-  }, [ms, ligado]);
-  return passou;
-}
 
 /** Uma linha falsa do tamanho da `LinhaDeLista`: o nome e o detalhe em barras. */
 function LinhaDoEsqueleto({ indice, visivel }: { indice: number; visivel: boolean }) {

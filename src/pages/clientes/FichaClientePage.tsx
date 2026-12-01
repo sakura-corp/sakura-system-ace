@@ -11,6 +11,7 @@ import { LINHAS_POR_LISTA_DO_PERFIL, MoldePerfil } from "@/components/molde/Mold
 import { Selo } from "@/components/Selo";
 import { Valor } from "@/components/Valor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useDepoisDe } from "@/hooks/useDepoisDe";
 import { diaBrasileiro, diaLocal, diasEntre, hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { buscarFichaDoCliente, type FichaDoCliente } from "@/lib/fichaCliente";
@@ -151,7 +152,11 @@ export function FichaClientePage() {
   const acimaDoNome = (
     <div className="flex items-center gap-2 text-rotulo text-texto-2">
       <BotaoVoltar onClick={voltar} />
-      Voltar
+      {/* A palavra também volta, pra quem clica nela. O teclado e o leitor de
+          tela já têm o botão (que se chama "Voltar"), então ela fica fora dos dois. */}
+      <span aria-hidden="true" onClick={voltar} className="cursor-pointer hover:text-texto">
+        Voltar
+      </span>
     </div>
   );
 
@@ -437,19 +442,6 @@ function ColunaDaLinha({ rotulo, largura, children }: { rotulo: string; largura:
       <span className="block text-rotulo font-medium break-words text-texto">{children}</span>
     </div>
   );
-}
-
-function useDepoisDe(ms: number, ligado: boolean): boolean {
-  const [passou, setPassou] = useState(false);
-  useEffect(() => {
-    if (!ligado) {
-      setPassou(false);
-      return;
-    }
-    const relogio = window.setTimeout(() => setPassou(true), ms);
-    return () => window.clearTimeout(relogio);
-  }, [ms, ligado]);
-  return passou;
 }
 
 /**

@@ -248,8 +248,11 @@ export function ClientesPage() {
     } else {
       await criarCliente(cliente, veiculos);
     }
+    // Veio da ficha: a tela volta pra ela, e recarregar esta lista seria
+    // uma consulta jogada fora (a ficha busca o cliente de novo ao abrir).
+    const voltaPraFicha = veioDaFicha;
     fecharFormulario();
-    await carregar();
+    if (!voltaPraFicha) await carregar();
   }
 
   async function handleExcluir(cliente: Cliente) {
