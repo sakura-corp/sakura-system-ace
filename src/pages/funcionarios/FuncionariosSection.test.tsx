@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 /**
- * Teste de TELA da lista de funcionários (tarefa 14 do visual novo, #990).
+ * Teste de TELA da lista de funcionários (molde de lista, #1099; antes, a
+ * tarefa 14 do visual novo, #990).
  *
- * O visual novo deixa à vista só o próximo passo da linha ("Editar") e manda
- * "Inativar/Reativar" pro botão de três pontos. O que este teste prova: as
- * duas ações continuam existindo e continuam fazendo o que faziam, e o
- * cadastro sem nome é recusado com a mensagem E o campo marcado.
+ * O que este teste prova: clicar no nome abre o perfil; "Editar dados" e
+ * "Inativar/Reativar" continuam existindo (no "⋯") e fazendo o que faziam; a
+ * busca acha pelo cargo; e o cadastro sem nome é recusado com a mensagem E o
+ * campo marcado, agora na ficha em janela, sem abas.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { renderizar, screen } from "@/testes/tela";
 import type { Funcionario } from "@/types/funcionario";
 
@@ -21,14 +23,26 @@ vi.mock("@/lib/funcionarios", () => ({
 const { FuncionariosSection } = await import("./FuncionariosSection");
 
 const ana = { id: "f1", nome: "Ana", cargo: "Mecânica", ativo: true, operador: null } as unknown as Funcionario;
-const rui = { id: "f2", nome: "Rui", cargo: null, ativo: false, operador: null } as unknown as Funcionario;
+const rui = { id: "f2", nome: "Rui", cargo: "Vendedor", ativo: false, operador: null } as unknown as Funcionario;
 
 function montar() {
   const onRecarregar = vi.fn().mockResolvedValue(undefined);
-  const r = renderizar(
-    <FuncionariosSection funcionarios={[ana, rui]} lojaId="l" onRecarregar={onRecarregar} />,
-  );
-  return { ...r, onRecarregar };
+  const aoAbrir = vi.fn();
+  function ComBusca() {
+    const [busca, setBusca] = useState("");
+    return (
+      <FuncionariosSection
+        funcionarios={[ana, rui]}
+        lojaId="l"
+        aoAbrir={aoAbrir}
+        busca={busca}
+        aoBuscar={setBusca}
+        onRecarregar={onRecarregar}
+      />
+    );
+  }
+  const r = renderizar(<ComBusca />);
+  return { ...r, onRecarregar, aoAbrir };
 }
 
 beforeEach(() => {
@@ -37,10 +51,15 @@ beforeEach(() => {
 });
 
 describe("FuncionariosSection", () => {
-  it("mostra o status com palavra (Ativo / Inativo), não só com cor", () => {
+  it("marca quem está inativo com palavra, não só com cor", () => {
     montar();
-    expect(screen.getByText("Ativo")).toBeInTheDocument();
     expect(screen.getByText("Inativo")).toBeInTheDocument();
+  });
+
+  it("clicar no nome abre o perfil do funcionário", async () => {
+    const { user, aoAbrir } = montar();
+    await user.click(screen.getByRole("button", { name: /^Ana/ }));
+    expect(aoAbrir).toHaveBeenCalledWith(ana);
   });
 
   it("inativa pelo menu de três pontos", async () => {
@@ -60,16 +79,28 @@ describe("FuncionariosSection", () => {
     expect(atualizarFuncionario).toHaveBeenCalledWith("f2", { ativo: true });
   });
 
-  it("o próximo passo da linha, Editar, abre a ficha do funcionário", async () => {
+  it("Editar dados abre a ficha numa janela, com Dados gerais e Família em seções (sem abas)", async () => {
     const { user } = montar();
-    await user.click(screen.getByRole("button", { name: "Editar — o funcionário Ana" }));
-    expect(screen.getByText("Editar funcionário")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("Ana")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Mais ações — o funcionário Ana" }));
+    await user.click(screen.getByRole("menuitem", { name: "Editar dados" }));
+
+    const janela = screen.getByRole("dialog", { name: "Editar dados de Ana" });
+    expect(janela).toContainElement(screen.getByDisplayValue("Ana"));
+    expect(screen.getByRole("heading", { name: "Dados gerais" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Família" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+  });
+
+  it("a busca acha pelo cargo", async () => {
+    const { user } = montar();
+    await user.type(screen.getByRole("searchbox", { name: "Buscar funcionário" }), "vende");
+    expect(screen.getByRole("button", { name: /^Rui/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Ana/ })).not.toBeInTheDocument();
   });
 
   it("recusa o cadastro sem nome: mensagem escrita e campo marcado como inválido", async () => {
     const { user } = montar();
-    await user.click(screen.getByRole("button", { name: "+ Novo funcionário" }));
+    await user.click(screen.getByRole("button", { name: "Novo funcionário" }));
     await user.click(screen.getByRole("button", { name: "Salvar funcionário" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/nome/i);

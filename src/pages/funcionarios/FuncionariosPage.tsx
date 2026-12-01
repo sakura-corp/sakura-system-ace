@@ -19,6 +19,7 @@ import type { Servico } from "@/types/servico";
 import { ComissoesSection } from "./ComissoesSection";
 import { Aviso } from "@/components/Aviso";
 import { FuncionariosSection } from "./FuncionariosSection";
+import { PerfilDoFuncionario } from "./PerfilDoFuncionario";
 
 type Aba = "cadastro" | "comissoes";
 
@@ -41,6 +42,11 @@ export function FuncionariosPage() {
     contasReceber: ContaReceber[];
   } | null>(null);
   const [carregandoComissoes, setCarregandoComissoes] = useState(false);
+  const [erroComissoes, setErroComissoes] = useState(false);
+  // O funcionário aberto no perfil, pelo id: depois de recarregar, o perfil pega o dado novo.
+  const [perfilAberto, setPerfilAberto] = useState<string | null>(null);
+  // A busca da lista fica aqui: voltar do perfil mantém o que foi digitado.
+  const [buscaDaLista, setBuscaDaLista] = useState("");
   const [pagamentos, setPagamentos] = useState<ComissaoFechamento[]>([]);
 
   // Só a carga mais nova de cada busca mexe na tela (#927): os funcionários,
@@ -98,9 +104,12 @@ export function FuncionariosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lojaAtual?.id]);
 
+  // A aba Comissões e o perfil do funcionário (#1099) usam os mesmos dados.
+  const precisaComissoes = aba === "comissoes" || perfilAberto !== null;
+
   useEffect(() => {
     async function carregarComissoes() {
-      if (aba !== "comissoes" || !lojaAtual || comissoesNaTela) {
+      if (!precisaComissoes || !lojaAtual || comissoesNaTela) {
         // Sem busca nova: a que ainda anda (de outra loja, ou desta antes de
         // sair da aba) perde a vez. Senão, ir pra B e voltar pra A antes de a
         // B responder deixava a resposta da B por cima da A, e a aba presa em
@@ -112,6 +121,7 @@ export function FuncionariosPage() {
       const carga = cargaComissoes.comecar(lojaAtual.id);
       if (!carga) return;
       setCarregandoComissoes(true);
+      setErroComissoes(false);
       setErro(null);
       try {
         const [ordens, pecas, servicos, contasReceber] = await Promise.all([
@@ -127,6 +137,7 @@ export function FuncionariosPage() {
       } catch (err) {
         if (!carga.aindaEhAtual()) return;
         console.error("Erro ao carregar comissões:", err);
+        setErroComissoes(true);
         setErro(mensagemDeErro(err));
       } finally {
         if (carga.aindaEhAtual()) setCarregandoComissoes(false);
@@ -134,7 +145,35 @@ export function FuncionariosPage() {
     }
     carregarComissoes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aba, lojaAtual?.id]);
+  }, [precisaComissoes, lojaAtual?.id]);
+
+  const funcionarioDoPerfil = perfilAberto
+    ? funcionariosNaTela.find((f) => f.id === perfilAberto)
+    : undefined;
+
+  // O perfil aberto toma o lugar das abas (o cabeçalho dele é o da ficha).
+  if (funcionarioDoPerfil && lojaAtual && !carregando && aba === "cadastro") {
+    return (
+      <div className="space-y-6">
+        {erro && <Aviso tipo="perigo" role="alert">{erro}</Aviso>}
+        <PerfilDoFuncionario
+          funcionario={funcionarioDoPerfil}
+          funcionarios={funcionariosNaTela}
+          comissoes={comissoesNaTela}
+          estadoComissoes={
+            comissoesNaTela ? "pronto" : erroComissoes && !carregandoComissoes ? "erro" : "carregando"
+          }
+          pagamentos={pagamentosNaTela}
+          lojaId={lojaAtual.id}
+          nomeLoja={lojaAtual.nome ?? ""}
+          podeDesfazer={operador?.admin === true}
+          onVoltar={() => setPerfilAberto(null)}
+          onRecarregar={carregar}
+          onPagamentosMudaram={carregarPagamentos}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -171,6 +210,9 @@ export function FuncionariosPage() {
           <FuncionariosSection
             funcionarios={funcionariosNaTela}
             lojaId={lojaAtual.id}
+            aoAbrir={(f) => setPerfilAberto(f.id)}
+            busca={buscaDaLista}
+            aoBuscar={setBuscaDaLista}
             onRecarregar={carregar}
           />
         )
