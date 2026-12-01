@@ -5,18 +5,19 @@
  * nada do que existia some: o resto mora no "Mais ações", cada opção de baixar
  * dizendo o que baixa e pra quem.
  */
-import { fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderizar, screen } from "@/testes/tela";
+import { renderizar, screen, within } from "@/testes/tela";
 import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 
 const listarArquivos = vi.fn();
 const baixarArquivo = vi.fn();
+const excluirArquivo = vi.fn();
 vi.mock("@/lib/notasFiscais", () => ({
   baixarArquivo: (...a: unknown[]) => baixarArquivo(...a),
   baixarZipDoMes: vi.fn(),
   enviarArquivo: vi.fn(),
-  excluirArquivo: vi.fn(),
+  excluirArquivo: (...a: unknown[]) => excluirArquivo(...a),
   listarArquivos: (...a: unknown[]) => listarArquivos(...a),
   listarOrdensParaNotas: async () => [],
 }));
@@ -71,6 +72,8 @@ const DE_FORA_CANCELADA = nota("de-fora-cancelada", {
 beforeEach(() => {
   listarArquivos.mockReset();
   baixarArquivo.mockReset();
+  excluirArquivo.mockReset();
+  excluirArquivo.mockResolvedValue(undefined);
   listarArquivos.mockResolvedValue([AUTORIZADA, CANCELADA, DE_FORA, DE_FORA_CANCELADA]);
   // A lista carrega sozinha ao montar.
   renderizar(<ArquivosSection tipo="nfe" />);
@@ -133,5 +136,63 @@ describe("ArquivosSection — a linha da nota (visual novo, #990)", () => {
   it("o botão do mês diz que é o pacote do contador", async () => {
     await screen.findByText("Nº 2202");
     expect(screen.getByRole("button", { name: /Baixar os XML do mês, pro contador/ })).toBeInTheDocument();
+  });
+
+  it("'Excluir nota' pergunta na janela do programa, com o número, e não no confirm() do Windows", async () => {
+    const confirmDoWindows = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await screen.findByText("Nº 2202");
+    abrirMaisAcoes("autorizada");
+    fireEvent.mouseDown(screen.getByRole("menuitem", { name: "Excluir nota" }));
+
+    const pergunta = await screen.findByRole("dialog", { name: "Excluir a nota Nº 2202?" });
+    // A autorizada avisa que excluir não desfaz a nota lá fora.
+    expect(pergunta).toHaveTextContent(/continua valendo na SEFAZ/);
+    expect(excluirArquivo).not.toHaveBeenCalled();
+    fireEvent.click(within(pergunta).getByRole("button", { name: "Excluir nota" }));
+    await vi.waitFor(() => expect(excluirArquivo).toHaveBeenCalledWith(AUTORIZADA));
+    expect(confirmDoWindows).not.toHaveBeenCalled();
+    confirmDoWindows.mockRestore();
+  });
+
+  it("desistir na janela não exclui nada", async () => {
+    await screen.findByText("Nº 2202");
+    abrirMaisAcoes("cancelada");
+    fireEvent.mouseDown(screen.getByRole("menuitem", { name: "Excluir nota" }));
+    const pergunta = await screen.findByRole("dialog", { name: "Excluir a nota cancelada.xml?" });
+    fireEvent.click(within(pergunta).getByRole("button", { name: "Cancelar" }));
+    expect(excluirArquivo).not.toHaveBeenCalled();
+  });
+});
+
+describe("ArquivosSection — o mês e a busca (molde de lista, #1095)", () => {
+  const OUTUBRO = nota("de-outubro", { numero: "1990", competencia: "2026-10-01" });
+  const COM_CLIENTE = nota("da-maria", {
+    numero: "2210",
+    ordem_servico: { numero: 148, tipo: "os", cliente: { nome: "Maria Souza" } },
+  });
+
+  beforeEach(() => {
+    // Troca a tela montada no beforeEach de cima por uma com dois meses.
+    cleanup();
+    listarArquivos.mockResolvedValue([AUTORIZADA, COM_CLIENTE, OUTUBRO]);
+    renderizar(<ArquivosSection tipo="nfe" />);
+  });
+
+  it("abre no mês mais novo; 'Todos os meses' mostra todas", async () => {
+    expect(await screen.findByText("Nº 2202")).toBeInTheDocument();
+    expect(screen.queryByText("Nº 1990")).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Mês das notas" }), { target: { value: "todos" } });
+    expect(screen.getByText("Nº 1990")).toBeInTheDocument();
+  });
+
+  it("a busca olha todos os meses: pelo número, pelo cliente ou pela OS", async () => {
+    await screen.findByText("Nº 2202");
+    const campo = screen.getByRole("searchbox", { name: "Buscar nota, em todos os meses" });
+    fireEvent.change(campo, { target: { value: "1990" } });
+    expect(screen.getByText("Nº 1990")).toBeInTheDocument();
+    expect(screen.queryByText("Nº 2202")).toBeNull();
+    fireEvent.change(campo, { target: { value: "maria" } });
+    expect(screen.getByText("Nº 2210")).toBeInTheDocument();
+    expect(screen.queryByText("Nº 1990")).toBeNull();
   });
 });

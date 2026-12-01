@@ -441,12 +441,12 @@ export const CENAS = [
   // --------------------------------------------------------------- garantias
   { arquivo: "38-garantias", modulo: "Garantias", titulo: "Garantias em vigor",
     rota: "/garantias",
-    descricao: "Toda peça vendida com prazo de garantia aparece aqui, com o cliente, a placa e a data em que a garantia vence. Não é um cadastro à parte: sai da própria ordem de serviço, então nunca fica desatualizado." },
+    descricao: "Toda peça vendida com prazo de garantia aparece aqui, com a placa, o cliente e quando a garantia vence, contra hoje ('Vence em 5 dias'). A que vence primeiro fica em cima; amarelo é 'vence logo', vermelho é vencida, sempre com a palavra. Dá pra buscar por produto, cliente ou placa. Não é um cadastro à parte: sai da própria ordem de serviço, então nunca fica desatualizado." },
 
   // ----------------------------------------------------------- notas fiscais
   { arquivo: "39-notas-nfe", modulo: "Notas Fiscais", titulo: "Notas de produto (NFC-e)",
     rota: "/notas-fiscais",
-    descricao: "O arquivo de todas as notas de venda de peça, separadas por mês. As emitidas pelo próprio sistema entram aqui sozinhas; as antigas podem ser enviadas à mão. O botão do mês baixa todos os XMLs de uma vez, no formato que a contabilidade pede." },
+    descricao: "O arquivo de todas as notas de venda de peça, mês a mês: a lista abre no mês mais novo, e a busca acha a nota pelo número, pelo cliente ou pela OS em qualquer mês. As emitidas pelo próprio sistema entram aqui sozinhas; as antigas podem ser enviadas à mão. Os botões do mês baixam os XMLs (ou XML e PDF) de uma vez, no formato que a contabilidade pede." },
   // Desde a tarefa 12 do visual novo (#990), a linha mostra "Nota do cliente"
   // (era "Ver DANFE") e "Versão para o cliente" mora no "Mais ações".
   { arquivo: "39b-nota-do-cliente", modulo: "Notas Fiscais", titulo: "A nota do cliente",
@@ -455,7 +455,7 @@ export const CENAS = [
   { arquivo: "39c-versao-para-o-cliente", modulo: "Notas Fiscais", titulo: "Versão para o cliente (resumo do XML)",
     rota: "/notas-fiscais",
     passos: [
-      { seletor: 'tr:has-text("Autorizada") button[aria-haspopup="menu"]' },
+      { seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' },
       { clicar: "Versão para o cliente (resumo do XML)" },
     ],
     descricao: "Um resumo legível que o programa monta a partir do XML. É o que existe pra nota feita fora do programa, que não tem PDF guardado." },
@@ -470,8 +470,19 @@ export const CENAS = [
     // dentro do menu de três pontinhos (item TR-02.1) — por isso os 2 passos.
     rota: "/notas-fiscais",
     // "Cancelar nota" só existe na nota autorizada que o programa emitiu.
-    passos: [{ seletor: 'tr:has-text("Autorizada") button[aria-haspopup="menu"]' }, { clicar: "Cancelar nota" }],
-    descricao: "Cancela na SEFAZ ou na prefeitura uma nota que o sistema emitiu. Exige uma justificativa de no mínimo 15 caracteres, que é o que o órgão pede." },
+    passos: [{ seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' }, { clicar: "Cancelar nota" }],
+    descricao: "Cancela na SEFAZ ou na prefeitura uma nota que o sistema emitiu. Exige uma justificativa de no mínimo 15 caracteres, que é o que o órgão pede. A janela já diz qual nota: o número e o cliente." },
+  // "Cancelar nota" (#1095): a justificativa e, antes de ir lá fora, a janela
+  // de confirmar dizendo qual nota (o número e o cliente).
+  { arquivo: "42b-cancelar-nota-confirmar", modulo: "Notas Fiscais", titulo: "Cancelar uma nota: a última pergunta",
+    rota: "/notas-fiscais",
+    passos: [
+      { seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' },
+      { clicar: "Cancelar nota" },
+      { digitar: "Nota emitida com o valor errado", em: "textarea" },
+      { clicar: "Cancelar nota" },
+    ],
+    descricao: "Cancelar vale na SEFAZ ou na prefeitura e não tem volta. Primeiro a justificativa (pelo menos 15 letras); depois, uma última pergunta que diz qual nota vai ser cancelada, com o número e o cliente, e começa no 'Cancelar', pra um Enter sem pensar não cancelar nada." },
 
   // ------------------------------------------------------------ funcionários
   { arquivo: "43-funcionarios", modulo: "Funcionários", titulo: "Lista de funcionários",
