@@ -233,6 +233,9 @@ export const OBJETOS_NOVOS_DO_BANCO = [
   "origem_detalhe",
   // 0094 (atendimento e garantia dos serviços, #1033): tabela nova.
   "configuracoes_atendimento",
+  // 0095 (o fornecedor da conta a pagar, #1229): coluna de contas_pagar. Se
+  // alguém publicar sem rodar, salvar conta a pagar ou importar nota cai aqui.
+  "fornecedor_id",
 ] as const;
 
 /**

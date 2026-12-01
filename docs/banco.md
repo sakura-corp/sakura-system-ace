@@ -738,6 +738,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
+- `0095`: **a conta a pagar diz de qual fornecedor ela é** (tarefa #1229). Coluna opcional
+  `contas_pagar.fornecedor_id` (FK `contas_pagar_fornecedor_id_fkey` pra `fornecedores`, **`on delete
+  set null`**: apagar o fornecedor deixa a conta, sem ele). Luz e aluguel seguem sem fornecedor.
+  Índice `contas_pagar_fornecedor_pendentes_idx` em `(loja_id, fornecedor_id)` **só das pendentes**
+  (o perfil do fornecedor busca as pendentes da loja). **Nenhuma conta antiga é preenchida por SQL**
+  (adivinhar pela descrição erraria; Sofia, #1229). Nenhuma policy muda (segue a da `0061`); a
+  auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
+  **antes** da versão (o programa novo grava a coluna). Teste em
+  `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1019,7 +1028,8 @@ outro projeto Supabase do zero (ver seção 9).
 - **`contas_pagar`**: id, loja_id (FK lojas), descricao, valor, vencimento (date), categoria_id (FK
   categorias_caixa, opcional), recorrente (bool), status (`pendente`/`paga`), data_pagamento
   (opcional), caixa_movimento_id (FK, opcional — a Saída gerada ao marcar como paga), operador_id
-  (FK operadores), criado_em. Marcar como paga gera automaticamente uma Saída em
+  (FK operadores), fornecedor_id (FK fornecedores, opcional, `on delete set null`; desde a `0095`),
+  criado_em. Marcar como paga gera automaticamente uma Saída em
   `caixa_movimentos` e, se `recorrente`, cria a próxima ocorrência (mesmo valor, +1 mês) sozinha.
   **"Desfazer pagamento"** (`desfazerPagamento()` em `lib/contasPagar.ts`) volta a conta pra
   pendente e apaga a Saída que tinha sido gerada.

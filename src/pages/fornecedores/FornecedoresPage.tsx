@@ -4,7 +4,7 @@ import { Abas } from "@/components/Abas";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
-import { listarContasPagar } from "@/lib/contasPagar";
+import { listarContasPagarPendentes } from "@/lib/contasPagar";
 import { hojeLocal } from "@/lib/datas";
 import { listarDepositos } from "@/lib/depositos";
 import { mensagemDeErro } from "@/lib/errors";
@@ -30,7 +30,8 @@ export function FornecedoresPage() {
   // A Sugestão de compra lê saldo e saídas do estoque: só quem tem Estoque a vê
   // (a página já exige Fornecedores pela rota). Sem o módulo, a aba não existe.
   const podeSugestao = temPermissao(operador, "estoque");
-  // As contas a pagar do perfil ("quanto a loja deve"): sem o módulo, nem são buscadas.
+  // As contas a pagar do perfil ("quanto a loja deve"): só as pendentes, filtradas no banco
+  // (#1229). Sem o módulo, nem são buscadas.
   const podeContas = temPermissao(operador, "contas_pagar");
   // A Central do dia manda pra cá já na aba da sugestão.
   const abaPedida = (useLocation().state as { aba?: string } | null)?.aba;
@@ -70,7 +71,7 @@ export function FornecedoresPage() {
           listarPedidos(carga.lojaId),
           listarDepositos(carga.lojaId),
           podeContas
-            ? listarContasPagar(carga.lojaId).catch((err: unknown) => {
+            ? listarContasPagarPendentes(carga.lojaId).catch((err: unknown) => {
                 console.error("Erro ao carregar as contas a pagar do perfil:", err);
                 return null;
               })
