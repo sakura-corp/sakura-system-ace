@@ -28,8 +28,8 @@ const ALTURA = 768;
 // Os dias em que o Painel é medido com o relógio parado (#1250, explicado em
 // varrer()): o dia 2 tem o aviso do pacote da contabilidade; o dia 16, não.
 const PAINEL_EM_DIAS_FIXOS = [
-  ["dia 2, com o aviso da contabilidade", new Date("2026-11-02T10:00:00-03:00")],
-  ["dia 16, sem o aviso", new Date("2026-11-16T10:00:00-03:00")],
+  { rotulo: "dia 2, com o aviso da contabilidade", hora: new Date("2026-11-02T10:00:00-03:00"), comAviso: true },
+  { rotulo: "dia 16, sem o aviso", hora: new Date("2026-11-16T10:00:00-03:00"), comAviso: false },
 ];
 // Até quantas telas que falharam ganham a segunda chance (#911).
 const MAXIMO_PRA_REPETIR = 5;
@@ -99,23 +99,33 @@ async function varrer() {
   // sessão de mentira vence e cai no login.
   // Cada um tem a sua segunda chance aqui mesmo, e o que falhar duas vezes
   // entra nas falhas só depois da segunda chance geral, lá embaixo (lá ele
-  // seria repetido sem o relógio parado).
+  // seria repetido sem o relógio parado). Antes de medir, confere se o aviso
+  // está mesmo lá (ou não): se os dados de mentira ou a regra do aviso
+  // mudarem, a medida do "dia 2" passaria verde sem ter medido o aviso.
+  // Com falha em massa, não roda: só atrasaria um resultado que já é vermelho.
   const falhasDoPainel = [];
-  for (const [rotulo, hora] of PAINEL_EM_DIAS_FIXOS) {
-    let erro;
-    for (let tentativa = 1; tentativa <= 2; tentativa++) {
-      const extra = await percorrerTelas(
-        (cena, pagina) => aoChegar({ ...cena, titulo: `${cena.titulo} (${rotulo})` }, pagina),
-        (cena) => cena.arquivo === "04-inicio",
-        { menu: MENU, horaFixa: hora },
-      );
-      erro = extra.falhas[0]?.[1];
-      if (!erro) {
-        feitas.push(...extra.feitas);
-        break;
+  const painelMedidoEm = [];
+  if (primeira.falhas.length <= MAXIMO_PRA_REPETIR) {
+    for (const { rotulo, hora, comAviso } of PAINEL_EM_DIAS_FIXOS) {
+      let erro;
+      for (let tentativa = 1; tentativa <= 2; tentativa++) {
+        const extra = await percorrerTelas(
+          async (cena, pagina) => {
+            const botoes = await pagina.getByRole("button", { name: "Gerar o pacote" }).count();
+            if ((botoes > 0) !== comAviso) {
+              throw new Error(`o aviso da contabilidade ${comAviso ? "não apareceu" : "apareceu"} no Painel`);
+            }
+            await aoChegar({ ...cena, titulo: `${cena.titulo} (${rotulo})` }, pagina);
+          },
+          (cena) => cena.arquivo === "04-inicio",
+          { menu: MENU, horaFixa: hora },
+        );
+        erro = extra.falhas[0]?.[1];
+        if (!erro) break;
       }
+      if (erro) falhasDoPainel.push([`04-inicio (${rotulo})`, erro]);
+      else painelMedidoEm.push(rotulo);
     }
-    if (erro) falhasDoPainel.push([`04-inicio (${rotulo})`, erro]);
   }
 
   // Uma segunda chance pras cenas que falharam, num navegador novo (#911),
@@ -164,6 +174,7 @@ async function varrer() {
   }
 
   console.log(`\n${feitas.length} telas percorridas, cada uma em ${LARGURAS.join(", ")} de largura.`);
+  if (painelMedidoEm.length) console.log(`Painel de início medido também com o relógio parado: ${painelMedidoEm.join("; ")}.`);
   // Tela que só passou na segunda chance aparece no resumo: se a mesma tela
   // tropeça em toda rodada, isso é sinal de tela instável, não de máquina lenta.
   for (const [arquivo, erro] of recuperadas) {
