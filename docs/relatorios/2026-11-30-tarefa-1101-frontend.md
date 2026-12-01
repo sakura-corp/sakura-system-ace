@@ -80,7 +80,7 @@
 
 ## O que depende de alguém
 **Pontos pra Sofia decidir** (a revisão levantou; não mudei nada sem ela):
-1. **De manhã o cartão diz "−100% abaixo de uma terça comum"**, em vermelho, até sair a 1ª OS. Ele compara o dia pela metade com dias inteiros, então fica "abaixo" até a tarde. É o que a issue pede. Uma comparação mais justa seria com a média até a mesma hora, sem migration (a hora já está na OS).
+1. ~~De manhã o cartão diz "−100%"~~: **resolvido em 01/12** (decisão da Sofia, opção A, abaixo).
 2. **Quem tem só o módulo OS passa a ver o vendido do dia da loja.** Os outros cartões de dinheiro pedem Caixa ou Relações. Se ela quiser, o cartão passa a pedir OS e também Caixa ou Relações.
 3. **O cartão não se atualiza sozinho**: um PC parado no Início desde cedo mostra o "até agora" de quando a tela abriu.
 4. **O número do cartão de destaque (34 px) é menor que o "3" da Central do dia (54 px).** O critério "o número que decide é o maior" fica em dúvida: conferir na foto.
@@ -92,6 +92,17 @@
 - conferir que o "Resumo pro dono" sumiu do Início.
 
 **Depois de publicar**: na loja, conferir num sábado se o "Hoje até agora" bate com o vendido no caixa.
+
+## Devolvido em 01/12 (a segunda volta)
+- **O que a Sofia pediu**: comparar só até a mesma hora (opção A), trazer a `main` (#1249 e #1255), acertar a junção no teste de permissão do Início, tirar do rascunho e deixar o CI verde.
+- **O que eu fiz** (sessão mãe, sem ajudante: a mudança era pequena e o plano já veio pronto na decisão):
+  - `hojeAteAgora(ordens, agora)` agora corta cada semana anterior no mesmo horário local; "dia aberto" continua sendo o que vendeu no dia inteiro.
+  - Média zero até a hora vira a frase "Até esta hora, … ainda não tinha vendido", sem porcentagem.
+- **Testei e vi reprovar**:
+  - os 4 testes da decisão e 1 de tela reprovaram antes;
+  - quebrei a conta de 3 jeitos (sem o corte, dia aberto pelo valor até a hora, corte à meia-noite) e os testes pegaram todos.
+- **Passou**: `test:fusos` com 3.933 testes nos dois fusos, `typecheck` e `lint` (0 erros).
+- **Desfeito**: um conserto meu da largura da Central do dia em 1024. A `main` já tinha o dela (#1255).
 
 ## Onde parou
 Terminei.
