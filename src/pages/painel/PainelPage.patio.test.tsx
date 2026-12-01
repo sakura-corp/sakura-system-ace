@@ -128,6 +128,15 @@ describe("colunasDoPatio", () => {
     expect(colunas.prontos.map((o) => o.id)).toEqual([pronta.id]);
   });
 
+  it("OS sem veículo não é carro no pátio (fica de fora das duas colunas)", () => {
+    const comCarro = os({ status: "em_andamento" });
+    const semCarro = os({ status: "em_andamento", veiculo_id: null, veiculo: null } as never);
+    const prontaSemCarro = os({ status: "concluida", veiculo_id: null, veiculo: null } as never);
+    const colunas = colunasDoPatio([comCarro, semCarro, prontaSemCarro]);
+    expect(colunas.emServico.map((o) => o.id)).toEqual([comCarro.id]);
+    expect(colunas.prontos).toEqual([]);
+  });
+
   it("o mais antigo vem primeiro, em cada coluna", () => {
     const novo = os({ data_abertura: "2026-11-20T10:00:00Z" });
     const velho = os({ data_abertura: "2026-11-10T10:00:00Z" });
@@ -301,6 +310,25 @@ describe("PainelPage: Hoje até agora", () => {
     expect(texto).not.toContain("R$ 0,00");
     expect(texto).not.toContain("Ainda sem semanas");
     expect(texto).toContain("Não deu pra carregar");
+  });
+
+  it("o dia virou com a tela aberta: no próximo render o cartão já é do dia novo", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 1, 23, 50));
+      listarOrdens.mockResolvedValue([os({ valor: 300, data_abertura: new Date(2026, 11, 1, 9, 0).toISOString() })]);
+      montar();
+      const c = await cartao();
+      expect((c.textContent ?? "").replace(/\u00a0/g, " ")).toContain("R$ 300,00");
+      // Passou da meia-noite; qualquer coisa que redesenhe a tela (trocar o mês).
+      vi.setSystemTime(new Date(2026, 11, 2, 0, 10));
+      await userEvent.click(screen.getByRole("button", { name: "Próximo mês" }));
+      await waitFor(() =>
+        expect((c.textContent ?? "").replace(/\u00a0/g, " ")).not.toContain("R$ 300,00"),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sem o módulo OS: o cartão não aparece", async () => {

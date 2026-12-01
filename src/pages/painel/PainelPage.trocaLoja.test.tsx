@@ -66,7 +66,9 @@ function ordem(id: string, nome: string) {
     id,
     numero: 1,
     cliente_id: "c1",
-    veiculo_id: null,
+    // Com carro: OS sem veículo não aparece no pátio (#1101).
+    veiculo_id: `v-${id}`,
+    veiculo: { placa: "AAA1A00", tipo: "carro" },
     data_abertura: `${hojeLocal()}T15:00:00.000Z`,
     status: "em_andamento",
     cliente: { nome },

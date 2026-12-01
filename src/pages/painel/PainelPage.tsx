@@ -263,8 +263,15 @@ export function PainelPage() {
   // A conta vive em `schemas/painelInicio.ts`; aqui só se mostra. Só existe
   // pra quem tem o módulo OS (sem ele `ordens` vem vazio e o cartão some).
   // O "agora" é o momento em que as OS chegaram: a comparação vai até este
-  // mesmo horário nas semanas anteriores (decisão da Sofia, 01/12).
-  const hojeAteAgoraDaLoja = useMemo(() => hojeAteAgora(ordens, new Date()), [ordens]);
+  // mesmo horário nas semanas anteriores (decisão da Sofia, 01/12). O
+  // `chaveDeHoje` refaz a conta quando o dia vira com a tela aberta: sem ele, o
+  // cartão seguiria mostrando o "hoje" de ontem enquanto o resto já é o dia novo.
+  const hojeAteAgoraDaLoja = useMemo(
+    () => hojeAteAgora(ordens, new Date()),
+    // O `chaveDeHoje` não entra na conta, só diz quando refazê-la (o dia virou).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ordens, chaveDeHoje],
+  );
 
   // Os eventos cobrem TODA a grade visível (42 dias), não só o mês corrente:
   // é isso que faz uma conta que vence dia 1º já aparecer no dia 31, no
@@ -439,13 +446,15 @@ export interface ColunasDoPatio {
 /**
  * Separa os carros do pátio nas duas colunas. "Em serviço" é a OS em andamento;
  * "Pronto pra retirar" é a concluída e não faturada (a mesma regra do
- * `carro_pronto` da Central do dia). Venda de balcão não tem carro no pátio, e
- * a faturada já foi embora. O mais antigo vem primeiro: é o que está esperando
+ * `carro_pronto` da Central do dia). Venda de balcão e OS sem veículo não têm
+ * carro no pátio, e a faturada já foi embora. O mais antigo vem primeiro: é o que está esperando
  * há mais tempo.
  */
 export function colunasDoPatio(ordens: readonly OrdemServico[]): ColunasDoPatio {
   const doPatio = ordens
-    .filter((o) => o.tipo !== "venda_balcao")
+    // Sem veículo não há carro no pátio (o bloco antigo "Veículos no pátio" já
+    // tirava): sem isto, um serviço avulso aparecia como um carro "—".
+    .filter((o) => o.tipo !== "venda_balcao" && !!o.veiculo)
     .sort((a, b) => (a.data_abertura < b.data_abertura ? -1 : 1));
   return {
     emServico: doPatio.filter((o) => o.status === "em_andamento"),
