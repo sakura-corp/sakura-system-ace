@@ -3,7 +3,7 @@
 - **Tarefa**: #1099, perfil do funcionário e a comissão como uma conta de 3 linhas (leva 8, trilha C)
 - **Chefe**: frontend
 - **Data**: 2026-12-01
-- **PR**: PR_AQUI
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1263
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
