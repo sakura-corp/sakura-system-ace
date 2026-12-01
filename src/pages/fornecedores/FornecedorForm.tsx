@@ -1,38 +1,37 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Botao } from "@/components/Botao";
-import { BotaoVoltar } from "@/components/BotaoVoltar";
-import { AvisoDeErro } from "@/components/Aviso";
+import { CampoDoMolde } from "@/components/molde/CampoDoMolde";
+import { MoldeFormulario, SecaoDoFormulario } from "@/components/molde/MoldeFormulario";
 import { mensagemDeErro } from "@/lib/errors";
 import { buscarEnderecoPorCep } from "@/lib/viaCep";
 import {
   fornecedorFormSchema,
   paraNovoFornecedor,
+  type DadosDoFornecedor,
   paraValoresFormulario,
   type FornecedorFormValues,
 } from "@/schemas/fornecedor";
-import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
+import type { Fornecedor } from "@/types/fornecedor";
 
 interface FornecedorFormProps {
   fornecedorExistente?: Fornecedor;
-  onSalvar: (fornecedor: NovoFornecedor) => Promise<void>;
+  onSalvar: (fornecedor: DadosDoFornecedor) => Promise<void>;
   onCancelar: () => void;
 }
 
-const inputClasse = "sakura-campo";
-
-export function FornecedorForm({
-  fornecedorExistente,
-  onSalvar,
-  onCancelar,
-}: FornecedorFormProps) {
-  const [erro, setErro] = useState<string | null>(null);
+/**
+ * O cadastro do fornecedor, em janela (molde de formulário da leva 8, #1098):
+ * abre por cima da lista ou do perfil, sem empurrar a tela. Duas partes, na
+ * ordem da conversa: quem é e como falar com ele, depois o endereço.
+ */
+export function FornecedorForm({ fornecedorExistente, onSalvar, onCancelar }: FornecedorFormProps) {
+  const [erro, setErro] = useState<string | undefined>();
   const {
     register,
     setValue,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<FornecedorFormValues>({
     resolver: zodResolver(fornecedorFormSchema),
     defaultValues: paraValoresFormulario(fornecedorExistente),
@@ -50,7 +49,7 @@ export function FornecedorForm({
   }
 
   async function aoSubmeter(valores: FornecedorFormValues) {
-    setErro(null);
+    setErro(undefined);
     try {
       await onSalvar(paraNovoFornecedor(valores));
     } catch (err) {
@@ -60,103 +59,71 @@ export function FornecedorForm({
   }
 
   return (
-    <form onSubmit={handleSubmit(aoSubmeter)} className="space-y-6 sakura-card p-6">
-      <div className="flex items-center gap-3">
-        <BotaoVoltar onClick={onCancelar} />
-        <h2 className="font-titulo text-subtitulo font-semibold text-texto">
-          {fornecedorExistente ? "Editar fornecedor" : "Novo fornecedor"}
-        </h2>
-      </div>
+    <MoldeFormulario
+      em="janela"
+      largura="3xl"
+      titulo={fornecedorExistente ? "Editar fornecedor" : "Novo fornecedor"}
+      rotuloDoEnviar={fornecedorExistente ? "Salvar alterações" : "Salvar fornecedor"}
+      aoEnviar={handleSubmit(aoSubmeter)}
+      aoCancelar={onCancelar}
+      erro={erro}
+    >
+      <SecaoDoFormulario titulo="Dados do fornecedor">
+        <CampoDoMolde rotulo="Nome / Razão social" obrigatorio largura="inteira" erro={errors.nome?.message}>
+          {(campo) => <input {...campo} type="text" {...register("nome")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="CNPJ">
+          {(campo) => <input {...campo} type="text" {...register("cnpj")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="Telefone">
+          {(campo) => <input {...campo} type="text" {...register("telefone")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="E-mail" largura="inteira" erro={errors.email?.message}>
+          {(campo) => <input {...campo} type="email" {...register("email")} />}
+        </CampoDoMolde>
+      </SecaoDoFormulario>
 
-      {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
-
-      <section>
-        <h3 className="mb-3 font-titulo text-corpo font-semibold text-texto">Dados do fornecedor</h3>
-        <div className="grid grid-cols-2 gap-4">
-          <label className="sakura-rotulo">
-            <span>Nome / Razão social <span className="text-perigo">*</span></span>
+      <SecaoDoFormulario titulo="Endereço">
+        <CampoDoMolde rotulo="CEP" ajuda="Ao sair do campo, a rua, o bairro e a cidade vêm sozinhos.">
+          {(campo) => (
             <input
-              type="text"
-              {...register("nome")}
-              aria-invalid={errors.nome ? true : undefined}
-              className={inputClasse}
-            />
-            {errors.nome && <span className="text-rotulo text-perigo">{errors.nome.message}</span>}
-          </label>
-          <label className="sakura-rotulo">
-            CNPJ
-            <input type="text" {...register("cnpj")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            Telefone
-            <input type="text" {...register("telefone")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            E-mail
-            <input type="email" {...register("email")} className={inputClasse} />
-          </label>
-        </div>
-      </section>
-
-      <section>
-        <h3 className="mb-3 font-titulo text-corpo font-semibold text-texto">Endereço</h3>
-        <div className="grid grid-cols-3 gap-4">
-          <label className="sakura-rotulo">
-            CEP
-            <input
+              {...campo}
               type="text"
               {...cepField}
               onBlur={(e) => {
                 cepField.onBlur(e);
-                aoSairDoCep(e.target.value);
+                void aoSairDoCep(e.target.value);
               }}
-              className={inputClasse}
             />
-          </label>
-          <label className="sakura-rotulo">
-            Rua
-            <input type="text" {...register("rua")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            Número
-            <input type="text" {...register("numero")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            Bairro
-            <input type="text" {...register("bairro")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            Cidade
-            <input type="text" {...register("cidade")} className={inputClasse} />
-          </label>
-          <label className="sakura-rotulo">
-            UF
+          )}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="Rua">
+          {(campo) => <input {...campo} type="text" {...register("rua")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="Número">
+          {(campo) => <input {...campo} type="text" {...register("numero")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="Bairro">
+          {(campo) => <input {...campo} type="text" {...register("bairro")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="Cidade">
+          {(campo) => <input {...campo} type="text" {...register("cidade")} />}
+        </CampoDoMolde>
+        <CampoDoMolde rotulo="UF">
+          {(campo) => (
             <input
+              {...campo}
               type="text"
               maxLength={2}
               {...ufField}
               onChange={(e) => {
                 e.target.value = e.target.value.toUpperCase();
-                ufField.onChange(e);
+                void ufField.onChange(e);
               }}
-              className={inputClasse}
             />
-          </label>
-        </div>
-      </section>
-
-      <div className="flex justify-end gap-3">
-        <Botao variante="fantasma" onClick={onCancelar}>
-          Cancelar
-        </Botao>
-        <Botao type="submit" variante="principal" ocupado={isSubmitting}>
-          {isSubmitting
-            ? "Salvando..."
-            : fornecedorExistente
-              ? "Salvar alterações"
-              : "Salvar fornecedor"}
-        </Botao>
-      </div>
-    </form>
+          )}
+        </CampoDoMolde>
+      </SecaoDoFormulario>
+    </MoldeFormulario>
   );
 }

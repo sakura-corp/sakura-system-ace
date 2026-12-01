@@ -1,0 +1,83 @@
+// Teste da #1234: F5 e Ctrl+R de verdade (teclas do Windows, SendKeys) no
+// programa montado. O CDP só lê o estado e navega; as teclas vêm do sistema.
+// Uso: node testar.mjs <qualquer> <pasta-do-projeto> [demo|logado] [pasta-das-fotos]
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const [, , , projeto, modo = "logado", fotos = ""] = process.argv;
+const aqui = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(path.join(projeto, "package.json"));
+const { chromium } = require("playwright");
+
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function teclaDoWindows(teclas) {
+  const ps1 = path.join(aqui, "tecla.ps1");
+  return execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, teclas]).toString().trim();
+}
+
+const navegador = await chromium.connectOverCDP("http://127.0.0.1:9333");
+const pagina = navegador.contexts()[0].pages().find((p) => !p.url().startsWith("devtools"));
+
+if (modo === "demo" && !(await pagina.evaluate(() => sessionStorage.getItem("sakura_modo_demonstracao")))) {
+  const campo = pagina.locator("input").first();
+  await campo.fill("demo");
+  await campo.press("Enter");
+  await esperar(4000);
+}
+
+const telas = [
+  ["Início", "#/"],
+  ["Caixa", "#/caixa"],
+  ["OS", null], // abre a primeira OS da lista
+];
+
+const resultados = [];
+for (const [nome, endereco] of telas) {
+  if (endereco) {
+    await pagina.evaluate((h) => (window.location.hash = h), endereco);
+  } else {
+    await pagina.evaluate(() => (window.location.hash = "#/ordens-servico"));
+    await esperar(2500);
+    await pagina.getByText(/^OS \d+/).first().click();
+  }
+  await esperar(3000);
+  for (const [rotulo, teclas] of [["F5", "{F5}"], ["Ctrl+R", "^r"], ["Ctrl+Shift+R", "^+r"]]) {
+    await pagina.evaluate(() => {
+      window.__marca1234 = "viva";
+      window.__teclas1234 = [];
+      if (!window.__ouvinte1234) {
+        window.__ouvinte1234 = true;
+        window.addEventListener(
+          "keydown",
+          (e) => window.__teclas1234?.push((e.ctrlKey ? "Ctrl+" : "") + (e.shiftKey ? "Shift+" : "") + e.key),
+          true,
+        );
+      }
+    });
+    const urlAntes = pagina.url().split("#")[1];
+    const focou = teclaDoWindows(teclas);
+    await esperar(3500);
+    const marca = await pagina.evaluate(() => window.__marca1234 ?? null);
+    const recebidas = await pagina.evaluate(() => (window.__teclas1234 ?? ["(página nova)"]).join(" "));
+    const corpo = await pagina.innerText("body");
+    const linha = {
+      tela: nome,
+      tecla: rotulo,
+      janelaNaFrente: focou,
+      paginaRecebeu: recebidas,
+      recarregou: marca !== "viva",
+      telaDeEntrar: /senha/i.test(corpo) && /entrar/i.test(corpo),
+      urlAntes,
+      urlDepois: pagina.url().split("#")[1],
+    };
+    resultados.push(linha);
+    console.log(JSON.stringify(linha));
+  }
+  if (fotos) await pagina.screenshot({ path: path.join(fotos, `${modo}-${nome}.png`) });
+}
+fs.writeFileSync(path.join(aqui, `resultado-${modo}.json`), JSON.stringify(resultados, null, 2));
+process.exit(0);

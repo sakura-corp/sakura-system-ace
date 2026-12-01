@@ -170,6 +170,41 @@ describe("acharPecasParecidas", () => {
     expect(r[0]?.motivo).toBe("nome");
   });
 
+  // #1240: jeitos de escrever o lado que a lista não conhecia.
+  it.each([
+    ["L.E", "L.D"],
+    ["L/E", "L/D"],
+    ["l. e.", "l. d."],
+    ["ESQ", "LD"],
+    ["esq.", "direito"],
+    ["lado esq", "lado direito"],
+  ])("'%s' x '%s' NÃO é parecido pelo nome: lado diferente", (esquerdo, direito) => {
+    const r = acharPecasParecidas(peca({ descricao: `Amortecedor dianteiro ${esquerdo}` }), [
+      peca({ id: "d", descricao: `Amortecedor dianteiro ${direito}` }),
+    ]);
+    expect(r).toEqual([]);
+  });
+
+  it.each([
+    ["L.E", "LE"],
+    ["ESQ", "esquerdo"],
+    ["L/D", "LD"],
+  ])("'%s' x '%s' é o mesmo lado: continua parecido", (um, outro) => {
+    const r = acharPecasParecidas(peca({ descricao: `Amortecedor dianteiro ${um}` }), [
+      peca({ id: "x", descricao: `Amortecedor dianteiro ${outro}` }),
+    ]);
+    expect(r[0]?.motivo).toBe("nome");
+  });
+
+  // Revisão da #1240: "dir" em autopeça é quase sempre DIREÇÃO ("Terminal dir").
+  // Se contasse como lado direito, "Terminal dir LE" viraria "os dois lados".
+  it("'dir' (direção) não é lado: 'Terminal dir LE' x 'Terminal dir LD' continua separado", () => {
+    const r = acharPecasParecidas(peca({ descricao: "Terminal dir LE" }), [
+      peca({ id: "d", descricao: "Terminal dir LD" }),
+    ]);
+    expect(r).toEqual([]);
+  });
+
   it("lado diferente com o mesmo código continua avisando pelo código", () => {
     const r = acharPecasParecidas(peca({ descricao: "Amortecedor dianteiro LE", codigo_interno: "AM-1" }), [
       peca({ id: "ld", descricao: "Amortecedor dianteiro LD", codigo_interno: "am-1" }),

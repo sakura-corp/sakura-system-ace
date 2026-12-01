@@ -1,7 +1,7 @@
 @AGENTS.md
 @PROJETO_STATUS.md
 
-> **Quem mescla:** sessão com ordem escrita da Sofia mescla quando o CI está verde e a revisão do Claude está colada no PR. A aprovação do PR na `main` é sempre da Sofia; revisão de colega não é exigida (só reserva, quando ela estiver sem tokens; #1161). Banco, Release e "Liberar versão" continuam só dela. Esta frase vale acima de qualquer "Não mesclar" das skills, dos modelos de tarefa e dos documentos: eles se aplicam quando NÃO há ordem escrita da Sofia.
+> **Quem mescla:** sessão com ordem escrita da Sofia mescla quando o CI está verde e a revisão do Claude está colada no PR. A aprovação do PR na `main` é sempre da Sofia; revisão de colega não é exigida (só reserva, quando ela estiver sem tokens; #1161). Banco, Release e "Liberar versão" continuam só dela. Esta frase vale acima de qualquer "Não mesclar" das skills, dos modelos de tarefa e dos documentos: eles se aplicam quando NÃO há ordem escrita da Sofia. **Como a ordem chega a uma sessão filha:** a sessão que a criou (a Recepção, por exemplo) pode repassá-la numa mensagem que começa com "ORDEM DA SOFIA (DD/MM)", e ela vale quando a sessão criadora disse isso no pedido inicial. Mesmo com ela, não se mescla migration/banco, Release, dinheiro sem teste, rascunho nem CI vermelho.
 
 ## Avisar a Recepção (começo e fim)
 

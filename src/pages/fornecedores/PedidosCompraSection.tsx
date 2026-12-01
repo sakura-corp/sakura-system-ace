@@ -1,11 +1,13 @@
-import { CircleX, FileUp } from "lucide-react";
+import { CircleX, FileUp, PackageCheck, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Botao } from "@/components/Botao";
-import { BotaoWhatsapp } from "@/components/BotaoWhatsapp";
-import { Selo, type TipoDeSelo } from "@/components/Selo";
+import { Selo } from "@/components/Selo";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
+import { Modal } from "@/components/Modal";
 import { useAuth } from "@/contexts/AuthContext";
 import { mensagemDeErro } from "@/lib/errors";
 import { diaBrasileiro } from "@/lib/datas";
+import { abrirConversaWhatsapp } from "@/lib/whatsapp";
 import {
   listarModelosWhatsapp,
   registrarMensagemAberta,
@@ -18,12 +20,12 @@ import type { Deposito } from "@/types/deposito";
 import type { Fornecedor } from "@/types/fornecedor";
 import type { NovoItemPedidoCompra, NovoPedidoCompra, PedidoCompra } from "@/types/pedidoCompra";
 import { nomePedido, STATUS_PEDIDO_LABEL, totalPedido } from "@/types/pedidoCompra";
-import type { StatusPedidoCompra } from "@/types/pedidoCompra";
 import type { PecaJanela } from "@/types/peca";
 import { temPermissao } from "@/types/operador";
 import { ImportarNotaFiscalXmlModal } from "./ImportarNotaFiscalXmlModal";
 import { PedidoCompraForm } from "./PedidoCompraForm";
 import { ReceberPedidoModal } from "./ReceberPedidoModal";
+import { SELO_DO_PEDIDO } from "./seloDoPedido";
 import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 
@@ -36,16 +38,6 @@ interface PedidosCompraSectionProps {
   operadorId: string | null;
   onRecarregar: () => Promise<void>;
 }
-
-// Cor, ícone e palavra (regra 4 do visual novo): "pendente" e "parcial" ainda
-// pedem uma ação (receber o que falta), então não são verdes. O "parcial" é
-// azul, "em andamento", pra não parecer igual ao "pendente".
-const SELO_DO_PEDIDO: Record<StatusPedidoCompra, { tipo: TipoDeSelo; cancelado?: true }> = {
-  pendente: { tipo: "atencao" },
-  parcial: { tipo: "info" },
-  recebido: { tipo: "ok" },
-  cancelado: { tipo: "neutro", cancelado: true },
-};
 
 function formatarMoeda(valor: number): string {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -64,6 +56,9 @@ export function PedidosCompraSection({
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [mostrarImportarXml, setMostrarImportarXml] = useState(false);
   const [pedidoRecebendo, setPedidoRecebendo] = useState<PedidoCompra | null>(null);
+  // "Qual pedido chegou?": a janela de escolha do "Receber" do topo, quando há mais de um aberto.
+  const [escolhendo, setEscolhendo] = useState(false);
+  const { confirmar, janela } = useConfirmar();
   const { lojaAtual, operador } = useAuth();
   const [modelosWhatsapp, setModelosWhatsapp] = useState<Record<string, string>>({});
 
@@ -114,8 +109,45 @@ export function PedidosCompraSection({
     await onRecarregar();
   }
 
+  const pedidosAbertos = pedidos.filter((p) => p.status === "pendente" || p.status === "parcial");
+
+  // O "Receber" do topo: com um pedido só esperando, vai direto nele; com
+  // vários, a pessoa diz qual chegou.
+  function handleReceberDoTopo() {
+    if (pedidosAbertos.length === 1) setPedidoRecebendo(pedidosAbertos[0]);
+    else if (pedidosAbertos.length > 1) setEscolhendo(true);
+  }
+
+  function telefoneDoFornecedor(pedido: PedidoCompra): string | null {
+    return fornecedores.find((f) => f.id === pedido.fornecedor_id)?.telefone || null;
+  }
+
+  // Mandar o pedido pro fornecedor é o gesto seguinte a criá-lo (antes era
+  // copiado item por item na mão). Fica no "⋯": na linha, só o "Receber"
+  // (revisão do #1228: 1 ação na linha, e em 1024 a tabela rolava de lado).
+  // Faz o mesmo que o `BotaoWhatsapp`: abre a conversa e, se abriu, registra.
+  async function handleEnviarWhatsapp(pedido: PedidoCompra) {
+    const telefone = telefoneDoFornecedor(pedido);
+    setErro(null);
+    try {
+      await abrirConversaWhatsapp(telefone, textoDoPedido(pedido));
+      registrarMensagemAberta(lojaId, "pedido_compra", pedido.id, telefone, operadorId);
+    } catch (err) {
+      console.error("Erro ao abrir o WhatsApp:", err);
+      setErro(mensagemDeErro(err));
+    }
+  }
+
   async function handleCancelar(pedido: PedidoCompra) {
-    if (!confirm(`Cancelar ${nomePedido(pedido.numero)}? Isso não pode ser desfeito.`)) return;
+    const sim = await confirmar({
+      // "Cancelar o Pedido 3?" (antes saía "Cancelar o pedido Pedido 3?", visto no teste no PC).
+      acao: "Cancelar o",
+      item: nomePedido(pedido.numero),
+      explicacao: "Isso não pode ser desfeito: o pedido deixa de esperar a chegada.",
+      botao: "Cancelar pedido",
+    });
+    if (!sim) return;
+    setErro(null);
     try {
       await cancelarPedido(pedido.id);
       await onRecarregar();
@@ -127,19 +159,64 @@ export function PedidosCompraSection({
 
   return (
     <div className="space-y-6">
+      {janela}
       {!mostrarFormulario && !mostrarImportarXml && (
-        <div className="flex justify-end gap-3">
+        // O próximo passo (Receber) é o único laranja e fica à esquerda, onde
+        // o olho começa; Importar XML e Novo pedido ficam ao lado, sem laranja.
+        <div className="flex flex-wrap items-center gap-3">
+          <Botao
+            variante="principal"
+            tamanho="grande"
+            icone={<PackageCheck />}
+            onClick={handleReceberDoTopo}
+            disabled={pedidosAbertos.length === 0}
+            title={pedidosAbertos.length === 0 ? "Nenhum pedido esperando" : undefined}
+          >
+            Receber
+          </Botao>
           <Botao icone={<FileUp />} onClick={() => setMostrarImportarXml(true)}>
             Importar XML de nota fiscal
           </Botao>
           <Botao
-            variante="principal"
+            icone={<Plus />}
             onClick={() => setMostrarFormulario(true)}
             disabled={fornecedores.length === 0 || pecas.length === 0}
           >
-            + Novo pedido
+            Novo pedido
           </Botao>
+          {pedidosAbertos.length === 0 && (
+            <span className="text-rotulo text-texto-2">Nenhum pedido esperando chegar.</span>
+          )}
         </div>
+      )}
+
+      {escolhendo && (
+        <Modal titulo="Qual pedido chegou?" descricao="Escolha o pedido pra dar entrada no estoque." onFechar={() => setEscolhendo(false)}>
+          <ul className="flex flex-col gap-2">
+            {pedidosAbertos.map((pedido) => (
+              <li key={pedido.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscolhendo(false);
+                    setPedidoRecebendo(pedido);
+                  }}
+                  className="flex min-h-12 w-full min-w-0 items-center justify-between gap-4 rounded-lg border border-linha-forte px-4 py-2 text-left transition-colors hover:bg-passar motion-reduce:transition-none"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-corpo font-medium text-texto">
+                      {nomePedido(pedido.numero)} — {pedido.fornecedor?.nome ?? "fornecedor"}
+                    </span>
+                    <span className="block text-rotulo text-texto-2">{diaBrasileiro(pedido.data_pedido)}</span>
+                  </span>
+                  <span className="shrink-0 text-corpo font-medium tabular-nums text-texto">
+                    {formatarMoeda(totalPedido(pedido.itens ?? []))}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
       )}
 
       {mostrarImportarXml && (
@@ -184,14 +261,12 @@ export function PedidosCompraSection({
           <table className="sakura-tabela">
             <thead>
               <tr>
-                <th>Nº</th>
+                {/* Número e data numa coluna só: separados, em 1024 a tabela
+                    rolava de lado e escondia o "⋯" (revisão do #1228). */}
+                <th>Pedido</th>
                 <th>Fornecedor</th>
-                <th>Data</th>
                 <th className="text-right">Total</th>
                 <th>Status</th>
-                <th className="relative">
-                  <span className="sr-only">Avisar o fornecedor</span>
-                </th>
                 <th className="relative">
                   <span className="sr-only">Ações</span>
                 </th>
@@ -203,11 +278,13 @@ export function PedidosCompraSection({
                 const aberto = pedido.status === "pendente" || pedido.status === "parcial";
                 return (
                   <tr key={pedido.id}>
-                    <td className="whitespace-nowrap font-medium">{nomePedido(pedido.numero)}</td>
-                    <td>{pedido.fornecedor?.nome ?? "—"}</td>
-                    <td className="whitespace-nowrap text-texto-2">
-                      {diaBrasileiro(pedido.data_pedido)}
+                    <td className="whitespace-nowrap">
+                      <span className="block font-medium">{nomePedido(pedido.numero)}</span>
+                      <span className="block text-rotulo text-texto-2 tabular-nums">
+                        {diaBrasileiro(pedido.data_pedido)}
+                      </span>
                     </td>
+                    <td>{pedido.fornecedor?.nome ?? "—"}</td>
                     <td className="whitespace-nowrap text-right">
                       {formatarMoeda(totalPedido(pedido.itens ?? []))}
                     </td>
@@ -219,39 +296,14 @@ export function PedidosCompraSection({
                       />
                     </td>
                     <td>
-                      {/* Mandar o pedido pro fornecedor é o gesto seguinte a
-                          criá-lo, e hoje era feito copiando item por item na
-                          mão. Só faz sentido enquanto o pedido ainda não
-                          chegou inteiro. */}
-                      {aberto && (
-                        <BotaoWhatsapp
-                          telefone={
-                            fornecedores.find((f) => f.id === pedido.fornecedor_id)?.telefone
-                          }
-                          texto={textoDoPedido(pedido)}
-                          rotulo="Enviar"
-                          titulo="Mandar este pedido pro fornecedor pelo WhatsApp"
-                          aoAbrir={() =>
-                            registrarMensagemAberta(
-                              lojaId,
-                              "pedido_compra",
-                              pedido.id,
-                              fornecedores.find((f) => f.id === pedido.fornecedor_id)?.telefone ??
-                                null,
-                              operadorId,
-                            )
-                          }
-                        />
-                      )}
-                    </td>
-                    <td>
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Na linha fica só o próximo passo; cancelar, que não
-                            dá pra desfazer, vai pro menu de três pontos. */}
+                        {/* Na linha fica só o próximo passo (Receber); mandar
+                            pelo WhatsApp e cancelar, que não dá pra desfazer,
+                            vão pro "⋯". */}
                         {aberto && (
                           <Botao
-                            variante="principal"
-                            tamanho="pequeno"
+                            variante="secundario"
+                            tamanho="medio"
                             aria-label={`Receber — ${nomePedido(pedido.numero)}`}
                             onClick={() => setPedidoRecebendo(pedido)}
                           >
@@ -263,6 +315,13 @@ export function PedidosCompraSection({
                           acoes={
                             aberto
                               ? [
+                                  {
+                                    tipo: "menu",
+                                    rotulo: "Enviar pelo WhatsApp",
+                                    // Sem telefone não tem pra onde mandar.
+                                    desabilitada: !telefoneDoFornecedor(pedido),
+                                    aoClicar: () => void handleEnviarWhatsapp(pedido),
+                                  },
                                   {
                                     tipo: "menu",
                                     rotulo: "Cancelar pedido",

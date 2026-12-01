@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderizar, screen, waitFor } from "@/testes/tela";
+import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import type { Peca } from "@/types/peca";
 import type { ResumoPecaJuntar } from "@/schemas/juntarPecas";
 
@@ -304,5 +304,52 @@ describe("JuntarPecasModal", () => {
     await user.click(await screen.findByRole("button", { name: /Conferir/ }));
     expect(await screen.findByText(/loja que você não administra/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Juntar estas duas" })).not.toBeInTheDocument();
+  });
+
+  // #1240: o "Sim, juntar" ficava no fim do corpo da janela, fora da vista.
+  it("ao confirmar, 'Sim, juntar' e 'Não, voltar' ficam no rodapé, no lugar do 'Fechar'", async () => {
+    const { user } = montar();
+    await abrirPar(user);
+    const rodape = () => document.querySelector<HTMLElement>("[data-modal-rodape]")!;
+    expect(rodape()).toHaveTextContent("Fechar");
+    // o primeiro passo também fica à vista, sem rolar
+    expect(rodape()).toContainElement(screen.getByRole("button", { name: "Juntar estas duas" }));
+
+    await user.click(screen.getByRole("button", { name: "Juntar estas duas" }));
+    const sim = screen.getByRole("button", { name: "Sim, juntar" });
+    const nao = screen.getByRole("button", { name: "Não, voltar" });
+    expect(rodape()).toContainElement(sim);
+    expect(rodape()).toContainElement(nao);
+    // Enter duas vezes não pode juntar: o foco vai pro "Não, voltar", nunca pro "Sim"
+    expect(nao).toHaveFocus();
+    // o leitor de tela lê a pergunta junto com os botões
+    expect(nao).toHaveAccessibleDescription(/será apagada e não dá para desfazer/);
+    expect(sim).toHaveAccessibleDescription(/será apagada e não dá para desfazer/);
+    expect(within(rodape()).queryByRole("button", { name: "Fechar" })).not.toBeInTheDocument();
+    // a pergunta vai junto, à vista: o que será apagado
+    expect(rodape()).toHaveTextContent(/será apagada e não dá para desfazer/);
+
+    await user.click(nao);
+    expect(rodape()).toHaveTextContent("Fechar");
+    expect(screen.getByRole("button", { name: "Juntar estas duas" })).toBeInTheDocument();
+  });
+
+  // #1240: o mesmo código num LE e num LD continua na lista, mas avisa.
+  it("mesmo código em lados opostos: o par aparece com o aviso, na lista e na conferência", async () => {
+    catalogo.mockResolvedValue([
+      { ...velha, descricao: "Amortecedor dianteiro LE" },
+      { ...nova, descricao: "Amortecedor dianteiro LD" },
+    ]);
+    const { user } = montar();
+    expect(await screen.findByText(/Mesmo código, mas uma é lado esquerdo/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Conferir/ }));
+    await screen.findByText(/Estoque 4 \+ 2 = 6/);
+    expect(screen.getByText(/Mesmo código, mas uma é lado esquerdo/)).toBeInTheDocument();
+  });
+
+  it("par sem lados opostos: sem o aviso de lado", async () => {
+    montar();
+    await screen.findByText("Motivo: mesmo código de barras");
+    expect(screen.queryByText(/lado esquerdo/)).not.toBeInTheDocument();
   });
 });
