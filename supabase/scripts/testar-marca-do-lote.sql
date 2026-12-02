@@ -234,6 +234,23 @@ begin
       raise exception 'FALHOU 3d: a recusa não é a do desfeito: %', sqlerrm;
     end if;
   end;
+  -- 3e. o nascimento: lote com data inventada nasce com a data de agora, e
+  --     lote que já nasce "desfeito" é recusado
+  insert into importacao_lotes (id, nome_arquivo, criado_em)
+  values ('09932222-0000-0000-0000-000000000004', 'data-velha.csv', now() - interval '1 year');
+  if (select criado_em from importacao_lotes where id = '09932222-0000-0000-0000-000000000004') <> now() then
+    raise exception 'FALHOU 3e: o admin criou um lote com data inventada';
+  end if;
+  begin
+    insert into importacao_lotes (nome_arquivo, desfeito_em, desfeito_por)
+    values ('ja-desfeito.csv', now(), o_admin);
+    raise exception 'FALHOU 3e: o admin criou um lote que já nasceu desfeito';
+  exception when others then
+    if sqlerrm like 'FALHOU%' then raise; end if;
+    if sqlerrm not like '%nasce sem estar desfeita%' then
+      raise exception 'FALHOU 3e: a recusa não é a do nascimento do lote: %', sqlerrm;
+    end if;
+  end;
 
   if not exists (select 1 from importacao_lotes
                   where id = lote_1 and operador_id = o_admin and criado_em = criado
