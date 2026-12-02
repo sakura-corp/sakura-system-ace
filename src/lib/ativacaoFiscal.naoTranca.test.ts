@@ -11,7 +11,9 @@ import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const RAIZ = join(__dirname, "..", "..");
-const PASTAS = ["src", "electron", "supabase/functions"];
+// As migrations entram também: um gatilho ou função no banco que consultasse
+// a lista pra barrar a emissão seria a mesma trava, só que escondida.
+const PASTAS = ["src", "electron", "supabase/functions", "supabase/migrations"];
 
 // Quem pode falar da tabela ou da lib da ativação fiscal.
 const PERMITIDOS = new Set([
@@ -27,6 +29,7 @@ const PERMITIDOS = new Set([
   "src/pages/configuracoes/AtivacaoFiscalSection.test.tsx",
   "src/pages/configuracoes/ConfiguracoesPage.tsx",
   "src/pages/configuracoes/ConfiguracoesPage.trocaLoja.test.tsx",
+  "supabase/migrations/0096_ativacao_fiscal.sql",
 ]);
 
 // O que denuncia uso: o nome da tabela, ou importar a lib/o schema.
@@ -43,7 +46,7 @@ function arquivosDe(pasta: string): string[] {
     if (nome === "node_modules" || nome.startsWith(".")) return [];
     const caminho = join(pasta, nome);
     if (statSync(caminho).isDirectory()) return arquivosDe(caminho);
-    return /\.(ts|tsx|js|mjs|cjs)$/.test(nome) ? [caminho] : [];
+    return /\.(ts|tsx|js|mjs|cjs|sql)$/.test(nome) ? [caminho] : [];
   });
 }
 

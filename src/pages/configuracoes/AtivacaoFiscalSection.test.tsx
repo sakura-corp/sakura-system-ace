@@ -151,8 +151,11 @@ describe("Ativação fiscal da loja", () => {
     m.salvarPassoAtivacao.mockRejectedValue(new Error("Falhou de propósito"));
     const { user } = renderizar(<AtivacaoFiscalSection lojaId="loja-a" />);
     await screen.findByText(/^0 de 11 feitos/);
-    await user.click(screen.getByRole("button", { name: "Salvar: Documentos habilitados no painel do emissor" }));
-    expect(await screen.findByText(/Falhou de propósito/)).toBeInTheDocument();
+    const botao = screen.getByRole("button", { name: "Salvar: Documentos habilitados no painel do emissor" });
+    await user.click(botao);
+    // O erro aparece na própria linha (o topo pode estar fora da tela).
+    const linha = botao.closest("form") as HTMLElement;
+    expect(await within(linha).findByText(/Falhou de propósito/)).toBeInTheDocument();
     expect(screen.queryByText("Passo salvo.")).not.toBeInTheDocument();
   });
 

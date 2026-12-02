@@ -56,6 +56,9 @@ export function AtivacaoFiscalSection({ lojaId }: AtivacaoFiscalSectionProps) {
           (v) => ({ ok: true as const, v }),
           () => ({ ok: false as const }),
         ),
+        // Limite conhecido: `lojaTemTokenFocusNfe` não dá erro, responde
+        // "não" quando a pergunta falha. Aí o aviso do token pode aparecer
+        // sem ser verdade; é só um aviso, e some quando a pergunta volta.
         lojaTemTokenFocusNfe(lojaId).then(
           (v) => ({ ok: true as const, v }),
           () => ({ ok: false as const }),
@@ -88,8 +91,9 @@ export function AtivacaoFiscalSection({ lojaId }: AtivacaoFiscalSectionProps) {
       await salvarPassoAtivacao(lojaId, chave, r.data);
     } catch (err) {
       console.error("Erro ao salvar o passo da ativação fiscal:", err);
-      setErro(mensagemDeErro(err));
-      return null;
+      // O erro volta pra própria linha: o topo da seção pode estar fora da
+      // tela quando a pessoa salva um passo lá de baixo.
+      return mensagemDeErro(err);
     }
     setErro(null);
     setSalvo(true);
