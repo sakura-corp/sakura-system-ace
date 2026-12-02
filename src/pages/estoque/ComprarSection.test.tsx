@@ -1,0 +1,369 @@
+// @vitest-environment jsdom
+/**
+ * Teste de TELA da tela "Comprar" do Estoque (#1104): as peças em blocos por
+ * fornecedor, o "Gerar pedido" de cada bloco (com confirmação), o "Gerar
+ * todos", os chips, o "Por quê?" com teclado, a quantidade editada e o erro
+ * de leitura. Ficam também os testes que valiam na antiga Sugestão de compra
+ * de Fornecedores (#382, #989): troca de loja no meio da carga, erro no meio
+ * do gerar, recarga que falha, quantidade inválida.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hojeLocal } from "@/lib/datas";
+import { renderizar, screen, waitFor, within } from "@/testes/tela";
+
+const carregarDadosDaSugestao = vi.fn();
+const gerarPedidosDaSugestao = vi.fn();
+vi.mock("@/lib/sugestaoCompra", () => ({
+  carregarDadosDaSugestao: (...a: unknown[]) => carregarDadosDaSugestao(...a),
+  gerarPedidosDaSugestao: (...a: unknown[]) => gerarPedidosDaSugestao(...a),
+}));
+vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+
+const { ComprarSection } = await import("./ComprarSection");
+
+const CADASTRO_ANTIGO = "2026-01-01T12:00:00Z";
+const DADOS = {
+  pecas: [
+    { id: "p1", descricao: "Pneu 175/70", unidade: "UN", estoque_minimo: 5, ativo: true, preco_venda: 200, criado_em: CADASTRO_ANTIGO },
+    { id: "p2", descricao: "Filtro de óleo", unidade: "UN", estoque_minimo: 3, ativo: true, preco_venda: 40, criado_em: CADASTRO_ANTIGO },
+    { id: "p3", descricao: "Peça sem cotação", unidade: "UN", estoque_minimo: 2, ativo: true, preco_venda: null, criado_em: CADASTRO_ANTIGO },
+  ],
+  saldos: new Map([["p1", 1], ["p2", 0], ["p3", 0]]),
+  movimentos: [],
+  cotacoes: [
+    { peca_id: "p1", fornecedor_id: "f1", fornecedor_nome: "Fornecedor A", preco: 100, criado_em: "2026-11-01T10:00:00Z" },
+    { peca_id: "p2", fornecedor_id: "f2", fornecedor_nome: "Fornecedor B", preco: 20, criado_em: "2026-11-01T10:00:00Z" },
+  ],
+  pedidos: [],
+  pedidosParaPrazo: [],
+  entradasDePedido: [],
+};
+
+function diasAtras(n: number): string {
+  const [ano, mes, dia] = hojeLocal().split("-").map(Number);
+  return new Date(ano, mes - 1, dia - n, 12, 0, 0).toISOString();
+}
+function saida(pecaId: string, n: number, quantidade = 1) {
+  return { peca_id: pecaId, tipo: "saida", motivo: "venda", quantidade, criado_em: diasAtras(n), referencia: null };
+}
+// p4 vende todo dia (não é pouco histórico), saldo 2, do Fornecedor A.
+const PECA_REGULAR = { id: "p4", descricao: "Pastilha regular", unidade: "UN", estoque_minimo: null, ativo: true, preco_venda: 150, criado_em: CADASTRO_ANTIGO };
+const DADOS_COM_VENDA = {
+  ...DADOS,
+  pecas: [...DADOS.pecas, PECA_REGULAR],
+  saldos: new Map([...DADOS.saldos, ["p4", 2]]),
+  movimentos: Array.from({ length: 40 }, (_, i) => saida("p4", i + 1)),
+  cotacoes: [
+    ...DADOS.cotacoes,
+    { peca_id: "p4", fornecedor_id: "f1", fornecedor_nome: "Fornecedor A", preco: 50, criado_em: "2026-11-01T10:00:00Z" },
+  ],
+};
+
+const CRIADO = {
+  criados: [{ fornecedorNome: "Fornecedor A", numero: 12 }],
+  comFalha: null,
+  naoTentados: [],
+  erro: null,
+};
+
+function montar(onPedidosCriados = vi.fn()) {
+  return {
+    onPedidosCriados,
+    ...renderizar(<ComprarSection lojaId="loja-1" operadorId="op-1" onPedidosCriados={onPedidosCriados} />),
+  };
+}
+const bloco = (nome: string) => screen.getByRole("region", { name: nome });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  carregarDadosDaSugestao.mockResolvedValue(DADOS);
+});
+
+describe("ComprarSection — blocos por fornecedor", () => {
+  it("a) as peças aparecem agrupadas por fornecedor, com o total de cada bloco", async () => {
+    montar();
+    const a = await screen.findByRole("region", { name: "Fornecedor A" });
+    expect(within(a).getByText("Pneu 175/70")).toBeInTheDocument();
+    expect(within(a).queryByText("Filtro de óleo")).toBeNull();
+    // O total do BLOCO fica no cabeçalho dele (a linha da peça tem o seu).
+    expect(within(a).getByText(/R\$\s*400,00/, { selector: "header p" })).toBeInTheDocument();
+    const b = bloco("Fornecedor B");
+    expect(within(b).getByText("Filtro de óleo")).toBeInTheDocument();
+    expect(within(b).getByText(/R\$\s*60,00/, { selector: "header p" })).toBeInTheDocument();
+    // A peça sem cotação fica no bloco do fim, sem botão de pedido.
+    const sem = bloco("Sem fornecedor cotado");
+    expect(within(sem).getByText("Peça sem cotação")).toBeInTheDocument();
+    expect(within(sem).queryByRole("button", { name: "Gerar pedido" })).toBeNull();
+    expect(within(sem).getByRole("button", { name: /Cotar em Fornecedores/ })).toBeInTheDocument();
+    // Ordem: A, B, e o sem fornecedor por último.
+    const nomes = screen.getAllByRole("region").map((r) => r.querySelector("h2")?.textContent);
+    expect(nomes).toEqual(["Fornecedor A", "Fornecedor B", "Sem fornecedor cotado"]);
+  });
+
+  it("mostra a data da conta, o prazo e os números do topo", async () => {
+    montar();
+    await screen.findByRole("region", { name: "Fornecedor A" });
+    expect(screen.getByText(/Quem decide é você/)).toBeInTheDocument();
+    expect(screen.getByText(/Conta de \d\d\/\d\d\/\d{4}/)).toBeInTheDocument();
+    expect(within(bloco("Fornecedor A")).getByText(/entrega em \d+ dias? \(padrão\)/)).toBeInTheDocument();
+    expect(screen.getByText("A comprar")).toBeInTheDocument();
+    expect(screen.getByText("Zerados que vendem")).toBeInTheDocument();
+  });
+
+  it("b) \"Gerar pedido\" de um bloco cria SÓ o pedido daquele fornecedor, depois da confirmação", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue(CRIADO);
+    const { user, onPedidosCriados } = montar();
+    await user.click(
+      within(await screen.findByRole("region", { name: "Fornecedor A" })).getByRole("button", { name: "Gerar pedido" }),
+    );
+    // Nada foi criado ainda: primeiro a pergunta, com o fornecedor e o total.
+    expect(gerarPedidosDaSugestao).not.toHaveBeenCalled();
+    const janela = await screen.findByRole("dialog");
+    expect(janela).toHaveTextContent("Gerar o pedido de Fornecedor A?");
+    expect(janela).toHaveTextContent(/1 item/);
+    expect(janela).toHaveTextContent(/400,00/);
+    await user.click(within(janela).getByRole("button", { name: "Gerar pedido" }));
+
+    await waitFor(() => expect(gerarPedidosDaSugestao).toHaveBeenCalledTimes(1));
+    const [grupos, lojaId, operadorId] = gerarPedidosDaSugestao.mock.calls[0];
+    expect(grupos).toHaveLength(1);
+    expect(grupos[0].fornecedor.nome).toBe("Fornecedor A");
+    expect(grupos[0].itens).toEqual([{ peca_id: "p1", descricao: "Pneu 175/70", quantidade: 4, preco: 100, total: 400 }]);
+    expect(lojaId).toBe("loja-1");
+    expect(operadorId).toBe("op-1");
+    expect(await screen.findByText(/Pedido 12 — Fornecedor A/)).toBeInTheDocument();
+    expect(onPedidosCriados).toHaveBeenCalled();
+    // Recarregou a lista depois de criar.
+    expect(carregarDadosDaSugestao).toHaveBeenCalledTimes(2);
+  });
+
+  it("b) cancelar a confirmação não cria pedido nenhum", async () => {
+    const { user } = montar();
+    await user.click(
+      within(await screen.findByRole("region", { name: "Fornecedor A" })).getByRole("button", { name: "Gerar pedido" }),
+    );
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(gerarPedidosDaSugestao).not.toHaveBeenCalled();
+  });
+
+  it("g) \"Gerar todos\" confirma com quantos pedidos e o total, e manda um grupo por fornecedor", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue(CRIADO);
+    const { user } = montar();
+    await user.click(await screen.findByRole("button", { name: "Gerar todos" }));
+    const janela = await screen.findByRole("dialog");
+    expect(janela).toHaveTextContent(/2 pedidos/);
+    expect(janela).toHaveTextContent(/460,00/);
+    expect(gerarPedidosDaSugestao).not.toHaveBeenCalled();
+    await user.click(within(janela).getByRole("button", { name: /Gerar 2 pedidos/ }));
+    await waitFor(() => expect(gerarPedidosDaSugestao).toHaveBeenCalledTimes(1));
+    const [grupos] = gerarPedidosDaSugestao.mock.calls[0];
+    expect(grupos.map((g: { fornecedor: { nome: string } }) => g.fornecedor.nome)).toEqual([
+      "Fornecedor A",
+      "Fornecedor B",
+    ]);
+  });
+});
+
+describe("ComprarSection — \"Por quê?\" e quantidade editada", () => {
+  it("c) \"Por quê?\" abre com o teclado (Tab até o botão e Enter) e mostra a frase", async () => {
+    const { montarSugestaoCompra } = await vi.importActual<typeof import("@/schemas/estoque")>("@/schemas/estoque");
+    const linhas = montarSugestaoCompra({ ...DADOS, hoje: hojeLocal() } as never);
+    const frase = linhas.find((l) => l.peca_id === "p1")!.explicacao.frase;
+    const { user } = montar();
+    const botao = await within(await screen.findByRole("region", { name: "Fornecedor A" })).findByRole("button", {
+      name: /Por quê\?/,
+    });
+    expect(botao).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(frase)).toBeNull();
+    for (let i = 0; i < 40 && document.activeElement !== botao; i++) await user.tab();
+    expect(botao).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(botao).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(frase)).toBeVisible();
+    expect(document.getElementById(botao.getAttribute("aria-controls") as string)).toHaveTextContent(frase);
+    // O mini gráfico dos últimos 3 meses vem junto, com o resumo em texto.
+    expect(screen.getByRole("img", { name: /dias zerado/ })).toBeInTheDocument();
+    await user.keyboard("{Enter}");
+    expect(botao).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("d) quantidade editada mostra \"você mudou de N pra M\" e vai pro pedido", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue(CRIADO);
+    const { user } = montar();
+    const campo = await screen.findByLabelText("Quantidade de Pneu 175/70");
+    expect(screen.queryByText(/você mudou/)).toBeNull();
+    await user.clear(campo);
+    await user.type(campo, "9");
+    expect(screen.getByText("você mudou de 4 pra 9")).toBeInTheDocument();
+    const a = bloco("Fornecedor A");
+    expect(within(a).getByText(/R\$\s*900,00/, { selector: "header p" })).toBeInTheDocument();
+    await user.click(within(a).getByRole("button", { name: "Gerar pedido" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Gerar pedido" }));
+    await waitFor(() => expect(gerarPedidosDaSugestao).toHaveBeenCalledTimes(1));
+    expect(gerarPedidosDaSugestao.mock.calls[0][0][0].itens).toEqual([
+      { peca_id: "p1", descricao: "Pneu 175/70", quantidade: 9, preco: 100, total: 900 },
+    ]);
+  });
+
+  it("quantidade inválida marca o campo e trava o gerar; 2,5 (litro) vale", async () => {
+    const { user } = montar();
+    const campo = await screen.findByLabelText("Quantidade de Filtro de óleo");
+    await user.clear(campo);
+    await user.type(campo, "-1");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/quantidade que não dá pra pedir/i)).toBeInTheDocument();
+    expect(within(bloco("Fornecedor B")).getByRole("button", { name: "Gerar pedido" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Gerar todos" })).toBeDisabled();
+    await user.clear(campo);
+    await user.type(campo, "2,5");
+    expect(campo).toHaveAttribute("aria-invalid", "false");
+    expect(within(bloco("Fornecedor B")).getByRole("button", { name: "Gerar pedido" })).toBeEnabled();
+    expect(bloco("Fornecedor B")).toHaveTextContent(/50,00/);
+  });
+});
+
+describe("ComprarSection — estados e chips", () => {
+  it("e) erro de leitura mostra SÓ o erro: nenhum bloco, chip nem botão de gerar", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    carregarDadosDaSugestao.mockRejectedValue(new Error("internet caiu"));
+    montar();
+    expect(await screen.findByText(/internet caiu/)).toBeInTheDocument();
+    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Gerar/ })).toBeNull();
+    expect(screen.queryByText("A comprar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+  });
+
+  it("f) o chip \"Zerados\" mostra só as zeradas; \"Pouco histórico\" só as de pouco histórico", async () => {
+    carregarDadosDaSugestao.mockResolvedValue(DADOS_COM_VENDA);
+    const { user } = montar();
+    await screen.findByText("Pastilha regular");
+    expect(screen.getByText("Pneu 175/70")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Zerados/ }));
+    expect(screen.getByText("Filtro de óleo")).toBeInTheDocument();
+    expect(screen.getByText("Peça sem cotação")).toBeInTheDocument();
+    expect(screen.queryByText("Pneu 175/70")).toBeNull();
+    expect(screen.queryByText("Pastilha regular")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^Pouco histórico/ }));
+    expect(screen.getByText("Pneu 175/70")).toBeInTheDocument();
+    expect(screen.queryByText("Pastilha regular")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^Todos/ }));
+    expect(screen.getByText("Pastilha regular")).toBeInTheDocument();
+  });
+
+  it("lista vazia diz que nenhuma peça precisa de compra", async () => {
+    carregarDadosDaSugestao.mockResolvedValue({ ...DADOS, pecas: [] });
+    montar();
+    expect(await screen.findByText("Nenhuma peça precisa de compra agora.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gerar todos" })).toBeNull();
+  });
+
+  it("enquanto carrega, mostra o esqueleto (aria-busy)", () => {
+    carregarDadosDaSugestao.mockReturnValue(new Promise(() => {}));
+    const { container } = montar();
+    expect(container.querySelector("[aria-busy='true']")).not.toBeNull();
+  });
+
+  it("\"Zerado e vendendo\" ganha o selo com a palavra, e vem primeiro no bloco", async () => {
+    carregarDadosDaSugestao.mockResolvedValue({
+      ...DADOS_COM_VENDA,
+      saldos: new Map([["p1", 1], ["p2", 0], ["p3", 0], ["p4", 0]]),
+    });
+    montar();
+    const a = await screen.findByRole("region", { name: "Fornecedor A" });
+    const selo = within(a).getByText("Zerado");
+    expect(selo.closest("[data-selo]")).not.toBeNull();
+    const linhas = within(a).getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("Pastilha regular");
+  });
+});
+
+describe("ComprarSection — o gerar com erro e a troca de loja (#382, #989)", () => {
+  it("se um pedido falhar, mostra os criados, o que falhou e os não tentados, e recarrega sem duplicar", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue({
+      criados: [{ fornecedorNome: "Fornecedor A", numero: 12 }],
+      comFalha: { fornecedorNome: "Fornecedor B" },
+      naoTentados: [{ fornecedorNome: "Fornecedor C" }],
+      erro: "rede caiu",
+    });
+    const { user, onPedidosCriados } = montar();
+    await user.click(await screen.findByRole("button", { name: "Gerar todos" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Gerar 2 pedidos/ }));
+    expect(await screen.findByText(/Pedido 12 — Fornecedor A/)).toBeInTheDocument();
+    expect(screen.getByText(/Fornecedor B: deu erro, e o pedido pode ter ficado gravado/)).toBeInTheDocument();
+    expect(screen.getByText(/Não foram tentados: Fornecedor C/)).toBeInTheDocument();
+    expect(screen.getByText(/rede caiu/)).toBeInTheDocument();
+    expect(onPedidosCriados).toHaveBeenCalled();
+    await waitFor(() => expect(carregarDadosDaSugestao).toHaveBeenCalledTimes(2));
+  });
+
+  it("enquanto recarrega depois de criar, não há botão de gerar pra clicar de novo (senão cria em dobro)", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue(CRIADO);
+    const { user } = montar();
+    const gerar = within(await screen.findByRole("region", { name: "Fornecedor A" })).getByRole("button", {
+      name: "Gerar pedido",
+    });
+    let soltar: (v: unknown) => void = () => {};
+    carregarDadosDaSugestao.mockReturnValueOnce(new Promise((r) => (soltar = r)));
+    await user.click(gerar);
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Gerar pedido" }));
+    await waitFor(() => expect(carregarDadosDaSugestao).toHaveBeenCalledTimes(2));
+    // Ou some (esqueleto) ou fica desligado: nunca clicável durante a recarga.
+    for (const b of screen.queryAllByRole("button", { name: /^Gerar/ })) expect(b).toBeDisabled();
+    soltar(DADOS);
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Gerar pedido" })[0]).toBeEnabled());
+    expect(gerarPedidosDaSugestao).toHaveBeenCalledTimes(1);
+  });
+
+  it("se a recarga depois do gerar falhar, a lista velha sai da tela e há \"Tentar de novo\"", async () => {
+    gerarPedidosDaSugestao.mockResolvedValue(CRIADO);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user } = montar();
+    await user.click(
+      within(await screen.findByRole("region", { name: "Fornecedor A" })).getByRole("button", { name: "Gerar pedido" }),
+    );
+    carregarDadosDaSugestao.mockRejectedValueOnce(new Error("internet caiu"));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Gerar pedido" }));
+    expect(await screen.findByText(/Pedido 12 — Fornecedor A/)).toBeInTheDocument();
+    expect(screen.getByText(/internet caiu/)).toBeInTheDocument();
+    expect(screen.queryByText("Pneu 175/70")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Gerar/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(await screen.findByText("Pneu 175/70")).toBeInTheDocument();
+    expect(within(bloco("Fornecedor A")).getByRole("button", { name: "Gerar pedido" })).toBeEnabled();
+  });
+
+  it("trocar de loja no meio da carga: a resposta da loja antiga não toma o lugar da nova", async () => {
+    let soltarAntiga: (v: unknown) => void = () => {};
+    carregarDadosDaSugestao
+      .mockReturnValueOnce(new Promise((r) => (soltarAntiga = r)))
+      .mockResolvedValueOnce({ ...DADOS, pecas: [DADOS.pecas[1]] });
+    const { rerender } = montar();
+    rerender(<ComprarSection lojaId="loja-2" operadorId="op-1" onPedidosCriados={vi.fn()} />);
+    expect(await screen.findByText("Filtro de óleo")).toBeInTheDocument();
+    soltarAntiga(DADOS);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Pneu 175/70")).toBeNull();
+  });
+
+  it("trocar de loja durante o gerar fecha a confirmação e não mostra o resultado da loja antiga", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    gerarPedidosDaSugestao.mockReturnValueOnce(new Promise((r) => (soltar = r)));
+    const { user, rerender } = montar();
+    await user.click(
+      within(await screen.findByRole("region", { name: "Fornecedor A" })).getByRole("button", { name: "Gerar pedido" }),
+    );
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Gerar pedido" }));
+    rerender(<ComprarSection lojaId="loja-2" operadorId="op-1" onPedidosCriados={vi.fn()} />);
+    expect(await screen.findByText("Pneu 175/70")).toBeInTheDocument();
+    soltar(CRIADO);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText(/Pedido 12/)).toBeNull();
+  });
+});

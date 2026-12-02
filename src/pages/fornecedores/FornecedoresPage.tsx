@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Abas } from "@/components/Abas";
+import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
@@ -21,20 +22,25 @@ import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 import { FornecedoresSection } from "./FornecedoresSection";
 import { PerfilDoFornecedor } from "./PerfilDoFornecedor";
 import { PedidosCompraSection } from "./PedidosCompraSection";
-import { SugestaoCompraSection } from "./SugestaoCompraSection";
 
-type Aba = "cadastro" | "pedidos" | "sugestao";
+type Aba = "cadastro" | "pedidos";
 
 export function FornecedoresPage() {
   const { lojaAtual, operador } = useAuth();
-  // A Sugestão de compra lê saldo e saídas do estoque: só quem tem Estoque a vê
-  // (a página já exige Fornecedores pela rota). Sem o módulo, a aba não existe.
+  // A Sugestão de compra mora no Estoque (#1104) e lê saldo e saídas de lá: só
+  // quem tem Estoque vê o link pra ela (a página já exige Fornecedores pela rota).
   const podeSugestao = temPermissao(operador, "estoque");
+  const navigate = useNavigate();
   // As contas a pagar do perfil ("quanto a loja deve"): sem o módulo, nem são buscadas.
   const podeContas = temPermissao(operador, "contas_pagar");
-  // A Central do dia manda pra cá já na aba da sugestão.
+  // Quem manda pra cá já numa aba: a tela Comprar ("Cotar em Fornecedores", aba
+  // "pedidos") e a Central do dia (aba "sugestao", que agora é a tela Comprar).
   const abaPedida = (useLocation().state as { aba?: string } | null)?.aba;
-  const [aba, setAba] = useState<Aba>(abaPedida === "sugestao" && podeSugestao ? "sugestao" : "cadastro");
+  const [aba, setAba] = useState<Aba>(abaPedida === "pedidos" ? "pedidos" : "cadastro");
+  const irParaASugestao = abaPedida === "sugestao" && podeSugestao;
+  useEffect(() => {
+    if (irParaASugestao) navigate("/estoque", { replace: true, state: { vista: "comprar" } });
+  }, [irParaASugestao, navigate]);
   const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
   const [pecas, setPecas] = useState<PecaJanela[]>([]);
   const [pedidos, setPedidos] = useState<PedidoCompra[]>([]);
@@ -48,8 +54,8 @@ export function FornecedoresPage() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
-  // `semPiscar`: recarrega sem trocar a tela por "Carregando..." (a Sugestão de
-  // compra precisa continuar na tela mostrando os pedidos que acabou de criar).
+  // `semPiscar`: recarrega sem trocar a tela por "Carregando..." (a lista e o
+  // perfil continuam na tela enquanto os dados novos chegam).
   // #927: só a carga mais nova mexe na tela (trocar de loja com a anterior ainda buscando).
   const { comecar, dadosSaoDaLoja } = useCargaMaisNova(lojaAtual?.id);
 
@@ -151,9 +157,20 @@ export function FornecedoresPage() {
         abas={[
           { valor: "cadastro", nome: "Cadastro" },
           { valor: "pedidos", nome: "Pedidos de compra" },
-          ...(podeSugestao ? [{ valor: "sugestao" as const, nome: "Sugestão de compra" }] : []),
         ]}
       />
+      {podeSugestao && (
+        <p className="text-corpo text-texto-2">
+          A sugestão de compra está no Estoque.{" "}
+          <Botao
+            variante="fantasma"
+            tamanho="pequeno"
+            onClick={() => navigate("/estoque", { state: { vista: "comprar" } })}
+          >
+            Abrir a sugestão de compra
+          </Botao>
+        </p>
+      )}
 
       {carregando ? (
         <p className="text-corpo text-texto-2">Carregando...</p>
@@ -169,12 +186,6 @@ export function FornecedoresPage() {
         <AvisoDeAtencao>
           Seu usuário não tem loja atribuída. Fale com o administrador.
         </AvisoDeAtencao>
-      ) : aba === "sugestao" && podeSugestao ? (
-        <SugestaoCompraSection
-          lojaId={lojaAtual.id}
-          operadorId={operador?.id ?? null}
-          onPedidosCriados={() => carregar(true)}
-        />
       ) : (
         <PedidosCompraSection
           pedidos={pedidosNaTela}
