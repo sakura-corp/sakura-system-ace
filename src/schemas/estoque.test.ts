@@ -19,6 +19,7 @@ import {
   pecaCasaComBusca,
   precisaComprar,
   totalDaLinha,
+  diasDoGraficoDaPeca,
 } from "./estoque";
 
 describe("lerSaldo", () => {
@@ -1596,5 +1597,62 @@ describe("montarSugestaoCompra — sugestão 0 sem nada pedido sai da lista (rev
     });
     expect(linhas).toHaveLength(1);
     expect(linhas[0]).toMatchObject({ quantidadeSugerida: 0, jaPedido: 2 });
+  });
+});
+
+// --- O mini gráfico do "Por quê?" da tela Comprar (#1104) -----------------
+
+describe("diasDoGraficoDaPeca — venda por dia e os dias zerados (#1104)", () => {
+  it("devolve as 12 semanas, do mais velho pra hoje, com a venda de cada dia", () => {
+    const dias = diasDoGraficoDaPeca({
+      movimentos: [saida("p1", "2026-11-09", 2), saida("p1", "2026-11-10", 1), saida("p2", "2026-11-10", 9)],
+      pecaId: "p1",
+      saldoHoje: 5,
+      criadaEm: meioDia("2025-01-01"),
+      hoje: HOJE,
+    });
+    expect(dias).toHaveLength(84);
+    expect(dias[0].dia).toBe("2026-08-19");
+    expect(dias[83]).toEqual({ dia: "2026-11-10", vendido: 1, zerado: false, antesDoCadastro: false });
+    expect(dias[82]).toEqual({ dia: "2026-11-09", vendido: 2, zerado: false, antesDoCadastro: false });
+  });
+
+  it("marca zerado o dia que começou sem saldo e não vendeu, igual à conta do ritmo", () => {
+    // Hoje tem 3; entraram 3 no dia 05/11. Antes disso, o saldo era 0.
+    const movimentos = [entrada("p1", "2026-11-05", 3)];
+    const dias = diasDoGraficoDaPeca({
+      movimentos,
+      pecaId: "p1",
+      saldoHoje: 3,
+      criadaEm: meioDia("2025-01-01"),
+      hoje: HOJE,
+    });
+    const zerados = dias.filter((d) => d.zerado).length;
+    // Do dia 19/08 ao 05/11 (o dia em que começou sem nada) = 79 dias zerados.
+    expect(zerados).toBe(79);
+    expect(dias.find((d) => d.dia === "2026-11-06")?.zerado).toBe(false);
+    // O mesmo número que a explicação usa (12 semanas menos os dias com estoque).
+    const explicacao = explicacaoDe(
+      sugestao({ pecas: [peca("p1", { estoque_minimo: 10 })], saldos: { p1: 3 }, movimentos }),
+      "p1",
+    );
+    expect(explicacao.dozeSemanas.dias - explicacao.dozeSemanas.diasComEstoque).toBe(zerados);
+  });
+
+  it("dia antes do cadastro não é zerado nem venda", () => {
+    const dias = diasDoGraficoDaPeca({
+      movimentos: [],
+      pecaId: "p1",
+      saldoHoje: 0,
+      criadaEm: meioDia("2026-11-08"),
+      hoje: HOJE,
+    });
+    expect(dias.find((d) => d.dia === "2026-11-07")).toEqual({
+      dia: "2026-11-07",
+      vendido: 0,
+      zerado: false,
+      antesDoCadastro: true,
+    });
+    expect(dias.filter((d) => d.zerado).map((d) => d.dia)).toEqual(["2026-11-08", "2026-11-09", "2026-11-10"]);
   });
 });

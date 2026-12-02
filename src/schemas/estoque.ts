@@ -1213,6 +1213,60 @@ export function montarSugestaoCompra(dados: {
     .map(({ linha }) => linha);
 }
 
+/** Um dia do mini gráfico do "Por quê?" da tela Comprar (#1104). */
+export interface DiaDoGraficoDaPeca {
+  /** "AAAA-MM-DD". */
+  dia: string;
+  /** Venda e uso em OS do dia (menos a volta por correção de item de OS); nunca negativo. */
+  vendido: number;
+  /** O dia começou sem saldo e não vendeu: a peça não tinha o que vender. */
+  zerado: boolean;
+  /** A peça ainda não estava cadastrada (não conta nem como zerado). */
+  antesDoCadastro: boolean;
+}
+
+/**
+ * Os dias das 12 semanas de UMA peça, do mais velho pra hoje, pro mini
+ * gráfico do "Por quê?" (#1104): quanto vendeu em cada dia e em quais ela
+ * estava zerada. Não muda a conta da sugestão: refaz o MESMO caminho do
+ * `analisarRitmo` (o saldo de cada dia de trás pra frente, a partir do de
+ * hoje), então os dias zerados aqui são os mesmos que a frase conta.
+ */
+export function diasDoGraficoDaPeca(dados: {
+  movimentos: readonly MovimentoParaConsumo[];
+  pecaId: string;
+  saldoHoje: number;
+  /** O `criado_em` da peça (ISO). */
+  criadaEm: string;
+  hoje: string;
+}): DiaDoGraficoDaPeca[] {
+  const calendario = montarCalendario(dados.hoje);
+  const doDia = diasPorPeca(dados.movimentos.filter((m) => m.peca_id === dados.pecaId)).get(dados.pecaId);
+  const diaDoCadastro = diaLocal(dados.criadaEm);
+  const criadaEm = /^\d{4}-\d{2}-\d{2}$/.test(diaDoCadastro) ? diaDoCadastro : "";
+  let saldoNoFimDoDia = dados.saldoHoje;
+  if (doDia) for (const [dia, movimento] of doDia) if (dia > dados.hoje) saldoNoFimDoDia -= movimento.liquido;
+  const resultado: DiaDoGraficoDaPeca[] = [];
+  for (const dia of calendario.dias) {
+    if (dia < criadaEm) {
+      resultado.push({ dia, vendido: 0, zerado: false, antesDoCadastro: true });
+      continue;
+    }
+    const movimento = doDia?.get(dia);
+    const saldoNoInicioDoDia = saldoNoFimDoDia - (movimento?.liquido ?? 0);
+    saldoNoFimDoDia = saldoNoInicioDoDia;
+    const consumo = semCauda(movimento?.consumo ?? 0);
+    const vendeu = consumo > 0;
+    resultado.push({
+      dia,
+      vendido: Math.max(0, consumo),
+      zerado: !(semCauda(saldoNoInicioDoDia) > 0 || vendeu),
+      antesDoCadastro: false,
+    });
+  }
+  return resultado.reverse();
+}
+
 /**
  * Quantidade × preço, fechado no centavo. Um lugar só pra conta da linha e
  * pro total do pedido por fornecedor, pra os dois nunca divergirem por um
