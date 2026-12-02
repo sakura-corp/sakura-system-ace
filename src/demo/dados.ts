@@ -477,6 +477,18 @@ for (const peca_id of Object.keys(SALDO_FINAL)) {
     referencia: "Contagem geral do estoque", criado_em: diaAs(-28, 8, 0),
   });
 }
+// A Bateria acabou anteontem, numa venda de balcão que levou as últimas: o
+// Início mostra no cartão "O que comprar esta semana" uma peça zerada e
+// vendendo, com a marca "Zerado" (#1103).
+{
+  const restante = movimentosDeEstoque.filter((m) => m.peca_id === "p5").reduce((t, m) => t + delta(m), 0);
+  if (restante > 0) {
+    movimentosDeEstoque.push({
+      peca_id: "p5", tipo: "saida", quantidade: restante, motivo: "venda",
+      referencia: "Venda no balcão", criado_em: diaAs(-2, 16, 40),
+    });
+  }
+}
 movimentosDeEstoque.sort((a, b) => (a.criado_em < b.criado_em ? -1 : 1));
 
 export const estoque = movimentosDeEstoque.map((m, i) => ({
