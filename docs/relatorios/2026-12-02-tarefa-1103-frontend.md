@@ -33,7 +33,8 @@
 
 ## O que passou sem eu ter visto reprovar
 - `typecheck`, `lint` (0 erros; os 4 avisos já existiam), `contraste`, `test:fusos` (os dois fusos, 4056+ testes), os testes dos dados de mentira (`site/ferramentas`).
-- `contraste:telas` e `largura:telas`: resultado na descrição do PR.
+- `contraste:telas` (99 telas, nenhuma reprovação) e `largura:telas` (99 telas em 1024, 1280, 1366, 1536 e 1600, e o Início com o relógio parado em dois dias: nada passando da janela).
+- Fotos do Início em 1024 e 1600: `docs/relatorios/fotos-1103/` (o cartão com a Bateria zerada em cima, e o rodapé com o total e o "Ver a lista").
 
 ## O que ficou de fora
 - **A altura do cartão.** A lista da Central tem altura fixa (4 linhas). Com 5 peças, o rodapé ("e mais N", o total e "Ver a lista") só aparece rolando dentro da Central. A issue diz "até 5 peças" e "a posição não muda", e mudança de aparência é decidida pela Sofia por imagem: as fotos vão no PR pra ela decidir (menos itens à vista, linha mais baixa ou rodapé fixo).
