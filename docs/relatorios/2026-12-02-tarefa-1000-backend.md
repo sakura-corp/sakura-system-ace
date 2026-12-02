@@ -41,11 +41,11 @@
 - **O código 42883 também cobre "operador que não existe"** (erro de tipo no programa, ex.: `uuid = text`). Com o banco atrasado, esse defeito sairia como o aviso. É o preço de decidir pelo código, que a issue escolheu, e só vale enquanto o banco estiver atrasado.
 - **Tela de Atendimento**: logo depois do login, antes de a versão ser lida (ou se a leitura falhar), a tabela que falta mostra a mensagem original e não trava os campos. Antes travava pela lista. Está dentro do "aviso, nunca tranca".
 - **#874**: já estava fechada; nada a fechar junto.
-- **A conferência "No PC"** (abrir a lista de OS com o banco em dia): o programa abriu no navegador interno, mas parou no login do banco de teste, que é do Tiago. Fica pra quando ele entrar (ver o PR).
+- **A conferência "No PC"** foi feita depois do login do Tiago: a lista de OS abriu normal, sem o aviso, com o banco em dia (resultado num comentário do PR). Um erro de hooks no console veio só do recarregamento a quente do Vite; do zero, nenhum erro.
 
 ## O que depende de alguém
 - **Sofia**: aprovar e mesclar o PR. **Sem migration** nesta tarefa.
-- **Tiago**: só o login do banco de teste, pra eu conferir a lista de OS.
+- **Tiago**: nada (o login do banco de teste já foi feito).
 
 ## Como eu agi
 - **A skill ajudou**: a ordem "teste primeiro, quebrar de propósito" deu 4 cortes que provam partes diferentes da regra.
