@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   baixaEstoqueAoLancarItem,
   contarOrcamentosAbertos,
+  filtrarOrcamentosPorTipo,
+  FILTRO_TIPO_ORCAMENTO_LABEL,
   custoUnitarioDoItem,
   lucroDaOrdem,
   lucroDaOrdemPeloBanco,
@@ -453,5 +455,23 @@ describe("reabrir orçamento recusado", () => {
     expect(erroDaReabertura("engano", "", "", "2026-11-24")).toMatch(/validade/);
     expect(erroDaReabertura("engano", "", "2026-11-23", "2026-11-24")).toMatch(/validade/);
     expect(erroDaReabertura("engano", "", "2026-11-24", "2026-11-24")).toBeNull();
+  });
+});
+
+describe("filtrarOrcamentosPorTipo (#888)", () => {
+  type Linha = { id: string; tipo?: "os" | "venda_balcao" };
+  const daOs: Linha = { id: "a", tipo: "os" };
+  const antigo: Linha = { id: "b" }; // banco anterior à 0064: sem tipo, é OS
+  const doBalcao: Linha = { id: "c", tipo: "venda_balcao" };
+  const todos = [daOs, antigo, doBalcao];
+
+  it("Todos mostra os três; OS mostra a OS e a sem tipo; Balcão só o do balcão", () => {
+    expect(filtrarOrcamentosPorTipo(todos, "todos")).toEqual(todos);
+    expect(filtrarOrcamentosPorTipo(todos, "os")).toEqual([daOs, antigo]);
+    expect(filtrarOrcamentosPorTipo(todos, "balcao")).toEqual([doBalcao]);
+  });
+
+  it("os rótulos do filtro", () => {
+    expect(FILTRO_TIPO_ORCAMENTO_LABEL).toEqual({ todos: "Todos", os: "OS", balcao: "Balcão" });
   });
 });

@@ -3,6 +3,7 @@ import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 import type { ItemOS, OrdemServico, TipoItemOS } from "@/types/os";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { somarValoresLiquidos, valorLiquidoDoItem } from "@/schemas/valorItem";
+import { CLIENTE_CONSUMIDOR_ID } from "@/types/cliente";
 import { montarHtmlOrcamento } from "./orcamentoDocumento";
 
 /**
@@ -164,6 +165,26 @@ describe("montarHtmlOrcamento", () => {
     const t = texto(html);
     expect(t).not.toContain("Cliente");
     expect(t).not.toContain("Veículo");
+    expect(t).toContain("Pneu");
+  });
+
+  it("orçamento do balcão no Consumidor (#888): sai sem bloco de cliente e sem veículo", () => {
+    const t = texto(
+      montarHtmlOrcamento({
+        ordem: orcamento([item("peca", "Pneu", 1, 100)], {
+          tipo: "venda_balcao",
+          cliente_id: CLIENTE_CONSUMIDOR_ID,
+          cliente: { nome: "Consumidor" } as OrdemServico["cliente"],
+          veiculo: null,
+          veiculo_id: null,
+        }),
+        loja: LOJA,
+      }),
+    );
+    expect(t).not.toContain("Cliente");
+    expect(t).not.toContain("Consumidor");
+    expect(t).not.toContain("Veículo");
+    expect(t).toContain("Orçamento 42");
     expect(t).toContain("Pneu");
   });
 
