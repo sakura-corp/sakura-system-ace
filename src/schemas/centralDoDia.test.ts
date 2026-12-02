@@ -19,6 +19,7 @@ import {
   TITULO_DO_CARTAO_DE_COMPRA,
   contaComoPendencia,
   montarCartaoDeCompra,
+  podarVistos,
   quantidadeComUnidade,
   textoDoItemDeCompra,
   textoDoTotalEstimado,
@@ -753,7 +754,7 @@ describe("o cartão 'O que comprar esta semana' (#1103)", () => {
 
     it("a versão pro leitor de tela leva a unidade no saldo", () => {
       expect(textoDoItemDeCompra(base, "UN")).toBe("tem 6 unidades · dura 9 dias");
-      expect(textoDoItemDeCompra({ ...base, saldo: 1.5, diasQueDura: null }, "L")).toBe("tem 1,5 L");
+      expect(textoDoItemDeCompra({ ...base, saldo: 1.5, diasQueDura: null }, "L")).toBe("tem 1,5 litros");
       expect(textoDoItemDeCompra({ ...base, saldo: 0, zeradoHaDias: 3 }, "UN")).toBe("zerado há 3 dias");
     });
 
@@ -773,7 +774,35 @@ describe("o cartão 'O que comprar esta semana' (#1103)", () => {
       expect(quantidadeComUnidade(1, "UN")).toBe("1 unidade");
       expect(quantidadeComUnidade(2, null)).toBe("2 unidades");
       expect(quantidadeComUnidade(2, "")).toBe("2 unidades");
-      expect(quantidadeComUnidade(1.5, "L")).toBe("1,5 L");
+      expect(quantidadeComUnidade(1.5, "L")).toBe("1,5 litros");
     });
+  });
+});
+
+describe("revisão da #1103", () => {
+  it("o leitor de tela ouve a unidade por extenso, não a sigla", () => {
+    expect(quantidadeComUnidade(14, "JG")).toBe("14 jogos");
+    expect(quantidadeComUnidade(1, "JG")).toBe("1 jogo");
+    expect(quantidadeComUnidade(2, "PAR")).toBe("2 pares");
+    expect(quantidadeComUnidade(3, "L")).toBe("3 litros");
+    expect(quantidadeComUnidade(2, "M2")).toBe("2 metros quadrados");
+    expect(quantidadeComUnidade(5, "UN")).toBe("5 unidades");
+    expect(quantidadeComUnidade(4, "GALAO")).toBe("4 GALAO");
+  });
+
+  it("o que acaba antes de um dia diz 'dura menos de 1 dia', nunca 'dura 0 dias'", () => {
+    expect(textoDoItemDeCompra({ saldo: 1, diasQueDura: 0, zeradoHaDias: null })).toBe(
+      "tem 1 · dura menos de 1 dia",
+    );
+  });
+
+  it("o Visto só guarda as peças que ainda estão na lista: a que saiu e voltou é nova", () => {
+    expect(podarVistos(["a", "b"], ["a"])).toEqual(["a"]);
+    expect(podarVistos(["a", "b"], [])).toBeNull();
+    expect(podarVistos(null, ["a"])).toBeNull();
+    // segunda: viu [a, b]; terça: comprou tudo (lista vazia); quinta: a voltou.
+    const terca = podarVistos(["a", "b"], []);
+    const quinta = podarVistos(terca, ["a"]);
+    expect(quinta).toBeNull();
   });
 });

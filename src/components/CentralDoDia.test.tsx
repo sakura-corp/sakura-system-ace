@@ -452,6 +452,32 @@ describe("CentralDoDia", () => {
       await titulo();
     });
 
+    it("o 'Visto' esquece a peça comprada: se ela zerar de novo, o cartão volta (revisão)", async () => {
+      comEstoque();
+      localStorage.setItem(CHAVE_VISTO, JSON.stringify(SETE));
+      // Comprou tudo: a lista fica vazia e o que estava guardado é apagado.
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas([]));
+      montar();
+      await waitFor(() => expect(localStorage.getItem(CHAVE_VISTO)).toBeNull());
+      cleanup();
+
+      // Dias depois, uma das peças vistas volta pra lista: é peça nova.
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas([SETE[0]]));
+      montar();
+      await titulo();
+    });
+
+    it("depois do 'Visto', o foco vai pro título da Central, não se perde", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Visto" }));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Central do dia" })),
+      );
+    });
+
     it("o 'Visto' é por loja: o da loja A não esconde o da loja B", async () => {
       comEstoque();
       localStorage.setItem(CHAVE_VISTO, JSON.stringify(SETE));

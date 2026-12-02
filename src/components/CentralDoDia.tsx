@@ -28,7 +28,9 @@ import {
   mensagemDaListaVazia,
   mesDoPacote,
   MAXIMO_DE_ITENS_DO_CARTAO_DE_COMPRA,
+  montarCartaoDeCompra,
   montarCentralDoDia,
+  podarVistos,
   quantidadeComUnidade,
   textoDoItemDeCompra,
   textoDoTotalEstimado,
@@ -123,10 +125,11 @@ function lerVistosDaCompra(lojaId: string): readonly string[] | null {
   }
 }
 
-function gravarVistosDaCompra(lojaId: string | undefined, ids: readonly string[]) {
+function gravarVistosDaCompra(lojaId: string | undefined, ids: readonly string[] | null) {
   if (!lojaId) return;
   try {
-    localStorage.setItem(chaveDoVisto(lojaId), JSON.stringify(ids));
+    if (ids === null) localStorage.removeItem(chaveDoVisto(lojaId));
+    else localStorage.setItem(chaveDoVisto(lojaId), JSON.stringify(ids));
   } catch {
     // Não guardou: o cartão some nesta sessão e volta quando a tela abrir de novo.
   }
@@ -228,7 +231,12 @@ function CartaoDeCompra({
           O que comprar esta semana
         </h3>
         {comItens && (
-          <Botao variante="secundario" tamanho="pequeno" onClick={() => aoVisto(cartao.idsDaLista)}>
+          <Botao
+            variante="secundario"
+            tamanho="pequeno"
+            title="Esconde este cartão até entrar peça nova na lista"
+            onClick={() => aoVisto(cartao.idsDaLista)}
+          >
             Visto
           </Botao>
         )}
@@ -372,7 +380,17 @@ export function CentralDoDia({
     setVistos(lerVistosDaCompra(lojaDaCompraId));
     carregarDadosDaSugestao(lojaDaCompraId, hojeLocal())
       .then((dados) => {
-        if (!cancelado) setLeituraDaCompra({ estado: "pronto", dados });
+        if (cancelado) return;
+        // O "Visto" esquece as peças que saíram da lista (foram compradas):
+        // se uma delas voltar depois, é peça nova e o cartão reaparece.
+        const ids = montarCartaoDeCompra(dados, hojeLocal()).idsDaLista;
+        const guardados = lerVistosDaCompra(lojaDaCompraId);
+        const podados = podarVistos(guardados, ids);
+        if (guardados !== null && (podados?.length ?? 0) !== guardados.length) {
+          gravarVistosDaCompra(lojaDaCompraId, podados);
+        }
+        setVistos(podados);
+        setLeituraDaCompra({ estado: "pronto", dados });
       })
       .catch((err) => {
         if (cancelado) return;
@@ -647,6 +665,7 @@ export function CentralDoDia({
           <div className="relative z-[2] flex items-center justify-between gap-2">
             <h2
               id="central-do-dia-titulo"
+              tabIndex={-1}
               className="text-meta font-bold uppercase tracking-[0.2em] text-texto"
             >
               Central do dia
@@ -706,6 +725,11 @@ export function CentralDoDia({
                           aoVisto={(ids) => {
                             gravarVistosDaCompra(lojaAtual?.id, ids);
                             setVistos(ids);
+                            // O botão some junto com o cartão: o foco vai pro
+                            // título da Central, e não pro começo da página.
+                            requestAnimationFrame(() =>
+                              document.getElementById("central-do-dia-titulo")?.focus(),
+                            );
                           }}
                           aoTentarDeNovo={() => setRecargaDaCompra((n) => n + 1)}
                           aoVerALista={() =>

@@ -477,15 +477,16 @@ for (const peca_id of Object.keys(SALDO_FINAL)) {
     referencia: "Contagem geral do estoque", criado_em: diaAs(-28, 8, 0),
   });
 }
-// A Bateria acabou anteontem, numa venda de balcão que levou as últimas: o
-// Início mostra no cartão "O que comprar esta semana" uma peça zerada e
-// vendendo, com a marca "Zerado" (#1103).
+// A contagem de anteontem achou baterias a menos (perda): sobraram as 2 que a
+// OS e a venda de hoje levaram. A Bateria termina o dia zerada e vendendo, e
+// o Início mostra no cartão "O que comprar esta semana" a marca "Zerado"
+// (#1103). É ajuste, não venda: não infla o ritmo nem aparece no caixa.
 {
   const restante = movimentosDeEstoque.filter((m) => m.peca_id === "p5").reduce((t, m) => t + delta(m), 0);
   if (restante > 0) {
     movimentosDeEstoque.push({
-      peca_id: "p5", tipo: "saida", quantidade: restante, motivo: "venda",
-      referencia: "Venda no balcão", criado_em: diaAs(-2, 16, 40),
+      peca_id: "p5", tipo: "saida", quantidade: restante, motivo: "ajuste",
+      referencia: "Ajuste por contagem de estoque", criado_em: diaAs(-2, 18, 31),
     });
   }
 }

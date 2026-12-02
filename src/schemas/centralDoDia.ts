@@ -1,6 +1,7 @@
 import { diaBrasileiro, diaLocal, diasEntre } from "@/lib/datas";
 import { formatarMoeda, somar } from "./dinheiro";
 import { montarSugestaoCompra } from "./estoque";
+import { UNIDADES_PADRAO } from "./peca";
 import { NOTA_LABEL, situacaoDaNota } from "./situacaoFiscal";
 import { rotuloDeIdade } from "./painelInicio";
 import { mesPorExtenso } from "./pacoteContabilidade";
@@ -215,11 +216,39 @@ export function montarCartaoDeCompra(dados: DadosDaCompra, hoje: string): Cartao
   };
 }
 
-/** "6 unidades", "1 unidade", "1,5 L": o número com a unidade, pro leitor de tela. */
+/** "jogo" → "jogos", "par" → "pares", "metro quadrado" → "metros quadrados". */
+function noPlural(nome: string): string {
+  return nome
+    .split(" ")
+    .map((p) => (p.endsWith("r") ? `${p}es` : `${p}s`))
+    .join(" ");
+}
+
+/**
+ * "6 unidades", "14 jogos", "1,5 litros": o número com a unidade por extenso,
+ * pro leitor de tela (a sigla "JG" seria lida "jota gê"). Unidade fora da
+ * lista padrão vai como foi cadastrada.
+ */
 export function quantidadeComUnidade(n: number, unidade: string | null | undefined): string {
-  const u = (unidade ?? "").trim();
-  if (u === "" || u.toUpperCase() === "UN") return `${quantidade(n)} ${n === 1 ? "unidade" : "unidades"}`;
-  return `${quantidade(n)} ${u}`;
+  const u = (unidade ?? "").trim().toUpperCase() || "UN";
+  const padrao = UNIDADES_PADRAO.find((x) => x.valor === u);
+  if (!padrao) return `${quantidade(n)} ${(unidade ?? "").trim()}`;
+  const nome = padrao.rotulo.split(" — ")[1];
+  return `${quantidade(n)} ${n === 1 ? nome : noPlural(nome)}`;
+}
+
+/**
+ * O "Visto" guarda só as peças que ainda estão na lista. A que saiu (foi
+ * comprada) e voltou depois é peça nova, e o cartão tem que reaparecer.
+ * Lista vazia ou nada guardado: `null` (apaga o que estava guardado).
+ */
+export function podarVistos(
+  vistos: readonly string[] | null,
+  idsDaLista: readonly string[],
+): string[] | null {
+  if (vistos === null) return null;
+  const restantes = vistos.filter((id) => idsDaLista.includes(id));
+  return restantes.length > 0 ? restantes : null;
 }
 
 function dias(n: number): string {
@@ -240,7 +269,8 @@ export function textoDoItemDeCompra(
   }
   const saldo = leitura === undefined ? quantidade(item.saldo) : quantidadeComUnidade(item.saldo, leitura);
   const tem = `tem ${saldo}`;
-  return item.diasQueDura === null ? tem : `${tem} · dura ${dias(item.diasQueDura)}`;
+  if (item.diasQueDura === null) return tem;
+  return item.diasQueDura === 0 ? `${tem} · dura menos de 1 dia` : `${tem} · dura ${dias(item.diasQueDura)}`;
 }
 
 /** O rodapé do cartão: o total das linhas com preço e quantas ficaram sem. */
