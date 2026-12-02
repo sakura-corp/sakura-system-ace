@@ -1,5 +1,5 @@
 import { Plus, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Botao } from "@/components/Botao";
 import { Chips } from "@/components/Chips";
 import { Dica } from "@/components/Dica";
@@ -57,6 +57,13 @@ interface DiarioSectionProps {
   onAtualizado?: () => Promise<void>;
   /** Volta o campo "Dia" pra hoje (o lançamento manual sempre entra hoje). */
   aoVoltarPraHoje?: () => void;
+  /**
+   * Abrir a janela do fechamento neste dia ("AAAA-MM-DD"): o pedido do
+   * "Fechar o caixa" da Central do dia (#856). Vale uma vez: depois de abrir,
+   * chama `aoAbrirFechamentoPedido` pra quem pediu esquecer o pedido.
+   */
+  fechamentoPedido?: string | null;
+  aoAbrirFechamentoPedido?: () => void;
 }
 
 const FILTROS = [
@@ -88,10 +95,26 @@ export function DiarioSection({
   onSalvar,
   onAtualizado = async () => {},
   aoVoltarPraHoje,
+  fechamentoPedido,
+  aoAbrirFechamentoPedido,
 }: DiarioSectionProps) {
   const [filtro, setFiltro] = useState<FiltroDoCaixa>("tudo");
   const [lancando, setLancando] = useState<{ tipo: "entrada" | "saida" } | null>(null);
   const [fechamentoAberto, setFechamentoAberto] = useState(false);
+  // O dia em que a janela do fechamento abre: o de hoje (o botão de sempre)
+  // ou o que a Central do dia pediu (#856).
+  const [diaDoFechamento, setDiaDoFechamento] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    if (!fechamentoPedido) return;
+    setDiaDoFechamento(fechamentoPedido);
+    setFechamentoAberto(true);
+    aoAbrirFechamentoPedido?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fechamentoPedido]);
+  function abrirFechamentoDeHoje() {
+    setDiaDoFechamento(undefined);
+    setFechamentoAberto(true);
+  }
   // Há valor digitado no fechamento? Então o Esc, o ✕ e o clique fora
   // perguntam antes de jogar a contagem fora (#1090).
   const [rascunhoNoFechamento, setRascunhoNoFechamento] = useState(false);
@@ -231,12 +254,12 @@ export function DiarioSection({
                     botão laranja por tela). */}
                 {ehHoje &&
                   (fechamentoDoDia ? (
-                    <Botao onClick={() => setFechamentoAberto(true)}>Ver o fechamento</Botao>
+                    <Botao onClick={abrirFechamentoDeHoje}>Ver o fechamento</Botao>
                   ) : (
                     <Botao
                       variante={categorizando ? "secundario" : "principal"}
                       tamanho="grande"
-                      onClick={() => setFechamentoAberto(true)}
+                      onClick={abrirFechamentoDeHoje}
                     >
                       Fechar o caixa de hoje
                     </Botao>
@@ -476,7 +499,7 @@ export function DiarioSection({
                 })}
               </ul>
             )}
-            <Botao variante="fantasma" tamanho="pequeno" className="mt-3" onClick={() => setFechamentoAberto(true)}>
+            <Botao variante="fantasma" tamanho="pequeno" className="mt-3" onClick={abrirFechamentoDeHoje}>
               Ver fechamentos
             </Botao>
           </section>
@@ -501,6 +524,7 @@ export function DiarioSection({
         <Modal titulo="Fechamento do caixa" largura="4xl" onFechar={() => void fecharJanelaDoFechamento()}>
           <FechamentoSection
             aoMudarRascunho={setRascunhoNoFechamento}
+            diaInicial={diaDoFechamento}
             lojaId={lojaId}
             movimentos={movimentos}
             custoDasOrdens={custoDasOrdens}

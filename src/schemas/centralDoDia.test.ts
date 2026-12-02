@@ -13,6 +13,13 @@ import {
   marcadoresDoCarroPronto,
   marcadoresDaContabilidade,
   mesDoPacote,
+  contaDoPedido,
+  fechamentoDoPedido,
+  lerPedidoFecharCaixa,
+  lerPedidoPagarConta,
+  lerPedidoReceberConta,
+  lerPedidoVerNota,
+  notaDoPedido,
   type EntradaCentralDoDia,
 } from "./centralDoDia";
 import type { ContaPagar } from "@/types/contaPagar";
@@ -479,5 +486,53 @@ describe("marcadoresDaContabilidade (#383)", () => {
       loja: "Loja Centro",
       mes: "outubro de 2026",
     });
+  });
+});
+
+// Os botões da Central abrem o item exato (#856): o formato do pedido que vai
+// no `state` da navegação, e o que a tela de destino faz com ele.
+
+describe("o pedido da Central pra tela de destino (#856)", () => {
+  it("lê só o pedido bem formado; o resto (nada, outro formato) é null", () => {
+    expect(lerPedidoReceberConta({ receberContaId: "c1" })).toEqual({ receberContaId: "c1" });
+    expect(lerPedidoReceberConta(null)).toBeNull();
+    expect(lerPedidoReceberConta({ receberContaId: 3 })).toBeNull();
+    expect(lerPedidoReceberConta({ pagarContaId: "c1" })).toBeNull();
+    expect(lerPedidoPagarConta({ pagarContaId: "c2" })).toEqual({ pagarContaId: "c2" });
+    expect(lerPedidoPagarConta({ pagarContaId: "" })).toBeNull();
+    expect(lerPedidoFecharCaixa({ fecharCaixaDia: "2026-12-01" })).toEqual({ fecharCaixaDia: "2026-12-01" });
+    expect(lerPedidoFecharCaixa({ fecharCaixaDia: "2026-12-01T03:00:00Z" })).toBeNull();
+    expect(lerPedidoVerNota({ verNotaId: "n1", tipoDaNota: "nfse" })).toEqual({ verNotaId: "n1", tipoDaNota: "nfse" });
+    expect(lerPedidoVerNota({ verNotaId: "n1", tipoDaNota: "nfx" })).toBeNull();
+  });
+
+  it("conta: abre a pendente; já quitada ou sumida vira aviso", () => {
+    const contas = [
+      { id: "a", status: "pendente" },
+      { id: "b", status: "recebido" },
+    ];
+    expect(contaDoPedido(contas, "a", "recebida")).toEqual({ abrir: contas[0] });
+    expect(contaDoPedido(contas, "b", "recebida")).toEqual({ aviso: "Essa conta já foi recebida." });
+    expect(contaDoPedido([{ id: "p", status: "paga" }], "p", "paga")).toEqual({ aviso: "Essa conta já foi paga." });
+    expect(contaDoPedido(contas, "z", "recebida")).toEqual({
+      aviso: "Não achei essa conta: ela pode ter sido excluída.",
+    });
+  });
+
+  it("caixa: abre o dia sem fechamento; o dia já fechado vira aviso", () => {
+    expect(fechamentoDoPedido([], "2026-12-01", "2026-12-02")).toEqual({ abrir: "2026-12-01" });
+    expect(fechamentoDoPedido([{ data: "2026-12-01" }], "2026-12-01", "2026-12-02")).toEqual({
+      aviso: "O caixa de 01/12/2026 já foi fechado.",
+    });
+    // Um dia que ainda não chegou não se fecha (a janela também recusa).
+    expect(fechamentoDoPedido([], "2026-12-03", "2026-12-02")).toEqual({
+      aviso: "Não dá pra fechar um dia que ainda não chegou.",
+    });
+  });
+
+  it("nota: abre a que existe; a sumida vira aviso", () => {
+    const notas = [{ id: "n1" }];
+    expect(notaDoPedido(notas, "n1")).toEqual({ abrir: notas[0] });
+    expect(notaDoPedido(notas, "n9")).toEqual({ aviso: "Não achei essa nota: ela pode ter sido excluída." });
   });
 });
