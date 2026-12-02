@@ -281,6 +281,27 @@ describe("ComprarSection — estados e chips", () => {
     const linhas = within(a).getAllByRole("row");
     expect(linhas[1]).toHaveTextContent("Pastilha regular");
   });
+
+  it("peça NOVA que vendeu e está zerada também ganha o selo, conta no topo e vem primeiro (revisão final)", async () => {
+    // Cadastrada há 10 dias: pouco histórico, então o ritmo da conta é 0 —
+    // mas ela vendeu e está zerada, e a conta a põe no grupo das zeradas.
+    const NOVA = { id: "p5", descricao: "Peça nova zerada", unidade: "UN", estoque_minimo: 4, ativo: true, preco_venda: 10, criado_em: diasAtras(10) };
+    carregarDadosDaSugestao.mockResolvedValue({
+      ...DADOS,
+      pecas: [...DADOS.pecas, NOVA],
+      saldos: new Map([...DADOS.saldos, ["p5", 0]]),
+      movimentos: [saida("p5", 3, 2)],
+      cotacoes: [
+        ...DADOS.cotacoes,
+        { peca_id: "p5", fornecedor_id: "f1", fornecedor_nome: "Fornecedor A", preco: 5, criado_em: "2026-11-01T10:00:00Z" },
+      ],
+    });
+    montar();
+    const a = await screen.findByRole("region", { name: "Fornecedor A" });
+    expect(within(a).getByText("Zerado")).toBeInTheDocument();
+    expect(within(a).getAllByRole("row")[1]).toHaveTextContent("Peça nova zerada");
+    expect(screen.getByText("Zerados que vendem").parentElement?.parentElement).toHaveTextContent(/Zerados que vendem\s*1/);
+  });
 });
 
 describe("ComprarSection — o gerar com erro e a troca de loja (#382, #989)", () => {

@@ -58,7 +58,9 @@ function dataBR(dia: string): string {
   return `${d}/${m}/${a}`;
 }
 
-const zeradoEVendendo = (l: LinhaSugestaoCompra) => l.saldo <= 0 && l.consumoPorDia > 0;
+// A mesma regra do grupo 0 do `montarSugestaoCompra`: saldo zero e vendeu nas
+// 12 semanas. Não pelo ritmo, que é 0 na peça nova e no pouco histórico.
+const zeradoEVendendo = (l: LinhaSugestaoCompra) => l.saldo <= 0 && l.explicacao.dozeSemanas.vendido > 0;
 
 function passaNoFiltro(l: LinhaSugestaoCompra, filtro: Filtro): boolean {
   switch (filtro) {
@@ -75,19 +77,6 @@ function passaNoFiltro(l: LinhaSugestaoCompra, filtro: Filtro): boolean {
     default:
       return true;
   }
-}
-
-/** Zerado e vendendo primeiro; depois quem acaba antes; sem ritmo por último. */
-function compararLinhas(a: LinhaSugestaoCompra, b: LinhaSugestaoCompra): number {
-  const za = zeradoEVendendo(a);
-  const zb = zeradoEVendendo(b);
-  if (za !== zb) return za ? -1 : 1;
-  if (a.diasRestantes !== b.diasRestantes) {
-    if (a.diasRestantes === null) return 1;
-    if (b.diasRestantes === null) return -1;
-    return a.diasRestantes - b.diasRestantes;
-  }
-  return compararNomes(a.descricao, b.descricao);
 }
 
 interface Bloco {
@@ -186,6 +175,8 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
   };
 
   // Os blocos só com as linhas que o filtro deixa ver; por nome, e o "sem fornecedor" no fim.
+  // Dentro do bloco, a ordem é a que a conta já deu (zerada e vendendo, depois
+  // o que vai faltar; e a letra A primeiro em cada grupo): não se reordena aqui.
   const { blocos, semFornecedor } = useMemo(() => {
     const porFornecedor = new Map<string, Bloco>();
     const sem: Bloco = { id: "sem-fornecedor", nome: "Sem fornecedor cotado", linhas: [] };
@@ -200,7 +191,6 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
       porFornecedor.set(l.fornecedor.id, atual);
     }
     const lista = Array.from(porFornecedor.values()).sort((a, b) => compararNomes(a.nome, b.nome));
-    for (const b of [...lista, sem]) b.linhas.sort(compararLinhas);
     return { blocos: lista, semFornecedor: sem.linhas.length > 0 ? sem : null };
   }, [linhas, filtro]);
 
@@ -573,7 +563,7 @@ function TabelaDoBloco({
                   <td className="font-semibold">{l.letra}</td>
                   <td className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{l.descricao}</span>
+                      <span className="min-w-0 font-medium break-words">{l.descricao}</span>
                       {zerado && <Selo tipo="perigo" palavra="Zerado" />}
                     </div>
                     {l.jaPedido > 0 && <p className="text-rotulo text-texto-2">já pedido {l.jaPedido}</p>}

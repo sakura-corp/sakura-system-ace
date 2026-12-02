@@ -1230,7 +1230,8 @@ export interface DiaDoGraficoDaPeca {
  * gráfico do "Por quê?" (#1104): quanto vendeu em cada dia e em quais ela
  * estava zerada. Não muda a conta da sugestão: refaz o MESMO caminho do
  * `analisarRitmo` (o saldo de cada dia de trás pra frente, a partir do de
- * hoje), então os dias zerados aqui são os mesmos que a frase conta.
+ * hoje), então os dias zerados aqui são os mesmos que a conta usa nas 12
+ * semanas (quando a frase fala do mês passado, ela conta só os dias dele).
  */
 export function diasDoGraficoDaPeca(dados: {
   movimentos: readonly MovimentoParaConsumo[];
