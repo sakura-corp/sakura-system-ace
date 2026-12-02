@@ -290,6 +290,13 @@ configuracoes_taxas_maquininha,select,2,1,1,0,0,o balconista do caixa lê a taxa
 configuracoes_taxas_maquininha,insert,1,1,0,0,0,só o admin da loja grava a taxa
 configuracoes_taxas_maquininha,update,2,1,0,0,0,
 configuracoes_taxas_maquininha,delete,2,1,0,0,0,
+# A ativação fiscal da loja (0096, #376): acompanhamento de instalação. Só o
+# admin DAQUELA loja lê e grava, inclusive a leitura: o balconista da loja A
+# (só Caixa) zera nas quatro. Linha nas duas lojas (a chave é loja + passo).
+ativacao_fiscal_passos,select,2,1,0,0,0,só o admin da loja lê (nem o balconista da própria loja)
+ativacao_fiscal_passos,insert,1,1,0,0,0,
+ativacao_fiscal_passos,update,2,1,0,0,0,
+ativacao_fiscal_passos,delete,2,1,0,0,0,
 configuracoes_whatsapp,select,2,1,1,0,0,
 configuracoes_whatsapp,insert,1,1,1,0,0,
 configuracoes_whatsapp,update,2,1,1,0,0,
