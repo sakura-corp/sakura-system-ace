@@ -537,7 +537,16 @@ function TabelaDoBloco({
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="sakura-tabela">
+      {/* Larguras fixas: as colunas de um bloco ficam embaixo das do bloco de cima. */}
+      <table className="sakura-tabela min-w-[40rem] table-fixed">
+        <colgroup>
+          <col className="w-16" />
+          <col />
+          <col className="w-24" />
+          <col className="w-24" />
+          <col className="w-32" />
+          <col className="w-32" />
+        </colgroup>
         <thead>
           <tr>
             <th scope="col">Letra</th>
