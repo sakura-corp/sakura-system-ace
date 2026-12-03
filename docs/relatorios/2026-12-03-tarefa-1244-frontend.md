@@ -55,7 +55,12 @@
 - O "+ Novo operador" escondido no login sem loja (a verificação entrou depois do conserto).
 - `typecheck`, `lint` (0 erros; os 4 avisos já existiam), `contraste`, a suíte inteira; e as
   varreduras de tela (`largura:telas`, `contraste:telas`) rodadas contra o servidor de telas que já
-  estava aberto na porta 5199 (ver "Como eu agi").
+  estava aberto na porta 5199 (ver "Como eu agi"): 102 telas, nenhuma passando da janela, nenhuma
+  reprovação de contraste.
+- **No PC, a suíte inteira deu 6 reprovações fora desta tarefa** (`checar-segredos` e
+  `regras-de-lint` por tempo esgotado; `conexao.test.ts`; `gruposDre.test.ts`, que não acha o texto
+  da migration, provavelmente pelo fim de linha do Windows). Reprovam igual rodando sozinhas e não
+  tocam nos arquivos mexidos; o CI do PR (Linux) é quem confirma.
 
 ## O que ficou de fora
 - Transação de verdade no banco (uma função no Supabase que troca tudo de uma vez): pediria
