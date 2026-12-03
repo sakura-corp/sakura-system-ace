@@ -233,6 +233,10 @@ export const OBJETOS_NOVOS_DO_BANCO = [
   "origem_detalhe",
   // 0094 (atendimento e garantia dos serviços, #1033): tabela nova.
   "configuracoes_atendimento",
+  // 0098 (correção mais firme, #1195): colunas e a função do "Receber".
+  "correcao_id",
+  "contas_receber_ids",
+  "receber_conta_receber",
 ] as const;
 
 /**
@@ -251,7 +255,10 @@ function objetoQueFalta(mensagem: string): string | null {
   if (tabelaDoPostgrest) return tabelaDoPostgrest[1];
   // 'relation "clientes_janela" does not exist' (ou "public.clientes_janela")
   const tabelaDoPostgres = /relation "(?:[\w]+\.)?([\w]+)" does not exist/.exec(mensagem);
-  return tabelaDoPostgres ? tabelaDoPostgres[1] : null;
+  if (tabelaDoPostgres) return tabelaDoPostgres[1];
+  // "Could not find the function public.receber_conta_receber(p_conta, ...) in the schema cache"
+  const funcaoDoPostgrest = /Could not find the function (?:[\w]+\.)?([\w]+)\(/.exec(mensagem);
+  return funcaoDoPostgrest ? funcaoDoPostgrest[1] : null;
 }
 
 /**
@@ -319,8 +326,18 @@ function quedaDeRede(erro: unknown, profundidade: number): boolean {
   return typeof e.message === "string" && FRASE_DE_QUEDA.test(e.message.trim());
 }
 
+/**
+ * O Supabase recusa o e-mail interno do operador (`usuario@sakura.local`,
+ * src/lib/auth.ts) quando o usuário tem espaço, acento ou símbolo, em inglês
+ * (#1195). A tela de Operadores já recusa antes de salvar
+ * (src/schemas/operador.ts); isto é a rede de baixo.
+ */
+export const MENSAGEM_USUARIO_INVALIDO =
+  "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).";
+
 function traduzir(mensagem: string): string {
   if (/violates row-level security policy/.test(mensagem)) return MENSAGEM_SEM_PERMISSAO;
+  if (/Unable to validate email address/i.test(mensagem)) return MENSAGEM_USUARIO_INVALIDO;
   if (/\bdeadlock detected\b/.test(mensagem)) return MENSAGEM_TRAVAMENTO_MUTUO;
   const objeto = objetoQueFalta(mensagem);
   if (objeto && (OBJETOS_NOVOS_DO_BANCO as readonly string[]).includes(objeto)) {

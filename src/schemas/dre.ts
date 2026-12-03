@@ -45,7 +45,7 @@ export interface TaxaGravada {
 /** O pedaço do lançamento do Caixa que o DRE usa. */
 export type MovimentoDoDre = Pick<
   MovimentoCaixa,
-  "id" | "data" | "tipo" | "valor" | "ordem_servico_id" | "forma_pagamento" | "categoria_id" | "descricao"
+  "id" | "data" | "tipo" | "valor" | "ordem_servico_id" | "forma_pagamento" | "categoria_id" | "descricao" | "correcao_id"
 >;
 
 export interface EntradaDoDre {
