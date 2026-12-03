@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Combobox } from "@/components/Combobox";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { useAuth } from "@/contexts/AuthContext";
 import { mensagemDeErro } from "@/lib/errors";
 import { cadastrarPecaDoItem } from "@/lib/ordensServico";
@@ -287,7 +288,7 @@ export function PecasAvulsasAprovacaoModal({
             </p>
           )}
 
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <button
               type="button"
               onClick={onFechar}
@@ -304,7 +305,7 @@ export function PecasAvulsasAprovacaoModal({
             >
               {enviando ? "Aprovando..." : "Aprovar orçamento"}
             </button>
-          </div>
+          </RodapeDaJanela>
         </div>
       </Modal>
 

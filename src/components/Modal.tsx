@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { RodapeDaJanelaContext, type LugarDoRodape } from "./rodapeDaJanelaContexto";
 
 // Classes escritas por extenso: o Tailwind só gera a classe que acha inteira
 // no código, nunca uma montada por texto (`max-w-${largura}`).
@@ -27,6 +28,9 @@ interface ModalProps {
    * Ficam fora da parte que rola: numa janela comprida, "Confirmar" está
    * sempre à vista. Sem isto, a janela não tem rodapé (as que já existiam
    * trazem os botões dentro do conteúdo, e continuam funcionando).
+   *
+   * Um formulário que mora noutro arquivo e abre aqui dentro manda os botões
+   * dele pro mesmo rodapé com a peça `RodapeDaJanela` (#1125).
    */
   rodape?: ReactNode;
   /** Um texto à esquerda das ações: a conta final, um aviso curto. */
@@ -121,6 +125,21 @@ export function Modal({
   // dependesse de onFechar, o modal refocaria o ✕ a cada tecla digitada.
   const onFecharRef = useRef(onFechar);
   onFecharRef.current = onFechar;
+
+  // O rodapé pedido por um formulário de dentro (`RodapeDaJanela`, #1125):
+  // quantos estão pedindo, e os dois lugares onde eles desenham.
+  const [pedidosDeRodape, setPedidosDeRodape] = useState(0);
+  const [lugarDaNota, setLugarDaNota] = useState<HTMLDivElement | null>(null);
+  const [lugarDasAcoes, setLugarDasAcoes] = useState<HTMLDivElement | null>(null);
+  const registrar = useCallback(() => {
+    setPedidosDeRodape((n) => n + 1);
+    return () => setPedidosDeRodape((n) => n - 1);
+  }, []);
+  const lugarDoRodape = useMemo<LugarDoRodape>(
+    () => ({ nota: lugarDaNota, acoes: lugarDasAcoes, registrar }),
+    [lugarDaNota, lugarDasAcoes, registrar],
+  );
+  const temRodape = Boolean(rodape) || pedidosDeRodape > 0;
 
   useEffect(() => {
     const dialogo = dialogoRef.current;
@@ -236,15 +255,21 @@ export function Modal({
             nativa, discreta (a do globals.css), de propósito: ver o comentário
             de lá. */}
         <div data-modal-corpo className="min-h-0 flex-1 overflow-y-auto px-[22px] py-[18px]">
-          {children}
+          <RodapeDaJanelaContext.Provider value={lugarDoRodape}>{children}</RodapeDaJanelaContext.Provider>
         </div>
-        {rodape && (
+        {temRodape && (
           <div
             data-modal-rodape
             className="flex shrink-0 flex-wrap items-center gap-3 border-t border-linha px-[22px] pb-5 pt-4"
           >
-            {notaDoRodape && <div className="min-w-0 text-corpo text-texto-2">{notaDoRodape}</div>}
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{rodape}</div>
+            {/* A nota e as ações de um `RodapeDaJanela` entram nestes mesmos
+                dois lugares. Vazia, a nota não ocupa nada. */}
+            <div ref={setLugarDaNota} className="min-w-0 text-corpo text-texto-2 empty:hidden">
+              {notaDoRodape}
+            </div>
+            <div ref={setLugarDasAcoes} className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {rodape}
+            </div>
           </div>
         )}
       </div>
