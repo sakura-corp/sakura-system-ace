@@ -225,6 +225,11 @@ begin
     raise exception 'FALHOU (D5): o histórico da primeira diferença não guardou a conta dela';
   end if;
 
+  -- Na loja, cada correção é uma transação, e a de 30 nasce depois. Aqui as
+  -- duas nasceram na MESMA transação (o mesmo `now()`): sem isto, "a mais
+  -- nova" seria decidida pelo id sorteado e o teste ficaria instável.
+  update contas_receber set criado_em = criado_em + interval '1 minute' where id = conta30;
+
   -- Desce 70 (de 180 pra 110): a de 30 (a mais nova) zera e a de 50 fica 10.
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', gerente::text, true);
