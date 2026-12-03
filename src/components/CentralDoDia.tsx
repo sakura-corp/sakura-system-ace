@@ -733,8 +733,9 @@ export function CentralDoDia({
                           }}
                           aoTentarDeNovo={() => setRecargaDaCompra((n) => n + 1)}
                           aoVerALista={() =>
+                            // Direto pra Estoque > Comprar (#1104); sem Fornecedores, só o Estoque.
                             podeFornecedores
-                              ? navigate("/fornecedores", { state: { aba: "sugestao" } })
+                              ? navigate("/estoque", { state: { vista: "comprar" } })
                               : navigate("/estoque")
                           }
                         />

@@ -525,14 +525,14 @@ describe("CentralDoDia", () => {
       }
     });
 
-    it("'Ver a lista' com Fornecedores abre a Sugestão de compra", async () => {
+    it("'Ver a lista' com Fornecedores abre direto Estoque > Comprar", async () => {
       operador = { id: "op", admin: false, permissoes: TODOS_COM_FORNECEDORES };
       carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
       montar();
       const user = userEvent.setup();
       await user.click(await screen.findByRole("button", { name: "Ver a lista" }));
       await waitFor(() =>
-        expect(screen.getByTestId("local")).toHaveTextContent('/fornecedores{"aba":"sugestao"}'),
+        expect(screen.getByTestId("local")).toHaveTextContent('/estoque{"vista":"comprar"}'),
       );
     });
 
