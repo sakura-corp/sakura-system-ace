@@ -439,6 +439,10 @@ export const CENAS = [
     // O botão da linha leva o sinal "(−)" junto do rótulo: não casa por texto exato.
     rota: "/relatorios", passos: [{ clicar: "DRE" }, { seletor: 'button[aria-expanded]:has-text("Despesas operacionais")' }],
     descricao: "Clicando numa linha com seta, o detalhe abre: as despesas operacionais mostram cada grupo e, dentro dele, as categorias do Caixa. Dentro das despesas, cada valor traz também quanto é do resultado bruto, pra ver o peso de cada gasto no que sobrou das vendas." },
+  { arquivo: "36e-relacoes-de-onde-vieram", modulo: "Relações", titulo: "Relações: de onde vieram os clientes",
+    // O detalhe do Google aberto: a cena mede também as linhas de dentro.
+    rota: "/relatorios", passos: [{ clicar: "De onde vieram" }, { seletor: 'button[aria-expanded]:has-text("Google")' }],
+    descricao: "A aba De onde vieram mostra, no período lá de cima, quanto cada origem (Google, indicação, anúncio no Instagram...) trouxe de clientes novos, de vendas e de dinheiro, com o ticket médio e a parte de cada uma no total. Clicando numa origem, abre o detalhe por anúncio ou por quem indicou. A linha Não informado sempre aparece, pra loja ver quanto ainda falta marcar. Embaixo, os orçamentos de cada origem e quantos viraram OS." },
 
   // --------------------------------------------------------------- garantias
   { arquivo: "38-garantias", modulo: "Garantias", titulo: "Garantias em vigor",
