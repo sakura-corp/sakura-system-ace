@@ -81,6 +81,9 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
     "O horário de funcionamento não pode ficar em branco nem passar de 80 letras.",
   ck_configuracoes_atendimento_garantia:
     "A garantia dos serviços precisa ser de 1 a 3.650 dias.",
+  // Migration 0097 (#1177): o "quanto tenho hoje" da loja.
+  ck_saldos_informados_valor:
+    "O valor de \"quanto tenho hoje\" passou do limite (999 milhões, pra mais ou pra menos). Confira se não sobrou um dígito.",
   ck_clientes_cnpj_juridica:
     "O CNPJ está incompleto — ele tem 14 caracteres. Complete ou deixe o campo em branco.",
   ck_ordens_servico_trocas_motivo: "Diga o motivo da troca (pelo menos 3 letras).",
@@ -233,6 +236,9 @@ export const OBJETOS_NOVOS_DO_BANCO = [
   "origem_detalhe",
   // 0094 (atendimento e garantia dos serviços, #1033): tabela nova.
   "configuracoes_atendimento",
+  // 0097 ("quanto tenho hoje", #1177): tabela nova. Sobe antes do programa;
+  // se alguém publicar sem rodar, o cartão "Próximos 30 dias" cai aqui.
+  "saldos_informados",
 ] as const;
 
 /**

@@ -738,6 +738,13 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
+- `0097`: **o "quanto tenho hoje" de cada loja** (tarefa #1177; desenho da #1086, Sofia, 24/11/2026),
+  pro cartão "Próximos 30 dias" de Relações começar do saldo de verdade em vez do zero. Tabela nova
+  `saldos_informados` (ver a seção das tabelas). Tabela nova e opcional: sobe **antes** da versão,
+  sem `versao-minima-do-programa`. Número provisório: a `0095` e a `0096` estão em PRs abertos, e o
+  número final é a Sofia quem confirma (o teste de numeração não aceita buraco): **aplicar depois da
+  `0096`**. Não usa nada das migrations 0095 e 0096. Teste em
+  `supabase/scripts/testar-quanto-tenho-hoje.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1068,6 +1075,15 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
+- **`saldos_informados`** (migration `0097`, #1177): loja_id (PK, 1 linha por loja, aponta pra
+  `lojas`), valor (`numeric(14,2)`, pode ser negativo: conta no vermelho), informado_em (`date`, o
+  dia no calendário da loja em que o dono informou; **sem default**, o programa manda o dia local) e
+  atualizado_em. O "quanto tenho hoje" que o dono digita no cartão "Próximos 30 dias" de Relações.
+  **Sem linha, o cartão começa do zero** ("quanto falta cobrir"). Trava `ck_saldos_informados_valor`
+  (de -999.999.999,99 a 999.999.999,99; segura só o dígito a mais). **RLS diferente das outras
+  configurações por loja**: lê só quem tem a loja **e** pode ver Relações (`relatorios`; o admin
+  sempre pode); cria, altera e apaga só o admin da loja. Uma policy por comando, só pra
+  `authenticated`. Sem auditoria. Teste em `supabase/scripts/testar-quanto-tenho-hoje.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,

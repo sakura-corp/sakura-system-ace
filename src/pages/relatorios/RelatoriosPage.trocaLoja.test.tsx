@@ -17,6 +17,7 @@ vi.mock("@/lib/contasPagar", () => ({ listarContasPagar: async () => [] }));
 vi.mock("@/lib/contasReceber", () => ({ listarContasReceber: async () => [] }));
 vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
+vi.mock("@/lib/saldoInformado", () => ({ buscarSaldoInformado: async () => null }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
 const operador = { id: "op", admin: true, permissoes: [] };
