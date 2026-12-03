@@ -3,7 +3,7 @@
 - **Tarefa**: #1125, janelas (Modal) com os botões presos embaixo, à vista em zoom 125%
 - **Chefe**: frontend
 - **Data**: 2026-12-03
-- **PR**: (link no PR)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1290
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
