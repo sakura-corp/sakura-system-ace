@@ -1746,7 +1746,7 @@ export function agruparPorMedida(dados: {
     if (chave === "") continue;
     const saldo = dados.saldos.get(peca.id) ?? 0;
     const dia = diaLocal(peca.criado_em);
-    const criadaEm = /^d{4}-d{2}-d{2}$/.test(dia) ? dia : "";
+    const criadaEm = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
     const ritmo = analisarRitmo(movimentosPorPeca.get(peca.id), saldo, calendario, criadaEm);
     const linha = linhaPorPeca.get(peca.id);
     const grupo = porChave.get(chave) ?? { pecas: [], vendeu: false, itens: [] };

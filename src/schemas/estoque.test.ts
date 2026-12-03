@@ -2231,4 +2231,17 @@ describe("agruparPorMedida — \"Pneus por medida\" (#1110)", () => {
     });
     expect(grupo.pecas.map((p) => p.peca_id)).toEqual(["c", "a", "b"]);
   });
+
+  it("o ritmo da peça nova conta só do dia do cadastro em diante (o mesmo da Sugestão)", () => {
+    // Cadastrada em 31/10 com 30 (sem movimento de entrada), vendeu 1 por dia
+    // de 01/11 a 10/11: tinha estoque nos 11 dias desde o cadastro. Ritmo
+    // 10 / 11. Contar as 12 semanas inteiras daria 10 / 84.
+    const resultado = grupos({
+      pecas: [peca("nova", { medida: "185/65R15", criado_em: meioDia("2026-10-31") })],
+      saldos: { nova: 20 },
+      movimentos: vendaTodoDia("nova", "2026-11-01", "2026-11-10", 1),
+    });
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0].pecas[0].ritmoPorDia).toBeCloseTo(10 / 11, 6);
+  });
 });

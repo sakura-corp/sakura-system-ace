@@ -7,7 +7,7 @@
  * de Fornecedores (#382, #989): troca de loja no meio da carga, erro no meio
  * do gerar, recarga que falha, quantidade inválida.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hojeLocal } from "@/lib/datas";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 
@@ -386,5 +386,215 @@ describe("ComprarSection — o gerar com erro e a troca de loja (#382, #989)", (
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByText(/Pedido 12/)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- #1110
+// As abas Sugestão e Preços, o terceiro número da faixa e o chip "Pneus por medida".
+// A conta está em src/schemas/estoque.ts (testada lá); aqui se confere o que a tela mostra.
+const peca = (id: string, descricao: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  descricao,
+  unidade: "UN",
+  estoque_minimo: null,
+  ativo: true,
+  preco_venda: 100,
+  criado_em: CADASTRO_ANTIGO,
+  ...extra,
+});
+const cotacao = (peca_id: string, fornecedor_id: string, nome: string, preco: number, criado_em: string) => ({
+  peca_id,
+  fornecedor_id,
+  fornecedor_nome: nome,
+  preco,
+  criado_em,
+  fornecedor_ativo: true,
+});
+
+const DADOS_PRECOS = {
+  ...DADOS,
+  pecas: [
+    peca("a1", "Pneu subiu 20", { preco_venda: 200 }),
+    peca("a2", "Filtro subiu 9", { preco_venda: 100 }),
+    peca("m1", "Pastilha margem baixa", { preco_venda: 100 }),
+    peca("m2", "Peça no prejuízo", { preco_venda: 50 }),
+  ],
+  saldos: new Map([["a1", 10], ["a2", 10], ["m1", 10], ["m2", 10]]),
+  cotacoes: [
+    cotacao("a1", "f1", "Fornecedor A", 100, "2026-10-01T10:00:00Z"),
+    cotacao("a1", "f1", "Fornecedor A", 120, "2026-11-01T10:00:00Z"),
+    cotacao("a1", "f2", "Fornecedor B", 110, "2026-11-02T10:00:00Z"),
+    cotacao("a2", "f2", "Fornecedor B", 20, "2026-10-01T10:00:00Z"),
+    cotacao("a2", "f2", "Fornecedor B", 21.8, "2026-11-01T10:00:00Z"),
+    cotacao("m1", "f1", "Fornecedor A", 95, "2026-11-01T10:00:00Z"),
+    cotacao("m2", "f2", "Fornecedor B", 60, "2026-11-01T10:00:00Z"),
+  ],
+};
+
+describe("ComprarSection — as abas Sugestão e Preços (#1110)", () => {
+  it("abre na aba Sugestão, com o painel ligado à aba", async () => {
+    montar();
+    const sugestao = await screen.findByRole("tab", { name: "Sugestão" });
+    expect(sugestao).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Preços" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", sugestao.id);
+    expect(screen.queryByRole("heading", { name: "Subiu de preço" })).toBeNull();
+  });
+
+  it("as setas do teclado trocam de aba", async () => {
+    const { user } = montar();
+    const sugestao = await screen.findByRole("tab", { name: "Sugestão" });
+    sugestao.focus();
+    await user.keyboard("{ArrowRight}");
+    const precos = screen.getByRole("tab", { name: "Preços" });
+    expect(precos).toHaveAttribute("aria-selected", "true");
+    expect(precos).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Subiu de preço" })).toBeInTheDocument();
+    expect(screen.queryByText("A comprar")).toBeNull();
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("tab", { name: "Sugestão" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("A comprar")).toBeInTheDocument();
+  });
+
+  it("Preços: a peça com cotação 20% acima aparece em \"Subiu de preço\" com antes, agora e diferença; 9% não", async () => {
+    carregarDadosDaSugestao.mockResolvedValue(DADOS_PRECOS);
+    const { user } = montar();
+    await user.click(await screen.findByRole("tab", { name: "Preços" }));
+    const grupo = screen.getByRole("region", { name: "Subiu de preço" });
+    const linha = within(grupo).getByText("Pneu subiu 20").closest("tr")!;
+    expect(linha).toHaveTextContent("Fornecedor A");
+    expect(linha).toHaveTextContent(/R\$\s*100,00/);
+    expect(linha).toHaveTextContent(/R\$\s*120,00/);
+    expect(linha).toHaveTextContent(/\+R\$\s*20,00 \(\+20,0%\)/);
+    // O mais barato de outro fornecedor vem numa linha pequena embaixo.
+    expect(linha).toHaveTextContent(/Fornecedor B cobra R\$\s*110,00/);
+    expect(within(grupo).queryByText("Filtro subiu 9")).toBeNull();
+    expect(screen.getByText(/Só aviso: nenhum preço muda sozinho/)).toBeInTheDocument();
+    // Nesta aba não há botão de pedido.
+    expect(screen.queryByRole("button", { name: /Gerar/ })).toBeNull();
+  });
+
+  it("Preços: margem negativa leva o selo \"Negativa\"; margem baixa mas positiva, não", async () => {
+    carregarDadosDaSugestao.mockResolvedValue(DADOS_PRECOS);
+    const { user } = montar();
+    await user.click(await screen.findByRole("tab", { name: "Preços" }));
+    const grupo = screen.getByRole("region", { name: "Margem baixa" });
+    const negativa = within(grupo).getByText("Peça no prejuízo").closest("tr")!;
+    expect(within(negativa as HTMLElement).getByText("Negativa").closest("[data-selo]")).not.toBeNull();
+    expect(negativa).toHaveTextContent(/-20,0%/);
+    const baixa = within(grupo).getByText("Pastilha margem baixa").closest("tr")!;
+    expect(baixa).toHaveTextContent(/5,0%/);
+    expect(within(baixa as HTMLElement).queryByText("Negativa")).toBeNull();
+    // A que tem margem boa fica de fora.
+    expect(within(grupo).queryByText("Pneu subiu 20")).toBeNull();
+  });
+
+  it("Preços: grupo vazio diz em uma frase que nada passou do limite", async () => {
+    carregarDadosDaSugestao.mockResolvedValue(DADOS);
+    const { user } = montar();
+    await user.click(await screen.findByRole("tab", { name: "Preços" }));
+    expect(screen.getByText("Nenhuma peça subiu 10% ou mais na última cotação.")).toBeInTheDocument();
+    expect(screen.getByText("Nenhuma peça com margem abaixo de 10%.")).toBeInTheDocument();
+  });
+});
+
+describe("ComprarSection — a venda perdida na faixa (#1110)", () => {
+  // Hoje fixo em 15/12/2026: o mês passado é novembro. A peça vendeu 1 por dia
+  // de 1 a 10/11 e está zerada desde então: 20 dias zerada em novembro.
+  const VENDEU_E_ZEROU = {
+    ...DADOS,
+    pecas: [peca("z1", "Pneu que acabou", { preco_venda: 300 })],
+    saldos: new Map([["z1", 0]]),
+    movimentos: Array.from({ length: 10 }, (_, i) => ({
+      peca_id: "z1",
+      tipo: "saida",
+      motivo: "venda",
+      quantidade: 1,
+      criado_em: `2026-11-${String(i + 1).padStart(2, "0")}T15:00:00Z`,
+      referencia: null,
+    })),
+    cotacoes: [cotacao("z1", "f1", "Fornecedor A", 200, "2026-10-01T10:00:00Z")],
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-15T15:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("a faixa mostra a venda perdida somada, o mês e quantas peças; o \"Por quê?\" diz \"estimo\"", async () => {
+    const { montarSugestaoCompra, somarVendaPerdida } = await vi.importActual<typeof import("@/schemas/estoque")>(
+      "@/schemas/estoque",
+    );
+    const soma = somarVendaPerdida(montarSugestaoCompra({ ...VENDEU_E_ZEROU, hoje: hojeLocal() } as never));
+    expect(soma.valor).toBeGreaterThan(0);
+    carregarDadosDaSugestao.mockResolvedValue(VENDEU_E_ZEROU);
+    const { user } = montar();
+    const titulo = await screen.findByText("Venda perdida (estimo)");
+    const cartao = titulo.closest("[data-cartao-numero]") as HTMLElement;
+    // O espaço do "R$ 2.000,00" é o inseparável: troca pelo comum dos dois lados.
+    expect(cartao.textContent?.replace(/\s/g, " ")).toContain(
+      soma.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }).replace(/\s/g, " "),
+    );
+    expect(cartao).toHaveTextContent(/1 peça em novembro/);
+    await user.click(screen.getByRole("button", { name: "Por quê? Pneu que acabou" }));
+    expect(screen.getByText(/e estimo 20 vendas perdidas/)).toBeInTheDocument();
+  });
+
+  it("peça sem custo entra só na quantidade: a faixa avisa \"sem custo\"", async () => {
+    carregarDadosDaSugestao.mockResolvedValue({ ...VENDEU_E_ZEROU, cotacoes: [] });
+    montar();
+    const cartao = (await screen.findByText("Venda perdida (estimo)")).closest("[data-cartao-numero]");
+    expect(cartao).toHaveTextContent(/1 sem custo \(só a quantidade\)/);
+  });
+
+  it("sem venda perdida, a faixa mostra R$ 0,00", async () => {
+    montar();
+    const cartao = (await screen.findByText("Venda perdida (estimo)")).closest("[data-cartao-numero]");
+    expect(cartao).toHaveTextContent(/R\$\s*0,00/);
+    expect(cartao).not.toHaveTextContent(/sem custo/);
+  });
+});
+
+describe("ComprarSection — o chip \"Pneus por medida\" (#1110)", () => {
+  const DADOS_MEDIDA = {
+    ...DADOS,
+    pecas: [
+      peca("n1", "Pneu 205/55 R16 Marca X", { medida: "205/55 R16", marca: "Marca X", estoque_minimo: 10 }),
+      peca("n2", "Pneu 205/55 R16 Marca Y", { medida: "205/55R16", marca: "Marca Y" }),
+      peca("n3", "Pneu 175/70 R14", { medida: "175/70 R14", marca: "Marca Z" }),
+      peca("n4", "Filtro sem medida"),
+    ],
+    saldos: new Map([["n1", 3], ["n2", 5], ["n3", 1], ["n4", 1]]),
+    cotacoes: [cotacao("n1", "f1", "Fornecedor A", 100, "2026-11-01T10:00:00Z")],
+  };
+
+  it("sem peça com medida, o chip não aparece", async () => {
+    montar();
+    await screen.findByRole("region", { name: "Fornecedor A" });
+    expect(screen.queryByRole("button", { name: /Pneus por medida/ })).toBeNull();
+  });
+
+  it("duas marcas da mesma medida ficam juntas, com o total que tem; a Sugestão por fornecedor sai", async () => {
+    carregarDadosDaSugestao.mockResolvedValue(DADOS_MEDIDA);
+    const { user } = montar();
+    await user.click(await screen.findByRole("button", { name: "Pneus por medida (1)" }));
+    const grupo = screen.getByRole("region", { name: "205/55 R16" });
+    expect(within(grupo).getByText("Marca X")).toBeInTheDocument();
+    expect(within(grupo).getByText("Marca Y")).toBeInTheDocument();
+    expect(within(grupo).queryByText(/Marca Z/)).toBeNull();
+    expect(grupo.querySelector("header")).toHaveTextContent(/tem 8/);
+    expect(grupo.querySelector("header")).toHaveTextContent(/por semana/);
+    // Medida parada e sem compra (a 175/70) não diz nada: fica de fora.
+    expect(screen.queryByRole("region", { name: "175/70 R14" })).toBeNull();
+    // Comprar é o que a Sugestão tem pra Marca X (estoque 3, mínimo 10): só leitura.
+    expect(within(grupo).getByText("Marca X").closest("tr")).toHaveTextContent(/Pneu 205\/55 R16 Marca X\s*3\s*[\d,]+\s*7$/);
+    expect(screen.queryByRole("region", { name: "Fornecedor A" })).toBeNull();
+    // Só leitura: o gerar pedido continua nos blocos por fornecedor.
+    expect(within(grupo).queryByRole("textbox")).toBeNull();
+    expect(within(grupo).queryByRole("button", { name: /Gerar/ })).toBeNull();
+    // Voltando pra outro chip, voltam os blocos por fornecedor.
+    await user.click(screen.getByRole("button", { name: /^Todos/ }));
+    expect(screen.getByRole("region", { name: "Fornecedor A" })).toBeInTheDocument();
   });
 });
