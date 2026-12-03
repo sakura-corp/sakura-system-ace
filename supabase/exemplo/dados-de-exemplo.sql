@@ -1063,6 +1063,57 @@ join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 
 on conflict do nothing;
 
 -- ---------------------------------------------------------------------------
+-- 9i. "De onde veio" (#1021, migration 0093) em parte dos clientes e das OS,
+-- pra a aba Relações → De onde vieram (#1022) não ficar vazia. Parte fica
+-- SEM origem de propósito: a linha "Não informado" também tem o que mostrar.
+-- ---------------------------------------------------------------------------
+-- É um `update` (e não as colunas nos inserts lá de cima) porque os inserts
+-- são `on conflict do nothing`: num banco que já tinha os dados de exemplo,
+-- a origem não entraria. Só preenche o que ainda está vazio, então rodar de
+-- novo não muda nada, e o que a equipe mudou à mão fica. Num banco sem a 0093
+-- (sem as colunas), só avisa e segue.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'clientes' and column_name = 'origem')
+     or not exists (select 1 from information_schema.columns
+                    where table_schema = 'public' and table_name = 'ordens_servico' and column_name = 'origem') then
+    raise notice 'Sem as colunas de origem (migration 0093): a origem de exemplo ficou de fora.';
+    return;
+  end if;
+
+  -- Os clientes primeiro (de onde vieram na primeira vez). O 6 e o 8 ficam sem.
+  update clientes c set origem = v.origem, origem_detalhe = v.detalhe
+  from (values
+    ('eeee0004-0000-4000-8000-000000000001', 'google',           'Anúncio pneu aro 13'),
+    ('eeee0004-0000-4000-8000-000000000002', 'indicacao',        'Seu Roberto'),
+    ('eeee0004-0000-4000-8000-000000000003', 'anuncio_redes',    'Post do Instagram'),
+    ('eeee0004-0000-4000-8000-000000000004', 'passou_na_frente', null),
+    ('eeee0004-0000-4000-8000-000000000005', 'google',           'Google Maps'),
+    ('eeee0004-0000-4000-8000-000000000007', 'parceiro',         'Concessionária Exemplo')
+  ) as v(id, origem, detalhe)
+  where c.id = v.id::uuid and c.origem is null;
+
+  -- As OS, vendas e orçamentos (de onde veio DESTA vez). A 6 (balcão, do
+  -- Consumidor) e as que não estão aqui ficam em "Não informado". A 7 escreve
+  -- o anúncio de outro jeito de propósito: a aba junta maiúscula e espaços.
+  update ordens_servico o set origem = v.origem, origem_detalhe = v.detalhe
+  from (values
+    ('eeee0008-0000-4000-8000-000000000001', 'passou_na_frente', null),
+    ('eeee0008-0000-4000-8000-000000000002', 'google',           'Anúncio pneu aro 13'),
+    ('eeee0008-0000-4000-8000-000000000003', 'indicacao',        'Seu Roberto'),
+    ('eeee0008-0000-4000-8000-000000000004', 'ja_era_cliente',   null),
+    ('eeee0008-0000-4000-8000-000000000005', 'parceiro',         'Concessionária Exemplo'),
+    ('eeee0008-0000-4000-8000-000000000007', 'google',           'anúncio  PNEU aro 13'),
+    ('eeee0008-0000-4000-8000-000000000008', 'anuncio_redes',    'Post do Instagram'),
+    ('eeee0008-0000-4000-8000-000000000015', 'indicacao',        'Seu Roberto'),
+    ('eeee0008-0000-4000-8000-000000000016', 'google',           'Google Maps')
+  ) as v(id, origem, detalhe)
+  where o.id = v.id::uuid and o.origem is null;
+end
+$$;
+
+-- ---------------------------------------------------------------------------
 -- 10. Quem já existe no banco e é admin passa a enxergar a loja de exemplo
 -- ---------------------------------------------------------------------------
 -- (No Supabase de teste, o único admin é a Sofia. Os logins da equipe são
