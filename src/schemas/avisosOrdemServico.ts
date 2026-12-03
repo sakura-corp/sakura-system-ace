@@ -1,6 +1,12 @@
 import type { PecaJanela } from "@/types/peca";
 import type { StatusOS } from "@/types/os";
 import { contaNosNumeros } from "./orcamento";
+import {
+  ocorrenciasDaRegra,
+  type IdRegra,
+  type ItemParaConferir,
+  type OsParaConferir,
+} from "./conferencia";
 
 /**
  * Os avisos da abertura de OS (item TL-08 do guia de melhorias).
@@ -20,15 +26,28 @@ import { contaNosNumeros } from "./orcamento";
  * tela futura que precise dela.
  */
 
-function numeroPtBr(valor: number): string {
-  return valor.toLocaleString("pt-BR");
+// Desde a #1105 a lógica e a frase dos três avisos moram na tabela de
+// conferências (`conferencia.ts`), junto com o que se confere ao encerrar a OS.
+// As funções daqui ficam com a mesma assinatura e o mesmo resultado, pra que
+// as telas de hoje não precisem mudar: montam a OS mínima, rodam a regra pelo
+// nome e devolvem a frase (ou null).
+
+function fraseDaRegra(id: IdRegra, os: OsParaConferir): string | null {
+  return ocorrenciasDaRegra(id, os)[0]?.frase ?? null;
 }
 
-/** Lê um campo de formulário numérico; devolve null quando não dá um número. */
-function paraNumeroOuNulo(valor: string): number | null {
-  if (valor.trim() === "") return null;
-  const numero = Number(valor);
-  return Number.isNaN(numero) ? null : numero;
+/** Um item de faz-de-conta pros avisos de campo, que olham uma linha só. */
+function itemDoCampo(sobre: Partial<ItemParaConferir>): ItemParaConferir {
+  return {
+    id: "campo",
+    tipo: "peca",
+    descricao: "",
+    peca_id: null,
+    quantidade: 0,
+    preco_unitario: 0,
+    desconto: 0,
+    ...sobre,
+  };
 }
 
 interface OrdemParaKm {
@@ -88,14 +107,12 @@ export function ultimoKmConhecido(
  * existem).
  */
 export function avisoKmMenor(kmDigitado: string, ultimoKm: number | null): string | null {
-  if (ultimoKm == null) return null;
-  const km = paraNumeroOuNulo(kmDigitado);
-  if (km == null || km >= ultimoKm) return null;
-
-  return (
-    `Na última passagem deste veículo o KM era ${numeroPtBr(ultimoKm)}. ` +
-    `Confira se não faltou um dígito — normalmente o KM só sobe.`
-  );
+  return fraseDaRegra("km_menor", {
+    veiculo_id: null,
+    km_entrada: kmDigitado,
+    ultimo_km: ultimoKm,
+    itens: [],
+  });
 }
 
 /**
@@ -113,17 +130,11 @@ export function avisoSaldoInsuficiente(
   quantidadeDigitada: string,
   saldo: number | undefined,
 ): string | null {
-  const quantidade = paraNumeroOuNulo(quantidadeDigitada);
-  if (quantidade == null || quantidade <= 0) return null;
-
-  const saldoAtual = saldo ?? 0;
-  if (quantidade <= saldoAtual) return null;
-
-  const faltando = quantidade - saldoAtual;
-  return (
-    `Saldo em estoque: ${numeroPtBr(saldoAtual)}. ` +
-    `Lançando ${numeroPtBr(quantidade)}, o estoque fica negativo em ${numeroPtBr(faltando)}.`
-  );
+  return fraseDaRegra("estoque_negativo", {
+    veiculo_id: null,
+    km_entrada: null,
+    itens: [itemDoCampo({ quantidade_digitada: quantidadeDigitada, saldo })],
+  });
 }
 
 /**
@@ -144,10 +155,10 @@ export function pecaSemCusto(precoCusto: number | null): boolean {
 // `sem_custo` vem da janela de peças (`pecas_janela`, migration 0073): o banco
 // diz SE falta o custo (em branco ou zero), nunca quanto é (#366).
 export function avisoPecaSemCusto(peca: Pick<PecaJanela, "sem_custo"> | undefined): string | null {
-  if (!peca || !peca.sem_custo) return null;
-
-  return (
-    "Esta peça está sem preço de custo cadastrado — o lucro desta OS e a comissão " +
-    "vão sair maiores do que são de verdade. Dá pra cadastrar o custo em Estoque → Produtos."
-  );
+  if (!peca) return null;
+  return fraseDaRegra("peca_sem_custo", {
+    veiculo_id: null,
+    km_entrada: null,
+    itens: [itemDoCampo({ sem_custo: peca.sem_custo })],
+  });
 }
