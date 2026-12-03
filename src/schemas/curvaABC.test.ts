@@ -201,6 +201,7 @@ describe("curvasABC", () => {
     margem: receita - custo,
     custoNaoInformado,
     pecaId: null,
+    ordemSemCustoId: null,
   });
   const cliente = (clienteId: string, nome: string, receita: number, custo: number, custoNaoInformado = false) => ({
     clienteId,

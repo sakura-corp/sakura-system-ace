@@ -649,6 +649,7 @@ function linhaLucro(parcial: Partial<LinhaLucro>): LinhaLucro {
     margem: 40,
     custoNaoInformado: false,
     pecaId: null,
+    ordemSemCustoId: null,
     ...parcial,
   };
 }
@@ -657,10 +658,10 @@ describe("linhasDoRanking e itensAVista", () => {
   it("a Sobra das OS e o 'de cada R$ 100, sobra' de cada item; sem custo, sem percentual", () => {
     const linhas = linhasDoRanking([
       linhaLucro({ descricao: "Pneu", receita: 800, custo: 600, margem: 200 }),
-      linhaLucro({ descricao: "Farol", receita: 500, custo: 0, margem: 500, custoNaoInformado: true, pecaId: "p9" }),
+      linhaLucro({ descricao: "Farol", receita: 500, custo: 0, margem: 500, custoNaoInformado: true, pecaId: "p9", ordemSemCustoId: "os-7" }),
     ]);
     expect(linhas[0]).toMatchObject({ nome: "Pneu", valor: 200, percentual: 25, tipo: "peca", custoNaoInformado: false });
-    expect(linhas[1]).toMatchObject({ nome: "Farol", percentual: null, custoNaoInformado: true, pecaId: "p9" });
+    expect(linhas[1]).toMatchObject({ nome: "Farol", percentual: null, custoNaoInformado: true, pecaId: "p9", ordemSemCustoId: "os-7" });
   });
 
   it("7 à vista; o item sem custo não fica escondido atrás do corte", () => {
