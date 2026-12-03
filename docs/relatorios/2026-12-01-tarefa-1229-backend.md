@@ -64,6 +64,7 @@ Terminei.
 ## Retomada de 03/12/2026 (outra sessão, chefe de backend)
 - **Por que**: o PR #1265 ficou em conflito com a `main` (a #1104 mudou o começo da `FornecedoresPage.tsx`: a Sugestão de compra foi pro Estoque e entrou o `useNavigate`).
 - **O que fiz**: trouxe a `main` pra branch e juntei os dois lados (a linha do `navigate` da `main` + o comentário das contas pendentes desta tarefa); rodei de novo o `gerar-instalacao` (agora com a 0093 e a 0094 da `main` antes da 0095). Nenhum ajudante: era um conflito de 5 linhas.
+- **CI**: os 7 jobs verdes na rodada 47102673337 (inclui o SQL: migration 2 vezes e o testar-*.sql).
 - **Testei no PC**: `typecheck` verde; `lint` 0 erros (4 avisos que já existiam); os testes de fornecedores, contas a pagar, perfil, parcelas da nota e importação (146 passaram) e os da numeração e instalação (355 passaram). Não vi nada reprovar hoje: nada de regra mudou, só a junção.
 - **Número da migration**: a **0095** também é usada pelo PR #1272 (#993). O próprio #1272 já diz "quem mesclar depois renumera"; esta branch fica na 0095.
 - **Recepção**: não achei sessão "Recepção 03/12" neste PC; segui sem o aviso.
