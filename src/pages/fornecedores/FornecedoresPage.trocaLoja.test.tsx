@@ -27,7 +27,6 @@ vi.mock("@/lib/contasPagar", () => ({ listarContasPagarPendentes: vi.fn().mockRe
 const listarPedidos = vi.fn();
 vi.mock("@/lib/pedidosCompra", () => ({ listarPedidos: (...a: unknown[]) => listarPedidos(...a) }));
 vi.mock("./FornecedoresSection", () => ({ FornecedoresSection: () => null }));
-vi.mock("./SugestaoCompraSection", () => ({ SugestaoCompraSection: () => null }));
 vi.mock("./PedidosCompraSection", () => ({
   PedidosCompraSection: ({ pedidos }: { pedidos: PedidoCompra[] }) => (
     <ul>

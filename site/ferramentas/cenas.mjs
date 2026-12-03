@@ -252,7 +252,7 @@ export const CENAS = [
   // duas, pra foto mostrar o "falta" com o "Comprar" e o "perto" (#1093).
   { arquivo: "11-estoque-produtos", modulo: "Estoque", titulo: "Produtos",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
-    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que leva à Sugestão de compra. Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
+    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que abre a tela Comprar (a sugestão de compra). Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
   { arquivo: "11b-estoque-perfil-peca", modulo: "Estoque", titulo: "Perfil da peça",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 } } },
     passos: [{ seletor: 'ul[aria-label="Produtos"] li button:has-text("Pneu 175/70 R14")' }],
@@ -278,6 +278,19 @@ export const CENAS = [
   { arquivo: "17-estoque-relatorios", modulo: "Estoque", titulo: "Relatórios de estoque",
     rota: "/estoque", passos: [{ clicar: "Relatórios" }],
     descricao: "Quanto dinheiro está parado em peça, o que está com saldo negativo (sinal de erro de lançamento) e o que não tem movimentação há tempo demais." },
+  // A tela Comprar (#1104): a Sugestão de compra, que saiu de Fornecedores. O
+  // mesmo mínimo alto da cena 11, pra ter peça faltando nos blocos.
+  { arquivo: "17b-estoque-comprar", modulo: "Estoque", titulo: "Comprar: a sugestão de compra",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [{ seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' }],
+    descricao: "Uma pergunta: quanto comprar e de quem? Em cima, a data da conta, o total a comprar e quantas peças zeradas ainda vendem. Os botões filtram (Pedir agora, Vai acabar, Zerados, Pouco histórico, Todos). As peças vêm em blocos por fornecedor, cada um com o prazo de entrega, o total e um botão 'Gerar pedido', que confirma antes. A quantidade de cada peça pode ser mudada (a tela marca 'você mudou de 7 pra 10'), e a zerada que vende aparece em cima, com a marca. Quem decide é você." },
+  { arquivo: "17c-estoque-comprar-por-que", modulo: "Estoque", titulo: "Comprar: o \"Por quê?\" de uma peça",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
+    ],
+    descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",
