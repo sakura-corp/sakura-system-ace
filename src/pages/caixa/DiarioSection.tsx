@@ -12,6 +12,7 @@ import { diaBrasileiro, hojeLocal } from "@/lib/datas";
 import { avisar } from "@/lib/avisoQueSome";
 import {
   diaAnterior,
+  entradasDoMes,
   filtrarPorTipo,
   movimentosDoDia,
   movimentosSemCategoria,
@@ -67,6 +68,17 @@ const FILTROS = [
 
 const MAIORES_CATEGORIAS = 5;
 
+/**
+ * A chave do cartão "Do mês" (#1197): o mesmo cartão mostra as saídas ou as
+ * entradas manuais do mês, por categoria. Começa nas saídas (o uso de todo
+ * dia); as entradas são de uso raro, por isso ficam atrás da chave, sem cartão
+ * novo na lateral (Sofia, 25/11).
+ */
+const LADOS_DO_MES = [
+  { valor: "saida", nome: "Saídas" },
+  { valor: "entrada", nome: "Entradas" },
+] as const;
+
 function horaDe(iso: string): string {
   return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
@@ -97,7 +109,8 @@ export function DiarioSection({
   const [rascunhoNoFechamento, setRascunhoNoFechamento] = useState(false);
   const [cartaoAberto, setCartaoAberto] = useState(false);
   const [categorizando, setCategorizando] = useState(false);
-  const [vendoTodasAsSaidas, setVendoTodasAsSaidas] = useState(false);
+  const [vendoTodasDoMes, setVendoTodasDoMes] = useState(false);
+  const [ladoDoMes, setLadoDoMes] = useState<"saida" | "entrada">("saida");
   const { confirmar, janela: janelaDeConfirmar } = useConfirmar();
 
   const hoje = hojeLocal();
@@ -111,7 +124,10 @@ export function DiarioSection({
     [movimentos, dia, custoDaOrdem],
   );
   const formasDoDia = useMemo(() => totaisPorFormaDePagamento(doDia), [doDia]);
-  const saidasMes = useMemo(() => saidasDoMes(movimentos, dia), [movimentos, dia]);
+  const doMes = useMemo(
+    () => (ladoDoMes === "saida" ? saidasDoMes(movimentos, dia) : entradasDoMes(movimentos, dia)),
+    [movimentos, dia, ladoDoMes],
+  );
   // Lucro de cada linha: numa OS paga em duas formas, o lucro da OS é
   // repartido entre os lançamentos (senão o total contaria duas vezes).
   const lucros = useMemo(() => lucroPorMovimento(doDia, custoDaOrdem), [doDia, custoDaOrdem]);
@@ -190,8 +206,8 @@ export function DiarioSection({
         ? `Nenhuma saída ${quando}`
         : `Nenhum lançamento ${quando}`;
 
-  const categoriasDoMes = saidasMes.porCategoria;
-  const categoriasMostradas = vendoTodasAsSaidas
+  const categoriasDoMes = doMes.porCategoria;
+  const categoriasMostradas = vendoTodasDoMes
     ? categoriasDoMes
     : categoriasDoMes.slice(0, MAIORES_CATEGORIAS);
 
@@ -422,13 +438,29 @@ export function DiarioSection({
           </section>
 
           <section className="sakura-card p-6">
-            <h2 className="font-titulo text-corpo font-semibold text-texto">Saídas do mês</h2>
-            {saidasMes.total === 0 ? (
-              <p className="mt-3 text-corpo text-texto-2">Nenhuma saída neste mês.</p>
+            <h2 className="font-titulo text-corpo font-semibold text-texto">Do mês</h2>
+            <Chips
+              rotulo="Mostrar no mês"
+              opcoes={LADOS_DO_MES}
+              valor={ladoDoMes}
+              aoEscolher={(lado) => {
+                setLadoDoMes(lado);
+                setVendoTodasDoMes(false);
+              }}
+              className="mt-3"
+            />
+            {doMes.total === 0 ? (
+              <p className="mt-3 text-corpo text-texto-2">
+                {ladoDoMes === "saida" ? "Nenhuma saída neste mês." : "Nenhuma entrada neste mês."}
+              </p>
             ) : (
               <>
-                <p className="mt-2 font-titulo text-destaque font-semibold tabular-nums text-perigo">
-                  − {formatarMoeda(saidasMes.total)}
+                <p
+                  className={`mt-3 font-titulo text-destaque font-semibold tabular-nums ${
+                    ladoDoMes === "saida" ? "text-perigo" : "text-ok"
+                  }`}
+                >
+                  {ladoDoMes === "saida" ? "−" : "+"} {formatarMoeda(doMes.total)}
                 </p>
                 <ul className="mt-3 space-y-2">
                   {categoriasMostradas.map(([nome, valor]) => (
@@ -443,9 +475,9 @@ export function DiarioSection({
                     variante="fantasma"
                     tamanho="pequeno"
                     className="mt-3"
-                    onClick={() => setVendoTodasAsSaidas((v) => !v)}
+                    onClick={() => setVendoTodasDoMes((v) => !v)}
                   >
-                    {vendoTodasAsSaidas ? "Ver só as maiores" : "Ver todas"}
+                    {vendoTodasDoMes ? "Ver só as maiores" : "Ver todas"}
                   </Botao>
                 )}
               </>
