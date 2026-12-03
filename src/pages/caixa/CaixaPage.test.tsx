@@ -191,6 +191,24 @@ describe("Caixa: o que a revisão pegou", () => {
     expect(screen.queryByRole("button", { name: "Fechar o caixa de hoje" })).not.toBeInTheDocument();
   });
 
+  it("a data do dia não passa de hoje, e voltar dias continua funcionando (#1258)", async () => {
+    const hojeNaTela = new Date().toLocaleDateString("sv-SE");
+    const amanha = new Date(Date.now() + DIA).toLocaleDateString("sv-SE");
+    renderizar(<CaixaPage />);
+    await screen.findByText("Nenhum lançamento hoje");
+    const campo = screen.getByLabelText("Dia");
+    // A seta do calendário e do teclado param no `max`.
+    expect(campo).toHaveAttribute("max", hojeNaTela);
+    // Digitado (ou colado) um dia futuro, o campo fica em hoje.
+    fireEvent.change(campo, { target: { value: amanha } });
+    expect(campo).toHaveValue(hojeNaTela);
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
+    // Voltar pra um dia passado continua valendo.
+    fireEvent.change(campo, { target: { value: diaDeAntes } });
+    expect(campo).toHaveValue(diaDeAntes);
+    expect(screen.getByText("Nenhum lançamento neste dia")).toBeInTheDocument();
+  });
+
   it("lançar olhando outro dia volta pra hoje, onde o lançamento entrou", async () => {
     const { user } = renderizar(<CaixaPage />);
     await screen.findByText("Nenhum lançamento hoje");
