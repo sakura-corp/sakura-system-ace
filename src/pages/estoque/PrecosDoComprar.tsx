@@ -1,17 +1,6 @@
 import { Selo } from "@/components/Selo";
 import { formatarMoeda, formatarPercentual } from "@/schemas/dinheiro";
-import type { AltaDePreco, MargemBaixa } from "@/schemas/estoque";
-
-/**
- * A margem com 1 casa, arredondada PRA BAIXO: arredondar pro mais perto
- * mostraria "10,0%" numa margem de 9,99% (que está na lista por ser menor
- * que 10%) e "-0,0%" numa negativa por 1 centavo. O `round` em milionésimos
- * antes tira a cauda do ponto flutuante (0,07 × 1000 = 70,00000000000001).
- */
-function margemEmTexto(margem: number): string {
-  const milesimos = Math.floor(Math.round(margem * 1e6) / 1000);
-  return formatarPercentual(milesimos / 10);
-}
+import { margemEmTexto, type AltaDePreco, type MargemBaixa } from "@/schemas/estoque";
 
 /**
  * A aba "Preços" do Comprar (#1110): o que subiu de preço e o que está com

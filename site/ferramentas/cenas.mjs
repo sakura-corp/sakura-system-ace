@@ -317,6 +317,14 @@ export const CENAS = [
       { seletor: 'button:has-text("Pneus por medida")' },
     ],
     descricao: "O botão 'Pneus por medida' troca os blocos por fornecedor por um bloco por medida: todas as marcas da mesma medida juntas, com quanto a loja tem, quanto vende por semana e quanto está pra comprar (a quantidade que ficou na Sugestão). É só leitura: o 'Gerar pedido' continua nos blocos por fornecedor." },
+  // A aba "Dinheiro parado" do Comprar (#1109).
+  { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
+    rota: "/estoque",
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[role="tab"]:has-text("Dinheiro parado")' },
+    ],
+    descricao: "Quanto dinheiro está preso em peça que não gira: o total em cima (só das peças com custo) e dois grupos, as sem venda há mais de 90 dias e as com estoque pra mais de 6 meses pelo ritmo de venda, cada um com o maior valor primeiro. Peça sem custo aparece com 'sem custo' e não soma. Em cima, quando há, 'N peças com cadastro a arrumar' abre a lista do saldo negativo, sem custo e sem cotação, com o link pra cada peça." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",
