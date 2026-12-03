@@ -11,6 +11,7 @@ const rpcs: { nome: string; args: Record<string, unknown> }[] = [];
 const banco = vi.hoisted(() => ({
   tabela: [] as unknown[],
   linha: null as unknown,
+  movimento: null as unknown,
   erroAoGravarTaxa: null as unknown,
 }));
 
@@ -22,6 +23,7 @@ vi.mock("./supabase", () => ({
       q.select = () => {
         if (tabela === "configuracoes_taxas_maquininha") resposta = () => ({ data: banco.tabela, error: null });
         if (tabela === "ordens_servico_trocas") resposta = () => ({ data: banco.linha, error: null });
+        if (tabela === "caixa_movimentos") resposta = () => ({ data: banco.movimento, error: null });
         return q;
       };
       q.eq = () => q;
@@ -82,6 +84,7 @@ beforeEach(() => {
   rpcs.length = 0;
   banco.tabela = tabela;
   banco.linha = { caixa_movimento_id: "mov-9", total_antes: 100, total_depois: 150 };
+  banco.movimento = { valor: 50 };
   banco.erroAoGravarTaxa = null;
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 18, 15, 0, 0));
@@ -110,6 +113,15 @@ describe("corrigirOrdemFaturada: a taxa da maquininha na diferença paga agora",
     });
     // A taxa vem DEPOIS da correção (pendurada no lançamento que ela criou).
     expect(rpcs.map((r) => r.nome)).toEqual(["corrigir_os_faturada", "registrar_taxa_do_cartao"]);
+  });
+
+  it("a taxa é do valor da ENTRADA lançada, não da conta refeita pelos totais (revisão)", async () => {
+    // Meio centavo nos itens: os totais gravados arredondados um a um dão
+    // 4,99, mas o banco lançou round(depois − antes) = 5,00.
+    banco.linha = { caixa_movimento_id: "mov-9", total_antes: 5, total_depois: 9.99 };
+    banco.movimento = { valor: 5 };
+    await corrigirOrdemFaturada(correcao("pago_agora", "cartao_credito"));
+    expect(gravacoesDeTaxa()[0].args).toMatchObject({ p_valor_bruto: 5 });
   });
 
   it("no débito também", async () => {

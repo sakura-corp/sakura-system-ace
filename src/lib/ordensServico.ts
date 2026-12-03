@@ -805,20 +805,27 @@ export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<{ aviso
   }
   const taxas = new TaxasDoFaturamento(c.ordem.loja_id, "A OS foi corrigida");
   try {
-    // A Entrada que a correção lançou, e a diferença como o banco gravou.
+    // A Entrada que a correção lançou, e o valor DELA (não refeito pelos
+    // totais: o banco arredonda a diferença uma vez só, e a taxa tem que
+    // bater com o lançamento, senão `registrar_taxa_do_cartao` recusa).
     const { data: linha, error: erroLinha } = await supabase
       .from("ordens_servico_trocas")
-      .select("caixa_movimento_id, total_antes, total_depois")
+      .select("caixa_movimento_id")
       .eq("id", linhaId as string)
       .maybeSingle();
     if (erroLinha) throw erroLinha;
-    const lida = linha as { caixa_movimento_id: string | null; total_antes: number | string; total_depois: number | string } | null;
-    if (!lida?.caixa_movimento_id) {
-      throw new Error("o lançamento da diferença não foi encontrado");
-    }
-    const valor = somar([Number(lida.total_depois), -Number(lida.total_antes)]);
+    const movimentoId = (linha as { caixa_movimento_id: string | null } | null)?.caixa_movimento_id;
+    if (!movimentoId) throw new Error("o lançamento da diferença não foi encontrado");
+    const { data: movimento, error: erroMovimento } = await supabase
+      .from("caixa_movimentos")
+      .select("valor")
+      .eq("id", movimentoId)
+      .maybeSingle();
+    if (erroMovimento) throw erroMovimento;
+    if (!movimento) throw new Error("o lançamento da diferença não foi encontrado");
+    const valor = Number((movimento as { valor: number | string }).valor);
     // A janela não pergunta parcelas: a diferença no crédito é à vista (1x).
-    await taxas.gravar(lida.caixa_movimento_id, { formaPagamento: c.formaPagamento, valor }, 1);
+    await taxas.gravar(movimentoId, { formaPagamento: c.formaPagamento, valor }, 1);
   } catch (erro) {
     taxas.anotar(erro);
   }
