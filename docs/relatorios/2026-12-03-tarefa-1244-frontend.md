@@ -67,8 +67,14 @@
   migration, e a tarefa diz pra não mexer. A ordem "grava antes, tira depois" já impede ficar sem loja.
 - RLS: não mexi (a tarefa proíbe).
 
+## Teste no PC (feito em 03/12, banco de teste, operador `tiago-atendente`)
+- Desmarcar as duas lojas e salvar: aviso "Marque pelo menos uma loja para o operador." e, reabrindo,
+  as duas lojas continuavam lá (`tarefa-1244/pc-1-sem-loja-recusado.jpg`).
+- Tirar só a "Loja 1" e salvar: ficou só a outra. Marcar a "Loja 1" de volta e salvar: as duas
+  (`tarefa-1244/pc-2-trocou-loja-nada-sumiu.jpg`). O operador terminou como estava.
+
 ## O que depende de alguém
-- **Tiago, no PC** (`docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez",
+- ~~**Tiago, no PC**~~ (feito, acima) (`docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem fez",
   caso B, branch `claude/tarefa-1244-operador-sem-loja`): Configurações → Operadores, editar um
   operador, desmarcar todas as lojas e salvar → aparece o aviso e nada muda; editar trocando a loja
   → nada some. Com uma loja só na empresa a lista não aparece: aí basta salvar e conferir que o
