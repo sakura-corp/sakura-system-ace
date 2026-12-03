@@ -68,9 +68,8 @@ describe("ArquivosSection: pacote pro contador", () => {
     );
     const { user } = renderizar(<ArquivosSection tipo="nfe" />);
 
-    const botoes = await screen.findAllByRole("button", { name: "Pacote pro contador (XML e PDF)" });
-    // Os meses vêm na ordem da lista: outubro primeiro, setembro depois.
-    await user.click(botoes[0]);
+    // A lista abre no mês mais novo (outubro), e o pacote é desse mês (#1095).
+    await user.click(await screen.findByRole("button", { name: "Pacote pro contador (XML e PDF)" }));
 
     const [opcoes] = gerarPacoteContabilidade.mock.calls[0] as [
       { mes: string; notas: NotaFiscalArquivo[]; loja: { id: string; nome: string } },
@@ -83,11 +82,12 @@ describe("ArquivosSection: pacote pro contador", () => {
 
     const andamento = await screen.findByRole("button", { name: "Buscando PDF 1 de 2…" });
     expect(andamento).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toBeDisabled();
+    // Enquanto isso, o outro botão de baixar do mês também espera.
+    expect(screen.getByRole("button", { name: "Baixar os XML do mês, pro contador" })).toBeDisabled();
 
     terminar({ semPdf: 0, baixado: true });
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toHaveLength(2),
+      expect(screen.getByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toBeEnabled(),
     );
   });
 
@@ -97,14 +97,15 @@ describe("ArquivosSection: pacote pro contador", () => {
     );
     const { user } = renderizar(<ArquivosSection tipo="nfe" />);
 
-    const botoes = await screen.findAllByRole("button", { name: "Pacote pro contador (XML e PDF)" });
-    await user.click(botoes[1]);
+    // Outro mês: escolhe no filtro do mês, e o pacote passa a ser dele.
+    await user.selectOptions(await screen.findByRole("combobox", { name: "Mês das notas" }), "2026-09");
+    await user.click(screen.getByRole("button", { name: "Pacote pro contador (XML e PDF)" }));
 
     expect(
       await screen.findByText("Não deu pra baixar o XML da nota nfe-2.xml: arquivo não encontrado"),
     ).toBeInTheDocument();
     expect(gerarPacoteContabilidade.mock.calls[0][0]).toMatchObject({ mes: "2026-09" });
-    expect(screen.getAllByRole("button", { name: "Pacote pro contador (XML e PDF)" })[1]).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toBeEnabled();
   });
 
   it("trocou de loja antes de o pacote terminar: não baixa, e o andamento e o erro da loja anterior não aparecem", async () => {
@@ -118,8 +119,7 @@ describe("ArquivosSection: pacote pro contador", () => {
       });
     });
     const { user, rerender } = renderizar(<ArquivosSection tipo="nfe" />);
-    const botoes = await screen.findAllByRole("button", { name: "Pacote pro contador (XML e PDF)" });
-    await user.click(botoes[0]);
+    await user.click(await screen.findByRole("button", { name: "Pacote pro contador (XML e PDF)" }));
     await screen.findByRole("button", { name: "Buscando PDF 1 de 2…" });
     // Na loja do clique, o pacote ainda pode baixar.
     expect(opcoes.aindaValido?.()).toBe(true);
@@ -131,7 +131,7 @@ describe("ArquivosSection: pacote pro contador", () => {
     expect(opcoes.aindaValido?.()).toBe(false);
     // ...o "Buscando PDF" dela some, e os botões voltam...
     await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toHaveLength(2),
+      expect(screen.getByRole("button", { name: "Pacote pro contador (XML e PDF)" })).toBeEnabled(),
     );
     expect(screen.queryByRole("button", { name: /Buscando PDF/ })).toBeNull();
     // ...e o andamento atrasado ou o erro dela não aparecem na tela da loja nova.

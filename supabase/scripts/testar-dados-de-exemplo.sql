@@ -171,7 +171,7 @@ begin
       ('clientes',            (select count(*) from clientes where id::text like 'eeee%'), 8),
       ('veiculos',            (select count(*) from veiculos where id::text like 'eeee%'), 9),
       ('funcionarios',        (select count(*) from funcionarios where loja_id = loja), 3),
-      ('pecas',               (select count(*) from pecas where id::text like 'eeee%'), 17),
+      ('pecas',               (select count(*) from pecas where id::text like 'eeee%'), 19),
       ('fornecedores',        (select count(*) from fornecedores where id::text like 'eeee%'), 2),
       ('ordens_servico',      (select count(*) from ordens_servico where loja_id = loja and numero is not null), 14),
       ('orcamentos',          (select count(*) from ordens_servico where loja_id = loja and numero is null), 2),
@@ -185,7 +185,7 @@ begin
       ('computadores',        (select count(*) from computadores where loja_id = loja), 1),
       ('pedidos_compra',      (select count(*) from pedidos_compra where loja_id = loja), 5),
       ('pedidos_compra_itens',(select count(*) from pedidos_compra_itens i join pedidos_compra p on p.id = i.pedido_compra_id where p.loja_id = loja), 11),
-      ('cotacoes_pecas',      (select count(*) from cotacoes_pecas where peca_id::text like 'eeee%'), 9),
+      ('cotacoes_pecas',      (select count(*) from cotacoes_pecas where peca_id::text like 'eeee%'), 11),
       ('contagens_estoque',   (select count(*) from contagens_estoque where loja_id = loja), 2),
       ('contas_pagar',        (select count(*) from contas_pagar where loja_id = loja), 5),
       ('contas_receber',      (select count(*) from contas_receber where loja_id = loja), 3),
@@ -473,8 +473,8 @@ begin
   -- B16. peça com o fiscal preenchido (#957: sem isso a SEFAZ recusa a NFC-e
   -- "sem informação de ICMS"). Loja de exemplo é Simples Nacional → CSOSN:
   -- pneu (EX-001 a EX-004) 500 + 5405; o resto 102 + 5102; origem 0.
-  if (select count(*) from pecas where id::text like 'eeee0006%') <> 17 then
-    raise exception 'FALHOU (B16): esperava 17 peças de exemplo, achou %',
+  if (select count(*) from pecas where id::text like 'eeee0006%') <> 19 then
+    raise exception 'FALHOU (B16): esperava 19 peças de exemplo, achou %',
       (select count(*) from pecas where id::text like 'eeee0006%');
   end if;
   for linha in
@@ -703,6 +703,36 @@ do $$ begin
   end if;
 end $$;
 
+-- E1b. nota registrada em OUTRA loja (a Loja 1) continua travando
+insert into notas_fiscais_arquivos (id, tipo, competencia, nome_arquivo, storage_path, loja_id)
+  values ('d1d1d1d1-0000-4000-8000-00000000a0f1', 'nfe', '2026-11-01', 'nota-da-loja-1.xml',
+          'nfe/2026-11/nota-da-loja-1.xml', '00000000-0000-0000-0000-000000000001');
+\set ON_ERROR_STOP 0
+\echo '(E1b: o erro "PAREI" logo abaixo é esperado)'
+\ir ../exemplo/apagar-dados-de-exemplo.sql
+\set ON_ERROR_STOP 1
+delete from notas_fiscais_arquivos where id = 'd1d1d1d1-0000-4000-8000-00000000a0f1';
+do $$ begin
+  if (select count(*) from ordens_servico where loja_id = 'eeee0001-0000-4000-8000-000000000001') <> 16 then
+    raise exception 'FALHOU (E1b): com nota de outra loja no banco, o apagar apagou mesmo assim';
+  end if;
+end $$;
+
+-- E1c. nota da loja de exemplo (o teste de nota em homologação da equipe) NÃO
+-- trava, e o apagar leva o registro dela junto (em 01/12/2026, preparando o
+-- teste do PR #1253, o ssace-teste tinha 6 e o apagar parava). Uma presa a
+-- uma OS de exemplo.
+insert into notas_fiscais_arquivos (tipo, competencia, nome_arquivo, storage_path, loja_id, ordem_servico_id, origem, status)
+  select 'nfe', '2026-11-01', 'nfe-1.xml', 'nfe/2026-11/nfe-1.xml',
+         'eeee0001-0000-4000-8000-000000000001', id, 'automatica', 'autorizado'
+    from ordens_servico where loja_id = 'eeee0001-0000-4000-8000-000000000001' limit 1;
+insert into notas_fiscais_arquivos (tipo, competencia, nome_arquivo, storage_path, loja_id)
+  values ('nfe', '2026-10-01', 'nota-teste.xml', 'nfe/2026-10/nota-teste.xml',
+          'eeee0001-0000-4000-8000-000000000001');
+-- ... e o token de homologação da loja de exemplo também não trava, e fica.
+insert into segredos_fiscais_loja (loja_id, focus_nfe_token)
+  values ('eeee0001-0000-4000-8000-000000000001', 'token-de-homologacao-de-mentira');
+
 -- E2. a OS de mentira da Loja 1 sai (senão a trava do exemplo, com razão, recusa)
 delete from ordens_servico where id = 'd1d1d1d1-0000-4000-8000-000000000001';
 \ir ../exemplo/apagar-dados-de-exemplo.sql
@@ -718,7 +748,8 @@ do $$ begin
      or exists (select 1 from pedidos_compra where loja_id = 'eeee0001-0000-4000-8000-000000000001')
      or exists (select 1 from cotacoes_pecas where peca_id::text like 'eeee%' or fornecedor_id::text like 'eeee%')
      or exists (select 1 from contagens_estoque where loja_id = 'eeee0001-0000-4000-8000-000000000001')
-     or exists (select 1 from computadores where id::text like 'eeee%') then
+     or exists (select 1 from computadores where id::text like 'eeee%')
+     or exists (select 1 from notas_fiscais_arquivos where loja_id = 'eeee0001-0000-4000-8000-000000000001') then
     raise exception 'FALHOU (E2): o apagar deixou dado de exemplo pra trás';
   end if;
   if not exists (select 1 from operador_lojas where operador_id = 'd0d0d0d0-0000-4000-8000-000000000001'
@@ -730,9 +761,15 @@ do $$ begin
      or not exists (select 1 from lojas where id = '00000000-0000-0000-0000-000000000001') then
     raise exception 'FALHOU (E2): o apagar mexeu no Consumidor ou na Loja 1';
   end if;
+  if not exists (select 1 from segredos_fiscais_loja where loja_id = 'eeee0001-0000-4000-8000-000000000001') then
+    raise exception 'FALHOU (E2): o apagar tirou o token da loja de exemplo (é configuração, fica)';
+  end if;
 end $$;
 
+-- E3. o exemplo volta, mesmo com o token de homologação da loja de exemplo
+-- ainda guardado (ele não trava o dados-de-exemplo); depois sai, pra contagem
 \ir ../exemplo/dados-de-exemplo.sql
+delete from segredos_fiscais_loja where loja_id = 'eeee0001-0000-4000-8000-000000000001';
 
 do $$
 declare linha record;

@@ -44,10 +44,11 @@ declare
   loja_1       constant uuid := '00000000-0000-0000-0000-000000000001';
   v_id uuid;
 begin
-  -- A mesma trava dos dados de exemplo: banco de loja, aqui, não.
-  if exists (select 1 from segredos_fiscais_loja)
+  -- A mesma trava dos dados de exemplo: banco de loja, aqui, não. Token e
+  -- nota da loja de exemplo (teste em homologação) não travam.
+  if exists (select 1 from segredos_fiscais_loja where loja_id <> loja_exemplo)
      or exists (select 1 from configuracoes_fiscais_loja where focus_nfe_ambiente = 'producao')
-     or exists (select 1 from notas_fiscais_arquivos) then
+     or exists (select 1 from notas_fiscais_arquivos where loja_id <> loja_exemplo) then
     raise exception 'PAREI: este banco tem cara de banco de loja (token, nota em produção ou nota registrada). Este script é só pro Supabase de teste.';
   end if;
   if not exists (select 1 from lojas where id = loja_exemplo) then

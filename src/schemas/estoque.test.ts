@@ -5,6 +5,7 @@ import type {
   PecaParaSugestao,
   PedidoParaPrazo,
   PedidoParaSugestao,
+  PecaParaDinheiroParado,
 } from "./estoque";
 import type { ExplicacaoDaSugestao } from "./estoque";
 import {
@@ -19,6 +20,10 @@ import {
   pecaCasaComBusca,
   precisaComprar,
   totalDaLinha,
+  diasDoGraficoDaPeca,
+  contarCadastroAArrumar,
+  montarDinheiroParado,
+  ultimaVendaPorPeca,
 } from "./estoque";
 
 describe("lerSaldo", () => {
@@ -1596,5 +1601,306 @@ describe("montarSugestaoCompra — sugestão 0 sem nada pedido sai da lista (rev
     });
     expect(linhas).toHaveLength(1);
     expect(linhas[0]).toMatchObject({ quantidadeSugerida: 0, jaPedido: 2 });
+  });
+});
+
+// --- O mini gráfico do "Por quê?" da tela Comprar (#1104) -----------------
+
+describe("diasDoGraficoDaPeca — venda por dia e os dias zerados (#1104)", () => {
+  it("devolve as 12 semanas, do mais velho pra hoje, com a venda de cada dia", () => {
+    const dias = diasDoGraficoDaPeca({
+      movimentos: [saida("p1", "2026-11-09", 2), saida("p1", "2026-11-10", 1), saida("p2", "2026-11-10", 9)],
+      pecaId: "p1",
+      saldoHoje: 5,
+      criadaEm: meioDia("2025-01-01"),
+      hoje: HOJE,
+    });
+    expect(dias).toHaveLength(84);
+    expect(dias[0].dia).toBe("2026-08-19");
+    expect(dias[83]).toEqual({ dia: "2026-11-10", vendido: 1, zerado: false, antesDoCadastro: false });
+    expect(dias[82]).toEqual({ dia: "2026-11-09", vendido: 2, zerado: false, antesDoCadastro: false });
+  });
+
+  it("marca zerado o dia que começou sem saldo e não vendeu, igual à conta do ritmo", () => {
+    // Hoje tem 3; entraram 3 no dia 05/11. Antes disso, o saldo era 0.
+    const movimentos = [entrada("p1", "2026-11-05", 3)];
+    const dias = diasDoGraficoDaPeca({
+      movimentos,
+      pecaId: "p1",
+      saldoHoje: 3,
+      criadaEm: meioDia("2025-01-01"),
+      hoje: HOJE,
+    });
+    const zerados = dias.filter((d) => d.zerado).length;
+    // Do dia 19/08 ao 05/11 (o dia em que começou sem nada) = 79 dias zerados.
+    expect(zerados).toBe(79);
+    expect(dias.find((d) => d.dia === "2026-11-06")?.zerado).toBe(false);
+    // O mesmo número que a explicação usa (12 semanas menos os dias com estoque).
+    const explicacao = explicacaoDe(
+      sugestao({ pecas: [peca("p1", { estoque_minimo: 10 })], saldos: { p1: 3 }, movimentos }),
+      "p1",
+    );
+    expect(explicacao.dozeSemanas.dias - explicacao.dozeSemanas.diasComEstoque).toBe(zerados);
+  });
+
+  it("dia antes do cadastro não é zerado nem venda", () => {
+    const dias = diasDoGraficoDaPeca({
+      movimentos: [],
+      pecaId: "p1",
+      saldoHoje: 0,
+      criadaEm: meioDia("2026-11-08"),
+      hoje: HOJE,
+    });
+    expect(dias.find((d) => d.dia === "2026-11-07")).toEqual({
+      dia: "2026-11-07",
+      vendido: 0,
+      zerado: false,
+      antesDoCadastro: true,
+    });
+    expect(dias.filter((d) => d.zerado).map((d) => d.dia)).toEqual(["2026-11-08", "2026-11-09", "2026-11-10"]);
+  });
+});
+
+// --- Dinheiro parado e "arrumar antes de confiar" (#1109) -----------------
+
+describe("ultimaVendaPorPeca — a última saída de verdade, do histórico inteiro (#1109)", () => {
+  it("pega a venda ou o uso em OS mais novo de cada peça, como dia local", () => {
+    const ultima = ultimaVendaPorPeca([
+      saida("p1", "2026-03-02", 1),
+      saida("p1", "2026-05-20", 2, "uso_em_os"),
+      saida("p1", "2026-04-11", 1),
+      saida("p2", "2025-12-31", 1),
+    ]);
+    expect(ultima).toEqual(
+      new Map([
+        ["p1", "2026-05-20"],
+        ["p2", "2025-12-31"],
+      ]),
+    );
+  });
+
+  it("ajuste de contagem e entrada não são venda", () => {
+    const ultima = ultimaVendaPorPeca([
+      saida("p1", "2026-03-02", 1),
+      // Ajuste da Contagem tirando peça: corrige número, não é a peça indo embora.
+      saida("p1", "2026-09-15", 3, "ajuste"),
+      entrada("p1", "2026-10-01", 5),
+      entrada("p1", "2026-10-02", 1, "ajuste", "OS 12 (correção de item)"),
+      // Peça que só teve entrada e ajuste nunca saiu.
+      entrada("p2", "2026-10-01", 5),
+      saida("p2", "2026-10-03", 1, "ajuste"),
+    ]);
+    expect(ultima).toEqual(new Map([["p1", "2026-03-02"]]));
+  });
+});
+
+function pecaComCusto(id: string, extra: Partial<PecaParaDinheiroParado> = {}): PecaParaDinheiroParado {
+  return { ...peca(id), preco_custo: 10, ...extra };
+}
+
+function dinheiroParado(dados: {
+  pecas: PecaParaDinheiroParado[];
+  saldos?: Record<string, number>;
+  movimentos?: MovimentoParaConsumo[];
+  ultimaSaida?: Record<string, string>;
+  hoje?: string;
+}) {
+  return montarDinheiroParado({
+    pecas: dados.pecas,
+    saldos: new Map(Object.entries(dados.saldos ?? {})),
+    movimentos: dados.movimentos ?? [],
+    ultimaSaida: new Map(Object.entries(dados.ultimaSaida ?? {})),
+    hoje: dados.hoje ?? HOJE,
+  });
+}
+
+// HOJE é 10/11/2026: 91 dias antes é 11/08, 90 é 12/08 e 89 é 13/08.
+describe("montarDinheiroParado — parado: sem saída há MAIS de 90 dias (#1109)", () => {
+  it("91 dias sem saída entra; 90 e 89 não", () => {
+    const resultado = dinheiroParado({
+      pecas: [pecaComCusto("d91"), pecaComCusto("d90"), pecaComCusto("d89")],
+      saldos: { d91: 2, d90: 2, d89: 2 },
+      ultimaSaida: { d91: "2026-08-11", d90: "2026-08-12", d89: "2026-08-13" },
+    });
+    expect(resultado.parado.map((l) => l.peca_id)).toEqual(["d91"]);
+    expect(resultado.parado[0]).toEqual({
+      peca_id: "d91",
+      descricao: "Peça d91",
+      unidade: "un",
+      saldo: 2,
+      ultimaSaida: "2026-08-11",
+      valor: 20,
+      diasDeEstoque: null,
+    });
+  });
+
+  it("peça que nunca saiu conta do dia do cadastro: a recém-chegada não é parada", () => {
+    const resultado = dinheiroParado({
+      pecas: [
+        pecaComCusto("antiga", { criado_em: meioDia("2026-08-11") }),
+        pecaComCusto("nova", { criado_em: meioDia("2026-08-13") }),
+      ],
+      saldos: { antiga: 1, nova: 1 },
+    });
+    expect(resultado.parado.map((l) => l.peca_id)).toEqual(["antiga"]);
+    expect(resultado.parado[0].ultimaSaida).toBeNull();
+  });
+
+  it("sem saldo, saldo negativo e peça inativa ficam fora", () => {
+    const resultado = dinheiroParado({
+      pecas: [pecaComCusto("zerada"), pecaComCusto("negativa"), pecaComCusto("inativa", { ativo: false })],
+      saldos: { zerada: 0, negativa: -2, inativa: 5 },
+    });
+    expect(resultado.parado).toEqual([]);
+    expect(resultado.sobrando).toEqual([]);
+  });
+});
+
+// Uma venda por semana nas 12 semanas (23/08 a 08/11): 12 em 84 dias, 1/7 por
+// dia. Outubro teve só 4 (4/31 é menos que 1/7), então o ritmo é 1/7.
+function vendaPorSemana(pecaId: string) {
+  return [
+    "2026-08-23", "2026-08-30", "2026-09-06", "2026-09-13", "2026-09-20", "2026-09-27",
+    "2026-10-04", "2026-10-11", "2026-10-18", "2026-10-25", "2026-11-01", "2026-11-08",
+  ].map((dia) => saida(pecaId, dia, 1));
+}
+
+describe("montarDinheiroParado — sobrando: estoque pra mais de 6 meses pelo ritmo (#1109)", () => {
+  it("estoque pra 7 meses entra; pra 5 meses, não", () => {
+    // 1/7 por dia: 30 dão 210 dias (7 meses); 21 dão 147 (5 meses).
+    const movimentos = [...vendaPorSemana("sete"), ...vendaPorSemana("cinco")];
+    const resultado = dinheiroParado({
+      pecas: [pecaComCusto("sete"), pecaComCusto("cinco")],
+      saldos: { sete: 30, cinco: 21 },
+      movimentos,
+      ultimaSaida: Object.fromEntries(ultimaVendaPorPeca(movimentos)),
+    });
+    expect(resultado.parado).toEqual([]);
+    expect(resultado.sobrando.map((l) => l.peca_id)).toEqual(["sete"]);
+    expect(resultado.sobrando[0]).toMatchObject({ saldo: 30, ultimaSaida: "2026-11-08", valor: 300 });
+    expect(resultado.sobrando[0].diasDeEstoque).toBeCloseTo(210, 6);
+  });
+
+  it("exatamente 180 dias não entra; 181, sim", () => {
+    // 1 por dia nas 12 semanas e em outubro: ritmo 1.
+    const movimentos = [
+      ...vendaTodoDia("d180", "2026-08-19", "2026-11-10", 1),
+      ...vendaTodoDia("d181", "2026-08-19", "2026-11-10", 1),
+    ];
+    const resultado = dinheiroParado({
+      pecas: [pecaComCusto("d180"), pecaComCusto("d181")],
+      saldos: { d180: 180, d181: 181 },
+      movimentos,
+      ultimaSaida: Object.fromEntries(ultimaVendaPorPeca(movimentos)),
+    });
+    expect(resultado.sobrando.map((l) => l.peca_id)).toEqual(["d181"]);
+  });
+
+  it("pouco histórico não tem ritmo: nem com saldo enorme entra", () => {
+    const movimentos = [
+      // Só 2 dias com saída nas 12 semanas.
+      saida("poucas", "2026-10-20", 1),
+      saida("poucas", "2026-10-21", 1),
+      // Peça nova (cadastrada há 12 dias), vendendo todo dia.
+      ...vendaTodoDia("nova", "2026-10-29", "2026-11-10", 1),
+    ];
+    const resultado = dinheiroParado({
+      pecas: [pecaComCusto("poucas"), pecaComCusto("nova", { criado_em: meioDia("2026-10-29") })],
+      saldos: { poucas: 1000, nova: 1000 },
+      movimentos,
+      ultimaSaida: Object.fromEntries(ultimaVendaPorPeca(movimentos)),
+    });
+    expect(resultado.sobrando).toEqual([]);
+    expect(resultado.parado).toEqual([]);
+  });
+});
+
+describe("montarDinheiroParado — valor, total e ordem (#1109)", () => {
+  // Todas paradas (cadastro antigo, nunca saíram), menos "f" e "g", que sobram.
+  const movimentos = [...vendaPorSemana("f"), ...vendaPorSemana("g")];
+  const resultado = dinheiroParado({
+    pecas: [
+      pecaComCusto("a", { preco_custo: 12.5 }),
+      pecaComCusto("b", { preco_custo: 100.333 }),
+      pecaComCusto("c", { descricao: "Zeta", preco_custo: null }),
+      pecaComCusto("d", { descricao: "Beta", preco_custo: 0 }),
+      pecaComCusto("e", { descricao: "Alfa", preco_custo: 37.5 }),
+      pecaComCusto("x2", { descricao: "Mesma", preco_custo: 5 }),
+      pecaComCusto("x1", { descricao: "Mesma", preco_custo: 5 }),
+      pecaComCusto("f", { preco_custo: 0.1 }),
+      pecaComCusto("g", { preco_custo: null }),
+    ],
+    saldos: { a: 3, b: 1, c: 2, d: 1, e: 1, x2: 1, x1: 1, f: 30, g: 40 },
+    movimentos,
+    ultimaSaida: Object.fromEntries(ultimaVendaPorPeca(movimentos)),
+  });
+
+  it("valor é saldo × custo, fechado no centavo; sem custo (vazio ou zero) fica null", () => {
+    const valor = (id: string) =>
+      [...resultado.parado, ...resultado.sobrando].find((l) => l.peca_id === id)?.valor;
+    expect(valor("a")).toBe(37.5);
+    expect(valor("b")).toBe(100.33);
+    expect(valor("f")).toBe(3);
+    expect(valor("c")).toBeNull();
+    expect(valor("d")).toBeNull();
+    expect(valor("g")).toBeNull();
+  });
+
+  it("o total soma só as com custo, das duas listas; as sem custo aparecem e são contadas à parte", () => {
+    // 100,33 + 37,50 + 37,50 + 5 + 5 (paradas) + 3 (sobrando).
+    expect(resultado.total).toBe(188.33);
+    expect(resultado.pecasNoTotal).toBe(6);
+    expect(resultado.semCusto).toBe(3);
+  });
+
+  it("ordem: maior valor primeiro, sem custo no fim, empate pela descrição e depois pelo id", () => {
+    expect(resultado.parado.map((l) => l.peca_id)).toEqual(["b", "e", "a", "x1", "x2", "d", "c"]);
+    expect(resultado.sobrando.map((l) => l.peca_id)).toEqual(["f", "g"]);
+  });
+});
+
+describe("contarCadastroAArrumar — o que arrumar antes de confiar nos números (#1109)", () => {
+  const pecas = [
+    { id: "n1", descricao: "Óleo", ativo: true, preco_custo: 10 },
+    // Cai nas três listas: conta 1 só no total.
+    { id: "n2", descricao: "Bucha", ativo: true, preco_custo: null },
+    { id: "s1", descricao: "Pneu", ativo: true, preco_custo: 0 },
+    { id: "c1", descricao: "Amortecedor", ativo: true, preco_custo: 20 },
+    { id: "ok", descricao: "Filtro", ativo: true, preco_custo: 15 },
+    // Sem saldo nenhum lançado: saldo 0, não é negativo.
+    { id: "zero", descricao: "Correia", ativo: true, preco_custo: 8 },
+    // Inativa fica fora, mesmo errada em tudo.
+    { id: "velha", descricao: "Velha", ativo: false, preco_custo: null },
+  ];
+  const resultado = contarCadastroAArrumar({
+    pecas,
+    saldos: new Map([
+      ["n1", -2],
+      ["n2", -1],
+      ["s1", 5],
+      ["c1", 3],
+      ["ok", 2],
+      ["velha", -5],
+    ]),
+    cotacoes: [{ peca_id: "n1" }, { peca_id: "s1" }, { peca_id: "ok" }, { peca_id: "zero" }, { peca_id: "ok" }],
+  });
+
+  it("saldo negativo, sem custo (vazio ou zero) e sem cotação, cada lista pela descrição", () => {
+    expect(resultado.saldoNegativo).toEqual([
+      { peca_id: "n2", descricao: "Bucha" },
+      { peca_id: "n1", descricao: "Óleo" },
+    ]);
+    expect(resultado.semCusto).toEqual([
+      { peca_id: "n2", descricao: "Bucha" },
+      { peca_id: "s1", descricao: "Pneu" },
+    ]);
+    expect(resultado.semCotacao).toEqual([
+      { peca_id: "c1", descricao: "Amortecedor" },
+      { peca_id: "n2", descricao: "Bucha" },
+    ]);
+  });
+
+  it("o total conta peças distintas: a que está em duas ou três listas conta 1", () => {
+    expect(resultado.total).toBe(4);
   });
 });

@@ -258,7 +258,7 @@ export const CENAS = [
   // "perto" (#1093).
   { arquivo: "11-estoque-produtos", modulo: "Estoque", titulo: "Produtos",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
-    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que leva à Sugestão de compra. Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
+    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que abre a tela Comprar (a sugestão de compra). Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
   { arquivo: "11b-estoque-perfil-peca", modulo: "Estoque", titulo: "Perfil da peça",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 } } },
     passos: [{ seletor: 'ul[aria-label="Produtos"] li button:has-text("Pneu 175/70 R14")' }],
@@ -284,6 +284,27 @@ export const CENAS = [
   { arquivo: "17-estoque-relatorios", modulo: "Estoque", titulo: "Relatórios de estoque",
     rota: "/estoque", passos: [{ clicar: "Relatórios" }],
     descricao: "Quanto dinheiro está parado em peça, o que está com saldo negativo (sinal de erro de lançamento) e o que não tem movimentação há tempo demais." },
+  // A tela Comprar (#1104): a Sugestão de compra, que saiu de Fornecedores. O
+  // mesmo mínimo alto da cena 11, pra ter peça faltando nos blocos.
+  { arquivo: "17b-estoque-comprar", modulo: "Estoque", titulo: "Comprar: a sugestão de compra",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [{ seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' }],
+    descricao: "Uma pergunta: quanto comprar e de quem? Em cima, a data da conta, o total a comprar e quantas peças zeradas ainda vendem. Os botões filtram (Pedir agora, Vai acabar, Zerados, Pouco histórico, Todos). As peças vêm em blocos por fornecedor, cada um com o prazo de entrega, o total e um botão 'Gerar pedido', que confirma antes. A quantidade de cada peça pode ser mudada (a tela marca 'você mudou de 7 pra 10'), e a zerada que vende aparece em cima, com a marca. Quem decide é você." },
+  { arquivo: "17c-estoque-comprar-por-que", modulo: "Estoque", titulo: "Comprar: o \"Por quê?\" de uma peça",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
+    ],
+    descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
+  // A aba "Dinheiro parado" do Comprar (#1109).
+  { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
+    rota: "/estoque",
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[role="tab"]:has-text("Dinheiro parado")' },
+    ],
+    descricao: "Quanto dinheiro está preso em peça que não gira: o total em cima (só das peças com custo) e dois grupos, as sem venda há mais de 90 dias e as com estoque pra mais de 6 meses pelo ritmo de venda, cada um com o maior valor primeiro. Peça sem custo aparece com 'sem custo' e não soma. Em cima, quando há, 'N peças com cadastro a arrumar' abre a lista do saldo negativo, sem custo e sem cotação, com o link pra cada peça." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",
@@ -449,12 +470,12 @@ export const CENAS = [
   // --------------------------------------------------------------- garantias
   { arquivo: "38-garantias", modulo: "Garantias", titulo: "Garantias em vigor",
     rota: "/garantias",
-    descricao: "Toda peça vendida com prazo de garantia aparece aqui, com o cliente, a placa e a data em que a garantia vence. Não é um cadastro à parte: sai da própria ordem de serviço, então nunca fica desatualizado." },
+    descricao: "Toda peça vendida com prazo de garantia aparece aqui, com a placa, o cliente e quando a garantia vence, contra hoje ('Vence em 5 dias'). A que vence primeiro fica em cima; amarelo é 'vence logo', vermelho é vencida, sempre com a palavra. Dá pra buscar por produto, cliente ou placa. Não é um cadastro à parte: sai da própria ordem de serviço, então nunca fica desatualizado." },
 
   // ----------------------------------------------------------- notas fiscais
   { arquivo: "39-notas-nfe", modulo: "Notas Fiscais", titulo: "Notas de produto (NFC-e)",
     rota: "/notas-fiscais",
-    descricao: "O arquivo de todas as notas de venda de peça, separadas por mês. As emitidas pelo próprio sistema entram aqui sozinhas; as antigas podem ser enviadas à mão. O botão do mês baixa todos os XMLs de uma vez, no formato que a contabilidade pede." },
+    descricao: "O arquivo de todas as notas de venda de peça, mês a mês: a lista abre no mês mais novo, e a busca acha a nota pelo número, pelo cliente ou pela OS em qualquer mês. As emitidas pelo próprio sistema entram aqui sozinhas; as antigas podem ser enviadas à mão. Os botões do mês baixam os XMLs (ou XML e PDF) de uma vez, no formato que a contabilidade pede." },
   // Desde a tarefa 12 do visual novo (#990), a linha mostra "Nota do cliente"
   // (era "Ver DANFE") e "Versão para o cliente" mora no "Mais ações".
   { arquivo: "39b-nota-do-cliente", modulo: "Notas Fiscais", titulo: "A nota do cliente",
@@ -463,7 +484,7 @@ export const CENAS = [
   { arquivo: "39c-versao-para-o-cliente", modulo: "Notas Fiscais", titulo: "Versão para o cliente (resumo do XML)",
     rota: "/notas-fiscais",
     passos: [
-      { seletor: 'tr:has-text("Autorizada") button[aria-haspopup="menu"]' },
+      { seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' },
       { clicar: "Versão para o cliente (resumo do XML)" },
     ],
     descricao: "Um resumo legível que o programa monta a partir do XML. É o que existe pra nota feita fora do programa, que não tem PDF guardado." },
@@ -478,8 +499,19 @@ export const CENAS = [
     // dentro do menu de três pontinhos (item TR-02.1) — por isso os 2 passos.
     rota: "/notas-fiscais",
     // "Cancelar nota" só existe na nota autorizada que o programa emitiu.
-    passos: [{ seletor: 'tr:has-text("Autorizada") button[aria-haspopup="menu"]' }, { clicar: "Cancelar nota" }],
-    descricao: "Cancela na SEFAZ ou na prefeitura uma nota que o sistema emitiu. Exige uma justificativa de no mínimo 15 caracteres, que é o que o órgão pede." },
+    passos: [{ seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' }, { clicar: "Cancelar nota" }],
+    descricao: "Cancela na SEFAZ ou na prefeitura uma nota que o sistema emitiu. Exige uma justificativa de no mínimo 15 caracteres, que é o que o órgão pede. A janela já diz qual nota: o número e o cliente." },
+  // "Cancelar nota" (#1095): a justificativa e, antes de ir lá fora, a janela
+  // de confirmar dizendo qual nota (o número e o cliente).
+  { arquivo: "42b-cancelar-nota-confirmar", modulo: "Notas Fiscais", titulo: "Cancelar uma nota: a última pergunta",
+    rota: "/notas-fiscais",
+    passos: [
+      { seletor: 'li:has-text("Autorizada") button[aria-haspopup="menu"]' },
+      { clicar: "Cancelar nota" },
+      { digitar: "Nota emitida com o valor errado", em: "textarea" },
+      { clicar: "Cancelar nota" },
+    ],
+    descricao: "Cancelar vale na SEFAZ ou na prefeitura e não tem volta. Primeiro a justificativa (pelo menos 15 letras); depois, uma última pergunta que diz qual nota vai ser cancelada, com o número e o cliente, e começa no 'Cancelar', pra um Enter sem pensar não cancelar nada." },
 
   // ------------------------------------------------------------ funcionários
   { arquivo: "43-funcionarios", modulo: "Funcionários", titulo: "Lista de funcionários",

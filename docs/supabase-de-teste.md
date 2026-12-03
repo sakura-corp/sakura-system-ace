@@ -8,7 +8,8 @@
 > por WhatsApp, e-mail ou repositório.
 >
 > E o contrário também: **nenhum script de `supabase/exemplo/` vai no banco de uma loja.** Eles têm
-> trava (param se o banco tiver token da Focus NFe, nota, ou OS de outra loja), mas a trava é a
+> trava (param se o banco tiver loja em produção, ou token da Focus NFe, nota ou OS de outra loja que
+> não a de exemplo), mas a trava é a
 > segunda proteção, não a primeira.
 
 **Pra que serve**: os três da equipe, que mexem no programa das lojas (tarefa #474, etapa 4)
@@ -184,8 +185,10 @@ permissão"). Os combinados:
   teste passaria sem provar nada).
 - O nome do login de perfil começa com o da pessoa (`gustavo-caixa`, `tiago-notas`), pra um não
   mexer no do outro no meio de um teste.
-- **Ninguém salva token da Focus NFe neste banco** sem falar com você: com token guardado, os scripts
-  de `supabase/exemplo/` param de propósito (a tabela de erros, no fim).
+- **Ninguém salva token da Focus NFe neste banco** sem falar com você. Token de **homologação** na
+  loja de exemplo pode (é o teste de nota fiscal, e os scripts de `supabase/exemplo/` seguem rodando,
+  #1262); token em outra loja, ou qualquer loja em **produção**, faz os scripts pararem de propósito
+  (a tabela de erros, no fim).
 - Se alguém bagunçar o exemplo, o "zerar" (Passo 9) volta tudo, e os logins continuam valendo.
 
 **Se uma tarefa pedir um login administrador**: é o próprio login da pessoa (já é admin aqui).
@@ -295,7 +298,7 @@ entrar na hora.
 |---|---|
 | `PAREI: este banco tem token da Focus NFe...` / `...nota em produção` / `...nota fiscal registrada` | você está no projeto de uma loja. Não rode nada; troque pro `ssace-teste` |
 | `PAREI: este banco já tem clientes cadastrados e nunca recebeu os dados de exemplo` | idem, ou um banco que já foi usado. Me mande o print |
-| `PAREI: este banco tem token da Focus NFe guardado` (e você sabe que é o `ssace-teste`) | você, como admin, salvou um token de **homologação** pra testar nota fiscal. Os scripts de exemplo e o `ligar-login.sql` param de propósito quando acham token, porque não sabem se é banco de loja. Me chame: a gente tira o token do teste (ou decide o que fazer) antes de rodar de novo |
+| `PAREI: este banco tem token da Focus NFe guardado` (e você sabe que é o `ssace-teste`) | tem token guardado numa loja que **não é a de exemplo** (token e nota de homologação da loja de exemplo não travam desde o #1262). Os scripts de exemplo e o `ligar-login.sql` param de propósito, porque não sabem se é banco de loja. Me chame: a gente tira esse token (ou decide o que fazer) antes de rodar de novo |
 | `PAREI: este banco tem ordem de serviço fora da loja de exemplo` | no `ssace-teste`, alguém abriu OS na "Loja 1" (é por isso que a equipe só tem a loja de exemplo). Me chame: a gente apaga essa OS e roda de novo |
 | `PAREI: a loja de exemplo ainda não existe` | rode o Passo 5 antes do Passo 6 |
 | `PAREI: faltou trocar o usuário e o nome` | troque as linhas `<<< TROCAR` do `ligar-login.sql` |

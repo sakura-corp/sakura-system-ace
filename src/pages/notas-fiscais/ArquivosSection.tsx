@@ -1,9 +1,11 @@
 import { CircleX, Download, FileText, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AcoesDaLinha, type AcaoDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
 import { Combobox } from "@/components/Combobox";
 import { Dica } from "@/components/Dica";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
+import { LinhaDeLista, type ItemDoMais } from "@/components/molde/LinhaDeLista";
+import { MoldeLista } from "@/components/molde/MoldeLista";
 import { Selo } from "@/components/Selo";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
@@ -24,6 +26,7 @@ import type { NotaFiscalArquivo, TipoNotaFiscal } from "@/types/notaFiscal";
 import { nomeOrdem, type OrdemParaNotas } from "@/types/os";
 import { AvisoDeErro } from "@/components/Aviso";
 import { CancelarNotaModal } from "./CancelarNotaModal";
+import { nomeDaNota } from "./nomeDaNota";
 import { NotaFiscalVisualModal } from "./NotaFiscalVisualModal";
 import { VerDanfeModal } from "./VerDanfeModal";
 
@@ -48,40 +51,39 @@ function SeloDaNota({ arquivo }: { arquivo: NotaFiscalArquivo }) {
 // exportada; sugestão no PR: exportar de lá e usar aqui).
 const STATUS_COM_ERRO = new Set(["erro_autorizacao", "erro_cancelamento", "denegado"]);
 
-// A coluna "Nota": o número (o que o cliente e o contador falam), com o nome
-// do arquivo embaixo, menor. Nota enviada à mão às vezes não tem número: aí
-// fica só o arquivo, como antes.
-function NomeDaNota({ arquivo }: { arquivo: NotaFiscalArquivo }) {
-  if (!arquivo.numero) {
-    return (
-      <span className="block truncate text-texto" title={arquivo.nome_arquivo}>
-        {arquivo.nome_arquivo}
-      </span>
-    );
-  }
-  return (
-    <span className="flex min-w-0 flex-col" title={arquivo.nome_arquivo}>
-      <span className="whitespace-nowrap font-medium text-texto">Nº {arquivo.numero}</span>
-      <span className="truncate text-meta text-texto-2">{arquivo.nome_arquivo}</span>
-    </span>
-  );
+// A linha de baixo da nota: a OS (ou a venda de balcão), o cliente e quem
+// enviou (#876: o dono da loja procura pela OS). Na busca e em "Todos os
+// meses", o mês vai junto, pra saber de onde a nota é.
+function detalheDaNota(arquivo: NotaFiscalArquivo, comMes: boolean): string {
+  const ordem = arquivo.ordem_servico;
+  return [
+    ordem?.numero != null ? nomeOrdem(ordem.numero, ordem.tipo) : null,
+    ordem?.cliente?.nome ?? null,
+    arquivo.operador?.nome ? `enviada por ${arquivo.operador.nome}` : null,
+    comMes ? formatarCompetencia(arquivo.competencia) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-// A coluna "Ordem de Serviço": o número da OS (ou da venda de balcão), com o
-// cliente ao lado, mais apagado, cortado com "…" se não couber (#876 — antes
-// mostrava só o nome do cliente, e o dono da loja procurava a OS e não achava).
-function OrdemDaNota({ arquivo }: { arquivo: NotaFiscalArquivo }) {
+/** O que a busca olha: o número, o arquivo, a OS e o cliente. */
+function casaComABusca(arquivo: NotaFiscalArquivo, termo: string): boolean {
+  if (!termo) return true;
   const ordem = arquivo.ordem_servico;
-  const nome = ordem?.numero != null ? nomeOrdem(ordem.numero, ordem.tipo) : null;
-  const cliente = ordem?.cliente?.nome ?? null;
-  if (!nome && !cliente) return <span className="text-texto-2">—</span>;
-  return (
-    <span className="flex min-w-0 items-baseline gap-2" title={[nome, cliente].filter(Boolean).join(" · ")}>
-      {nome && <span className="whitespace-nowrap font-medium text-texto">{nome}</span>}
-      {cliente && <span className="truncate text-texto-2">{cliente}</span>}
-    </span>
-  );
+  const alvo = [
+    arquivo.numero,
+    arquivo.nome_arquivo,
+    ordem?.numero != null ? nomeOrdem(ordem.numero, ordem.tipo) : null,
+    ordem?.cliente?.nome,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLocaleLowerCase("pt-BR");
+  return alvo.includes(termo.toLocaleLowerCase("pt-BR"));
 }
+
+/** "Todos os meses" no filtro do mês. */
+const TODOS_OS_MESES = "todos";
 
 interface ArquivosSectionProps {
   tipo: TipoNotaFiscal;
@@ -113,6 +115,10 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
   const ordens = dadosSaoDaLoja ? ordensGuardadas : SEM_ORDENS;
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  // O erro de CARREGAR a lista (mostrado pela própria lista, com "Tentar de
+  // novo"), separado do erro de uma ação (enviar, baixar, excluir), que vai na
+  // faixa vermelha em cima (revisão da #1095).
+  const [erroDeCarga, setErroDeCarga] = useState<string | null>(null);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [competencia, setCompetencia] = useState(competenciaAtual());
@@ -121,6 +127,10 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
   const [arquivoVisualizando, setArquivoVisualizando] = useState<NotaFiscalArquivo | null>(null);
   const [arquivoCancelando, setArquivoCancelando] = useState<NotaFiscalArquivo | null>(null);
   const [arquivoDanfe, setArquivoDanfe] = useState<NotaFiscalArquivo | null>(null);
+  // O mês da lista (a competência, "AAAA-MM"). `null` = o mais recente que tem nota.
+  const [mesEscolhido, setMesEscolhido] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
+  const { confirmar, janela } = useConfirmar();
   const [mesBaixando, setMesBaixando] = useState<string | null>(null);
   // O pacote pro contador (#383): de que mês, e quantos PDFs já vieram.
   const [pacote, setPacote] = useState<{ chave: string; feitos: number; total: number } | null>(
@@ -142,6 +152,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     }
     setCarregando(true);
     setErro(null);
+    setErroDeCarga(null);
     try {
       const [listaArquivos, listaOrdens] = await Promise.all([
         listarArquivos(tipo, carga.lojaId),
@@ -154,7 +165,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     } catch (err) {
       if (!carga.aindaEhAtual()) return;
       console.error("Erro ao carregar notas fiscais:", err);
-      setErro(mensagemDeErro(err));
+      setErroDeCarga(mensagemDeErro(err));
     } finally {
       if (carga.aindaEhAtual()) setCarregando(false);
     }
@@ -163,6 +174,8 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
   useEffect(() => {
     carregar();
     setMostrarFormulario(false);
+    setMesEscolhido(null);
+    setBusca("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipo, lojaAtual?.id]);
 
@@ -250,17 +263,30 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     // segunda nota pra mesma venda. Quem quer desfazer a nota usa "Cancelar
     // nota", logo acima de "Excluir nota" no "Mais ações".
     const emitidaEValida = arquivo.origem === "automatica" && arquivo.status === "autorizado";
-    const aviso = emitidaEValida
-      ? `A nota "${arquivo.nome_arquivo}" foi emitida por aqui e está AUTORIZADA.\n\n` +
-        "Excluir apaga só o registro no sistema — a nota continua valendo na SEFAZ/prefeitura, " +
-        "o XML sai do arquivo (a lei pede pra guardar por 5 anos) e a OS volta a aparecer como " +
-        "\"falta nota\", o que pode acabar em duas notas pra mesma venda.\n\n" +
-        "Pra desfazer a nota de verdade, use \"Cancelar nota\".\n\nExcluir mesmo assim?"
-      : `Excluir o arquivo "${arquivo.nome_arquivo}"?`;
-    if (!confirm(aviso)) return;
+    // A janela do programa (#1132), e não o `confirm()` do Windows: diz qual
+    // nota, começa no "Cancelar" e o clique duplo não exclui duas vezes.
+    const sim = await confirmar({
+      acao: "Excluir a nota",
+      item: nomeDaNota(arquivo),
+      explicacao: emitidaEValida ? (
+        <div className="space-y-2">
+          <p>
+            Ela foi emitida por aqui e está <strong className="text-texto">autorizada</strong>.
+            Excluir apaga só o registro no sistema: a nota continua valendo na SEFAZ/prefeitura, o
+            XML sai do arquivo (a lei pede pra guardar por 5 anos) e a OS volta a aparecer como
+            “falta nota”, o que pode acabar em duas notas pra mesma venda.
+          </p>
+          <p>Pra desfazer a nota de verdade, use “Cancelar nota”.</p>
+        </div>
+      ) : (
+        "Apaga o registro e o XML guardados no sistema. Isso não tem volta."
+      ),
+      botao: "Excluir nota",
+    });
+    if (!sim) return;
     try {
       await excluirArquivo(arquivo);
-      avisar(`Nota ${arquivo.nome_arquivo} excluída`);
+      avisar(`Nota ${nomeDaNota(arquivo)} excluída`);
       await carregar();
     } catch (err) {
       console.error("Erro ao excluir XML:", err);
@@ -268,13 +294,26 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     }
   }
 
-  const grupos = new Map<string, NotaFiscalArquivo[]>();
+  // Os meses que têm nota, do mais novo pro mais velho (a lista já vem nessa
+  // ordem do banco). A lista abre no mais novo; "Todos os meses" tira o filtro.
+  const meses: string[] = [];
   for (const arquivo of arquivos) {
     const chave = arquivo.competencia.slice(0, 7);
-    const grupo = grupos.get(chave) ?? [];
-    grupo.push(arquivo);
-    grupos.set(chave, grupo);
+    if (!meses.includes(chave)) meses.push(chave);
   }
+  const mes =
+    mesEscolhido !== null && (mesEscolhido === TODOS_OS_MESES || meses.includes(mesEscolhido))
+      ? mesEscolhido
+      : (meses[0] ?? TODOS_OS_MESES);
+  const termo = busca.trim();
+  // A busca olha todos os meses: quem procura uma nota não sabe de que mês ela é.
+  const visiveis = termo
+    ? arquivos.filter((arquivo) => casaComABusca(arquivo, termo))
+    : arquivos.filter((arquivo) => mes === TODOS_OS_MESES || arquivo.competencia.startsWith(mes));
+  // O pacote do contador é de UM mês: só aparece com um mês escolhido e sem busca.
+  const arquivosDoMes =
+    mes !== TODOS_OS_MESES && !termo ? arquivos.filter((a) => a.competencia.startsWith(mes)) : [];
+  const nomeDoMes = mes !== TODOS_OS_MESES ? formatarCompetencia(`${mes}-01`) : "";
 
   // O que vai na linha (visual novo, #990, e o pedido da Sofia de 15/11): à
   // vista, só o próximo passo de verdade, que é abrir a nota pra ver,
@@ -313,37 +352,64 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     return `${nome}: abre o PDF da nota`;
   }
 
-  function maisAcoes(arquivo: NotaFiscalArquivo): AcaoDaLinha[] {
-    const acoes: AcaoDaLinha[] = [];
+  function maisAcoes(arquivo: NotaFiscalArquivo): ItemDoMais[] {
+    const acoes: ItemDoMais[] = [];
     // Na nota feita fora, a "Versão para o cliente" já é o botão da linha. Na
     // cancelada, não tem.
     if (arquivo.origem === "automatica" && arquivo.status !== "cancelado") {
       acoes.push({
-        tipo: "menu",
         rotulo: "Versão para o cliente (resumo do XML)",
         aoClicar: () => setArquivoVisualizando(arquivo),
       });
     }
-    acoes.push({
-      tipo: "menu",
-      rotulo: "Baixar o XML (pro contador)",
-      aoClicar: () => handleBaixar(arquivo),
-    });
+    acoes.push({ rotulo: "Baixar o XML (pro contador)", aoClicar: () => handleBaixar(arquivo) });
+    // "Cancelar nota" e "Excluir nota" ficam no fim do "⋯", em vermelho, longe
+    // do botão da linha (o menu põe o perigoso por último).
     if (arquivo.origem === "automatica" && arquivo.status === "autorizado") {
-      acoes.push({
-        tipo: "menu",
-        rotulo: "Cancelar nota",
-        perigosa: true,
-        aoClicar: () => setArquivoCancelando(arquivo),
-      });
+      acoes.push({ rotulo: "Cancelar nota", perigosa: true, aoClicar: () => setArquivoCancelando(arquivo) });
     }
-    acoes.push({
-      tipo: "menu",
-      rotulo: "Excluir nota",
-      perigosa: true,
-      aoClicar: () => handleExcluir(arquivo),
-    });
+    acoes.push({ rotulo: "Excluir nota", perigosa: true, aoClicar: () => handleExcluir(arquivo) });
     return acoes;
+  }
+
+  function linhaDaNota(arquivo: NotaFiscalArquivo) {
+    const rotulo = rotuloDoBotaoDaLinha(arquivo);
+    return (
+      <LinhaDeLista
+        nome={nomeDaNota(arquivo)}
+        descricao={`a nota ${arquivo.nome_arquivo}`}
+        detalhe={detalheDaNota(arquivo, termo !== "" || mes === TODOS_OS_MESES)}
+        lado={
+          // Colunas de largura fixa (como em Contas): o selo e o botão batem de
+          // uma linha pra outra, mesmo na nota que não tem o botão.
+          <div className="flex items-center gap-4">
+            <span className="flex w-36 justify-start">
+              <SeloDaNota arquivo={arquivo} />
+            </span>
+            <span className="flex w-44 justify-end max-[1279px]:w-10">
+              {podeAbrirANota(arquivo) && (
+                <Dica texto={dicaDoBotaoDaLinha(arquivo)}>
+                  <Botao
+                    variante="secundario"
+                    tamanho="medio"
+                    icone={<FileText />}
+                    aria-label={`${rotulo} — ${arquivo.nome_arquivo}`}
+                    onClick={() => abrirANota(arquivo)}
+                    // Abaixo de 1280 o botão fica só com o ícone (o nome segue
+                    // na dica e pro leitor de tela). O `relative` segura o nome
+                    // escondido (`sr-only` é absoluto) dentro do botão.
+                    className="relative max-[1279px]:w-10 max-[1279px]:justify-center max-[1279px]:px-0"
+                  >
+                    <span className="max-[1279px]:sr-only">{rotulo}</span>
+                  </Botao>
+                </Dica>
+              )}
+            </span>
+          </div>
+        }
+        mais={maisAcoes(arquivo)}
+      />
+    );
   }
 
   return (
@@ -425,58 +491,72 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
         </form>
       )}
 
-      {carregando ? (
-        <p className="text-corpo text-texto-2">Carregando...</p>
-      ) : grupos.size === 0 ? (
-        // Com erro, o aviso vermelho já diz o que houve: "nenhuma nota" ali
-        // faria parecer que as notas sumiram.
-        !erro && (
-        <p className="text-corpo text-texto-2">
-          Nenhuma nota {tipo === "nfe" ? "das peças" : "dos serviços"} ({NOTA_LABEL[tipo]}) ainda.
-          As emitidas pelo programa aparecem aqui sozinhas.
-        </p>
-        )
-      ) : (
-        [...grupos.entries()].map(([chave, arquivosDoMes]) => {
-          const mes = formatarCompetencia(arquivosDoMes[0].competencia);
-          return (
-            <section key={chave} aria-label={mes} className="overflow-hidden sakura-card">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linha px-[1.125rem] py-3">
-                <h2 className="text-corpo font-semibold text-texto">
-                  {mes}{" "}
-                  <span className="ml-1 text-rotulo font-medium text-texto-2">
-                    {arquivosDoMes.length} {arquivosDoMes.length === 1 ? "nota" : "notas"}
-                  </span>
-                </h2>
-                {/* O pacote do contador (pedido da Sofia, 15/11: cada botão de
-                    baixar diz o que baixa e pra quem). */}
-                <div className="flex flex-wrap items-center justify-end gap-2">
+      <MoldeLista
+        rotulo={`Notas ${tipo === "nfe" ? "das peças" : "dos serviços"}`}
+        estado={carregando ? "carregando" : erroDeCarga ? "erro" : "pronto"}
+        itens={visiveis}
+        chave={(arquivo) => arquivo.id}
+        linha={linhaDaNota}
+        limite={50}
+        busca={
+          arquivos.length > 0
+            ? {
+                valor: busca,
+                aoMudar: setBusca,
+                rotulo: "Buscar nota, em todos os meses",
+                dica: "Número, cliente ou OS (todos os meses)",
+              }
+            : undefined
+        }
+        filtros={
+          arquivos.length > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+              <select
+                aria-label="Mês das notas"
+                value={mes}
+                onChange={(e) => setMesEscolhido(e.target.value)}
+                disabled={termo !== ""}
+                className="sakura-campo sakura-campo-filtro !h-10 !w-52"
+              >
+                {meses.map((chave) => (
+                  <option key={chave} value={chave}>
+                    {formatarCompetencia(`${chave}-01`)}
+                  </option>
+                ))}
+                <option value={TODOS_OS_MESES}>Todos os meses</option>
+              </select>
+              {/* O pacote do contador, do mês escolhido (pedido da Sofia,
+                  15/11: cada botão de baixar diz o que baixa e pra quem). */}
+              {arquivosDoMes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Dica
-                    texto={`Baixa um .zip com os ${arquivosDoMes.length} XML de ${mes.toLowerCase()}: o arquivo que o contador pede`}
+                    texto={`Baixa um .zip com os ${arquivosDoMes.length} XML de ${nomeDoMes.toLowerCase()}: o arquivo que o contador pede`}
                   >
                     <Botao
-                      tamanho="pequeno"
+                      variante="secundario"
+                      tamanho="medio"
                       icone={<Download />}
-                      onClick={() => handleBaixarMes(chave, arquivosDoMes)}
+                      onClick={() => handleBaixarMes(mes, arquivosDoMes)}
                       disabled={mesBaixando !== null || pacote !== null}
-                      ocupado={mesBaixando === chave}
+                      ocupado={mesBaixando === mes}
                     >
-                      {mesBaixando === chave ? "Preparando..." : "Baixar os XML do mês, pro contador"}
+                      {mesBaixando === mes ? "Preparando..." : "Baixar os XML do mês, pro contador"}
                     </Botao>
                   </Dica>
                   {/* O pacote pro contador (#383): XML e PDF de cada nota, e um
                       LEIA-ME com as que ficaram sem PDF. */}
                   <Dica
-                    texto={`Baixa um .zip com o XML e o PDF de cada nota de ${mes.toLowerCase()}, e um LEIA-ME com as que ficaram sem PDF`}
+                    texto={`Baixa um .zip com o XML e o PDF de cada nota de ${nomeDoMes.toLowerCase()}, e um LEIA-ME com as que ficaram sem PDF`}
                   >
                     <Botao
-                      tamanho="pequeno"
+                      variante="secundario"
+                      tamanho="medio"
                       icone={<FileText />}
-                      onClick={() => handlePacoteDoMes(chave, arquivosDoMes)}
+                      onClick={() => handlePacoteDoMes(mes, arquivosDoMes)}
                       disabled={mesBaixando !== null || pacote !== null}
-                      ocupado={pacote?.chave === chave}
+                      ocupado={pacote?.chave === mes}
                     >
-                      {pacote?.chave === chave
+                      {pacote?.chave === mes
                         ? pacote.total > 0
                           ? `Buscando PDF ${pacote.feitos} de ${pacote.total}…`
                           : "Preparando..."
@@ -484,80 +564,15 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
                     </Botao>
                   </Dica>
                 </div>
-              </div>
-              <div className="overflow-x-auto">
-                {/* `table-fixed` com as larguras no cabeçalho: cada mês é uma
-                    tabela separada, e no layout automático cada uma alinhava as
-                    colunas pelo próprio conteúdo — uma embaixo da outra ficavam
-                    tortas (#876). Assim todas têm as mesmas colunas. */}
-                {/* A Situação e as ações têm largura fixa (o selo e o botão
-                    da nota não podem quebrar nem vazar); as de texto se
-                    repartem o resto e cortam com "…". Abaixo de 1280 de janela
-                    o botão da nota fica só com o ícone (o nome continua na
-                    dica e pro leitor de tela), pra caber em 1024 com o menu
-                    aberto. Abaixo de 42rem (zoom alto) a tabela rola de lado,
-                    como antes. */}
-                <table className="sakura-tabela min-w-[42rem] table-fixed">
-                  <thead>
-                    <tr>
-                      <th className="w-[20%]">Nota</th>
-                      <th className="w-[9.5rem]">Situação</th>
-                      <th>Ordem de Serviço</th>
-                      <th className="w-[16%]">Enviado por</th>
-                      <th className="w-[13.5rem] max-[1279px]:w-24">
-                        <span className="sr-only">Ações</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {arquivosDoMes.map((arquivo) => (
-                      <tr key={arquivo.id}>
-                        <td>
-                          <NomeDaNota arquivo={arquivo} />
-                        </td>
-                        <td className="overflow-hidden">
-                          <SeloDaNota arquivo={arquivo} />
-                        </td>
-                        <td>
-                          <OrdemDaNota arquivo={arquivo} />
-                        </td>
-                        <td className="truncate text-texto-2" title={arquivo.operador?.nome}>
-                          {arquivo.operador?.nome ?? "—"}
-                        </td>
-                        <td>
-                          <div className="flex items-center justify-end gap-1.5">
-                            {podeAbrirANota(arquivo) && (
-                              <Dica texto={dicaDoBotaoDaLinha(arquivo)}>
-                                <Botao
-                                  tamanho="pequeno"
-                                  icone={<FileText />}
-                                  aria-label={`${rotuloDoBotaoDaLinha(arquivo)} — ${arquivo.nome_arquivo}`}
-                                  onClick={() => abrirANota(arquivo)}
-                                  // O `relative` segura o nome escondido
-                                  // (`sr-only` é absoluto) dentro do botão: sem
-                                  // ele, o nome "vaza" e corta a tela em 1024
-                                  // (o mesmo cuidado da tarefa 7).
-                                  className="relative max-[1279px]:w-8 max-[1279px]:justify-center max-[1279px]:px-0"
-                                >
-                                  <span className="max-[1279px]:sr-only">{rotuloDoBotaoDaLinha(arquivo)}</span>
-                                </Botao>
-                              </Dica>
-                            )}
-                            <AcoesDaLinha
-                              descricao={`a nota ${arquivo.nome_arquivo}`}
-                              acoes={maisAcoes(arquivo)}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          );
-        })
-      )}
+              )}
+            </div>
+          )
+        }
+        vazio={{
+          frase: `Nenhuma nota ${tipo === "nfe" ? "das peças" : "dos serviços"} (${NOTA_LABEL[tipo]}) ainda. As emitidas pelo programa aparecem aqui sozinhas.`,
+        }}
+        erro={erroDeCarga ? { mensagem: erroDeCarga, tentarDeNovo: carregar } : undefined}
+      />
 
       {arquivoVisualizando && (
         <NotaFiscalVisualModal
@@ -577,6 +592,8 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
           onCancelado={carregar}
         />
       )}
+
+      {janela}
     </div>
   );
 }

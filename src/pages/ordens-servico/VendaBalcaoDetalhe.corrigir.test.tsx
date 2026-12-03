@@ -124,9 +124,12 @@ describe("VendaBalcaoDetalhe — Cancelar a nota", () => {
     const onNotaCancelada = vi.fn();
     const { user } = montar({ notas: [nota], onNotaCancelada });
     await user.click(screen.getByRole("button", { name: "Cancelar a nota" }));
-    expect(screen.getByText("Cancelar nota fiscal")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Cancelar a nota NFCe-7" })).toBeInTheDocument();
     await user.type(screen.getByRole("textbox"), "nota emitida por engano");
-    await user.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar nota" }));
+    // A última pergunta, com qual nota: só depois dela a nota é cancelada.
+    expect(cancelarArquivoEmitido).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Sim, cancelar a nota" }));
     expect(cancelarArquivoEmitido).toHaveBeenCalledOnce();
     expect(onNotaCancelada).toHaveBeenCalledOnce();
   });
