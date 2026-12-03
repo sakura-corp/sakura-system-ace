@@ -263,8 +263,13 @@ export function Modal({
             className="flex shrink-0 flex-wrap items-center gap-3 border-t border-linha px-[22px] pb-5 pt-4"
           >
             {/* A nota e as ações de um `RodapeDaJanela` entram nestes mesmos
-                dois lugares. Vazia, a nota não ocupa nada. */}
-            <div ref={setLugarDaNota} className="min-w-0 text-corpo text-texto-2 empty:hidden">
+                dois lugares. Vazia, a nota não ocupa nada. Comprida (a lista
+                de campos com erro do cadastro de peça), rola por dentro: o
+                rodapé não come o corpo da janela numa tela baixa. */}
+            <div
+              ref={setLugarDaNota}
+              className="max-h-[30vh] min-w-0 overflow-y-auto text-corpo text-texto-2 empty:hidden"
+            >
               {notaDoRodape}
             </div>
             <div ref={setLugarDasAcoes} className="ml-auto flex flex-wrap items-center justify-end gap-2">

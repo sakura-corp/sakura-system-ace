@@ -47,7 +47,10 @@ export const MEDIR_JANELA_NO_ZOOM = () => {
       });
     }
 
-    const rodape = dialogo.querySelector("[data-modal-rodape]");
+    // `:scope >`: só o rodapé e o corpo DESTA janela. Uma janela aberta dentro
+    // do corpo de outra (a "Peça parecida" dentro do "Cadastrar peça") tem os
+    // dela, e o da de dentro viria primeiro.
+    const rodape = dialogo.querySelector(":scope > [data-modal-rodape]");
     if (rodape) {
       const fundoDoRodape = Math.round(rodape.getBoundingClientRect().bottom - alturaTela);
       if (fundoDoRodape > FOLGA) {
@@ -60,8 +63,11 @@ export const MEDIR_JANELA_NO_ZOOM = () => {
       continue;
     }
 
-    const corpo = dialogo.querySelector("[data-modal-corpo]");
+    const corpo = dialogo.querySelector(":scope > [data-modal-corpo]");
     if (!corpo) continue;
+    // Como a pessoa vê ao abrir: do começo. O último clique da cena pode ter
+    // rolado o corpo até o botão, e aí ele pareceria à vista sem estar.
+    corpo.scrollTop = 0;
     const fimDoQueAparece = Math.min(corpo.getBoundingClientRect().bottom, alturaTela);
     for (const botao of corpo.querySelectorAll("button")) {
       if (!visivel(botao)) continue;
