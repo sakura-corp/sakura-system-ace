@@ -71,7 +71,9 @@ de uma planilha qualquer, com a pessoa escolhendo qual coluna é o quê. Essa pa
 cabeçalho do sistema antigo das lojas, que ainda não chegou. **Cuidado**: o tamanho das levas tem que caber
 no tempo dela de revisar (a aprovação é dela em todo PR; revisão de colega não é exigida, `docs/revisao-cruzada.md`).
 
-**O que falta do guia de melhorias e as outras funções novas** **viraram tarefa no GitHub** (30/09, etiqueta `guia`, #365 a #385 e #386 a #412), cada uma com o que fazer, onde, "Pronto quando", o que não fazer e, quando depende dela, a
+**O que falta do guia de melhorias e as outras funções novas viraram tarefa no GitHub** (30/09,
+etiqueta `guia`, #365 a #385 e #386 a #412), cada uma com o que fazer, onde, "Pronto quando", o
+que não fazer e, quando depende dela, a
 instrução de **parar e mandar mensagem pra ela** se quem estiver fazendo não for ela. Desde 19/10/2026
 a equipe também pega essas, sempre contra o Supabase de teste (seção 0 do `PROJETO_STATUS.md`).
 
@@ -92,7 +94,7 @@ a equipe também pega essas, sempre contra o Supabase de teste (seção 0 do `PR
 | #382 | Sugestão de compra (`FN-07`) |
 | #383 | Relatório mensal pra contabilidade (`FN-13`) |
 | #384 | Modo demonstração (`FN-14`) |
-| #386, #387, #388 | **DRE**: plano de contas em grupos; taxa da maquininha; a tela do DRE. O DRE de modelo, com números reais, fica só no repositório privado (`dre/`) |
+| #386 → #387 → #388 | **DRE**, nesta ordem (uma depende da outra): plano de contas em grupos; taxa da maquininha; a tela do DRE. O DRE de modelo, com números reais, fica só no repositório privado (`dre/`) |
 | #389 | Fluxo de caixa projetado |
 | #390 | Curva ABC |
 | #391 | Limite de crédito por cliente (aviso, nunca tranca) |
