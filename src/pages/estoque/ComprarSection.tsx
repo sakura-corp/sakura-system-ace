@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Abas } from "@/components/Abas";
 import { AvisoDeCerto, AvisoDeErro } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
 import { CartaoNumero } from "@/components/CartaoNumero";
@@ -18,12 +19,17 @@ import { formatarMoeda, somar } from "@/schemas/dinheiro";
 import {
   agruparPorFornecedor,
   diasDoGraficoDaPeca,
+  contarCadastroAArrumar,
   lerQuantidadeDigitada,
+  montarDinheiroParado,
   montarSugestaoCompra,
   totalDaLinha,
   type GrupoPorFornecedor,
   type LinhaSugestaoCompra,
+  type PecaAArrumar,
+  type PecaParaDinheiroParado,
 } from "@/schemas/estoque";
+import { AbaDinheiroParado, LinkDaPeca } from "./DinheiroParadoAba";
 import { MiniGraficoDaPeca } from "./MiniGraficoDaPeca";
 
 /**
@@ -37,7 +43,24 @@ interface Props {
   operadorId: string | null;
   /** Avisa a página que há pedidos novos (a tela de Fornecedores recarrega a aba de pedidos). */
   onPedidosCriados?: () => void;
+  /**
+   * O custo de cada peça (peca_id -> preco_custo), pra conta do dinheiro
+   * parado. Sem ele (a página ainda não tem, ou a carga dela falhou), a tela
+   * diz que não sabe: mapa vazio faria toda peça parecer "sem custo".
+   */
+  custos?: ReadonlyMap<string, number | null>;
+  /**
+   * O dia da última venda de cada peça, no histórico inteiro. Sem ele, a tela
+   * diz que não sabe: mapa vazio faria toda peça antiga parecer "parada".
+   */
+  ultimaSaida?: ReadonlyMap<string, string>;
+  /** Qual aba abre primeiro. */
+  abaInicial?: AbaDoComprar;
+  /** Abre o cadastro da peça. */
+  onAbrirPeca?: (pecaId: string) => void;
 }
+
+export type AbaDoComprar = "sugestao" | "parado";
 
 type Filtro = "agora" | "acabar" | "zerados" | "poucoHistorico" | "todos";
 
@@ -85,7 +108,15 @@ interface Bloco {
   linhas: LinhaSugestaoCompra[];
 }
 
-export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) {
+export function ComprarSection({
+  lojaId,
+  operadorId,
+  onPedidosCriados,
+  custos,
+  ultimaSaida,
+  abaInicial = "sugestao",
+  onAbrirPeca,
+}: Props) {
   const navigate = useNavigate();
   const [dados, setDados] = useState<DadosDaSugestao | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -96,6 +127,10 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
   const [confirmando, setConfirmando] = useState<Confirmacao | null>(null);
   const [gerando, setGerando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoDoGerarPedidos | null>(null);
+  const [aba, setAba] = useState<AbaDoComprar>(abaInicial);
+  const [arrumarAberto, setArrumarAberto] = useState(false);
+  // Quem pede outra aba (o link dos Relatórios) com a tela já aberta.
+  useEffect(() => setAba(abaInicial), [abaInicial]);
 
   // A loja da última carga pedida: se a pessoa trocar de loja no meio, a
   // resposta da loja antiga chega depois e não pode tomar o lugar da nova
@@ -140,6 +175,42 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
   // O dia da conta fica fixo até a próxima carga (o mesmo dia da lista e do gráfico).
   const hoje = useMemo(() => hojeLocal(), [dados]); // eslint-disable-line react-hooks/exhaustive-deps
   const linhas = useMemo(() => (dados ? montarSugestaoCompra({ ...dados, hoje }) : []), [dados, hoje]);
+
+  // As peças da carga com o custo que a página mandou (fora do mapa = sem custo).
+  const pecasComCusto = useMemo<PecaParaDinheiroParado[] | null>(
+    () =>
+      dados && custos
+        ? dados.pecas.map((p) => ({
+            ...p,
+            preco_custo: custos.get(p.id) ?? null,
+          }))
+        : null,
+    [dados, custos],
+  );
+  const dinheiroParado = useMemo(
+    () =>
+      dados && pecasComCusto && ultimaSaida
+        ? montarDinheiroParado({
+            pecas: pecasComCusto,
+            saldos: dados.saldos,
+            movimentos: dados.movimentos,
+            ultimaSaida,
+            hoje,
+          })
+        : null,
+    [dados, pecasComCusto, ultimaSaida, hoje],
+  );
+  const aArrumar = useMemo(
+    () =>
+      dados && pecasComCusto
+        ? contarCadastroAArrumar({
+            pecas: pecasComCusto,
+            saldos: dados.saldos,
+            cotacoes: dados.cotacoes,
+          })
+        : null,
+    [dados, pecasComCusto],
+  );
 
   // null = o que foi digitado não dá pra pedir (a tela marca e trava o gerar).
   function quantidadeDa(l: LinhaSugestaoCompra): number | null {
@@ -345,7 +416,18 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
         <p className="mr-auto min-w-0 text-corpo text-texto-2">
           Quem decide é você. <span className="whitespace-nowrap">Conta de {dataBR(hoje)}</span>
         </p>
-        {linhas.length > 0 && (
+        {aArrumar && aArrumar.total > 0 && (
+          <button
+            type="button"
+            aria-expanded={arrumarAberto}
+            aria-controls="cadastro-a-arrumar"
+            onClick={() => setArrumarAberto((v) => !v)}
+            className="min-h-6 rounded text-corpo font-medium text-texto underline underline-offset-2 hover:text-texto-2"
+          >
+            {plural(aArrumar.total, "peça", "peças")} com cadastro a arrumar
+          </button>
+        )}
+        {aba === "sugestao" && linhas.length > 0 && (
           <Botao
             onClick={() => setConfirmando({ tipo: "todos" })}
             disabled={gerando || invalidasNoTodo > 0 || todosOsGrupos.length === 0}
@@ -355,123 +437,180 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
         )}
       </div>
 
+      {aArrumar && aArrumar.total > 0 && arrumarAberto && (
+        <div id="cadastro-a-arrumar" className="sakura-card min-w-0 space-y-3 p-4">
+          <GrupoAArrumar titulo="Saldo negativo" pecas={aArrumar.saldoNegativo} onAbrirPeca={onAbrirPeca} />
+          <GrupoAArrumar titulo="Sem custo" pecas={aArrumar.semCusto} onAbrirPeca={onAbrirPeca} />
+          <GrupoAArrumar titulo="Sem nenhuma cotação" pecas={aArrumar.semCotacao} onAbrirPeca={onAbrirPeca} />
+        </div>
+      )}
+
       {avisoDoResultado(true)}
 
-      {linhas.length === 0 ? (
-        <p className="text-corpo text-texto-2">Nenhuma peça precisa de compra agora.</p>
-      ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CartaoNumero titulo="A comprar">
-              {formatarMoeda(totalDoTodo)}
-              <span className="ml-2 text-corpo font-normal text-texto-2">{plural(itensDoTodo, "item", "itens")}</span>
-            </CartaoNumero>
-            <CartaoNumero titulo="Zerados que vendem">{zeradosQueVendem}</CartaoNumero>
-          </div>
+      <Abas
+        rotulo="Partes do Comprar"
+        ativa={aba}
+        aoEscolher={setAba}
+        prefixoId="aba-comprar"
+        painel="painel-comprar"
+        abas={[
+          { valor: "sugestao", nome: "Sugestão" },
+          { valor: "parado", nome: "Dinheiro parado" },
+        ]}
+      />
 
-          <Chips
-            rotulo="Mostrar"
-            valor={filtro}
-            aoEscolher={setFiltro}
-            opcoes={[
-              { valor: "agora", nome: `Pedir agora (${contagem.agora})` },
-              { valor: "acabar", nome: `Vai acabar (${contagem.acabar})` },
-              { valor: "zerados", nome: `Zerados (${contagem.zerados})` },
-              { valor: "poucoHistorico", nome: `Pouco histórico (${contagem.poucoHistorico})` },
-              { valor: "todos", nome: `Todos (${contagem.todos})` },
-            ]}
-          />
-
-          {invalidasNoTodo > 0 && (
-            <AvisoDeErro>
-              {invalidasNoTodo === 1 ? "1 linha tem" : `${invalidasNoTodo} linhas têm`} quantidade que não dá pra
-              pedir (use número sem sinal, com até 2 casas, ex.: 3 ou 2,5). Corrija pra gerar os pedidos.
-            </AvisoDeErro>
-          )}
-
-          {blocos.length === 0 && !semFornecedor ? (
-            <div className="flex flex-wrap items-center gap-3 text-corpo text-texto-2">
-              <p>Nenhuma peça neste filtro.</p>
-              <Botao tamanho="pequeno" onClick={() => setFiltro("todos")}>
-                Ver todas
-              </Botao>
-            </div>
+      <div role="tabpanel" id="painel-comprar" aria-labelledby={`aba-comprar-${aba}`} className="min-w-0 space-y-4">
+        {aba === "parado" &&
+          (dinheiroParado ? (
+            <AbaDinheiroParado dinheiro={dinheiroParado} onAbrirPeca={onAbrirPeca} />
           ) : (
-            <div className="space-y-4">
-              {blocos.map((b) => {
-                const grupo = gruposDe(b.linhas)[0];
-                const invalidas = b.linhas.filter((l) => quantidadeDa(l) === null).length;
-                const prazo = b.linhas[0].explicacao.prazo;
-                const idTitulo = `bloco-comprar-${b.id}`;
-                return (
-                  <section key={b.id} aria-labelledby={idTitulo} className="sakura-card min-w-0">
-                    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linha px-4 py-3">
-                      <div className="mr-auto min-w-0">
-                        <h2 id={idTitulo} className="font-titulo text-corpo font-semibold text-texto">
-                          {b.nome}
-                        </h2>
-                        <p className="text-rotulo text-texto-2">
-                          entrega em {plural(prazo.dias, "dia", "dias")} ({prazo.medido ? "medido" : "padrão"})
-                        </p>
-                      </div>
-                      <p className="text-corpo font-semibold tabular-nums text-texto">
-                        {formatarMoeda(grupo?.total ?? 0)}
-                      </p>
-                      <Botao
-                        variante="principal"
-                        onClick={() => setConfirmando({ tipo: "bloco", fornecedorId: b.id })}
-                        disabled={gerando || invalidas > 0 || !grupo}
-                      >
-                        Gerar pedido
-                      </Botao>
-                    </header>
-                    <TabelaDoBloco
-                      linhas={b.linhas}
-                      pedivel
-                      editadas={editadas}
-                      quantidadeDa={quantidadeDa}
-                      aoEditar={(pecaId, texto) => setEditadas((antes) => ({ ...antes, [pecaId]: texto }))}
-                      abertas={abertas}
-                      aoAlternar={alternarPorQue}
-                      dados={dados}
-                      hoje={hoje}
-                    />
-                  </section>
-                );
-              })}
+            <AvisoDeErro>
+              Não deu pra ler o custo e as vendas das peças, e sem eles o dinheiro parado sairia errado. Saia do Comprar
+              e entre de novo no Estoque pra carregar.
+            </AvisoDeErro>
+          ))}
 
-              {semFornecedor && (
-                <section aria-labelledby="bloco-comprar-sem-fornecedor" className="sakura-card min-w-0">
-                  <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linha px-4 py-3">
-                    <div className="mr-auto min-w-0">
-                      <h2 id="bloco-comprar-sem-fornecedor" className="font-titulo text-corpo font-semibold text-texto">
-                        {semFornecedor.nome}
-                      </h2>
-                      <p className="text-rotulo text-texto-2">
-                        Sem preço de fornecedor não dá pra gerar pedido. Registre uma cotação pra elas entrarem.
-                      </p>
-                    </div>
-                    <Botao onClick={() => navigate("/fornecedores", { state: { aba: "pedidos" } })}>
-                      Cotar em Fornecedores
-                    </Botao>
-                  </header>
-                  <TabelaDoBloco
-                    linhas={semFornecedor.linhas}
-                    pedivel={false}
-                    editadas={editadas}
-                    quantidadeDa={quantidadeDa}
-                    aoEditar={() => {}}
-                    abertas={abertas}
-                    aoAlternar={alternarPorQue}
-                    dados={dados}
-                    hoje={hoje}
-                  />
-                </section>
+        {aba === "sugestao" &&
+          (linhas.length === 0 ? (
+            <p className="text-corpo text-texto-2">Nenhuma peça precisa de compra agora.</p>
+          ) : (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <CartaoNumero titulo="A comprar">
+                  {formatarMoeda(totalDoTodo)}
+                  <span className="ml-2 text-corpo font-normal text-texto-2">
+                    {plural(itensDoTodo, "item", "itens")}
+                  </span>
+                </CartaoNumero>
+                <CartaoNumero titulo="Zerados que vendem">{zeradosQueVendem}</CartaoNumero>
+              </div>
+
+              <Chips
+                rotulo="Mostrar"
+                valor={filtro}
+                aoEscolher={setFiltro}
+                opcoes={[
+                  { valor: "agora", nome: `Pedir agora (${contagem.agora})` },
+                  { valor: "acabar", nome: `Vai acabar (${contagem.acabar})` },
+                  { valor: "zerados", nome: `Zerados (${contagem.zerados})` },
+                  {
+                    valor: "poucoHistorico",
+                    nome: `Pouco histórico (${contagem.poucoHistorico})`,
+                  },
+                  { valor: "todos", nome: `Todos (${contagem.todos})` },
+                ]}
+              />
+
+              {invalidasNoTodo > 0 && (
+                <AvisoDeErro>
+                  {invalidasNoTodo === 1 ? "1 linha tem" : `${invalidasNoTodo} linhas têm`} quantidade que não dá pra
+                  pedir (use número sem sinal, com até 2 casas, ex.: 3 ou 2,5). Corrija pra gerar os pedidos.
+                </AvisoDeErro>
               )}
-            </div>
-          )}
-        </>
-      )}
+
+              {blocos.length === 0 && !semFornecedor ? (
+                <div className="flex flex-wrap items-center gap-3 text-corpo text-texto-2">
+                  <p>Nenhuma peça neste filtro.</p>
+                  <Botao tamanho="pequeno" onClick={() => setFiltro("todos")}>
+                    Ver todas
+                  </Botao>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {blocos.map((b) => {
+                    const grupo = gruposDe(b.linhas)[0];
+                    const invalidas = b.linhas.filter((l) => quantidadeDa(l) === null).length;
+                    const prazo = b.linhas[0].explicacao.prazo;
+                    const idTitulo = `bloco-comprar-${b.id}`;
+                    return (
+                      <section key={b.id} aria-labelledby={idTitulo} className="sakura-card min-w-0">
+                        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linha px-4 py-3">
+                          <div className="mr-auto min-w-0">
+                            <h2 id={idTitulo} className="font-titulo text-corpo font-semibold text-texto">
+                              {b.nome}
+                            </h2>
+                            <p className="text-rotulo text-texto-2">
+                              entrega em {plural(prazo.dias, "dia", "dias")} ({prazo.medido ? "medido" : "padrão"})
+                            </p>
+                          </div>
+                          <p className="text-corpo font-semibold tabular-nums text-texto">
+                            {formatarMoeda(grupo?.total ?? 0)}
+                          </p>
+                          <Botao
+                            variante="principal"
+                            onClick={() =>
+                              setConfirmando({
+                                tipo: "bloco",
+                                fornecedorId: b.id,
+                              })
+                            }
+                            disabled={gerando || invalidas > 0 || !grupo}
+                          >
+                            Gerar pedido
+                          </Botao>
+                        </header>
+                        <TabelaDoBloco
+                          linhas={b.linhas}
+                          pedivel
+                          editadas={editadas}
+                          quantidadeDa={quantidadeDa}
+                          aoEditar={(pecaId, texto) =>
+                            setEditadas((antes) => ({
+                              ...antes,
+                              [pecaId]: texto,
+                            }))
+                          }
+                          abertas={abertas}
+                          aoAlternar={alternarPorQue}
+                          dados={dados}
+                          hoje={hoje}
+                        />
+                      </section>
+                    );
+                  })}
+
+                  {semFornecedor && (
+                    <section aria-labelledby="bloco-comprar-sem-fornecedor" className="sakura-card min-w-0">
+                      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linha px-4 py-3">
+                        <div className="mr-auto min-w-0">
+                          <h2
+                            id="bloco-comprar-sem-fornecedor"
+                            className="font-titulo text-corpo font-semibold text-texto"
+                          >
+                            {semFornecedor.nome}
+                          </h2>
+                          <p className="text-rotulo text-texto-2">
+                            Sem preço de fornecedor não dá pra gerar pedido. Registre uma cotação pra elas entrarem.
+                          </p>
+                        </div>
+                        <Botao
+                          onClick={() =>
+                            navigate("/fornecedores", {
+                              state: { aba: "pedidos" },
+                            })
+                          }
+                        >
+                          Cotar em Fornecedores
+                        </Botao>
+                      </header>
+                      <TabelaDoBloco
+                        linhas={semFornecedor.linhas}
+                        pedivel={false}
+                        editadas={editadas}
+                        quantidadeDa={quantidadeDa}
+                        aoEditar={() => {}}
+                        abertas={abertas}
+                        aoAlternar={alternarPorQue}
+                        dados={dados}
+                        hoje={hoje}
+                      />
+                    </section>
+                  )}
+                </div>
+              )}
+            </>
+          ))}
+      </div>
 
       {janela && (
         <JanelaDeConfirmar
@@ -484,6 +623,30 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
           }}
         />
       )}
+    </div>
+  );
+}
+
+function GrupoAArrumar({
+  titulo,
+  pecas,
+  onAbrirPeca,
+}: {
+  titulo: string;
+  pecas: readonly PecaAArrumar[];
+  onAbrirPeca?: (pecaId: string) => void;
+}) {
+  if (pecas.length === 0) return null;
+  return (
+    <div className="min-w-0">
+      <h3 className="text-rotulo font-semibold text-texto-2">{titulo}</h3>
+      <ul className="mt-1 space-y-1 text-corpo">
+        {pecas.map((p) => (
+          <li key={p.peca_id} className="min-w-0">
+            <LinkDaPeca pecaId={p.peca_id} descricao={p.descricao} onAbrirPeca={onAbrirPeca} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -541,10 +704,18 @@ function TabelaDoBloco({
           <tr>
             <th scope="col">Letra</th>
             <th scope="col">Peça</th>
-            <th scope="col" className="text-right">Tem</th>
-            <th scope="col" className="text-right">Dura</th>
-            <th scope="col" className="text-right">Comprar</th>
-            <th scope="col" className="text-right">Total</th>
+            <th scope="col" className="text-right">
+              Tem
+            </th>
+            <th scope="col" className="text-right">
+              Dura
+            </th>
+            <th scope="col" className="text-right">
+              Comprar
+            </th>
+            <th scope="col" className="text-right">
+              Total
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -628,9 +799,7 @@ function TabelaDoBloco({
                             {vendasGrandes.length > 0 && <Selo tipo="atencao" palavra="Venda grande" />}
                           </div>
                           <p className="text-texto">{l.explicacao.frase}</p>
-                          <p>
-                            Preço unitário: {l.preco === null ? "sem cotação" : formatarMoeda(l.preco)}
-                          </p>
+                          <p>Preço unitário: {l.preco === null ? "sem cotação" : formatarMoeda(l.preco)}</p>
                           <p>
                             mês passado: {l.explicacao.mesPassado.vendido.toLocaleString("pt-BR", UM_DECIMAL)}
                             {un} · média semanal: {l.explicacao.mediaSemanal.toLocaleString("pt-BR", UM_DECIMAL)}
