@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0098 (correção de valor mais firme, tarefa #1195). NÃO é
+-- TESTE da migration 0095 (correção de valor mais firme, tarefa #1195). NÃO é
 -- migration, e NUNCA deve ser rodado no Supabase de verdade: grava e apaga
 -- dado de teste.
 --

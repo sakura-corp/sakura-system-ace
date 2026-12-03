@@ -36,7 +36,7 @@ interface ReceberContaParams {
 }
 
 // Recebe a conta numa chamada só ao banco (`receber_conta_receber`, migration
-// 0098, #1195): ele trava a conta, confere que ainda está pendente e com o
+// 0095, #1195): ele trava a conta, confere que ainda está pendente e com o
 // valor que a tela MOSTROU, lança a Entrada no Caixa (ligada à correção da
 // OS, se a conta veio de uma) e marca a conta recebida, tudo ou nada. Se uma
 // correção da OS mudou ou zerou a conta no meio, o banco recusa (SKMUD) com a

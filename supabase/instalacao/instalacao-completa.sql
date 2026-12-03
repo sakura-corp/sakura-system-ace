@@ -11327,11 +11327,11 @@ insert into schema_versao (versao) values (94) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0098_correcao_mais_firme.sql
+-- 0095_correcao_mais_firme.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0098: a correção de valor mais firme (tarefa #1195; detalhes da
+-- Migration 0095: a correção de valor mais firme (tarefa #1195; detalhes da
 -- #1182, decisões da Sofia em 25/11/2026). Nenhuma regra de acerto da 0092
 -- muda (abater, devolver, conta em aberto, "Manter o total").
 --
@@ -12011,4 +12011,4 @@ comment on function receber_conta_receber(uuid, numeric, numeric, text, uuid) is
 revoke all on function receber_conta_receber(uuid, numeric, numeric, text, uuid) from public, anon;
 grant execute on function receber_conta_receber(uuid, numeric, numeric, text, uuid) to authenticated;
 
-insert into schema_versao (versao) values (98) on conflict do nothing;
+insert into schema_versao (versao) values (95) on conflict do nothing;

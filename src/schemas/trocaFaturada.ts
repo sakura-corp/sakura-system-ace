@@ -10,7 +10,7 @@
  * de meio centavo da migration 0086): a OS foi faturada por ela.
  */
 
-import { arredondarCentavo, formatarMoeda, repartirEmCentavos } from "./dinheiro";
+import { arredondarCentavo, formatarMoeda, repartirEmCentavos, somar } from "./dinheiro";
 import { somarValoresLiquidos, valorLiquidoDoItem } from "./valorItem";
 import type { TipoItemOS } from "@/types/os";
 
@@ -166,7 +166,7 @@ export function motivoParaNaoTrocar(situacao: {
 }): string | null {
   if (!situacao.faturada) return "Só OS faturada passa por esta troca.";
   if (!situacao.gerente) {
-    return "Só quem é gerente (administrador da loja) pode trocar peça ou serviço de uma OS faturada.";
+    return "Só o gerente corrige a OS (peça, serviço ou valor) depois de faturada: peça a um gerente (administrador da loja).";
   }
   if (situacao.temNota) {
     return (
@@ -338,4 +338,37 @@ export function problemaDoAcerto(dados: {
     if (dados.vencimento < dados.hoje) return "O vencimento não pode ser antes de hoje.";
   }
   return null;
+}
+
+/**
+ * O valor que a OS de fato recebeu (#1195): as entradas ligadas a ela menos a
+ * devolução de uma correção (saída ligada à OS). `null` = sem lançamento.
+ */
+export function valorPagoDaOrdem(
+  movimentos: readonly { tipo: "entrada" | "saida"; valor: number }[],
+): number | null {
+  if (movimentos.length === 0) return null;
+  const entradas = somar(movimentos.filter((m) => m.tipo === "entrada").map((m) => m.valor));
+  const saidas = somar(movimentos.filter((m) => m.tipo === "saida").map((m) => m.valor));
+  return arredondarCentavo(entradas - saidas);
+}
+
+/**
+ * Conta a receber que uma correção abateu até zero (#1195). O banco deixa a
+ * conta `correcao`, "recebido", de valor 0 e sem lançamento no Caixa: não é
+ * dinheiro que entrou. Devolve "Abatida na correção da OS 30" (ou só "Abatida
+ * na correção", se a descrição não traz o nome do documento); `null` pra
+ * qualquer outra conta.
+ */
+export function contaAbatidaNaCorrecao(conta: {
+  origem?: "faturamento" | "correcao";
+  status: string;
+  valor: number;
+  caixa_movimento_id?: string | null;
+  descricao: string;
+}): string | null {
+  if (conta.origem !== "correcao" || conta.status !== "recebido") return null;
+  if (conta.valor !== 0 || conta.caixa_movimento_id) return null;
+  const nome = /^Diferença da correção da (.+?) [(]abatida na correção[)]$/.exec(conta.descricao.trim())?.[1];
+  return nome ? `Abatida na correção da ${nome}` : "Abatida na correção";
 }

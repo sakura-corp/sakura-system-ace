@@ -233,7 +233,7 @@ export const OBJETOS_NOVOS_DO_BANCO = [
   "origem_detalhe",
   // 0094 (atendimento e garantia dos serviços, #1033): tabela nova.
   "configuracoes_atendimento",
-  // 0098 (correção mais firme, #1195): colunas e a função do "Receber".
+  // 0095 (correção mais firme, #1195): colunas e a função do "Receber".
   "correcao_id",
   "contas_receber_ids",
   "receber_conta_receber",

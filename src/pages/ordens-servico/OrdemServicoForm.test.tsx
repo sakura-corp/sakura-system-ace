@@ -209,7 +209,7 @@ describe("OrdemServicoForm — a trava de item depois de faturada", () => {
     montar({ ordemExistente: ordemFaturada(), gerente: false, onTrocarItensFaturada: vi.fn() });
 
     expect(screen.queryByRole("button", { name: "Corrigir a OS" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Só quem é gerente/)).toBeInTheDocument();
+    expect(screen.getByText(/Só o gerente corrige a OS \(peça, serviço ou valor\)/)).toBeInTheDocument();
   });
 
   it("com nota fiscal emitida, nem o gerente troca", () => {
