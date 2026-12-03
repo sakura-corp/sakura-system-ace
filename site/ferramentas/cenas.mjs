@@ -291,6 +291,14 @@ export const CENAS = [
       { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
     ],
     descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
+  // A aba "Dinheiro parado" do Comprar (#1109).
+  { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
+    rota: "/estoque",
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[role="tab"]:has-text("Dinheiro parado")' },
+    ],
+    descricao: "Quanto dinheiro está preso em peça que não gira: o total em cima (só das peças com custo) e dois grupos, as sem venda há mais de 90 dias e as com estoque pra mais de 6 meses pelo ritmo de venda, cada um com o maior valor primeiro. Peça sem custo aparece com 'sem custo' e não soma. Em cima, quando há, 'N peças com cadastro a arrumar' abre a lista do saldo negativo, sem custo e sem cotação, com o link pra cada peça." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",

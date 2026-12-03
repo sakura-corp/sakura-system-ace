@@ -295,6 +295,11 @@ export interface MovimentoParaConsumo {
 /** Os motivos de saída que são a peça indo embora de verdade, pro cliente. */
 const MOTIVOS_DE_CONSUMO: readonly MotivoMovimento[] = ["venda", "uso_em_os"];
 
+/** A peça saiu pro cliente: venda ou uso em OS. Ajuste da Contagem não é. */
+function ehSaidaDeConsumo(movimento: MovimentoParaConsumo): boolean {
+  return movimento.tipo === "saida" && MOTIVOS_DE_CONSUMO.includes(movimento.motivo);
+}
+
 /**
  * O fim da referência que a migration 0071 (`editar_item_ordem`) grava quando
  * um item de OS já lançado é corrigido: "OS 12 (correção de item)". Peça a
@@ -530,7 +535,7 @@ function diasPorPeca(movimentos: readonly MovimentoParaConsumo[]): Map<string, M
   const porPeca = new Map<string, Map<string, DiaDaPeca>>();
   for (const movimento of movimentos) {
     const quantidade = Number(movimento.quantidade);
-    const ehConsumo = movimento.tipo === "saida" && MOTIVOS_DE_CONSUMO.includes(movimento.motivo);
+    const ehConsumo = ehSaidaDeConsumo(movimento);
     const ehDevolucao = ehDevolucaoPorCorrecaoDeOS(movimento);
     let dias = porPeca.get(movimento.peca_id);
     if (!dias) {
@@ -545,6 +550,45 @@ function diasPorPeca(movimentos: readonly MovimentoParaConsumo[]): Map<string, M
     dias.set(dia, atual);
   }
   return porPeca;
+}
+
+/** O dia local do cadastro ("AAAA-MM-DD"), ou "" quando a data não dá pra ler. */
+function diaDoCadastro(criadoEm: string): string {
+  const dia = diaLocal(criadoEm);
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
+}
+
+/**
+ * O ritmo de uma peça e se ele vale, num lugar só: a Sugestão de compra
+ * (#1102) e o Dinheiro parado (#1109) usam o MESMO número. Se cada um
+ * decidisse sozinho o que é "pouco histórico", a peça podia estar
+ * "sobrando" numa aba e "faltando" na outra.
+ *
+ * Pouco histórico (peça cadastrada há menos de 30 dias, ou que saiu em
+ * menos de 3 dias nas 12 semanas) não tem média: aí `ritmoDaConta` é 0.
+ */
+function ritmoDaPeca(
+  peca: { criado_em: string },
+  saldo: number,
+  diasDaPeca: ReadonlyMap<string, DiaDaPeca> | undefined,
+  calendario: Calendario,
+) {
+  const regras = REGRAS_DA_SUGESTAO;
+  // O dia do cadastro, no fuso da loja. Data que não dá pra ler conta
+  // como peça antiga: melhor que sumir com os dias de estoque dela.
+  const criadaEm = diaDoCadastro(peca.criado_em);
+  const ritmo = analisarRitmo(diasDaPeca, saldo, calendario, criadaEm);
+  const diasDeCadastro = criadaEm ? diasEntre(criadaEm, calendario.hoje) : Number.POSITIVE_INFINITY;
+  const pecaNova = diasDeCadastro < regras.diasDePecaNova.valor;
+  const poucasSaidas = ritmo.dozeSemanas.diasComSaida < regras.minimoDeDiasComSaida.valor;
+  return {
+    ritmo,
+    diasDeCadastro,
+    pecaNova,
+    poucasSaidas,
+    /** O ritmo que entra na conta: 0 no pouco histórico. */
+    ritmoDaConta: pecaNova || poucasSaidas ? 0 : ritmo.ritmoPorDia,
+  };
 }
 
 export interface PecaParaSugestao {
@@ -1051,32 +1095,20 @@ export function montarSugestaoCompra(dados: {
     .filter((peca) => peca.ativo)
     .map((peca) => {
       const saldo = dados.saldos.get(peca.id) ?? 0;
-      // O dia do cadastro, no fuso da loja. Data que não dá pra ler conta
-      // como peça antiga: melhor que sumir com os dias de estoque dela.
-      const dia = diaLocal(peca.criado_em);
-      const criadaEm = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
-      return {
-        peca,
-        saldo,
-        criadaEm,
-        ritmo: analisarRitmo(movimentosPorPeca.get(peca.id), saldo, calendario, criadaEm),
-      };
+      return { peca, saldo, ...ritmoDaPeca(peca, saldo, movimentosPorPeca.get(peca.id), calendario) };
     });
   const letras = letraDaReposicao(
     ativas.map(({ peca, ritmo }) => ({ peca, vendido: ritmo.dozeSemanas.vendido })),
   );
 
   const linhas: { linha: LinhaSugestaoCompra; grupo: number }[] = [];
-  for (const { peca, saldo, criadaEm, ritmo } of ativas) {
+  for (const { peca, saldo, ritmo, diasDeCadastro, pecaNova, poucasSaidas } of ativas) {
     if (saldo < 0) continue;
     const vendeu = ritmo.dozeSemanas.vendido > 0;
     const minimo = peca.estoque_minimo;
     const temMinimo = minimo != null;
 
     const diasComSaida = ritmo.dozeSemanas.diasComSaida;
-    const diasDeCadastro = criadaEm ? diasEntre(criadaEm, dados.hoje) : Number.POSITIVE_INFINITY;
-    const pecaNova = diasDeCadastro < regras.diasDePecaNova.valor;
-    const poucasSaidas = diasComSaida < regras.minimoDeDiasComSaida.valor;
     const poucoHistorico: ExplicacaoDaSugestao["poucoHistorico"] =
       pecaNova || poucasSaidas
         ? {
@@ -1344,4 +1376,215 @@ export function lerQuantidadeDigitada(texto: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(limpo)) return null;
   const numero = Number(limpo);
   return numero <= MAIOR_QUANTIDADE_DO_PEDIDO ? numero : null;
+}
+
+// --- Dinheiro parado e "arrumar antes de confiar" (#1109) -----------------
+
+/**
+ * Os números do "Dinheiro parado" da tela Comprar, num lugar só e com o
+ * porquê de cada um (decididos pela Sofia em 17/11), como em
+ * `REGRAS_DA_SUGESTAO`. Nenhum deles aparece como configuração na tela.
+ */
+export const REGRAS_DO_DINHEIRO_PARADO = {
+  diasSemSaida: {
+    valor: 90,
+    explicacao:
+      "Peça com estoque que não sai há mais de 90 dias (3 meses) é dinheiro parado na prateleira: " +
+      "nem venda nem uso em OS nesse tempo. Peça que nunca saiu conta do dia do cadastro, pra a " +
+      "recém-chegada não entrar.",
+  },
+  diasDeSobra: {
+    valor: 180,
+    explicacao:
+      "Peça que ainda sai, mas tem estoque pra mais de 6 meses (180 dias) pelo ritmo de venda da " +
+      "Sugestão de compra, está sobrando: comprou mais do que vende. Peça sem ritmo (pouco histórico) " +
+      "não entra, porque não dá pra dizer quanto tempo o estoque dura.",
+  },
+} as const;
+
+export interface PecaParaDinheiroParado extends PecaParaSugestao {
+  /** Custo da peça. Em branco ou zero = "sem custo". */
+  preco_custo: number | null;
+}
+
+export interface LinhaDinheiroParado {
+  peca_id: string;
+  descricao: string;
+  unidade: string | null;
+  saldo: number;
+  /** Dia local "AAAA-MM-DD" da última venda/uso em OS; null = nunca saiu. */
+  ultimaSaida: string | null;
+  /** saldo × custo, arredondado ao centavo; null = sem custo. */
+  valor: number | null;
+  /** Só no grupo "sobrando": quantos dias o saldo dura pelo ritmo. null no "parado". */
+  diasDeEstoque: number | null;
+}
+
+export interface DinheiroParado {
+  /** Soma dos valores das duas listas (só peça com custo). */
+  total: number;
+  /** Quantas peças entraram no total (com custo). */
+  pecasNoTotal: number;
+  /** Quantas peças das listas estão sem custo (aparecem, mas não somam). */
+  semCusto: number;
+  parado: LinhaDinheiroParado[];
+  sobrando: LinhaDinheiroParado[];
+}
+
+/**
+ * O dia (local) da última vez que cada peça saiu pro cliente: venda ou uso
+ * em OS, os mesmos motivos que contam no ritmo da Sugestão. Ajuste da
+ * Contagem e entrada ficam de fora: corrigir o número ou comprar não é a
+ * peça girando. Peça que nunca saiu não aparece no resultado.
+ *
+ * Recebe o histórico INTEIRO (não só as 12 semanas): a pergunta é "há
+ * quanto tempo ela não sai", e a resposta pode ser de um ano atrás.
+ */
+export function ultimaVendaPorPeca(movimentos: readonly MovimentoParaConsumo[]): Map<string, string> {
+  const ultima = new Map<string, string>();
+  for (const movimento of movimentos) {
+    if (!ehSaidaDeConsumo(movimento)) continue;
+    const dia = diaLocal(movimento.criado_em);
+    const atual = ultima.get(movimento.peca_id);
+    if (!atual || dia > atual) ultima.set(movimento.peca_id, dia);
+  }
+  return ultima;
+}
+
+/**
+ * O "Dinheiro parado" da tela Comprar (#1109): quanto dinheiro está na
+ * prateleira em peça que não gira. As regras estão em
+ * `REGRAS_DO_DINHEIRO_PARADO`; uma peça cai em um grupo só.
+ *
+ * - **Parado**: tem saldo e não sai há mais de 90 dias (a última venda ou uso
+ *   em OS; se nunca saiu, conta do cadastro).
+ * - **Sobrando**: ainda sai, mas o saldo dura mais de 180 dias pelo ritmo da
+ *   Sugestão de compra (o mesmo número, pela `ritmoDaPeca`).
+ *
+ * Só peça ativa e com saldo positivo: saldo negativo é erro de lançamento e
+ * aparece no "arrumar antes de confiar". Peça sem custo aparece na lista com
+ * o valor em branco e fica fora do total, que somaria um número inventado.
+ */
+export function montarDinheiroParado(dados: {
+  pecas: readonly PecaParaDinheiroParado[];
+  saldos: ReadonlyMap<string, number>;
+  /** Os movimentos das 12 semanas (os mesmos da Sugestão): o ritmo da #1102. */
+  movimentos: readonly MovimentoParaConsumo[];
+  /** peca_id -> dia local da última venda/uso em OS, do histórico INTEIRO (ultimaVendaPorPeca). */
+  ultimaSaida: ReadonlyMap<string, string>;
+  hoje: string;
+}): DinheiroParado {
+  const regras = REGRAS_DO_DINHEIRO_PARADO;
+  const movimentosPorPeca = diasPorPeca(dados.movimentos);
+  const calendario = montarCalendario(dados.hoje);
+  const parado: LinhaDinheiroParado[] = [];
+  const sobrando: LinhaDinheiroParado[] = [];
+  for (const peca of dados.pecas) {
+    if (!peca.ativo) continue;
+    const saldo = dados.saldos.get(peca.id) ?? 0;
+    if (!(semCauda(saldo) > 0)) continue;
+    const ultimaSaida = dados.ultimaSaida.get(peca.id) ?? null;
+    // Nunca saiu: conta do dia do cadastro, pra a peça que acabou de chegar
+    // não virar "parada". Cadastro que não dá pra ler conta como peça
+    // antiga, como na Sugestão.
+    const referencia = ultimaSaida ?? diaDoCadastro(peca.criado_em);
+    const custo = peca.preco_custo;
+    const linha: LinhaDinheiroParado = {
+      peca_id: peca.id,
+      descricao: peca.descricao,
+      unidade: peca.unidade,
+      saldo,
+      ultimaSaida,
+      valor: custo != null && custo > 0 ? arredondarCentavo(saldo * custo) : null,
+      diasDeEstoque: null,
+    };
+    if (!referencia || diasEntre(referencia, dados.hoje) > regras.diasSemSaida.valor) {
+      parado.push(linha);
+      continue;
+    }
+    // Ainda sai, mas devagar demais pro tanto que tem: o ritmo é o MESMO da
+    // Sugestão (0 no pouco histórico, que então não entra aqui).
+    const { ritmoDaConta } = ritmoDaPeca(peca, saldo, movimentosPorPeca.get(peca.id), calendario);
+    if (ritmoDaConta <= 0) continue;
+    const diasDeEstoque = saldo / ritmoDaConta;
+    if (semCauda(diasDeEstoque) > regras.diasDeSobra.valor) sobrando.push({ ...linha, diasDeEstoque });
+  }
+  // O total soma os valores JÁ fechados de cada linha, com `somar()`: é o
+  // mesmo número que a pessoa vê somando a tela, sem um centavo de diferença.
+  const comCusto = [...parado, ...sobrando].flatMap((linha) => (linha.valor === null ? [] : [linha.valor]));
+  return {
+    total: somar(comCusto),
+    pecasNoTotal: comCusto.length,
+    semCusto: parado.length + sobrando.length - comCusto.length,
+    parado: parado.sort(compararDinheiroParado),
+    sobrando: sobrando.sort(compararDinheiroParado),
+  };
+}
+
+/**
+ * Maior valor primeiro (é onde está o dinheiro); as sem custo no fim, porque
+ * não dá pra saber quanto pesam. Empate pela descrição e, se até ela
+ * empatar, pelo id, pra lista não pular de uma abertura pra outra.
+ */
+function compararDinheiroParado(a: LinhaDinheiroParado, b: LinhaDinheiroParado): number {
+  if (a.valor !== b.valor) {
+    if (a.valor === null) return 1;
+    if (b.valor === null) return -1;
+    return b.valor - a.valor;
+  }
+  const porNome = compararNomes(a.descricao, b.descricao);
+  if (porNome !== 0) return porNome;
+  return a.peca_id < b.peca_id ? -1 : a.peca_id > b.peca_id ? 1 : 0;
+}
+
+export interface PecaAArrumar {
+  peca_id: string;
+  descricao: string;
+}
+
+export interface CadastroAArrumar {
+  saldoNegativo: PecaAArrumar[];
+  semCusto: PecaAArrumar[];
+  semCotacao: PecaAArrumar[];
+  /** Peças DISTINTAS em pelo menos uma das três listas. */
+  total: number;
+}
+
+/**
+ * O que está errado no cadastro e deixa os números da tela Comprar sem
+ * confiança (#1109): saldo negativo (saiu peça que não entrou: o Dinheiro
+ * parado e a Sugestão erram), sem custo (não entra no total do dinheiro
+ * parado) e sem cotação (a Sugestão não tem de quem comprar nem por quanto).
+ *
+ * Só peça ativa: a que saiu de linha não entra em conta nenhuma. Cada lista
+ * vem pela descrição; o `total` conta a peça uma vez só, mesmo que ela esteja
+ * errada em mais de uma coisa.
+ */
+export function contarCadastroAArrumar(dados: {
+  pecas: readonly { id: string; descricao: string; ativo: boolean; preco_custo: number | null }[];
+  saldos: ReadonlyMap<string, number>;
+  cotacoes: readonly { peca_id: string }[];
+}): CadastroAArrumar {
+  const comCotacao = new Set(dados.cotacoes.map((cotacao) => cotacao.peca_id));
+  const ativas = dados.pecas
+    .filter((peca) => peca.ativo)
+    .sort((a, b) => compararNomes(a.descricao, b.descricao) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const saldoNegativo: PecaAArrumar[] = [];
+  const semCusto: PecaAArrumar[] = [];
+  const semCotacao: PecaAArrumar[] = [];
+  const distintas = new Set<string>();
+  for (const peca of ativas) {
+    const item = { peca_id: peca.id, descricao: peca.descricao };
+    const listas = [
+      [saldoNegativo, (dados.saldos.get(peca.id) ?? 0) < 0],
+      [semCusto, peca.preco_custo == null || peca.preco_custo <= 0],
+      [semCotacao, !comCotacao.has(peca.id)],
+    ] as const;
+    for (const [lista, entra] of listas) {
+      if (!entra) continue;
+      lista.push(item);
+      distintas.add(peca.id);
+    }
+  }
+  return { saldoNegativo, semCusto, semCotacao, total: distintas.size };
 }
