@@ -421,9 +421,14 @@ export function ComprarSection({ lojaId, operadorId, onPedidosCriados }: Props) 
               titulo="Venda perdida (estimo)"
               variacao={
                 <span className="min-w-0 text-rotulo text-texto-2">
+                  {/* A quantidade sempre: sem custo o R$ fica zero e leria como "não perdeu nada" (revisão da #1110). */}
+                  {vendaPerdida.pecas > 0 && (() => {
+                    const q = vendaPerdida.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+                    return `estimo ${q} ${q === "1" ? "venda" : "vendas"} · `;
+                  })()}
                   {plural(vendaPerdida.pecas, "peça", "peças")}
                   {mesPassado ? ` em ${mesPassado}` : ""}
-                  {vendaPerdida.semCusto > 0 && ` · ${vendaPerdida.semCusto} sem custo (só a quantidade)`}
+                  {vendaPerdida.semCusto > 0 && ` · ${vendaPerdida.semCusto} sem custo, fora do R$`}
                 </span>
               }
             >

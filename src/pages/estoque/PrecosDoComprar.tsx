@@ -3,6 +3,17 @@ import { formatarMoeda, formatarPercentual } from "@/schemas/dinheiro";
 import type { AltaDePreco, MargemBaixa } from "@/schemas/estoque";
 
 /**
+ * A margem com 1 casa, arredondada PRA BAIXO: arredondar pro mais perto
+ * mostraria "10,0%" numa margem de 9,99% (que está na lista por ser menor
+ * que 10%) e "-0,0%" numa negativa por 1 centavo. O `round` em milionésimos
+ * antes tira a cauda do ponto flutuante (0,07 × 1000 = 70,00000000000001).
+ */
+function margemEmTexto(margem: number): string {
+  const milesimos = Math.floor(Math.round(margem * 1e6) / 1000);
+  return formatarPercentual(milesimos / 10);
+}
+
+/**
  * A aba "Preços" do Comprar (#1110): o que subiu de preço e o que está com
  * margem baixa. Só aviso: nenhum preço muda sozinho, e por isso não há botão
  * de pedido (o laranja é do "Gerar pedido", na aba Sugestão). As contas e a
@@ -91,7 +102,7 @@ export function PrecosDoComprar({ altas, margens }: { altas: readonly AltaDePrec
                     <td className="text-right tabular-nums">
                       <div className="flex flex-wrap items-center justify-end gap-2">
                         {m.negativa && <Selo tipo="perigo" palavra="Negativa" />}
-                        <span className="whitespace-nowrap">{formatarPercentual(m.margem * 100)}</span>
+                        <span className="whitespace-nowrap">{margemEmTexto(m.margem)}</span>
                       </div>
                     </td>
                   </tr>

@@ -1724,6 +1724,20 @@ describe("altasDePreco — \"Subiu de preço\" (#1110)", () => {
     ]);
   });
 
+  it("a mesma compra gravada duas vezes no preço novo (pedido e depois o XML) não apaga a alta", () => {
+    // 100 → 120 no pedido, e o XML da mesma compra grava 120 de novo: a
+    // anterior que vale é a de preço DIFERENTE (100), senão a alta some.
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-04"),
+      ],
+    });
+    expect(altas.map((a) => [a.antes, a.agora, a.quando])).toEqual([[100, 120, meioDia("2026-11-04")]]);
+  });
+
   it("10% exato com centavos entra (19,90 → 21,89), mesmo com a conta de ponto flutuante", () => {
     // 19,90 × 1,1 = 21,890000000000004 no computador: comparar em reais deixaria de fora.
     const altas = altasDePreco({

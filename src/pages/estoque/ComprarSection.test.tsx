@@ -545,7 +545,9 @@ describe("ComprarSection — a venda perdida na faixa (#1110)", () => {
     carregarDadosDaSugestao.mockResolvedValue({ ...VENDEU_E_ZEROU, cotacoes: [] });
     montar();
     const cartao = (await screen.findByText("Venda perdida (estimo)")).closest("[data-cartao-numero]");
-    expect(cartao).toHaveTextContent(/1 sem custo \(só a quantidade\)/);
+    // Sem custo o R$ fica zero: a quantidade tem que aparecer, senão "R$ 0,00" lê como "não perdeu nada".
+    expect(cartao).toHaveTextContent(/estimo 20 vendas/);
+    expect(cartao).toHaveTextContent(/1 sem custo, fora do R\$/);
   });
 
   it("sem venda perdida, a faixa mostra R$ 0,00", async () => {

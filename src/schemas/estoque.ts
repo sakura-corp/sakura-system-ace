@@ -1567,9 +1567,14 @@ export function altasDePreco(dados: {
   for (const historico of historicos.values()) {
     if (historico.length < 2) continue;
     const nova = historico[historico.length - 1];
-    const anterior = historico[historico.length - 2];
-    const antesC = emCentavos(anterior.preco);
     const agoraC = emCentavos(nova.preco);
+    // A anterior é a última de preço DIFERENTE: a mesma compra grava cotação
+    // no pedido e de novo na importação do XML, e "120 → 120" apagaria a
+    // alta de "100 → 120" poucos dias depois (revisão da #1110).
+    let i = historico.length - 2;
+    while (i >= 0 && emCentavos(historico[i].preco) === agoraC) i--;
+    if (i < 0) continue;
+    const antesC = emCentavos(historico[i].preco);
     if (antesC <= 0) continue;
     if (agoraC * 100 < antesC * (100 + ALTA_MINIMA_EM_PORCENTO)) continue;
 
