@@ -147,19 +147,25 @@ export async function carregarDadosDaSugestao(
       preco_venda: p.preco_venda === null ? null : Number(p.preco_venda),
       // Peça criada há menos de 30 dias conta como "pouco histórico".
       criado_em: p.criado_em,
+      // O "Pneus por medida" (#1110) junta as marcas da mesma medida.
+      medida: p.medida ?? null,
+      marca: p.marca ?? null,
     })),
     saldos,
     movimentos: movimentos as unknown as MovimentoParaConsumo[],
     entradasDePedido: entradasDePedido as unknown as MovimentoParaConsumo[],
-    // Cotação de fornecedor inativo (ou sem nome) não vira sugestão de compra.
+    // A cotação que veio sem fornecedor fica fora. A de fornecedor inativo
+    // vem marcada (#1110): ela é o custo da última compra, mas a conta
+    // (src/schemas/estoque.ts) não sugere comprar dele nem avisa alta de preço.
     cotacoes: (cotacoesLidas as unknown as CotacaoLida[])
-      .filter((c) => c.fornecedor !== null && c.fornecedor.ativo !== false)
+      .filter((c) => c.fornecedor !== null)
       .map((c) => ({
         peca_id: c.peca_id,
         fornecedor_id: c.fornecedor_id,
         fornecedor_nome: (c.fornecedor as { nome: string }).nome,
         preco: Number(c.preco),
         criado_em: c.criado_em,
+        fornecedor_ativo: (c.fornecedor as { ativo: boolean }).ativo !== false,
       })),
     pedidos: pedidos as unknown as PedidoParaSugestao[],
     pedidosParaPrazo: recebidos as unknown as PedidoParaPrazo[],

@@ -134,6 +134,8 @@ describe("carregarDadosDaSugestao", () => {
         custo: 1,
         preco_venda: "350.00",
         criado_em: "2026-01-05T10:00:00Z",
+        medida: "205/55 R16",
+        marca: "Pirelli",
       },
       { id: "p2", descricao: "Sem preço", unidade: null, estoque_minimo: null, ativo: true, preco_venda: null, criado_em: "2026-01-05T10:00:00Z" },
     ]);
@@ -148,6 +150,7 @@ describe("carregarDadosDaSugestao", () => {
     linhasPorTabela.cotacoes_pecas = [
       { peca_id: "p1", fornecedor_id: "f1", preco: 10, criado_em: "2026-11-01T10:00:00Z", fornecedor: { nome: "A", ativo: true } },
       { peca_id: "p1", fornecedor_id: "f2", preco: 8, criado_em: "2026-11-01T10:00:00Z", fornecedor: { nome: "B", ativo: false } },
+      { peca_id: "p1", fornecedor_id: "f3", preco: 7, criado_em: "2026-11-01T10:00:00Z", fornecedor: null },
     ];
     linhasPorTabela.pedidos_compra = [
       { status: "pendente", itens: [{ peca_id: "p1", quantidade_pedida: 5, quantidade_recebida: 0 }] },
@@ -159,9 +162,10 @@ describe("carregarDadosDaSugestao", () => {
     const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
 
     // O preço de venda chega como texto do banco (numeric) e vira número; sem preço, null.
+    // A medida e a marca vão junto (#1110: o "Pneus por medida"); sem elas, null.
     expect(d.pecas).toEqual([
-      { id: "p1", descricao: "Pneu", unidade: "UN", estoque_minimo: 4, ativo: true, preco_venda: 350, criado_em: "2026-01-05T10:00:00Z" },
-      { id: "p2", descricao: "Sem preço", unidade: null, estoque_minimo: null, ativo: true, preco_venda: null, criado_em: "2026-01-05T10:00:00Z" },
+      { id: "p1", descricao: "Pneu", unidade: "UN", estoque_minimo: 4, ativo: true, preco_venda: 350, criado_em: "2026-01-05T10:00:00Z", medida: "205/55 R16", marca: "Pirelli" },
+      { id: "p2", descricao: "Sem preço", unidade: null, estoque_minimo: null, ativo: true, preco_venda: null, criado_em: "2026-01-05T10:00:00Z", medida: null, marca: null },
     ]);
     expect(d.saldos.get("p1")).toBe(2);
     expect(d.movimentos).toHaveLength(2);
@@ -170,9 +174,11 @@ describe("carregarDadosDaSugestao", () => {
     expect(d.pedidosParaPrazo).toEqual([
       { fornecedor_id: "f1", numero: 3, data_pedido: "2026-06-01", status: "recebido", observacao: "Importado da NF-e" },
     ]);
-    // Fornecedor inativo não entra nas cotações.
+    // Fornecedor inativo entra marcado (#1110: conta como custo da última compra,
+    // a conta é que não sugere comprar dele); a cotação sem fornecedor fica fora.
     expect(d.cotacoes).toEqual([
-      { peca_id: "p1", fornecedor_id: "f1", fornecedor_nome: "A", preco: 10, criado_em: "2026-11-01T10:00:00Z" },
+      { peca_id: "p1", fornecedor_id: "f1", fornecedor_nome: "A", preco: 10, criado_em: "2026-11-01T10:00:00Z", fornecedor_ativo: true },
+      { peca_id: "p1", fornecedor_id: "f2", fornecedor_nome: "B", preco: 8, criado_em: "2026-11-01T10:00:00Z", fornecedor_ativo: false },
     ]);
     expect(d.pedidos).toHaveLength(1);
 
