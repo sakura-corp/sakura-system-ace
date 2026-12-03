@@ -79,7 +79,7 @@ import { AparenciaSection } from "./AparenciaSection";
 import { AtualizacoesComputadorSection } from "./AtualizacoesComputadorSection";
 import { ComputadoresSection } from "./ComputadoresSection";
 import { IconeDeSecao, SecaoDeConfiguracao, TituloDeGrupo } from "./pecas";
-import { AvisoDeErro } from "@/components/Aviso";
+import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 
 export function ConfiguracoesPage() {
   const { operador: operadorLogado, lojaAtual } = useAuth();
@@ -235,9 +235,11 @@ export function ConfiguracoesPage() {
         const lojasDoOperador = await listarLojasDoOperador(alvo.id);
         setLojaIdsFormulario(lojasDoOperador.map((loja) => loja.id));
       } catch (err) {
+        // Não abre o formulário: com a lista de lojas vazia, salvar tirava
+        // todas as lojas do operador e ele ficava trancado fora (#1244).
         console.error("Erro ao carregar lojas do operador:", err);
         setErro(mensagemDeErro(err));
-        setLojaIdsFormulario([]);
+        return;
       }
     }
     setFormulario(alvo);
@@ -245,13 +247,14 @@ export function ConfiguracoesPage() {
 
   async function handleSalvar(operador: NovoOperador, senha: string, lojaIds: string[]) {
     if (formulario && formulario !== "novo") {
+      // As lojas antes: se a troca for recusada (lista vazia, #1244), nada muda.
+      await definirLojasDoOperador(formulario.id, lojaIds);
       await atualizarOperador(formulario.id, {
         nome: operador.nome,
         admin: operador.admin,
         permissoes: operador.permissoes,
         ativo: operador.ativo,
       });
-      await definirLojasDoOperador(formulario.id, lojaIds);
     } else {
       await criarOperador(operador, senha, lojaIds);
     }
@@ -330,7 +333,7 @@ export function ConfiguracoesPage() {
               </p>
             </div>
           </div>
-          {!formulario && (
+          {!formulario && lojaAtual && (
             <Botao variante="principal" onClick={() => abrirFormulario("novo")}>
               + Novo operador
             </Botao>
@@ -351,6 +354,15 @@ export function ConfiguracoesPage() {
 
         {carregando ? (
           <p className="mt-4 text-corpo text-texto-2">Carregando...</p>
+        ) : !lojaAtual ? (
+          // Login sem loja não enxerga nenhum operador (#1244): a lista vazia
+          // parecia "ninguém cadastrado", e cadastrar de novo dava "o usuário
+          // já existe".
+          <AvisoDeAtencao className="mt-4">
+            Seu login está sem nenhuma loja vinculada, por isso a lista de operadores não aparece
+            e não dá pra cadastrar clientes. Peça a quem cuida do sistema pra vincular uma loja
+            ao seu operador.
+          </AvisoDeAtencao>
         ) : operadores.length === 0 ? (
           <p className="mt-4 text-corpo text-texto-2">Nenhum operador cadastrado ainda.</p>
         ) : (
