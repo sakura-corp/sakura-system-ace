@@ -21,6 +21,12 @@ import {
   precisaComprar,
   totalDaLinha,
   diasDoGraficoDaPeca,
+  altasDePreco,
+  margensBaixas,
+  somarVendaPerdida,
+  agruparPorMedida,
+  ultimoCustoPorPeca,
+  margemEmTexto,
   contarCadastroAArrumar,
   montarDinheiroParado,
   ultimaVendaPorPeca,
@@ -912,10 +918,12 @@ describe("montarSugestaoCompra — a frase de cada linha (#1102)", () => {
       ],
     });
     expect(linha).toMatchObject({ saldo: 2, jaPedido: 4, quantidadeSugerida: 23 });
-    expect(linha.explicacao.frase).toBe(
+    // Venda perdida (#1110): 11 dias zerado × 1 por dia = 11; 11 × (300 − 250) = R$ 550,00.
+    expect(linha.explicacao.frase.replace(/\u00a0/g, " ")).toBe(
       "Vendeu 20 em outubro (1 por dia) e 30 nas últimas 12 semanas (0,4 por dia), " +
         "contando só os dias com estoque; usei o maior. " +
-        "Ficou 11 dias zerado em outubro; contei só os dias com estoque. " +
+        "Ficou 11 dias zerado em outubro; contei só os dias com estoque e estimo 11 vendas perdidas " +
+        "(R$ 550,00 que deixou de ganhar). " +
         "O fornecedor leva 9 dias (medido nos últimos 5 pedidos). " +
         "O ideal é ter 29 (1 por dia × 29 dias: 9 de prazo, 15 de cobertura e 5 de folga da letra A). " +
         "Tem 2 e já pediu 4: recomendo comprar 23.",
@@ -929,7 +937,8 @@ describe("montarSugestaoCompra — a frase de cada linha (#1102)", () => {
       movimentos: [...vendaTodoDia("p1", "2026-10-01", "2026-10-15", 1), entrada("p1", "2026-11-01", 10)],
     });
     expect(explicacaoDe(linhas, "p1").frase).toContain(
-      "Ficou 16 dias zerado em outubro; contei só os dias com estoque.",
+      "Ficou 16 dias zerado em outubro; contei só os dias com estoque e estimo 16 vendas perdidas " +
+        "(sem custo de compra, não dá pra dizer em R$).",
     );
   });
 
@@ -1015,6 +1024,7 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
     pontoDePedido: 7.5,
     alvo: 11,
     alvoDoMinimo: false,
+    vendaPerdida: null,
   };
   const comFornecedor = { fornecedor: { id: "f1", nome: "Ana Pneus" }, estoque_minimo: null };
 
@@ -1661,6 +1671,600 @@ describe("diasDoGraficoDaPeca — venda por dia e os dias zerados (#1104)", () =
   });
 });
 
+// --- Preços e margem (#1110) ----------------------------------------------
+
+/** Cotação de fornecedor inativo (ainda conta como custo da última compra). */
+function inativa(c: CotacaoParaSugestao): CotacaoParaSugestao {
+  return { ...c, fornecedor_ativo: false };
+}
+
+describe("ultimoCustoPorPeca — o custo da última compra (#1110)", () => {
+  it("é a cotação mais recente da peça, de qualquer fornecedor, até de inativo", () => {
+    const custos = ultimoCustoPorPeca([
+      cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+      inativa(cotacao("p1", "f2", "Bruno Peças", 120, "2026-11-01")),
+      cotacao("p1", "f3", "Caio", 90, "2026-09-01"),
+      cotacao("p2", "f1", "Ana Pneus", 30, "2026-08-01"),
+    ]);
+    expect(custos.get("p1")).toEqual({
+      preco: 120,
+      fornecedor: { id: "f2", nome: "Bruno Peças" },
+      criado_em: meioDia("2026-11-01"),
+    });
+    expect(custos.get("p2")?.preco).toBe(30);
+    expect(custos.has("p3")).toBe(false);
+  });
+
+  it("duas cotações no mesmo instante: vale o preço maior (conservador)", () => {
+    const custos = ultimoCustoPorPeca([
+      cotacao("p1", "f1", "Ana Pneus", 100, "2026-11-01"),
+      cotacao("p1", "f2", "Bruno Peças", 110, "2026-11-01"),
+      cotacao("p1", "f3", "Caio", 105, "2026-11-01"),
+    ]);
+    expect(custos.get("p1")?.preco).toBe(110);
+    expect(custos.get("p1")?.fornecedor.id).toBe("f2");
+  });
+});
+
+describe("altasDePreco — \"Subiu de preço\" (#1110)", () => {
+  const pneu = peca("p1", { descricao: "Pneu 175/70 R14" });
+
+  it("10% exato acima da anterior do mesmo fornecedor entra (100 → 110)", () => {
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"), cotacao("p1", "f1", "Ana Pneus", 110, "2026-11-01")],
+    });
+    expect(altas).toEqual([
+      {
+        peca_id: "p1",
+        descricao: "Pneu 175/70 R14",
+        fornecedor: { id: "f1", nome: "Ana Pneus" },
+        antes: 100,
+        agora: 110,
+        diferenca: 10,
+        percentual: 0.1,
+        quando: meioDia("2026-11-01"),
+        maisBarato: null,
+      },
+    ]);
+  });
+
+  it("a mesma compra gravada duas vezes no preço novo (pedido e depois o XML) não apaga a alta", () => {
+    // 100 → 120 no pedido, e o XML da mesma compra grava 120 de novo: a
+    // anterior que vale é a de preço DIFERENTE (100), senão a alta some.
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-04"),
+      ],
+    });
+    expect(altas.map((a) => [a.antes, a.agora, a.quando])).toEqual([[100, 120, meioDia("2026-11-04")]]);
+  });
+
+  it("10% exato com centavos entra (19,90 → 21,89), mesmo com a conta de ponto flutuante", () => {
+    // 19,90 × 1,1 = 21,890000000000004 no computador: comparar em reais deixaria de fora.
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 19.9, "2026-10-01"), cotacao("p1", "f1", "Ana Pneus", 21.89, "2026-11-01")],
+    });
+    expect(altas).toHaveLength(1);
+    expect(altas[0]).toMatchObject({ antes: 19.9, agora: 21.89, diferenca: 1.99, percentual: 0.1 });
+  });
+
+  it("9% não entra (100 → 109), nem 21,88 (um centavo abaixo dos 10%)", () => {
+    expect(
+      altasDePreco({
+        pecas: [pneu],
+        cotacoes: [cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"), cotacao("p1", "f1", "Ana Pneus", 109, "2026-11-01")],
+      }),
+    ).toEqual([]);
+    expect(
+      altasDePreco({
+        pecas: [pneu],
+        cotacoes: [cotacao("p1", "f1", "Ana Pneus", 19.9, "2026-10-01"), cotacao("p1", "f1", "Ana Pneus", 21.88, "2026-11-01")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("compara com a ANTERIOR do mesmo fornecedor, não com a de outro nem com a mais antiga", () => {
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 50, "2026-08-01"), // a mais antiga: não é a anterior
+        cotacao("p1", "f1", "Ana Pneus", 105, "2026-10-01"),
+        cotacao("p1", "f2", "Bruno Peças", 80, "2026-10-15"), // outro fornecedor: não conta como "anterior"
+        cotacao("p1", "f1", "Ana Pneus", 110, "2026-11-01"), // 105 → 110 = 4,8%: não é alta
+      ],
+    });
+    expect(altas).toEqual([]);
+  });
+
+  it("fornecedor inativo e peça inativa não entram", () => {
+    const cotacoes = [
+      inativa(cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01")),
+      inativa(cotacao("p1", "f1", "Ana Pneus", 150, "2026-11-01")),
+      cotacao("p2", "f2", "Bruno Peças", 100, "2026-10-01"),
+      cotacao("p2", "f2", "Bruno Peças", 150, "2026-11-01"),
+    ];
+    expect(altasDePreco({ pecas: [pneu, peca("p2", { ativo: false })], cotacoes })).toEqual([]);
+  });
+
+  it("anterior zero não vira alta (não dá pra dizer quanto subiu)", () => {
+    expect(
+      altasDePreco({
+        pecas: [pneu],
+        cotacoes: [cotacao("p1", "f1", "Ana Pneus", 0, "2026-10-01"), cotacao("p1", "f1", "Ana Pneus", 50, "2026-11-01")],
+      }),
+    ).toEqual([]);
+  });
+
+  it("mostra o outro fornecedor ATIVO mais barato, pela última cotação dele", () => {
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-01"),
+        cotacao("p1", "f2", "Bruno Peças", 90, "2026-08-01"), // antiga: a última do Bruno é 115
+        cotacao("p1", "f2", "Bruno Peças", 115, "2026-10-20"),
+        cotacao("p1", "f3", "Zeca", 105, "2026-10-10"),
+        cotacao("p1", "f4", "Ágata", 105, "2026-10-12"), // empata com Zeca: o nome desempata
+        inativa(cotacao("p1", "f5", "Inativo", 60, "2026-10-30")), // mais barato, mas inativo
+      ],
+    });
+    expect(altas[0].maisBarato).toEqual({ fornecedor: { id: "f4", nome: "Ágata" }, preco: 105 });
+  });
+
+  it("o outro fornecedor só aparece se for mais barato que o preço novo", () => {
+    const altas = altasDePreco({
+      pecas: [pneu],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+        cotacao("p1", "f1", "Ana Pneus", 120, "2026-11-01"),
+        cotacao("p1", "f2", "Bruno Peças", 120, "2026-10-20"), // igual: não é mais barato
+      ],
+    });
+    expect(altas[0].maisBarato).toBeNull();
+  });
+
+  it("ordem: a que mais subiu em porcentagem, depois em reais, depois a descrição", () => {
+    const sobe = (id: string, antes: number, agora: number) => [
+      cotacao(id, "f1", "Ana Pneus", antes, "2026-10-01"),
+      cotacao(id, "f1", "Ana Pneus", agora, "2026-11-01"),
+    ];
+    const altas = altasDePreco({
+      pecas: [
+        peca("a", { descricao: "Bico" }),
+        peca("b", { descricao: "Amortecedor" }),
+        peca("c", { descricao: "Calota" }),
+        peca("d", { descricao: "Disco" }),
+      ],
+      cotacoes: [...sobe("a", 10, 12), ...sobe("b", 10, 12), ...sobe("c", 100, 150), ...sobe("d", 100, 120)],
+    });
+    // c 50%; d 20% (R$ 20); a e b 20% (R$ 2), desempate pela descrição.
+    expect(altas.map((a) => a.peca_id)).toEqual(["c", "d", "b", "a"]);
+  });
+});
+
+describe("margensBaixas — \"Margem baixa\" (#1110)", () => {
+  it("margem negativa entra marcada; abaixo de 10% entra sem marca", () => {
+    const margens = margensBaixas({
+      pecas: [
+        peca("neg", { descricao: "Pneu caro", preco_venda: 100 }),
+        peca("baixa", { descricao: "Bico", preco_venda: 50 }),
+      ],
+      cotacoes: [
+        cotacao("neg", "f1", "Ana Pneus", 120, "2026-11-01"),
+        cotacao("baixa", "f2", "Bruno Peças", 46, "2026-11-01"), // margem 8%
+      ],
+    });
+    expect(margens).toEqual([
+      {
+        peca_id: "neg",
+        descricao: "Pneu caro",
+        fornecedor: { id: "f1", nome: "Ana Pneus" },
+        custo: 120,
+        venda: 100,
+        diferenca: -20,
+        margem: -0.2,
+        negativa: true,
+      },
+      {
+        peca_id: "baixa",
+        descricao: "Bico",
+        fornecedor: { id: "f2", nome: "Bruno Peças" },
+        custo: 46,
+        venda: 50,
+        diferenca: 4,
+        margem: 0.08,
+        negativa: false,
+      },
+    ]);
+  });
+
+  it("margem de 10% exata não entra (nem com centavos: venda 19,90 e custo 17,91)", () => {
+    const margens = margensBaixas({
+      pecas: [peca("a", { preco_venda: 100 }), peca("b", { preco_venda: 19.9 })],
+      cotacoes: [cotacao("a", "f1", "Ana Pneus", 90, "2026-11-01"), cotacao("b", "f1", "Ana Pneus", 17.91, "2026-11-01")],
+    });
+    // b: (19,90 − 17,91) / 19,90 = 10% exatos (0,1 em reais daria 0,09999…).
+    expect(margens).toEqual([]);
+  });
+
+  it("um centavo abaixo dos 10% já entra", () => {
+    const margens = margensBaixas({
+      pecas: [peca("a", { preco_venda: 100 })],
+      cotacoes: [cotacao("a", "f1", "Ana Pneus", 90.01, "2026-11-01")],
+    });
+    expect(margens.map((m) => m.peca_id)).toEqual(["a"]);
+    expect(margens[0]).toMatchObject({ diferenca: 9.99, negativa: false });
+  });
+
+  it("margem zero entra, sem ser negativa", () => {
+    const [margem] = margensBaixas({
+      pecas: [peca("a", { preco_venda: 80 })],
+      cotacoes: [cotacao("a", "f1", "Ana Pneus", 80, "2026-11-01")],
+    });
+    expect(margem).toMatchObject({ margem: 0, diferenca: 0, negativa: false });
+  });
+
+  it("peça sem custo, sem preço de venda ou inativa não entra", () => {
+    const margens = margensBaixas({
+      pecas: [
+        peca("semCusto", { preco_venda: 50 }),
+        peca("semPreco", { preco_venda: null }),
+        peca("precoZero", { preco_venda: 0 }),
+        peca("inativa", { preco_venda: 50, ativo: false }),
+      ],
+      cotacoes: [
+        cotacao("semPreco", "f1", "Ana Pneus", 40, "2026-11-01"),
+        cotacao("precoZero", "f1", "Ana Pneus", 40, "2026-11-01"),
+        cotacao("inativa", "f1", "Ana Pneus", 60, "2026-11-01"),
+      ],
+    });
+    expect(margens).toEqual([]);
+  });
+
+  it("o custo é o da ÚLTIMA compra, mesmo de fornecedor inativo (e não o mais barato)", () => {
+    const margens = margensBaixas({
+      pecas: [peca("a", { preco_venda: 100 })],
+      cotacoes: [
+        cotacao("a", "f1", "Ana Pneus", 50, "2026-10-01"),
+        inativa(cotacao("a", "f2", "Bruno Peças", 95, "2026-11-01")),
+      ],
+    });
+    expect(margens).toHaveLength(1);
+    expect(margens[0]).toMatchObject({ custo: 95, fornecedor: { id: "f2", nome: "Bruno Peças" } });
+  });
+
+  it("ordem: a mais negativa primeiro, depois a descrição", () => {
+    const margens = margensBaixas({
+      pecas: [
+        peca("a", { descricao: "Calota", preco_venda: 100 }),
+        peca("b", { descricao: "Bico", preco_venda: 100 }),
+        peca("c", { descricao: "Amortecedor", preco_venda: 100 }),
+      ],
+      cotacoes: [
+        cotacao("a", "f1", "Ana Pneus", 95, "2026-11-01"),
+        cotacao("b", "f1", "Ana Pneus", 95, "2026-11-01"),
+        cotacao("c", "f1", "Ana Pneus", 130, "2026-11-01"),
+      ],
+    });
+    expect(margens.map((m) => m.peca_id)).toEqual(["c", "b", "a"]);
+  });
+});
+
+/** A frase com o espaço do "R$" normal (o `toLocaleString` põe um espaço que não quebra). */
+function fraseDe(linhas: ReturnType<typeof sugestao>, pecaId: string): string {
+  return explicacaoDe(linhas, pecaId).frase.replace(/\u00a0/g, " ");
+}
+
+describe("montarSugestaoCompra — venda perdida no mês passado (#1110)", () => {
+  // Vendeu 1 por dia de 1 a 15/10 e acabou; ficou zerada de 16 a 31/10 (16
+  // dias); chegaram 10 em 1º/11. O ritmo é o de outubro: 1 por dia.
+  const zeradaMetadeDeOutubro = [
+    ...vendaTodoDia("p1", "2026-10-01", "2026-10-15", 1),
+    entrada("p1", "2026-11-01", 10),
+  ];
+
+  it("venda perdida = dias zerado × ritmo; o valor é o lucro de cada uma (venda − custo da última compra)", () => {
+    // 16 dias × 1 por dia = 16 vendas; 16 × (300 − 250) = R$ 800,00.
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: 300 })],
+      saldos: { p1: 10 },
+      movimentos: zeradaMetadeDeOutubro,
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 250, "2026-11-01")],
+    });
+    expect(explicacaoDe(linhas, "p1").vendaPerdida).toEqual({
+      diasZerado: 16,
+      quantidade: 16,
+      valor: 800,
+      semValor: null,
+    });
+    expect(fraseDe(linhas, "p1")).toContain(
+      " Ficou 16 dias zerado em outubro; contei só os dias com estoque e estimo 16 vendas perdidas " +
+        "(R$ 800,00 que deixou de ganhar). ",
+    );
+  });
+
+  it("peça sem custo mostra só a quantidade (valor null) e a frase diz \"estimo\"", () => {
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: 300 })],
+      saldos: { p1: 10 },
+      movimentos: zeradaMetadeDeOutubro,
+    });
+    expect(explicacaoDe(linhas, "p1").vendaPerdida).toEqual({
+      diasZerado: 16,
+      quantidade: 16,
+      valor: null,
+      semValor: "sem_custo",
+    });
+    expect(fraseDe(linhas, "p1")).toContain(
+      "contei só os dias com estoque e estimo 16 vendas perdidas (sem custo de compra, não dá pra dizer em R$).",
+    );
+  });
+
+  it("peça com custo e sem preço de venda: só a quantidade, e a frase diz o que faltou", () => {
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: null })],
+      saldos: { p1: 10 },
+      movimentos: zeradaMetadeDeOutubro,
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 250, "2026-11-01")],
+    });
+    expect(explicacaoDe(linhas, "p1").vendaPerdida).toMatchObject({ valor: null, semValor: "sem_preco_de_venda" });
+    expect(fraseDe(linhas, "p1")).toContain("estimo 16 vendas perdidas (sem preço de venda, não dá pra dizer em R$).");
+  });
+
+  it("peça vendida no prejuízo: o lucro perdido é zero, não negativo", () => {
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: 200 })],
+      saldos: { p1: 10 },
+      movimentos: zeradaMetadeDeOutubro,
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 250, "2026-11-01")],
+    });
+    expect(explicacaoDe(linhas, "p1").vendaPerdida).toMatchObject({ quantidade: 16, valor: 0, semValor: null });
+  });
+
+  it("ritmo das 12 semanas: a frase dos dias zerados e, depois, a da venda perdida em outubro", () => {
+    // Vendeu 2 por dia de 19/08 a 25/09 (38 dias, 76) e zerou; de 26/09 a
+    // 21/10 sem nada (5 dias de setembro e 21 de outubro); chegaram 6 em 21/10
+    // (o dia começou zerado e não vendeu: não conta) e vendeu 1 em 25/10. Tem 5.
+    //  - outubro: 1 em 10 dias com estoque (22 a 31) = 0,1 por dia
+    //  - 12 semanas: 77 em 38 + 20 = 58 dias = 1,3276 por dia → ganham as 12 semanas
+    //  - zerada em outubro: 31 − 10 = 21 dias → 21 × 77/58 = 27,879 vendas ("27,9")
+    //  - valor: 27,879… × (300 − 250) = 1.393,9655… → R$ 1.393,97
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: 300 })],
+      saldos: { p1: 5 },
+      movimentos: [
+        ...vendaTodoDia("p1", "2026-08-19", "2026-09-25", 2),
+        entrada("p1", "2026-10-21", 6),
+        saida("p1", "2026-10-25", 1),
+      ],
+      cotacoes: [cotacao("p1", "f1", "Ana Pneus", 250, "2026-11-01")],
+    });
+    const explicacao = explicacaoDe(linhas, "p1");
+    expect(explicacao.fonteDoRitmo).toBe("doze_semanas");
+    expect(explicacao.diasZeradoNoPeriodo).toBe(26);
+    expect(explicacao.vendaPerdida?.diasZerado).toBe(21);
+    expect(explicacao.vendaPerdida?.quantidade).toBeCloseTo(1617 / 58, 6);
+    expect(explicacao.vendaPerdida?.valor).toBe(1393.97);
+    expect(fraseDe(linhas, "p1")).toContain(
+      " Ficou 26 dias zerado nas últimas 12 semanas; contei só os dias com estoque. " +
+        "Em outubro ficou 21 dias zerado: estimo 27,9 vendas perdidas (R$ 1.393,97 que deixou de ganhar). ",
+    );
+  });
+
+  it("sem dia zerado no mês passado, ou no pouco histórico, não há venda perdida", () => {
+    const linhas = sugestao({
+      pecas: [peca("cheia"), peca("raro")],
+      saldos: { cheia: 10, raro: 0 },
+      movimentos: [
+        ...vendaTodoDia("cheia", "2026-10-01", "2026-10-31", 2), // teve estoque o mês todo
+        saida("raro", "2026-10-20", 1), // vende de vez em quando: sem ritmo
+        saida("raro", "2026-10-21", 1),
+      ],
+    });
+    expect(explicacaoDe(linhas, "cheia").vendaPerdida).toBeNull();
+    expect(explicacaoDe(linhas, "raro").vendaPerdida).toBeNull();
+    expect(explicacaoDe(linhas, "raro").frase).not.toContain("estimo");
+  });
+});
+
+describe("fraseDaSugestao — a venda perdida (#1110)", () => {
+  const base: Omit<ExplicacaoDaSugestao, "frase"> = {
+    ritmoPorDia: 0.5,
+    fonteDoRitmo: "doze_semanas",
+    mesPassado: { nome: "outubro", vendido: 6, diasComEstoque: 29, diasNoMes: 31, porDia: 6 / 29 },
+    dozeSemanas: { vendido: 42, diasComEstoque: 84, dias: 84, diasComSaida: 30, porDia: 0.5 },
+    diasZeradoNoPeriodo: 0,
+    poucoHistorico: null,
+    vendasGrandes: [],
+    mediaSemanal: 3.5,
+    prazo: { dias: 7, medido: false, pedidosMedidos: 1 },
+    letra: "C",
+    folga: 0,
+    cobertura: 15,
+    pontoDePedido: 7.5,
+    alvo: 11,
+    alvoDoMinimo: false,
+    vendaPerdida: { diasZerado: 2, quantidade: 1, valor: 50, semValor: null },
+  };
+  const linha = { fornecedor: { id: "f1", nome: "Ana Pneus" }, estoque_minimo: null, saldo: 3, jaPedido: 0, quantidadeSugerida: 8 };
+
+  it("ritmo das 12 semanas sem dia zerado nelas: só a frase de outubro, no singular", () => {
+    const frase = fraseDaSugestao(base, linha).replace(/\u00a0/g, " ");
+    expect(frase).toContain(
+      "usei o maior. Em outubro ficou 2 dias zerado: estimo 1 venda perdida (R$ 50,00 que deixou de ganhar). " +
+        "O fornecedor leva",
+    );
+    expect(frase).not.toContain("Ficou");
+  });
+
+  it("um dia zerado, e a quantidade com 1 casa", () => {
+    const frase = fraseDaSugestao(
+      { ...base, vendaPerdida: { diasZerado: 1, quantidade: 0.71, valor: null, semValor: "sem_custo" } },
+      linha,
+    );
+    expect(frase).toContain(
+      " Em outubro ficou 1 dia zerado: estimo 0,7 vendas perdidas (sem custo de compra, não dá pra dizer em R$). ",
+    );
+  });
+});
+
+describe("montarSugestaoCompra — fornecedor inativo (#1110)", () => {
+  it("a cotação de fornecedor inativo não vira sugestão, mesmo mais barata", () => {
+    const [linha] = sugestao({
+      pecas: [peca("p1", { estoque_minimo: 3 })],
+      saldos: { p1: 0 },
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 100, "2026-10-01"),
+        inativa(cotacao("p1", "f2", "Bruno Peças", 60, "2026-11-01")),
+      ],
+    });
+    expect(linha).toMatchObject({ fornecedor: { id: "f1", nome: "Ana Pneus" }, preco: 100 });
+  });
+
+  it("mas conta como o custo da última compra na venda perdida", () => {
+    const linhas = sugestao({
+      pecas: [peca("p1", { preco_venda: 300 })],
+      saldos: { p1: 10 },
+      movimentos: [...vendaTodoDia("p1", "2026-10-01", "2026-10-15", 1), entrada("p1", "2026-11-01", 10)],
+      cotacoes: [
+        cotacao("p1", "f1", "Ana Pneus", 200, "2026-10-01"),
+        inativa(cotacao("p1", "f2", "Bruno Peças", 280, "2026-11-01")),
+      ],
+    });
+    // 16 × (300 − 280) = R$ 320,00 (com a Ana, que é a sugerida, seria 1.600).
+    expect(explicacaoDe(linhas, "p1").vendaPerdida?.valor).toBe(320);
+  });
+});
+
+describe("somarVendaPerdida — o 3º número da faixa (#1110)", () => {
+  /** Uma linha de mentira só com a venda perdida (o resto não entra na soma). */
+  function linhaCom(vendaPerdida: ExplicacaoDaSugestao["vendaPerdida"]) {
+    const [linha] = sugestao({ pecas: [peca("x", { estoque_minimo: 1 })], saldos: { x: 0 } });
+    return { ...linha, explicacao: { ...linha.explicacao, vendaPerdida } };
+  }
+
+  it("soma os valores no centavo, conta as peças e as sem custo", () => {
+    const soma = somarVendaPerdida([
+      linhaCom({ diasZerado: 3, quantidade: 0.1, valor: 0.1, semValor: null }),
+      linhaCom({ diasZerado: 3, quantidade: 0.2, valor: 0.2, semValor: null }),
+      linhaCom({ diasZerado: 5, quantidade: 4.5, valor: null, semValor: "sem_custo" }),
+      linhaCom({ diasZerado: 2, quantidade: 1, valor: null, semValor: "sem_preco_de_venda" }),
+      linhaCom(null),
+    ]);
+    // 0,1 + 0,2 = 0,30000000000000004 sem arredondar.
+    expect(soma).toEqual({ valor: 0.3, pecas: 4, semCusto: 2, quantidade: 5.8 });
+  });
+
+  it("sem nenhuma linha com venda perdida, tudo zero", () => {
+    expect(somarVendaPerdida([linhaCom(null)])).toEqual({ valor: 0, pecas: 0, semCusto: 0, quantidade: 0 });
+  });
+});
+
+describe("agruparPorMedida — \"Pneus por medida\" (#1110)", () => {
+  /** Os grupos com a sugestão montada dos mesmos dados (como a tela faz). */
+  function grupos(dados: { pecas: PecaParaSugestao[]; saldos: Record<string, number>; movimentos?: MovimentoParaConsumo[] }) {
+    const linhas = sugestao(dados);
+    return agruparPorMedida({
+      pecas: dados.pecas,
+      saldos: new Map(Object.entries(dados.saldos)),
+      movimentos: dados.movimentos ?? [],
+      linhas,
+      hoje: HOJE,
+    });
+  }
+
+  it("junta marcas diferentes da mesma medida, escrita de jeitos diferentes", () => {
+    // Pirelli vendeu 1 por dia nas 12 semanas (ritmo 1) e tem 5: a sugestão
+    // pede 1 × (7 + 15 + 0) − 5 = 17. A Michelin tem 3 e não vendeu.
+    const resultado = grupos({
+      pecas: [
+        peca("pir", { descricao: "Pneu Pirelli 205/55R16", medida: "205/55R16", marca: "Pirelli" }),
+        peca("mic", { descricao: "Pneu Michelin 205/55 r16", medida: " 205/55 r16 ", marca: "Michelin" }),
+        peca("parado", { descricao: "Pneu 175/70 R14", medida: "175/70 R14" }), // não vendeu nem está na sugestão
+        peca("velho", { descricao: "Pneu velho 205/55R16", medida: "205/55R16", ativo: false }),
+        peca("bico", { descricao: "Bico", medida: null }),
+        peca("vazio", { descricao: "Calota", medida: "  " }),
+      ],
+      saldos: { pir: 5, mic: 3, parado: 4, velho: 9, bico: 0, vazio: 0 },
+      movimentos: [...vendaTodoDia("pir", "2026-08-19", "2026-11-10", 1), ...vendaTodoDia("bico", "2026-08-19", "2026-11-10", 1)],
+    });
+    expect(resultado).toEqual([
+      {
+        chave: "20555R16",
+        medida: "205/55 r16", // a escrita da Michelin, que vem primeiro pela descrição
+        saldo: 8,
+        ritmoPorDia: 1,
+        comprar: 17,
+        pecas: [
+          { peca_id: "pir", descricao: "Pneu Pirelli 205/55R16", marca: "Pirelli", saldo: 5, ritmoPorDia: 1, comprar: 17, naSugestao: true },
+          { peca_id: "mic", descricao: "Pneu Michelin 205/55 r16", marca: "Michelin", saldo: 3, ritmoPorDia: 0, comprar: 0, naSugestao: false },
+        ],
+      },
+    ]);
+  });
+
+  it("entra a medida que está na sugestão mesmo sem venda (pelo mínimo)", () => {
+    const resultado = grupos({
+      pecas: [peca("m", { descricao: "Pneu 175/70 R13", medida: "175/70 R13", estoque_minimo: 4 })],
+      saldos: { m: 1 },
+    });
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0]).toMatchObject({ chave: "17570R13", saldo: 1, ritmoPorDia: 0, comprar: 3 });
+    expect(resultado[0].pecas[0]).toMatchObject({ comprar: 3, naSugestao: true });
+  });
+
+  it("ordem: com compra primeiro, depois quem vende mais, depois a medida", () => {
+    const resultado = grupos({
+      pecas: [
+        peca("muito", { medida: "185/65 R15" }), // vende 2 por dia, tem de sobra: não compra
+        peca("pouco", { medida: "195/55 R15" }), // vende 1 por dia, tem de sobra
+        peca("pouco2", { medida: "175/65 R14" }), // vende 1 por dia, tem de sobra: empata com o de cima
+        peca("falta", { medida: "205/55 R16" }), // vende 1 por dia e está acabando: compra
+        peca("minimo", { medida: "165/70 R13", estoque_minimo: 4 }), // sem venda, compra pelo mínimo
+      ],
+      saldos: { muito: 1000, pouco: 1000, pouco2: 1000, falta: 2, minimo: 1 },
+      movimentos: [
+        ...vendaTodoDia("muito", "2026-08-19", "2026-11-10", 2),
+        ...vendaTodoDia("pouco", "2026-08-19", "2026-11-10", 1),
+        ...vendaTodoDia("pouco2", "2026-08-19", "2026-11-10", 1),
+        ...vendaTodoDia("falta", "2026-08-19", "2026-11-10", 1),
+      ],
+    });
+    expect(resultado.map((g) => g.medida)).toEqual(["205/55 R16", "165/70 R13", "185/65 R15", "175/65 R14", "195/55 R15"]);
+  });
+
+  it("dentro do grupo: quem vende mais primeiro, depois a descrição", () => {
+    const [grupo] = grupos({
+      pecas: [
+        peca("b", { descricao: "Pneu B", medida: "175/70 R14" }),
+        peca("a", { descricao: "Pneu A", medida: "175/70 R14" }),
+        peca("c", { descricao: "Pneu C", medida: "175/70 R14" }),
+      ],
+      saldos: { a: 100, b: 100, c: 100 },
+      movimentos: vendaTodoDia("c", "2026-08-19", "2026-11-10", 1),
+    });
+    expect(grupo.pecas.map((p) => p.peca_id)).toEqual(["c", "a", "b"]);
+  });
+
+  it("o ritmo da peça nova conta só do dia do cadastro em diante (o mesmo da Sugestão)", () => {
+    // Cadastrada em 31/10 com 30 (sem movimento de entrada), vendeu 1 por dia
+    // de 01/11 a 10/11: tinha estoque nos 11 dias desde o cadastro. Ritmo
+    // 10 / 11. Contar as 12 semanas inteiras daria 10 / 84.
+    const resultado = grupos({
+      pecas: [peca("nova", { medida: "185/65R15", criado_em: meioDia("2026-10-31") })],
+      saldos: { nova: 20 },
+      movimentos: vendaTodoDia("nova", "2026-11-01", "2026-11-10", 1),
+    });
+    expect(resultado).toHaveLength(1);
+    expect(resultado[0].pecas[0].ritmoPorDia).toBeCloseTo(10 / 11, 6);
+  });
+});
+
 // --- Dinheiro parado e "arrumar antes de confiar" (#1109) -----------------
 
 describe("ultimaVendaPorPeca — a última saída de verdade, do histórico inteiro (#1109)", () => {
@@ -1902,5 +2506,29 @@ describe("contarCadastroAArrumar — o que arrumar antes de confiar nos números
 
   it("o total conta peças distintas: a que está em duas ou três listas conta 1", () => {
     expect(resultado.total).toBe(4);
+  });
+
+  it("cotação só de fornecedor inativo não conta: a peça continua \"sem cotação\" (junção com a #1110)", () => {
+    // Desde a #1110 a leitura traz também as cotações de fornecedor inativo,
+    // marcadas `fornecedor_ativo: false` (pro custo da última compra).
+    const { semCotacao } = contarCadastroAArrumar({
+      pecas: [{ id: "c1", descricao: "Amortecedor", ativo: true, preco_custo: 20 }],
+      saldos: new Map([["c1", 3]]),
+      cotacoes: [{ peca_id: "c1", fornecedor_ativo: false }],
+    });
+    expect(semCotacao).toEqual([{ peca_id: "c1", descricao: "Amortecedor" }]);
+  });
+});
+
+describe("margemEmTexto — a margem da aba Preços, com 1 casa (#1110)", () => {
+  it("arredonda pra baixo: 9,99% não vira \"10,0%\" (está na lista por ser menor que 10%)", () => {
+    expect(margemEmTexto(0.0999)).toBe("9,9%");
+  });
+  it("tira a cauda do ponto flutuante: 0,07 é \"7,0%\", não \"6,9%\"", () => {
+    expect(margemEmTexto(0.07)).toBe("7,0%");
+  });
+  it("negativa por 1 centavo nunca mostra \"-0,0%\"", () => {
+    // Venda 100,00 e custo 100,01: margem −0,0001.
+    expect(margemEmTexto(-0.0001)).toBe("-0,1%");
   });
 });

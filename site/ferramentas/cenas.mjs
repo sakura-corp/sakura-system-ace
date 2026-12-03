@@ -291,6 +291,32 @@ export const CENAS = [
       { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
     ],
     descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
+  // A aba Preços e o chip "Pneus por medida" (#1110). Os dados de mentira são
+  // mexidos só enquanto a cena dura: duas cotações viram "subiu" (o mesmo
+  // fornecedor, o preço antigo mais baixo), duas peças ficam com margem baixa
+  // (uma negativa) e a Rovelo e a Pirelli passam a ter a mesma medida.
+  { arquivo: "17d-estoque-comprar-precos", modulo: "Estoque", titulo: "Comprar: a aba Preços",
+    rota: "/estoque",
+    alterarLinhas: {
+      pecas: { p3: { preco_venda: 280 }, p4: { preco_venda: 125 } },
+      cotacoes_pecas: {
+        ct2: { fornecedor_id: "fo1", preco: 190, fornecedor: { nome: "Distribuidora Central de Pneus Ltda" } },
+        ct5: { fornecedor_id: "fo3", preco: 240, fornecedor: { nome: "Suspensão & Cia Comércio" } },
+      },
+    },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: '[role="tab"]:has-text("Preços")' },
+    ],
+    descricao: "A segunda aba do Comprar. 'Subiu de preço' lista a peça cuja última cotação veio 10% ou mais acima da anterior do mesmo fornecedor (antes, agora e a diferença; quando outro fornecedor cobra menos, uma linha pequena diz quanto). 'Margem baixa' lista a peça cujo preço de venda de hoje deixa menos de 10% sobre o custo da última compra; a que vende abaixo do custo leva o selo 'Negativa'. É só aviso: nenhum preço muda sozinho, e por isso não há botão de pedido aqui." },
+  { arquivo: "17e-estoque-comprar-por-medida", modulo: "Estoque", titulo: "Comprar: pneus por medida",
+    rota: "/estoque",
+    alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p2: { descricao: "Pneu Pirelli 175/70 R14", medida: "175/70 R14", estoque_minimo: 12 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button:has-text("Pneus por medida")' },
+    ],
+    descricao: "O botão 'Pneus por medida' troca os blocos por fornecedor por um bloco por medida: todas as marcas da mesma medida juntas, com quanto a loja tem, quanto vende por semana e quanto está pra comprar (a quantidade que ficou na Sugestão). É só leitura: o 'Gerar pedido' continua nos blocos por fornecedor." },
   // A aba "Dinheiro parado" do Comprar (#1109).
   { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
     rota: "/estoque",

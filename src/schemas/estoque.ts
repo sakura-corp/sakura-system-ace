@@ -1,7 +1,7 @@
 import { diaLocal, diasEntre } from "@/lib/datas";
 import { mesPorExtenso } from "@/schemas/aliquotaCompetencia";
 import { classificarABC, CORTES_ABC, type LetraABC } from "@/schemas/curvaABC";
-import { arredondarCentavo, somar } from "@/schemas/dinheiro";
+import { arredondarCentavo, formatarMoeda, formatarPercentual, somar } from "@/schemas/dinheiro";
 import type { MotivoMovimento, NovoMovimentoEstoque, TipoMovimento } from "@/types/estoque";
 
 /**
@@ -443,7 +443,11 @@ function analisarRitmo(
 ): Pick<
   ExplicacaoDaSugestao,
   "ritmoPorDia" | "fonteDoRitmo" | "mesPassado" | "dozeSemanas" | "diasZeradoNoPeriodo"
-> & { consumoPorDia: Map<string, number> } {
+> & {
+  consumoPorDia: Map<string, number>;
+  /** Dias sem estoque no mês passado (só os da peça já cadastrada): a base da venda perdida (#1110). */
+  diasZeradoNoMes: number;
+} {
   const { mes, hoje } = calendario;
   const janela = calendario.dias;
   const doze: Periodo = { vendido: 0, diasComEstoque: 0, diasComSaida: 0, diasDaPeca: 0 };
@@ -527,6 +531,7 @@ function analisarRitmo(
     },
     diasZeradoNoPeriodo,
     consumoPorDia,
+    diasZeradoNoMes: doMes.diasDaPeca - doMes.diasComEstoque,
   };
 }
 
@@ -601,6 +606,9 @@ export interface PecaParaSugestao {
   preco_venda: number | null;
   /** Quando a peça foi cadastrada (ISO): a de menos de 30 dias não tira média. */
   criado_em: string;
+  /** A medida do pneu ("205/55 R16"): junta as marcas no "Pneus por medida" (#1110). */
+  medida?: string | null;
+  marca?: string | null;
 }
 
 export interface CotacaoParaSugestao {
@@ -609,6 +617,11 @@ export interface CotacaoParaSugestao {
   fornecedor_nome: string;
   preco: number;
   criado_em: string;
+  /**
+   * `false` = fornecedor inativo (#1110). A cotação dele ainda conta como o
+   * custo da última compra, mas não vira sugestão nem alerta. Ausente = ativo.
+   */
+  fornecedor_ativo?: boolean;
 }
 
 export interface PedidoParaSugestao {
@@ -680,7 +693,27 @@ export interface ExplicacaoDaSugestao {
   alvo: number;
   /** O alvo é o mínimo cadastrado (que ficou acima da conta pela venda). */
   alvoDoMinimo: boolean;
+  /**
+   * A estimativa da venda perdida no mês passado (#1110): os dias que a peça
+   * ficou zerada nele × o ritmo da linha. `null` quando não ficou zerada ou
+   * não há ritmo (inclui o pouco histórico).
+   */
+  vendaPerdida: VendaPerdida | null;
   frase: string;
+}
+
+export interface VendaPerdida {
+  /** Dias sem estoque no mês-calendário anterior (só os dias da peça já cadastrada). */
+  diasZerado: number;
+  /** diasZerado × ritmo por dia, sem a cauda do ponto flutuante. */
+  quantidade: number;
+  /**
+   * quantidade × (preço de venda − custo da última compra), no centavo; 0 se
+   * a peça vende no prejuízo. `null` sem custo ou sem preço de venda.
+   */
+  valor: number | null;
+  /** Por que o valor ficou `null` (a frase diz qual dos dois faltou); `null` quando há valor. */
+  semValor: "sem_custo" | "sem_preco_de_venda" | null;
 }
 
 export interface LinhaSugestaoCompra {
@@ -952,6 +985,45 @@ function fraseDoQueTemEDoQueComprar(
 }
 
 /**
+ * "estimo 16 vendas perdidas (R$ 800,00 que deixou de ganhar)" (#1110). A
+ * quantidade vai com 1 casa, como o ritmo; sem valor, diz o que faltou.
+ */
+function estimativaDaVendaPerdida(perdida: VendaPerdida): string {
+  const quantidade = ritmoEmTexto(perdida.quantidade);
+  const vendas = quantidade === "1" ? "venda perdida" : "vendas perdidas";
+  const emReais =
+    perdida.valor !== null
+      ? `${formatarMoeda(perdida.valor)} que deixou de ganhar`
+      : perdida.semValor === "sem_preco_de_venda"
+        ? "sem preço de venda, não dá pra dizer em R$"
+        : "sem custo de compra, não dá pra dizer em R$";
+  return `estimo ${quantidade} ${vendas} (${emReais})`;
+}
+
+/**
+ * A venda que a peça perdeu no mês passado por estar zerada (#1110): os dias
+ * sem estoque nele × o ritmo da linha (o mesmo da compra; 0 no pouco
+ * histórico, e aí não há estimativa). O valor é o LUCRO que deixou de entrar:
+ * cada venda × (preço de venda − custo da última compra), no centavo. Vender no
+ * prejuízo não perde lucro, então o valor fica 0, nunca negativo. Sem custo ou
+ * sem preço de venda não dá pra dizer em reais: só a quantidade.
+ */
+function estimarVendaPerdida(
+  diasZerado: number,
+  ritmoPorDia: number,
+  peca: PecaParaSugestao,
+  custo: UltimoCusto | undefined,
+): VendaPerdida | null {
+  if (diasZerado <= 0 || !(ritmoPorDia > 0)) return null;
+  const quantidade = semCauda(diasZerado * ritmoPorDia);
+  const vendaC = emCentavos(peca.preco_venda ?? 0);
+  if (!custo) return { diasZerado, quantidade, valor: null, semValor: "sem_custo" };
+  if (vendaC <= 0) return { diasZerado, quantidade, valor: null, semValor: "sem_preco_de_venda" };
+  const lucroC = Math.max(0, vendaC - emCentavos(custo.preco));
+  return { diasZerado, quantidade, valor: arredondarCentavo((quantidade * lucroC) / 100), semValor: null };
+}
+
+/**
  * A frase de uma linha da Sugestão de compra (#1102): de onde veio cada
  * número, em português de balcão. A loja não confia num número que não
  * entende; com a frase, dá pra conferir a conta de cabeça.
@@ -1009,11 +1081,19 @@ export function fraseDaSugestao(
       `e ${quantidadeEmTexto(dozeSemanas.vendido)} nas últimas ${semanas} semanas (${porDiaDoze}), ` +
       `contando só os dias com estoque; ${mesVale ? "usei o maior" : `usei as ${semanas} semanas`}.`,
   ];
+  const perdida = explicacao.vendaPerdida;
+  let perdidaJaDita = false;
   if (explicacao.diasZeradoNoPeriodo > 0 && explicacao.fonteDoRitmo) {
-    const onde =
-      explicacao.fonteDoRitmo === "mes_passado" ? `em ${mesPassado.nome}` : `nas últimas ${semanas} semanas`;
+    const doMes = explicacao.fonteDoRitmo === "mes_passado";
+    const onde = doMes ? `em ${mesPassado.nome}` : `nas últimas ${semanas} semanas`;
+    const inicio = `Ficou ${dias(explicacao.diasZeradoNoPeriodo)} zerado ${onde}; contei só os dias com estoque`;
+    // Quando o zerado é o do mês passado, a venda perdida (que é dele) vai na mesma frase.
+    perdidaJaDita = doMes && perdida !== null;
+    partes.push(perdidaJaDita && perdida ? `${inicio} e ${estimativaDaVendaPerdida(perdida)}.` : `${inicio}.`);
+  }
+  if (perdida && !perdidaJaDita) {
     partes.push(
-      `Ficou ${dias(explicacao.diasZeradoNoPeriodo)} zerado ${onde}; contei só os dias com estoque.`,
+      `Em ${mesPassado.nome} ficou ${dias(perdida.diasZerado)} zerado: ${estimativaDaVendaPerdida(perdida)}.`,
     );
   }
   if (!linha.fornecedor) partes.push(`Sem fornecedor com cotação: contei ${dias(prazo.dias)} de entrega.`);
@@ -1085,7 +1165,10 @@ export function montarSugestaoCompra(dados: {
   const cobertura = regras.diasDeCobertura.valor;
   const movimentosPorPeca = diasPorPeca(dados.movimentos);
   const pedidoPorPeca = jaPedidoPorPeca(dados.pedidos);
-  const cotacaoPorPeca = melhorCotacaoPorPeca(dados.cotacoes);
+  // Fornecedor inativo não vira sugestão (#1110: as cotações dele chegam pra
+  // contar como custo da última compra, mas a compra não sai dele).
+  const cotacaoPorPeca = melhorCotacaoPorPeca(dados.cotacoes.filter((c) => c.fornecedor_ativo !== false));
+  const custos = ultimoCustoPorPeca(dados.cotacoes);
   const prazos = prazoPorFornecedor(dados.pedidosParaPrazo, dados.entradasDePedido);
   const calendario = montarCalendario(dados.hoje);
 
@@ -1185,6 +1268,7 @@ export function montarSugestaoCompra(dados: {
     // ficaria na lista pra sempre (revisão do #989). Com pedido pendente, fica:
     // a linha mostra o "Já pedido" e explica por que não pede de novo.
     if (quantidadeSugerida === 0 && jaPedido === 0) continue;
+    const vendaPerdida = estimarVendaPerdida(ritmo.diasZeradoNoMes, ritmoPorDia, peca, custos.get(peca.id));
     const semFrase: Omit<ExplicacaoDaSugestao, "frase"> = {
       ritmoPorDia,
       fonteDoRitmo: ritmo.fonteDoRitmo,
@@ -1201,6 +1285,7 @@ export function montarSugestaoCompra(dados: {
       pontoDePedido,
       alvo,
       alvoDoMinimo,
+      vendaPerdida,
     };
     const fornecedor = cotacao ? { id: cotacao.fornecedor_id, nome: cotacao.fornecedor_nome } : null;
     const linha = { saldo, jaPedido, quantidadeSugerida, estoque_minimo: minimo, fornecedor };
@@ -1376,6 +1461,386 @@ export function lerQuantidadeDigitada(texto: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(limpo)) return null;
   const numero = Number(limpo);
   return numero <= MAIOR_QUANTIDADE_DO_PEDIDO ? numero : null;
+}
+
+// --- Preços e margem (#1110) ----------------------------------------------
+
+/** O custo da última compra de uma peça: a cotação mais recente, de qualquer fornecedor. */
+export interface UltimoCusto {
+  preco: number;
+  fornecedor: { id: string; nome: string };
+  criado_em: string;
+}
+
+/** Real em centavos inteiros: as comparações de porcentagem são feitas aqui, sem ponto flutuante. */
+function emCentavos(valor: number): number {
+  return Math.round(Number(valor) * 100);
+}
+
+/** Momento de uma cotação, em milissegundos (texto que não dá pra ler conta como o mais antigo). */
+function momento(criadoEm: string): number {
+  const ms = new Date(criadoEm).getTime();
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+}
+
+/**
+ * A cotação "mais nova" entre duas: a de data maior; no mesmo instante, a de
+ * preço maior (conservador: o custo não fica menor do que talvez seja); e, se
+ * até o preço empatar, a de fornecedor de id menor, pra sair sempre a mesma.
+ */
+function maisNova(a: CotacaoParaSugestao, b: CotacaoParaSugestao): CotacaoParaSugestao {
+  const ma = momento(a.criado_em);
+  const mb = momento(b.criado_em);
+  if (ma !== mb) return ma > mb ? a : b;
+  const pa = emCentavos(a.preco);
+  const pb = emCentavos(b.preco);
+  if (pa !== pb) return pa > pb ? a : b;
+  return a.fornecedor_id <= b.fornecedor_id ? a : b;
+}
+
+/**
+ * O custo da última compra de cada peça (#1110): a cotação MAIS RECENTE, de
+ * qualquer fornecedor, ativo ou não. O pedido de compra e a importação da nota
+ * XML gravam cotação, então ela é o preço da última vez que a peça entrou.
+ * Fornecedor inativo conta: a peça foi comprada dele, o custo foi esse.
+ */
+export function ultimoCustoPorPeca(cotacoes: readonly CotacaoParaSugestao[]): Map<string, UltimoCusto> {
+  const ultima = new Map<string, CotacaoParaSugestao>();
+  for (const cotacao of cotacoes) {
+    const atual = ultima.get(cotacao.peca_id);
+    ultima.set(cotacao.peca_id, atual ? maisNova(atual, cotacao) : cotacao);
+  }
+  const custos = new Map<string, UltimoCusto>();
+  for (const [pecaId, cotacao] of ultima) {
+    custos.set(pecaId, {
+      preco: arredondarCentavo(Number(cotacao.preco)),
+      fornecedor: { id: cotacao.fornecedor_id, nome: cotacao.fornecedor_nome },
+      criado_em: cotacao.criado_em,
+    });
+  }
+  return custos;
+}
+
+export interface AltaDePreco {
+  peca_id: string;
+  descricao: string;
+  fornecedor: { id: string; nome: string };
+  antes: number;
+  agora: number;
+  diferenca: number;
+  percentual: number;
+  quando: string;
+  maisBarato: { fornecedor: { id: string; nome: string }; preco: number } | null;
+}
+
+const ALTA_MINIMA_EM_PORCENTO = 10;
+
+/** As cotações de cada (peça, fornecedor), da mais velha pra mais nova; no mesmo instante, fica a de preço maior. */
+function historicoPorPecaEFornecedor(
+  cotacoes: readonly CotacaoParaSugestao[],
+): Map<string, CotacaoParaSugestao[]> {
+  const grupos = new Map<string, CotacaoParaSugestao[]>();
+  for (const cotacao of cotacoes) {
+    const chave = `${cotacao.peca_id}\u0000${cotacao.fornecedor_id}`;
+    const lista = grupos.get(chave) ?? [];
+    lista.push(cotacao);
+    grupos.set(chave, lista);
+  }
+  for (const [chave, lista] of grupos) {
+    const porMomento = new Map<number, CotacaoParaSugestao>();
+    for (const cotacao of lista) {
+      const m = momento(cotacao.criado_em);
+      const atual = porMomento.get(m);
+      porMomento.set(m, atual ? maisNova(atual, cotacao) : cotacao);
+    }
+    grupos.set(
+      chave,
+      [...porMomento.entries()].sort(([a], [b]) => a - b).map(([, cotacao]) => cotacao),
+    );
+  }
+  return grupos;
+}
+
+function compararIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * "Subiu de preço" (#1110; decisão da Sofia): a cotação nova de um fornecedor
+ * ficou 10% OU MAIS acima da ANTERIOR do MESMO fornecedor pra MESMA peça.
+ * Comparar com outro fornecedor seria comparar lojas, não preço subindo.
+ *
+ * A conta é em centavos inteiros (`agora × 100 >= antes × 110`): em reais,
+ * 19,90 × 1,1 dá 21,890000000000004 e a alta de 10% exatos ficaria de fora.
+ *
+ * Só peça ativa e fornecedor ativo (o inativo não vende mais pra loja). O
+ * `maisBarato` é o outro fornecedor ATIVO cuja ÚLTIMA cotação é a menor e
+ * menor que o preço novo: é a resposta pra "e agora, compro de quem?".
+ */
+export function altasDePreco(dados: {
+  pecas: readonly PecaParaSugestao[];
+  cotacoes: readonly CotacaoParaSugestao[];
+}): AltaDePreco[] {
+  const ativas = new Map(dados.pecas.filter((p) => p.ativo).map((p) => [p.id, p]));
+  const cotacoesAtivas = dados.cotacoes.filter(
+    (c) => c.fornecedor_ativo !== false && ativas.has(c.peca_id),
+  );
+  const historicos = historicoPorPecaEFornecedor(cotacoesAtivas);
+
+  const ultimasPorPeca = new Map<string, CotacaoParaSugestao[]>();
+  for (const historico of historicos.values()) {
+    const ultima = historico[historico.length - 1];
+    const lista = ultimasPorPeca.get(ultima.peca_id) ?? [];
+    lista.push(ultima);
+    ultimasPorPeca.set(ultima.peca_id, lista);
+  }
+
+  const altas: AltaDePreco[] = [];
+  for (const historico of historicos.values()) {
+    if (historico.length < 2) continue;
+    const nova = historico[historico.length - 1];
+    const agoraC = emCentavos(nova.preco);
+    // A anterior é a última de preço DIFERENTE: a mesma compra grava cotação
+    // no pedido e de novo na importação do XML, e "120 → 120" apagaria a
+    // alta de "100 → 120" poucos dias depois (revisão da #1110).
+    let i = historico.length - 2;
+    while (i >= 0 && emCentavos(historico[i].preco) === agoraC) i--;
+    if (i < 0) continue;
+    const antesC = emCentavos(historico[i].preco);
+    if (antesC <= 0) continue;
+    if (agoraC * 100 < antesC * (100 + ALTA_MINIMA_EM_PORCENTO)) continue;
+
+    const outros = (ultimasPorPeca.get(nova.peca_id) ?? [])
+      .filter((c) => c.fornecedor_id !== nova.fornecedor_id && emCentavos(c.preco) < agoraC)
+      .sort(
+        (a, b) =>
+          emCentavos(a.preco) - emCentavos(b.preco) ||
+          compararNomes(a.fornecedor_nome, b.fornecedor_nome) ||
+          compararIds(a.fornecedor_id, b.fornecedor_id),
+      );
+    const maisBarato = outros[0]
+      ? {
+          fornecedor: { id: outros[0].fornecedor_id, nome: outros[0].fornecedor_nome },
+          preco: emCentavos(outros[0].preco) / 100,
+        }
+      : null;
+
+    altas.push({
+      peca_id: nova.peca_id,
+      descricao: ativas.get(nova.peca_id)?.descricao ?? "",
+      fornecedor: { id: nova.fornecedor_id, nome: nova.fornecedor_nome },
+      antes: antesC / 100,
+      agora: agoraC / 100,
+      diferenca: (agoraC - antesC) / 100,
+      percentual: semCauda((agoraC - antesC) / antesC),
+      quando: nova.criado_em,
+      maisBarato,
+    });
+  }
+  return altas.sort(
+    (a, b) =>
+      b.percentual - a.percentual ||
+      b.diferenca - a.diferenca ||
+      compararNomes(a.descricao, b.descricao) ||
+      compararIds(a.peca_id, b.peca_id) ||
+      compararIds(a.fornecedor.id, b.fornecedor.id),
+  );
+}
+
+export interface MargemBaixa {
+  peca_id: string;
+  descricao: string;
+  /** O fornecedor da última compra (de onde veio o custo). */
+  fornecedor: { id: string; nome: string };
+  custo: number;
+  venda: number;
+  diferenca: number;
+  margem: number;
+  negativa: boolean;
+}
+
+const MARGEM_MINIMA_EM_PORCENTO = 10;
+
+/**
+ * "Margem baixa" (#1110): o preço de venda de HOJE contra o custo da ÚLTIMA
+ * compra (`ultimoCustoPorPeca`). Entra a peça ativa, com preço de venda, cuja
+ * margem ficou abaixo de 10% (`10 × (venda − custo) < venda`, em centavos
+ * inteiros: 10% exatos não entram). Custo acima da venda é margem negativa:
+ * a loja perde dinheiro em cada uma que vende.
+ *
+ * Só avisa: nada aqui muda preço. Peça sem custo (nunca comprada pelo sistema)
+ * fica de fora, porque não há com o que comparar.
+ */
+/**
+ * A margem da aba Preços com 1 casa (#1110), arredondada PRA BAIXO:
+ * arredondar pro mais perto mostraria "10,0%" numa margem de 9,99% (que está
+ * na lista por ser menor que 10%) e "-0,0%" numa negativa por 1 centavo. O
+ * `round` em milionésimos antes tira a cauda do ponto flutuante
+ * (0,07 × 1000 = 70,00000000000001).
+ */
+export function margemEmTexto(margem: number): string {
+  const milesimos = Math.floor(Math.round(margem * 1e6) / 1000);
+  return formatarPercentual(milesimos / 10);
+}
+
+export function margensBaixas(dados: {
+  pecas: readonly PecaParaSugestao[];
+  cotacoes: readonly CotacaoParaSugestao[];
+}): MargemBaixa[] {
+  const custos = ultimoCustoPorPeca(dados.cotacoes);
+  const margens: MargemBaixa[] = [];
+  for (const peca of dados.pecas) {
+    if (!peca.ativo) continue;
+    const vendaC = emCentavos(peca.preco_venda ?? 0);
+    const custo = custos.get(peca.id);
+    if (vendaC <= 0 || !custo) continue;
+    const custoC = emCentavos(custo.preco);
+    if (100 * (vendaC - custoC) >= MARGEM_MINIMA_EM_PORCENTO * vendaC) continue;
+    margens.push({
+      peca_id: peca.id,
+      descricao: peca.descricao,
+      fornecedor: custo.fornecedor,
+      custo: custoC / 100,
+      venda: vendaC / 100,
+      diferenca: (vendaC - custoC) / 100,
+      margem: semCauda((vendaC - custoC) / vendaC),
+      negativa: custoC > vendaC,
+    });
+  }
+  return margens.sort(
+    (a, b) =>
+      a.margem - b.margem || compararNomes(a.descricao, b.descricao) || compararIds(a.peca_id, b.peca_id),
+  );
+}
+
+/** O 3º número da faixa da tela Comprar (#1110): a venda perdida somada nas linhas da sugestão. */
+export interface SomaDaVendaPerdida {
+  /** Soma dos valores que existem (com `somar()`, no centavo). */
+  valor: number;
+  /** Linhas com venda perdida. */
+  pecas: number;
+  /** Delas, as sem valor em reais (sem custo ou sem preço de venda). */
+  semCusto: number;
+  /** Soma das quantidades, sem a cauda do ponto flutuante. */
+  quantidade: number;
+}
+
+export function somarVendaPerdida(linhas: readonly LinhaSugestaoCompra[]): SomaDaVendaPerdida {
+  const perdidas = linhas.flatMap((l) => (l.explicacao.vendaPerdida ? [l.explicacao.vendaPerdida] : []));
+  const comValor = perdidas.flatMap((p) => (p.valor !== null ? [p.valor] : []));
+  return {
+    valor: somar(comValor),
+    pecas: perdidas.length,
+    semCusto: perdidas.length - comValor.length,
+    quantidade: semCauda(perdidas.reduce((soma, p) => soma + p.quantidade, 0)),
+  };
+}
+
+/** Uma peça (marca) dentro do grupo da mesma medida (#1110). */
+export interface PecaDoGrupoPorMedida {
+  peca_id: string;
+  descricao: string;
+  marca: string | null;
+  saldo: number;
+  /** O ritmo do `analisarRitmo` (o mesmo da Sugestão, #1102), sem o corte do pouco histórico. */
+  ritmoPorDia: number;
+  /** A quantidade sugerida da linha da Sugestão, ou 0. */
+  comprar: number;
+  naSugestao: boolean;
+}
+
+/** "Pneus por medida" (#1110): todas as marcas da mesma medida juntas. */
+export interface GrupoPorMedida {
+  /** A medida só com letras e números, em maiúsculo ("20555R16"). */
+  chave: string;
+  /** A medida como está escrita na primeira peça do grupo, pela descrição. */
+  medida: string;
+  saldo: number;
+  ritmoPorDia: number;
+  comprar: number;
+  pecas: PecaDoGrupoPorMedida[];
+}
+
+/** A medida só com letras e números, em maiúsculo: "205/55 r16" e "205/55R16" viram "20555R16". */
+function chaveDaMedida(medida: string | null | undefined): string {
+  return soLetrasENumeros(normalizar(medida)).toUpperCase();
+}
+
+/**
+ * "Pneus por medida" (#1110): todas as marcas da mesma medida juntas, pra
+ * responder "quanto de 205/55 R16 eu tenho e quanto vende?" sem somar de
+ * cabeça. Só peça ativa com medida. A medida é comparada só pelas letras e
+ * números ("205/55R16" = "205/55 r16"); o texto mostrado é o da primeira peça
+ * do grupo pela descrição.
+ *
+ * O ritmo de cada peça é o mesmo da Sugestão (`analisarRitmo`, #1102), e o
+ * "comprar" é a quantidade sugerida da linha dela, quando está na sugestão.
+ * Entra o grupo em que alguma peça vendeu nas 12 semanas OU está na sugestão:
+ * medida parada e sem compra não tem o que dizer.
+ */
+export function agruparPorMedida(dados: {
+  pecas: readonly PecaParaSugestao[];
+  saldos: ReadonlyMap<string, number>;
+  movimentos: readonly MovimentoParaConsumo[];
+  linhas: readonly LinhaSugestaoCompra[];
+  hoje: string;
+}): GrupoPorMedida[] {
+  const movimentosPorPeca = diasPorPeca(dados.movimentos);
+  const calendario = montarCalendario(dados.hoje);
+  const linhaPorPeca = new Map(dados.linhas.map((l) => [l.peca_id, l]));
+  const porChave = new Map<string, { pecas: PecaParaSugestao[]; vendeu: boolean; itens: PecaDoGrupoPorMedida[] }>();
+  for (const peca of dados.pecas) {
+    if (!peca.ativo) continue;
+    const chave = chaveDaMedida(peca.medida);
+    if (chave === "") continue;
+    const saldo = dados.saldos.get(peca.id) ?? 0;
+    const dia = diaLocal(peca.criado_em);
+    const criadaEm = /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : "";
+    const ritmo = analisarRitmo(movimentosPorPeca.get(peca.id), saldo, calendario, criadaEm);
+    const linha = linhaPorPeca.get(peca.id);
+    const grupo = porChave.get(chave) ?? { pecas: [], vendeu: false, itens: [] };
+    grupo.pecas.push(peca);
+    grupo.vendeu ||= ritmo.dozeSemanas.vendido > 0;
+    grupo.itens.push({
+      peca_id: peca.id,
+      descricao: peca.descricao,
+      marca: peca.marca ?? null,
+      saldo,
+      ritmoPorDia: ritmo.ritmoPorDia,
+      comprar: linha?.quantidadeSugerida ?? 0,
+      naSugestao: linha !== undefined,
+    });
+    porChave.set(chave, grupo);
+  }
+
+  const grupos: GrupoPorMedida[] = [];
+  for (const [chave, grupo] of porChave) {
+    if (!grupo.vendeu && !grupo.itens.some((i) => i.naSugestao)) continue;
+    const primeira = [...grupo.pecas].sort(
+      (a, b) => compararNomes(a.descricao, b.descricao) || compararIds(a.id, b.id),
+    )[0];
+    const itens = grupo.itens.sort(
+      (a, b) =>
+        b.ritmoPorDia - a.ritmoPorDia ||
+        compararNomes(a.descricao, b.descricao) ||
+        compararIds(a.peca_id, b.peca_id),
+    );
+    grupos.push({
+      chave,
+      medida: (primeira.medida ?? "").trim(),
+      saldo: semCauda(itens.reduce((soma, i) => soma + i.saldo, 0)),
+      ritmoPorDia: semCauda(itens.reduce((soma, i) => soma + i.ritmoPorDia, 0)),
+      comprar: semCauda(itens.reduce((soma, i) => soma + i.comprar, 0)),
+      pecas: itens,
+    });
+  }
+  return grupos.sort(
+    (a, b) =>
+      Number(b.comprar > 0) - Number(a.comprar > 0) ||
+      b.ritmoPorDia - a.ritmoPorDia ||
+      compararNomes(a.medida, b.medida) ||
+      compararIds(a.chave, b.chave),
+  );
 }
 
 // --- Dinheiro parado e "arrumar antes de confiar" (#1109) -----------------
@@ -1563,9 +2028,13 @@ export interface CadastroAArrumar {
 export function contarCadastroAArrumar(dados: {
   pecas: readonly { id: string; descricao: string; ativo: boolean; preco_custo: number | null }[];
   saldos: ReadonlyMap<string, number>;
-  cotacoes: readonly { peca_id: string }[];
+  cotacoes: readonly { peca_id: string; fornecedor_ativo?: boolean }[];
 }): CadastroAArrumar {
-  const comCotacao = new Set(dados.cotacoes.map((cotacao) => cotacao.peca_id));
+  // Cotação de fornecedor inativo não serve pra comprar: a peça continua "sem
+  // cotação" (a leitura passou a trazê-las na #1110, pro custo da última compra).
+  const comCotacao = new Set(
+    dados.cotacoes.filter((cotacao) => cotacao.fornecedor_ativo !== false).map((cotacao) => cotacao.peca_id),
+  );
   const ativas = dados.pecas
     .filter((peca) => peca.ativo)
     .sort((a, b) => compararNomes(a.descricao, b.descricao) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

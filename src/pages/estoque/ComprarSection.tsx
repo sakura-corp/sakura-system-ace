@@ -16,14 +16,20 @@ import {
   type ResultadoDoGerarPedidos,
 } from "@/lib/sugestaoCompra";
 import { formatarMoeda, somar } from "@/schemas/dinheiro";
+import { formatarQuantidade } from "@/schemas/quantidade";
 import {
   agruparPorFornecedor,
+  agruparPorMedida,
+  altasDePreco,
   diasDoGraficoDaPeca,
   contarCadastroAArrumar,
   lerQuantidadeDigitada,
+  margensBaixas,
   montarDinheiroParado,
   montarSugestaoCompra,
+  somarVendaPerdida,
   totalDaLinha,
+  type GrupoPorMedida,
   type GrupoPorFornecedor,
   type LinhaSugestaoCompra,
   type PecaAArrumar,
@@ -31,6 +37,7 @@ import {
 } from "@/schemas/estoque";
 import { AbaDinheiroParado, LinkDaPeca } from "./DinheiroParadoAba";
 import { MiniGraficoDaPeca } from "./MiniGraficoDaPeca";
+import { PrecosDoComprar } from "./PrecosDoComprar";
 
 /**
  * A tela "Comprar" do Estoque (#1104): a Sugestão de compra, que antes morava
@@ -60,9 +67,10 @@ interface Props {
   onAbrirPeca?: (pecaId: string) => void;
 }
 
-export type AbaDoComprar = "sugestao" | "parado";
+export type AbaDoComprar = "sugestao" | "precos" | "parado";
 
-type Filtro = "agora" | "acabar" | "zerados" | "poucoHistorico" | "todos";
+type Filtro = "agora" | "acabar" | "zerados" | "poucoHistorico" | "medida" | "todos";
+const DIAS_DA_SEMANA = 7;
 
 const UM_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
 const compararNomes = new Intl.Collator("pt-BR").compare;
@@ -176,6 +184,15 @@ export function ComprarSection({
   const hoje = useMemo(() => hojeLocal(), [dados]); // eslint-disable-line react-hooks/exhaustive-deps
   const linhas = useMemo(() => (dados ? montarSugestaoCompra({ ...dados, hoje }) : []), [dados, hoje]);
 
+  // A aba Preços, a faixa e o chip por medida (#1110): as contas são do schema (src/schemas/estoque.ts).
+  const altas = useMemo(() => (dados ? altasDePreco(dados) : []), [dados]);
+  const margens = useMemo(() => (dados ? margensBaixas(dados) : []), [dados]);
+  const vendaPerdida = useMemo(() => somarVendaPerdida(linhas), [linhas]);
+  const porMedida = useMemo(
+    () => (dados ? agruparPorMedida({ ...dados, linhas, hoje }) : []),
+    [dados, linhas, hoje],
+  );
+
   // As peças da carga com o custo que a página mandou (fora do mapa = sem custo).
   const pecasComCusto = useMemo<PecaParaDinheiroParado[] | null>(
     () =>
@@ -242,6 +259,7 @@ export function ComprarSection({
     acabar: linhas.filter((l) => passaNoFiltro(l, "acabar")).length,
     zerados: linhas.filter((l) => passaNoFiltro(l, "zerados")).length,
     poucoHistorico: linhas.filter((l) => passaNoFiltro(l, "poucoHistorico")).length,
+    medida: porMedida.length,
     todos: linhas.length,
   };
 
@@ -410,6 +428,10 @@ export function ComprarSection({
 
   const janela = pedidoDeConfirmar();
 
+  // O chip "Pneus por medida" só existe com medida cadastrada; sem ela, vale "Todos".
+  const filtroAtivo: Filtro = filtro === "medida" && porMedida.length === 0 ? "todos" : filtro;
+  const mesPassado = linhas[0]?.explicacao.mesPassado.nome;
+
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -455,11 +477,14 @@ export function ComprarSection({
         painel="painel-comprar"
         abas={[
           { valor: "sugestao", nome: "Sugestão" },
+          { valor: "precos", nome: "Preços" },
           { valor: "parado", nome: "Dinheiro parado" },
         ]}
       />
 
       <div role="tabpanel" id="painel-comprar" aria-labelledby={`aba-comprar-${aba}`} className="min-w-0 space-y-4">
+        {aba === "precos" && <PrecosDoComprar altas={altas} margens={margens} />}
+
         {aba === "parado" &&
           (dinheiroParado ? (
             <AbaDinheiroParado dinheiro={dinheiroParado} onAbrirPeca={onAbrirPeca} />
@@ -475,19 +500,38 @@ export function ComprarSection({
             <p className="text-corpo text-texto-2">Nenhuma peça precisa de compra agora.</p>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <CartaoNumero titulo="A comprar">
+              <div className="grid gap-4 sm:grid-cols-3">
+                {/* "N itens" embaixo, como na venda perdida: do lado do valor, em 1024 passava da borda do cartão. */}
+                <CartaoNumero
+                  titulo="A comprar"
+                  variacao={<span className="text-rotulo text-texto-2">{plural(itensDoTodo, "item", "itens")}</span>}
+                >
                   {formatarMoeda(totalDoTodo)}
-                  <span className="ml-2 text-corpo font-normal text-texto-2">
-                    {plural(itensDoTodo, "item", "itens")}
-                  </span>
                 </CartaoNumero>
                 <CartaoNumero titulo="Zerados que vendem">{zeradosQueVendem}</CartaoNumero>
+                <CartaoNumero
+                  titulo="Venda perdida (estimo)"
+                  variacao={
+                    <span className="min-w-0 text-rotulo text-texto-2">
+                      {/* A quantidade sempre: sem custo o R$ fica zero e leria como "não perdeu nada" (revisão da #1110). */}
+                      {vendaPerdida.pecas > 0 &&
+                        (() => {
+                          const q = vendaPerdida.quantidade.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+                          return `estimo ${q} ${q === "1" ? "venda" : "vendas"} · `;
+                        })()}
+                      {plural(vendaPerdida.pecas, "peça", "peças")}
+                      {mesPassado ? ` em ${mesPassado}` : ""}
+                      {vendaPerdida.semCusto > 0 && ` · ${vendaPerdida.semCusto} sem custo, fora do R$`}
+                    </span>
+                  }
+                >
+                  {formatarMoeda(vendaPerdida.valor)}
+                </CartaoNumero>
               </div>
 
               <Chips
                 rotulo="Mostrar"
-                valor={filtro}
+                valor={filtroAtivo}
                 aoEscolher={setFiltro}
                 opcoes={[
                   { valor: "agora", nome: `Pedir agora (${contagem.agora})` },
@@ -497,6 +541,9 @@ export function ComprarSection({
                     valor: "poucoHistorico",
                     nome: `Pouco histórico (${contagem.poucoHistorico})`,
                   },
+                  ...(porMedida.length > 0
+                    ? [{ valor: "medida" as const, nome: `Pneus por medida (${contagem.medida})` }]
+                    : []),
                   { valor: "todos", nome: `Todos (${contagem.todos})` },
                 ]}
               />
@@ -508,7 +555,13 @@ export function ComprarSection({
                 </AvisoDeErro>
               )}
 
-              {blocos.length === 0 && !semFornecedor ? (
+              {filtroAtivo === "medida" ? (
+                <div className="space-y-4">
+                  {porMedida.map((g) => (
+                    <BlocoDaMedida key={g.chave} grupo={g} linhas={linhas} quantidadeDa={quantidadeDa} />
+                  ))}
+                </div>
+              ) : blocos.length === 0 && !semFornecedor ? (
                 <div className="flex flex-wrap items-center gap-3 text-corpo text-texto-2">
                   <p>Nenhuma peça neste filtro.</p>
                   <Botao tamanho="pequeno" onClick={() => setFiltro("todos")}>
@@ -826,5 +879,68 @@ function TabelaDoBloco({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** O ritmo por dia, mostrado por semana (só a forma de mostrar: a conta é do schema), com 1 casa. */
+const porSemana = (ritmoPorDia: number) => (ritmoPorDia * DIAS_DA_SEMANA).toLocaleString("pt-BR", UM_DECIMAL);
+
+/**
+ * Um bloco do chip "Pneus por medida" (#1110): todas as marcas da mesma medida
+ * juntas. Só leitura: "Comprar" é a quantidade que a pessoa deixou na Sugestão
+ * (0 se a peça não está nela); o gerar pedido fica nos blocos por fornecedor.
+ */
+function BlocoDaMedida({
+  grupo,
+  linhas,
+  quantidadeDa,
+}: {
+  grupo: GrupoPorMedida;
+  linhas: readonly LinhaSugestaoCompra[];
+  quantidadeDa: (l: LinhaSugestaoCompra) => number | null;
+}) {
+  const idTitulo = `bloco-medida-${grupo.chave}`;
+  const itens = grupo.pecas.map((p) => {
+    const linha = p.naSugestao ? linhas.find((l) => l.peca_id === p.peca_id) : undefined;
+    return { ...p, comprarAgora: linha ? (quantidadeDa(linha) ?? 0) : 0 };
+  });
+  const comprar = itens.reduce((soma, i) => soma + i.comprarAgora, 0);
+  return (
+    <section aria-labelledby={idTitulo} className="sakura-card min-w-0">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-linha px-4 py-3">
+        <h2 id={idTitulo} className="mr-auto min-w-0 font-titulo text-corpo font-semibold text-texto">
+          {grupo.medida}
+        </h2>
+        <p className="min-w-0 text-rotulo text-texto-2">
+          tem {formatarQuantidade(grupo.saldo)} · vende {porSemana(grupo.ritmoPorDia)} por semana · comprar{" "}
+          {formatarQuantidade(comprar)}
+        </p>
+      </header>
+      <div className="overflow-x-auto">
+        <table className="sakura-tabela min-w-[30rem]">
+          <thead>
+            <tr>
+              <th scope="col">Marca / Peça</th>
+              <th scope="col" className="text-right">Tem</th>
+              <th scope="col" className="text-right">Por semana</th>
+              <th scope="col" className="text-right">Comprar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.peca_id}>
+                <td className="min-w-0">
+                  <span className="font-medium break-words">{i.marca ?? i.descricao}</span>
+                  {i.marca && <p className="text-rotulo text-texto-2 break-words">{i.descricao}</p>}
+                </td>
+                <td className="whitespace-nowrap text-right tabular-nums">{formatarQuantidade(i.saldo)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{porSemana(i.ritmoPorDia)}</td>
+                <td className="whitespace-nowrap text-right tabular-nums">{formatarQuantidade(i.comprarAgora)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
