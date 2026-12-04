@@ -132,6 +132,9 @@ export function ItemExistenteRow({
 
   if (!editando) {
     return (
+      // `data-item-id`: o "ir até o item" da lista de conferências (#1107)
+      // acha a linha por ele. `contents`: o invólucro não muda a grade.
+      <div data-item-id={item.id} className="contents">
       <LinhaDeItem
         comTecnico
         tipo={item.tipo}
@@ -164,11 +167,12 @@ export function ItemExistenteRow({
           ) : null
         }
       />
+      </div>
     );
   }
 
   return (
-    <div role="row" className="p-2">
+    <div role="row" data-item-id={item.id} className="p-2">
     <div role="cell" className="space-y-2 rounded-xl border border-linha-forte bg-poco p-3">
       <div className="flex gap-2">
         <div className="w-28 shrink-0">

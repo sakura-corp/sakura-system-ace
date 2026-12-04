@@ -154,6 +154,30 @@ export const CENAS = [
     ],
     semRolarAPartirDe: 1024,
     descricao: "A OS já gravada, na página dela. Em cima, a trilha do fechamento: conferir peças e serviços → receber → nota fiscal → garantia e avisar, no passo 1 de 4. Os itens lançados aparecem na mesma tabela (cada um com 'Editar', que salva na hora), a busca fica pronta pra pôr mais, e o rodapé mostra o total, o lucro previsto e um botão laranja só: o do próximo passo, 'Encerrar e receber' (com alteração sem salvar, o laranja passa pro 'Salvar')." },
+  { arquivo: "08d-os-conferir", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: o que falta conferir",
+    rota: "/ordens-servico",
+    // A OS 148 sem a quilometragem: entra no "Precisa".
+    alterarLinhas: { ordens_servico: { os148: { km_entrada: null } } },
+    passos: [
+      { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },
+      { clicar: "Abrir a OS" },
+      { clicar: "Encerrar e receber" },
+    ],
+    descricao: "Antes de encerrar, tudo o que falta de uma vez, em dois grupos com a contagem: 'Precisa' (o que precisa ser resolvido, como a quilometragem, que vale na garantia) e 'Vale conferir' (no máximo 3; o resto vira '+N'). A km dá pra digitar ali mesmo; nos outros, clicar na linha leva ao campo, com o cursor nele. Um botão laranja só, 'Salvar e continuar'; 'Voltar' (ou Esc) volta pra OS sem mexer em nada." },
+  { arquivo: "08e-os-conferir-tudo-certo", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: tudo certo",
+    rota: "/ordens-servico",
+    // Só os pneus na OS 148: o serviço, sem garantia configurada na loja de mentira, entraria no 'Vale conferir'.
+    alterarLinhas: { ordens_servico: { os148: { itens: [
+      { id: "cena-08e-pneu", ordem_servico_id: "os148", tipo: "peca", peca_id: "p1", servico_id: null,
+        descricao: "Pneu 175/70 R14", quantidade: 2, preco_unitario: 389.9, desconto: 0,
+        tecnico_id: "f1", tecnico: { nome: "Anderson Lima" } },
+    ] } } },
+    passos: [
+      { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },
+      { clicar: "Abrir a OS" },
+      { clicar: "Encerrar e receber" },
+    ],
+    descricao: "Sem nada pendente, a conferência só diz 'Tudo certo ✓', e o botão laranja leva direto ao receber." },
   { arquivo: "09-os-faturamento", modulo: "Ordens de Serviço", titulo: "Faturamento da ordem",
     rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
     descricao: "Fecha a conta com o cliente. Dá pra dividir o pagamento em mais de uma forma (metade Pix, metade cartão), parcelar só a parte do cartão com os juros configurados, e escolher entre receber na hora — que lança a entrada no caixa — ou deixar como conta a receber." },

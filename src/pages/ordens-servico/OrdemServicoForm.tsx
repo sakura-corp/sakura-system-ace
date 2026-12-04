@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { OrdemParaKmDoVeiculo } from "@/lib/ordensServico";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
@@ -68,6 +68,21 @@ import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import type { TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
 import { TrocarItensFaturadaModal, type ConfirmacaoDaCorrecao } from "./TrocarItensFaturadaModal";
+import { Conferencia } from "@/components/Conferencia";
+import { buscarConfiguracaoAtendimento } from "@/lib/configuracoes";
+import { conferir, lerKm, type Ocorrencia } from "@/schemas/conferencia";
+import { osParaConferir } from "./conferenciaDaOrdem";
+import { irAteOCampo } from "./irAteOCampo";
+
+/**
+ * "Precisa" desliga o "Salvar e continuar" da lista de conferências (#1107)?
+ *
+ * Ainda não: a saída ("liberar mesmo assim", com motivo, e o "pedir
+ * liberação") é a #1108. Sem ela, uma OS sem km por odômetro quebrado não
+ * fecharia nunca, e validação sem saída é tranca (item 33 de
+ * `docs/licoes.md`). A #1108 liga isto junto com o liberar.
+ */
+const PRECISA_TRAVA_O_ENCERRAR = false;
 
 /** As duas janelas do orçamento aberto (#1091): aprovar e recusar. */
 export type JanelaDoOrcamento = "aprovar" | "recusar";
@@ -275,6 +290,13 @@ export function OrdemServicoForm({
   const [canceladasAqui, setCanceladasAqui] = useState<ReadonlySet<string>>(new Set());
   const [erro, setErro] = useState<string | null>(null);
   const [encerrando, setEncerrando] = useState(false);
+  // A lista de conferências do passo "conferir" (#1107). A km digitada nela
+  // fica só aqui até o "Salvar e continuar": o "Voltar" deixa a OS como estava.
+  const [conferindo, setConferindo] = useState(false);
+  const [kmDaConferencia, setKmDaConferencia] = useState<string | null>(null);
+  const [erroDaConferencia, setErroDaConferencia] = useState<string | null>(null);
+  const [garantiaServicoDias, setGarantiaServicoDias] = useState<number | null | undefined>(undefined);
+  const cartaoRef = useRef<HTMLDivElement>(null);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
   // quando o orçamento ainda pode ser aprovado (ou recusado).
   const [janelaOrcamento, setJanelaOrcamento] = useState<JanelaDoOrcamento | null>(() => {
@@ -369,6 +391,7 @@ export function OrdemServicoForm({
     control,
     watch,
     setValue,
+    getValues,
     reset,
     handleSubmit,
     formState: { errors, isSubmitting, isDirty },
@@ -496,15 +519,67 @@ export function OrdemServicoForm({
     }
   }
 
-  async function handleEncerrar() {
-    if (!ordemExistente) return;
+  // A garantia de serviço da loja, pro "sem prazo de garantia" da lista
+  // (#1107). Só no passo "conferir"; sem ela (não carregou), a regra cala.
+  const lojaDaOrdem = ordemExistente?.loja_id;
+  const noConferir = passoAtual === "conferir";
+  useEffect(() => {
+    if (!noConferir || !lojaDaOrdem) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const config = await buscarConfiguracaoAtendimento(lojaDaOrdem);
+        if (!cancelado) setGarantiaServicoDias(config?.garantia_servico_dias ?? null);
+      } catch (err) {
+        console.error("Erro ao buscar a garantia de serviço da loja:", err);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [noConferir, lojaDaOrdem]);
+
+  function abrirConferencia() {
     setErro(null);
+    setErroDaConferencia(null);
+    setKmDaConferencia(null);
+    setConferindo(true);
+  }
+
+  function voltarDaConferencia() {
+    // Nada gravado nem apagado: a km digitada na lista é esquecida, e o resto
+    // da OS fica como estava.
+    setConferindo(false);
+    setKmDaConferencia(null);
+    setErroDaConferencia(null);
+  }
+
+  function irAteDaConferencia(oc: Ocorrencia) {
+    voltarDaConferencia();
+    // Depois de a janela fechar: ao fechar, o Modal devolve o foco ao botão
+    // que a abriu, e isso desfaria o foco no campo.
+    setTimeout(() => irAteOCampo(cartaoRef.current, oc), 0);
+  }
+
+  // "Salvar e continuar": grava a km consertada na lista (se houver) e encerra.
+  async function continuarDaConferencia() {
+    if (!ordemExistente) return;
+    setErroDaConferencia(null);
     setEncerrando(true);
     try {
-      await onEncerrar(ordemExistente);
+      let ordemParaEncerrar = ordemExistente;
+      if (kmDaConferencia !== null) {
+        setValue("km_entrada", kmDaConferencia, { shouldDirty: true });
+        await onSalvarEdicao(ordemExistente.id, paraCamposComuns(getValues()), []);
+        rascunho.limpar();
+        ordemParaEncerrar = { ...ordemExistente, km_entrada: lerKm(kmDaConferencia) };
+      }
+      await onEncerrar(ordemParaEncerrar);
+      setConferindo(false);
     } catch (err) {
       console.error("Erro ao encerrar ordem de serviço:", err);
-      setErro(mensagemDeErro(err));
+      setErroDaConferencia(mensagemDeErro(err));
+    } finally {
       setEncerrando(false);
     }
   }
@@ -664,11 +739,8 @@ export function OrdemServicoForm({
     }
     switch (passoVisto) {
       case "conferir":
-        return {
-          rotulo: encerrando ? "Encerrando..." : "Encerrar e receber",
-          aoClicar: () => void handleEncerrar(),
-          ocupado: encerrando,
-        };
+        // Antes de encerrar, a lista do que falta (#1107).
+        return { rotulo: "Encerrar e receber", aoClicar: abrirConferencia };
       case "receber":
         return onReceber
           ? {
@@ -789,7 +861,7 @@ export function OrdemServicoForm({
 
   return (
     <>
-    <div className="space-y-6 sakura-card p-6 shadow-sm">
+    <div ref={cartaoRef} className="space-y-6 sakura-card p-6 shadow-sm">
     <form
       onSubmit={handleSubmit(aoSubmeter)}
       onFocus={(e: FocusEvent<HTMLFormElement>) => manterAcimaDaBarra(e.target)}
@@ -1150,6 +1222,31 @@ export function OrdemServicoForm({
         </div>
       </Modal>
     )}
+    {conferindo && ordemExistente && (
+      <Conferencia
+        resultado={conferir(
+          osParaConferir({
+            ordem: ordemExistente,
+            veiculoId: watch("veiculo_id"),
+            kmEntrada: kmDaConferencia ?? watch("km_entrada"),
+            pecas,
+            custoPeca,
+            custoServico,
+            garantiaServicoDias,
+          }),
+          "encerrar",
+        )}
+        travarComPrecisa={PRECISA_TRAVA_O_ENCERRAR}
+        continuando={encerrando}
+        erro={erroDaConferencia}
+        consertoNaLinha={(oc) =>
+          oc.regra === "km_faltando" ? <ConsertoDaKm aoUsar={setKmDaConferencia} /> : null
+        }
+        onIrAte={irAteDaConferencia}
+        onVoltar={voltarDaConferencia}
+        onContinuar={() => void continuarDaConferencia()}
+      />
+    )}
     {cancelandoNota && notaDaFaixa && (
       <CancelarNotaModal
         arquivo={notaDaFaixa}
@@ -1215,5 +1312,59 @@ export function OrdemServicoForm({
       />
     )}
     </>
+  );
+}
+
+/**
+ * A km digitada dentro da lista de conferências (#1107): o conserto na linha
+ * do "Falta a quilometragem". "Usar" (ou Enter) passa a km pra lista, o item
+ * sai dela, e ela só é gravada no "Salvar e continuar".
+ */
+function ConsertoDaKm({ aoUsar }: { aoUsar: (km: string) => void }) {
+  const [texto, setTexto] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const idDoErro = useId();
+  function usar() {
+    const km = lerKm(texto);
+    if (km == null || km <= 0) {
+      setErro("Digite a quilometragem do painel, só com números (ex.: 84.200).");
+      return;
+    }
+    aoUsar(String(km));
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Quilometragem"
+          placeholder="Ex.: 84.200"
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setErro(null);
+          }}
+          onKeyDown={(e) => {
+            // A janela não tem <form>: o Enter usa, como o botão.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              usar();
+            }
+          }}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? idDoErro : undefined}
+          className={`min-w-0 flex-1 ${inputClasse}`}
+        />
+        <Botao tamanho="medio" onClick={usar}>
+          Usar
+        </Botao>
+      </div>
+      {erro && (
+        <p id={idDoErro} className="text-rotulo text-perigo">
+          {erro}
+        </p>
+      )}
+    </div>
   );
 }
