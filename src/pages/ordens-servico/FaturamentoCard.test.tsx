@@ -125,6 +125,11 @@ function linhaDePagamento(indice: number) {
   };
 }
 
+/** A forma começa vazia (#1106): quem recebe escolhe antes de confirmar. */
+async function escolherForma(user: ReturnType<typeof renderizar>["user"], forma: string) {
+  await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), forma);
+}
+
 async function dividirPagamento(user: ReturnType<typeof renderizar>["user"]) {
   await user.click(screen.getByRole("checkbox", { name: /Dividir em mais de uma forma/ }));
 }
@@ -241,6 +246,7 @@ describe("FaturamentoCard — pagamento dividido", () => {
     // ignorada, não serve pra nada.
     const onConfirmar = vi.fn().mockResolvedValue(undefined);
     const { user } = montar(onConfirmar);
+    await escolherForma(user, "pix");
     await user.click(botaoConfirmar());
     // A janela do programa (#1088): diz o valor, o foco começa no "Cancelar"
     // (um Enter no automático não fatura) e o "Cancelar" não fatura.
@@ -314,7 +320,8 @@ describe("FaturamentoCard — Pix da loja (#456)", () => {
 
   it("forma única Pix com Pix configurado: mostra o QR, o código com o valor e o botão de copiar", async () => {
     pixDaLoja.atual = PIX;
-    montar();
+    const { user } = montar();
+    await escolherForma(user, "pix");
     const codigo = await screen.findByTestId("codigo-pix");
     expect(screen.getByTestId("qr-pix").querySelector("svg")).not.toBeNull();
     expect(codigo.textContent).toContain("54071000.00"); // campo 54, tamanho 07, "1000.00"
@@ -325,6 +332,7 @@ describe("FaturamentoCard — Pix da loja (#456)", () => {
   it("trocar pra dinheiro esconde o QR", async () => {
     pixDaLoja.atual = PIX;
     const { user } = montar();
+    await escolherForma(user, "pix");
     await screen.findByTestId("qr-pix");
     await user.selectOptions(screen.getAllByRole("combobox")[0], "dinheiro");
     expect(screen.queryByTestId("qr-pix")).toBeNull();
@@ -333,6 +341,7 @@ describe("FaturamentoCard — Pix da loja (#456)", () => {
   it("dividido: o QR leva o valor da linha Pix, não o total", async () => {
     pixDaLoja.atual = PIX;
     const { user } = montar();
+    await escolherForma(user, "pix");
     await screen.findByTestId("qr-pix");
     await dividirPagamento(user);
     const primeira = linhaDePagamento(0);
@@ -351,6 +360,7 @@ describe("FaturamentoCard — Pix da loja (#456)", () => {
   it('"Copiar código" copia o código e avisa "Copiado"', async () => {
     pixDaLoja.atual = PIX;
     const { user } = montar();
+    await escolherForma(user, "pix");
     const codigo = (await screen.findByTestId("codigo-pix")).textContent;
     await user.click(screen.getByRole("button", { name: "Copiar código" }));
     expect(await screen.findByText("Copiado")).toBeInTheDocument();
@@ -403,5 +413,45 @@ describe("FaturamentoCard — a OS mudou em outro computador (#803)", () => {
         /R\$\s*1\.150,00/,
       ),
     );
+  });
+});
+
+describe("FaturamentoCard — a forma de pagamento sem padrão (#1106)", () => {
+  it("começa sem forma marcada", () => {
+    montar();
+    expect(screen.getByRole("combobox", { name: "Forma de pagamento" })).toHaveValue("");
+  });
+
+  it("sugere a última forma do cliente, e um clique escolhe", async () => {
+    const { user } = renderizar(
+      <FaturamentoCard
+        ordem={ordemDeMil()}
+        jurosParcelas={jurosParcelas}
+        formaSugerida="dinheiro"
+        onConfirmar={vi.fn()}
+        onCancelar={vi.fn()}
+      />,
+    );
+    const forma = screen.getByRole("combobox", { name: "Forma de pagamento" });
+    expect(forma).toHaveValue("");
+    expect(screen.getByText("Da última vez pagou com Dinheiro.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Usar Dinheiro" }));
+    expect(forma).toHaveValue("dinheiro");
+    // Já escolhida, a sugestão sai da frente.
+    expect(screen.queryByRole("button", { name: "Usar Dinheiro" })).not.toBeInTheDocument();
+  });
+
+  it("sem sugestão (cliente novo, Consumidor), nada aparece", () => {
+    montar();
+    expect(screen.queryByText(/Da última vez pagou/)).not.toBeInTheDocument();
+  });
+
+  it("confirmar sem escolher a forma não fatura e diz o que falta, no campo", async () => {
+    const { user, onConfirmar } = montar();
+    await user.click(botaoConfirmar());
+    const forma = screen.getByRole("combobox", { name: "Forma de pagamento" });
+    await waitFor(() => expect(forma).toHaveAccessibleDescription("Escolha a forma de pagamento."));
+    expect(screen.queryByRole("dialog", { name: /^Faturar a OS/ })).not.toBeInTheDocument();
+    expect(onConfirmar).not.toHaveBeenCalled();
   });
 });
