@@ -9,7 +9,16 @@
 ## O que cada agente fez
 - Sessão mãe (forte): leu a issue e as dependências (#1105, #1106, #1088, todas na `main`), planejou,
   escreveu a peça, a ligação na OS, os testes e as cenas, tirou as fotos e rodou as varreduras.
-- Ajudante revisor (forte): leu o diff do zero, com olhar adversarial (ver "Revisão" no PR).
+- Ajudante revisor (forte): leu o diff do zero e achou 2 defeitos confirmados e 2 prováveis, todos
+  conferidos por mim antes de mexer:
+  1. a km consertada na lista era gravada pelo "Salvar alterações" da página, que FECHA a OS; se o
+     encerrar falhasse depois, o erro sumia com a OS fechada. Consertado: a página dá um
+     `onSalvarKm` que grava só a km, sem fechar (com teste, visto reprovar);
+  2. o invólucro `display: contents` no item gravado apagava o separador entre os itens
+     (`divide-y`). Consertado: o `data-item-id` foi pro próprio `LinhaDeItem`;
+  3. serviço "sem prazo de garantia" apareceria em quase toda OS (o prazo é da loja, e quase nenhuma
+     preencheu), sem conserto na OS. Agora cala; fica pra Sofia decidir se volta;
+  4. (some junto com o 3) o prazo da loja anterior ao trocar de OS pelo Ctrl+K.
 - Não chamei o construtor de tela (médio): a peça e a ligação mexem nos mesmos 3 arquivos e no mesmo
   fluxo (salvar, encerrar, foco), e dividir custaria mais explicação do que escrever.
 
@@ -33,13 +42,14 @@ Quebrei de propósito, vi reprovar e voltei:
 - Sem o "+N" e sem a trava: reprovaram o "+N" e o "Precisa desliga o botão".
 - Sem pôr o foco no primeiro item: reprovaram os 2 testes de foco.
 - Esc continuando em vez de voltar: reprovaram o Esc da peça e o da OS.
+- A km gravada pelo caminho que fecha a OS em vez do `onSalvarKm`: reprovou o teste novo.
 
 ## O que passou sem eu ter visto reprovar
 - O "Tudo certo ✓" (só ele, sem grupos), o resumo anunciado, o erro de encerrar dentro da lista, a km
   com vírgula recusada, e o "ir até" abrindo a edição do item com o cursor no preço.
 - Os testes da #1088 (um ajustado: o "Encerrar e receber" agora passa pela lista).
-- `typecheck`, `lint`, `contraste`, `test:fusos`, a suíte inteira; `contraste:telas` e `largura:telas`
-  (resultado no PR).
+- `typecheck`, `lint` (0 erros), `contraste`, `test:fusos` (4268 nos dois fusos), `contraste:telas` e
+  `largura:telas` (109 telas, nada reprovado).
 
 ## O que ficou de fora
 - **"Precisa" ainda não trava** (`PRECISA_TRAVA_O_ENCERRAR = false` no formulário da OS): é a
@@ -66,8 +76,10 @@ Terminei.
   ainda com o serviço (o banco de mentira põe os itens dentro da OS, não na tabela de itens).
 - **Onde eu errei ou tive que adivinhar**: a issue diz "Esc volta pra OS" e "o passo mostra só 'Tudo
   certo ✓'"; li isso como uma janela que abre no "Encerrar e receber" (o Esc e o "Voltar" só fazem
-  sentido assim). Mexi em 2 arquivos fora da lista da issue: `ItemExistenteRow.tsx` (um
-  `data-item-id` pra achar a linha) e o teste da trilha da #1088 (um clique a mais).
+  sentido assim). Mexi em arquivos fora da lista da issue: `ItemExistenteRow.tsx` e
+  `campos/TabelaDeItens.tsx` (o `data-item-id` pra achar a linha), `OrdensServicoPage.tsx` (o
+  `onSalvarKm`, achado da revisão) e o teste da trilha da #1088 (um clique a mais). Errei o
+  `display: contents` (quebrava o separador), que só a revisão pegou.
 - **O que faltou na skill**: dizer como pôr as fotos claro e escuro no PR (o gerador do catálogo só
   tira no escuro; usei o `percorrerTelas` com `tema: "claro"` num script de rascunho).
 - **Sugestão de ajuste (opcional)**: trocar "fotos claro e escuro" por "fotos claro e escuro (o
