@@ -1,3 +1,4 @@
+import { carregarConfiguracaoDaLoja, carregarReposicoesDaLoja } from "./configuracaoEstoque";
 import { buscarTudoEmPaginas } from "./paginacao";
 import { dataHoraLocalComFuso, hojeLocal } from "./datas";
 import { mensagemDeErro } from "./errors";
@@ -6,13 +7,17 @@ import { listarPecas } from "./pecas";
 import { criarPedido } from "./pedidosCompra";
 import { supabase } from "./supabase";
 import {
-  DIAS_DO_RITMO_DE_SAIDA,
+  diasParaLerORitmo,
+  regrasDaLoja,
+  type AjusteDaReposicao,
   type CotacaoParaSugestao,
+  type FornecedorParaSugestao,
   type GrupoPorFornecedor,
   type MovimentoParaConsumo,
   type PecaParaSugestao,
   type PedidoParaPrazo,
   type PedidoParaSugestao,
+  type RegrasDaLoja,
 } from "@/schemas/estoque";
 
 // A leitura e o "Gerar pedidos" da Sugestão de compra (#382, FN-07). A conta
@@ -28,6 +33,12 @@ export interface DadosDaSugestao {
   pedidosParaPrazo: PedidoParaPrazo[];
   /** Entradas "Pedido N" (último ano): o dia em que cada pedido recebido chegou. */
   entradasDePedido: MovimentoParaConsumo[];
+  /** Os números da loja (#1111), já com o padrão onde ela não mexeu. */
+  regras: RegrasDaLoja;
+  /** O ajuste de cada peça nesta loja (#1111), por `peca_id`. */
+  ajustes: Map<string, AjusteDaReposicao>;
+  /** O prazo e o pedido mínimo cadastrados de cada fornecedor das cotações (#1111). */
+  fornecedores: Map<string, FornecedorParaSugestao>;
 }
 
 // Pra medir o prazo olha-se um ano pra trás: dá pra pegar 5 pedidos recebidos
@@ -53,23 +64,31 @@ interface CotacaoLida {
   fornecedor_id: string;
   preco: number;
   criado_em: string;
-  fornecedor: { nome: string; ativo: boolean } | null;
+  fornecedor: {
+    nome: string;
+    ativo: boolean;
+    prazo_entrega_dias?: number | null;
+    pedido_minimo?: number | string | null;
+  } | null;
 }
 
 export async function carregarDadosDaSugestao(
   lojaId: string,
   hoje: string,
 ): Promise<DadosDaSugestao> {
-  const desde = inicioDaJanela(hoje, DIAS_DO_RITMO_DE_SAIDA);
+  // Os números da loja vêm primeiro (#1111): as semanas do ritmo dizem até
+  // onde ler o movimento (e, com poucas semanas, o mês passado inteiro).
+  const regras = regrasDaLoja(await carregarConfiguracaoDaLoja(lojaId));
+  const desde = inicioDaJanela(hoje, diasParaLerORitmo(hoje, regras.semanasDoRitmo));
   // Pedidos e entradas começam no MESMO dia (hoje − 365, meia-noite local): com
   // dias diferentes, um pedido do primeiro dia entregue no mesmo dia ficava sem entrada.
   const diaDoPrazo = diaAnterior(hoje, DIAS_PARA_MEDIR_O_PRAZO);
   const desdeOPrazo = inicioDaJanela(hoje, DIAS_PARA_MEDIR_O_PRAZO + 1);
 
-  const [pecas, saldos, movimentos, entradasDePedido, cotacoesLidas, pedidos, recebidos] = await Promise.all([
+  const [pecas, saldos, movimentos, entradasDePedido, cotacoesLidas, pedidos, recebidos, reposicoes] = await Promise.all([
     listarPecas(),
     listarSaldos(lojaId),
-    // UMA leitura de tudo que mexeu no estoque nas 12 semanas, de todos os tipos
+    // UMA leitura de tudo que mexeu no estoque nas 12 semanas (ou nas da loja), de todos os tipos
     // e motivos (venda, uso em OS, compra, ajuste, devolução...). Precisa de
     // tudo porque o saldo de cada dia é reconstruído de trás pra frente a
     // partir do saldo de hoje: faltar um movimento erra o saldo de todos os dias
@@ -106,7 +125,10 @@ export async function carregarDadosDaSugestao(
     buscarTudoEmPaginas((de, ate) =>
       supabase
         .from("cotacoes_pecas")
-        .select("peca_id, fornecedor_id, preco, criado_em, fornecedor:fornecedores(nome, ativo)")
+        .select(
+          "peca_id, fornecedor_id, preco, criado_em, " +
+            "fornecedor:fornecedores(nome, ativo, prazo_entrega_dias, pedido_minimo)",
+        )
         .order("criado_em", { ascending: true })
         .order("id", { ascending: true })
         .range(de, ate),
@@ -134,7 +156,25 @@ export async function carregarDadosDaSugestao(
         .order("id", { ascending: true })
         .range(de, ate),
     ),
+    carregarReposicoesDaLoja(lojaId),
   ]);
+
+  // O prazo e o pedido mínimo (#1111) vêm junto da cotação: a sugestão só
+  // compra de fornecedor com cotação, então são esses que importam.
+  const fornecedores = new Map<string, FornecedorParaSugestao>();
+  for (const c of cotacoesLidas as unknown as CotacaoLida[]) {
+    if (!c.fornecedor || fornecedores.has(c.fornecedor_id)) continue;
+    fornecedores.set(c.fornecedor_id, {
+      prazo_entrega_dias: c.fornecedor.prazo_entrega_dias == null ? null : Number(c.fornecedor.prazo_entrega_dias),
+      pedido_minimo: c.fornecedor.pedido_minimo == null ? null : Number(c.fornecedor.pedido_minimo),
+    });
+  }
+  const ajustes = new Map<string, AjusteDaReposicao>(
+    [...reposicoes].map(([pecaId, r]) => [
+      pecaId,
+      { multiplo: r.multiplo, nao_repor: r.nao_repor, maximo: r.maximo, minimo: r.minimo },
+    ]),
+  );
 
   return {
     pecas: pecas.map((p) => ({
@@ -169,6 +209,9 @@ export async function carregarDadosDaSugestao(
       })),
     pedidos: pedidos as unknown as PedidoParaSugestao[],
     pedidosParaPrazo: recebidos as unknown as PedidoParaPrazo[],
+    regras,
+    ajustes,
+    fornecedores,
   };
 }
 

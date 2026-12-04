@@ -2,9 +2,10 @@ import { CartaoNumero } from "@/components/CartaoNumero";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { formatarQuantidade } from "@/schemas/quantidade";
 import {
-  REGRAS_DO_DINHEIRO_PARADO,
+  REGRAS_PADRAO_DA_LOJA,
   type DinheiroParado,
   type LinhaDinheiroParado,
+  type RegrasDaLoja,
 } from "@/schemas/estoque";
 
 /**
@@ -100,18 +101,21 @@ function GrupoDeLinhas({
 export function AbaDinheiroParado({
   dinheiro,
   onAbrirPeca,
+  regras = REGRAS_PADRAO_DA_LOJA,
 }: {
   dinheiro: DinheiroParado;
   onAbrirPeca?: (pecaId: string) => void;
+  /** Os números da loja (#1111): "parado" e "sobrando". Sem eles, o padrão. */
+  regras?: RegrasDaLoja;
 }) {
-  const { diasSemSaida, diasDeSobra } = REGRAS_DO_DINHEIRO_PARADO;
+  const { diasSemSaida, diasDeSobra } = regras;
   const vazio = dinheiro.parado.length === 0 && dinheiro.sobrando.length === 0;
-  const meses = Math.round(diasDeSobra.valor / 30);
+  const meses = Math.round(diasDeSobra / 30);
 
   if (vazio) {
     return (
       <p className="text-corpo text-texto-2">
-        Nenhum dinheiro parado: tudo vendeu nos últimos {diasSemSaida.valor} dias
+        Nenhum dinheiro parado: tudo vendeu nos últimos {diasSemSaida} dias
       </p>
     );
   }
@@ -140,7 +144,7 @@ export function AbaDinheiroParado({
 
       <GrupoDeLinhas
         id="grupo-dinheiro-parado"
-        titulo={`Sem venda há mais de ${diasSemSaida.valor} dias`}
+        titulo={`Sem venda há mais de ${diasSemSaida} dias`}
         linhas={dinheiro.parado}
         onAbrirPeca={onAbrirPeca}
       />

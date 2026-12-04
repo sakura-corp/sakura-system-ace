@@ -119,6 +119,19 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_caixa_taxas_cartao_valores: "A taxa do cartão desta venda não fecha (os valores não batem).",
   ck_caixa_cartao_a_receber_numero: "As datas do cartão a receber não fecham (número da parcela).",
   ck_caixa_cartao_a_receber_valor: "As datas do cartão a receber não fecham (valor negativo).",
+  // 0095 (Estoquista 6): a configuração por loja, o fornecedor e o ajuste da peça.
+  ck_estoque_config_loja_prazo_padrao: "O prazo de entrega padrão vai de 0 a 365 dias.",
+  ck_estoque_config_loja_dias_entre_compras: "Os dias entre uma compra e outra vão de 1 a 365.",
+  ck_estoque_config_loja_folgas: "A folga de cada letra (A, B e C) vai de 0 a 90 dias.",
+  ck_estoque_config_loja_semanas_historico: "As semanas de histórico vão de 4 a 52.",
+  ck_estoque_config_loja_dias_parado: "Os dias sem saída pra contar como parada vão de 7 a 3650.",
+  ck_estoque_config_loja_meses_sobrando: "Os meses de estoque pra contar como sobra vão de 1 a 60.",
+  ck_estoque_config_loja_alta_preco: "O aviso de alta de preço vai de 1% a 100%.",
+  ck_fornecedores_prazo_entrega: "O prazo de entrega do fornecedor vai de 0 a 365 dias.",
+  ck_fornecedores_pedido_minimo: "O pedido mínimo precisa ser maior que zero (ou deixe vazio).",
+  ck_pecas_reposicao_loja_multiplo: "A embalagem (múltiplo) precisa ser maior que zero (ou deixe vazio).",
+  ck_pecas_reposicao_loja_maximo: "O máximo não pode ser negativo.",
+  ck_pecas_reposicao_loja_minimo: "O mínimo não pode ser negativo.",
 };
 
 /** A frase da trava, se a mensagem do banco for de uma trava conhecida. */
@@ -167,6 +180,11 @@ export const MENSAGEM_BANCO_DESATUALIZADO =
  * `errors.test.ts` lê `supabase/migrations/` e reprova se faltar.
  */
 export const OBJETOS_NOVOS_DO_BANCO = [
+  // 0095 (Estoquista 6): tabelas e colunas novas.
+  "estoque_config_loja",
+  "pecas_reposicao_loja",
+  "prazo_entrega_dias",
+  "pedido_minimo",
   // 0065 (orçamento): colunas de ordens_servico.
   "numero_orcamento",
   "validade",

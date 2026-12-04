@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Settings } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Abas } from "@/components/Abas";
 import { AvisoDeCerto, AvisoDeErro } from "@/components/Aviso";
@@ -23,6 +24,8 @@ import {
   altasDePreco,
   diasDoGraficoDaPeca,
   contarCadastroAArrumar,
+  faltaProPedidoMinimo,
+  itensParaAdiantar,
   lerQuantidadeDigitada,
   margensBaixas,
   montarDinheiroParado,
@@ -30,11 +33,13 @@ import {
   somarVendaPerdida,
   totalDaLinha,
   type GrupoPorMedida,
+  type ItemParaAdiantar,
   type GrupoPorFornecedor,
   type LinhaSugestaoCompra,
   type PecaAArrumar,
   type PecaParaDinheiroParado,
 } from "@/schemas/estoque";
+import { ConfiguracaoDoComprar } from "./ConfiguracaoDoComprar";
 import { AbaDinheiroParado, LinkDaPeca } from "./DinheiroParadoAba";
 import { MiniGraficoDaPeca } from "./MiniGraficoDaPeca";
 import { PrecosDoComprar } from "./PrecosDoComprar";
@@ -137,6 +142,7 @@ export function ComprarSection({
   const [resultado, setResultado] = useState<ResultadoDoGerarPedidos | null>(null);
   const [aba, setAba] = useState<AbaDoComprar>(abaInicial);
   const [arrumarAberto, setArrumarAberto] = useState(false);
+  const [ajustesAbertos, setAjustesAbertos] = useState(false);
   // Quem pede outra aba (o link dos Relatórios) com a tela já aberta.
   useEffect(() => setAba(abaInicial), [abaInicial]);
 
@@ -186,6 +192,11 @@ export function ComprarSection({
 
   // A aba Preços, a faixa e o chip por medida (#1110): as contas são do schema (src/schemas/estoque.ts).
   const altas = useMemo(() => (dados ? altasDePreco(dados) : []), [dados]);
+  // O que dá pra adiantar pro pedido mínimo de cada fornecedor (#1111).
+  const paraAdiantar = useMemo(
+    () => (dados ? itensParaAdiantar({ ...dados, hoje, linhas }) : new Map<string, ItemParaAdiantar[]>()),
+    [dados, hoje, linhas],
+  );
   const margens = useMemo(() => (dados ? margensBaixas(dados) : []), [dados]);
   const vendaPerdida = useMemo(() => somarVendaPerdida(linhas), [linhas]);
   const porMedida = useMemo(
@@ -213,6 +224,7 @@ export function ComprarSection({
             movimentos: dados.movimentos,
             ultimaSaida,
             hoje,
+            regras: dados.regras,
           })
         : null,
     [dados, pecasComCusto, ultimaSaida, hoje],
@@ -438,6 +450,13 @@ export function ComprarSection({
         <p className="mr-auto min-w-0 text-corpo text-texto-2">
           Quem decide é você. <span className="whitespace-nowrap">Conta de {dataBR(hoje)}</span>
         </p>
+        <Botao
+          soIcone
+          icone={<Settings className="size-4" />}
+          aria-label="Ajustes do Comprar"
+          aria-haspopup="dialog"
+          onClick={() => setAjustesAbertos(true)}
+        />
         {aArrumar && aArrumar.total > 0 && (
           <button
             type="button"
@@ -483,11 +502,11 @@ export function ComprarSection({
       />
 
       <div role="tabpanel" id="painel-comprar" aria-labelledby={`aba-comprar-${aba}`} className="min-w-0 space-y-4">
-        {aba === "precos" && <PrecosDoComprar altas={altas} margens={margens} />}
+        {aba === "precos" && <PrecosDoComprar altas={altas} margens={margens} altaMinima={dados.regras?.altaMinimaEmPorcento} />}
 
         {aba === "parado" &&
           (dinheiroParado ? (
-            <AbaDinheiroParado dinheiro={dinheiroParado} onAbrirPeca={onAbrirPeca} />
+            <AbaDinheiroParado dinheiro={dinheiroParado} onAbrirPeca={onAbrirPeca} regras={dados.regras} />
           ) : (
             <AvisoDeErro>
               Não deu pra ler o custo e as vendas das peças, e sem eles o dinheiro parado sairia errado. Saia do Comprar
@@ -583,8 +602,14 @@ export function ComprarSection({
                               {b.nome}
                             </h2>
                             <p className="text-rotulo text-texto-2">
-                              entrega em {plural(prazo.dias, "dia", "dias")} ({prazo.medido ? "medido" : "padrão"})
+                              entrega em {plural(prazo.dias, "dia", "dias")} (
+                              {prazo.digitado ? "do cadastro" : prazo.medido ? "medido" : "padrão"})
                             </p>
+                            <PedidoMinimoDoBloco
+                              pedidoMinimo={dados.fornecedores?.get(b.id)?.pedido_minimo ?? null}
+                              total={grupo?.total ?? 0}
+                              itens={paraAdiantar.get(b.id) ?? []}
+                            />
                           </div>
                           <p className="text-corpo font-semibold tabular-nums text-texto">
                             {formatarMoeda(grupo?.total ?? 0)}
@@ -665,6 +690,14 @@ export function ComprarSection({
           ))}
       </div>
 
+      {ajustesAbertos && (
+        <ConfiguracaoDoComprar
+          lojaId={lojaId}
+          aoSalvar={carregar}
+          aoFechar={() => setAjustesAbertos(false)}
+        />
+      )}
+
       {janela && (
         <JanelaDeConfirmar
           pedido={janela}
@@ -701,6 +734,38 @@ function GrupoAArrumar({
         ))}
       </ul>
     </div>
+  );
+}
+
+/**
+ * O pedido mínimo do fornecedor no bloco (#1111): quanto falta pra chegar
+ * nele e, se der, o que adiantar. Só aviso: a conta é de `faltaProPedidoMinimo`
+ * e `itensParaAdiantar` (src/schemas/estoque.ts).
+ */
+function PedidoMinimoDoBloco({
+  pedidoMinimo,
+  total,
+  itens,
+}: {
+  pedidoMinimo: number | null;
+  total: number;
+  itens: readonly ItemParaAdiantar[];
+}) {
+  const falta = faltaProPedidoMinimo(total, pedidoMinimo);
+  if (!falta) return null;
+  const mostrados = itens.slice(0, 3);
+  const restantes = itens.length - mostrados.length;
+  return (
+    <>
+      <p className="text-rotulo text-atencao">Faltam {formatarMoeda(falta)} pro pedido mínimo</p>
+      {mostrados.length > 0 && (
+        <p className="text-rotulo text-texto-2">
+          Dá pra adiantar:{" "}
+          {mostrados.map((i) => `${i.descricao} (${formatarQuantidade(i.quantidade)}${i.unidade ? ` ${i.unidade}` : ""})`).join(", ")}
+          {restantes > 0 ? ` e mais ${restantes}` : ""}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -867,6 +932,7 @@ function TabelaDoBloco({
                             saldoHoje: l.saldo,
                             criadaEm: dados.pecas.find((p) => p.id === l.peca_id)?.criado_em ?? "",
                             hoje,
+                            regras: dados.regras,
                           })}
                         />
                       </div>
