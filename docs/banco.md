@@ -738,6 +738,16 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
+- `0095`: **os ajustes do Estoquista, por loja e por peça** (tarefa #1111, Estoquista 6). Tabela
+  nova `estoque_config_loja` (os números da sugestão de compra, do dinheiro parado e da alta de
+  preço, por loja), duas colunas novas em `fornecedores` (`prazo_entrega_dias`, `pedido_minimo`) e
+  tabela nova `pecas_reposicao_loja` (múltiplo, não repor, máximo e mínimo de cada peça em cada
+  loja); ver a seção das tabelas. RLS das duas tabelas novas: o módulo Estoque **e** a loja, nos
+  quatro comandos (padrão da `0080`); a de `fornecedores` não muda. Só cria coisa nova e opcional:
+  sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0094`**. **Junção
+  de peças**: a `juntar_pecas` (0067) não foi ensinada a levar o ajuste, então a rede de segurança
+  dela **recusa a junção** quando a peça que sai tem linha em `pecas_reposicao_loja` (apagar antes
+  o ajuste da peça que sai destrava). Teste em `supabase/scripts/testar-estoquista-ajustes.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -864,6 +874,10 @@ outro projeto Supabase do zero (ver seção 9).
   email, cep/rua/numero/bairro/cidade/uf, ativo, criado_em. Mesmo padrão de `clientes`
   (endereço completo) mas sem veículos nem tipo pessoa física/jurídica — fornecedor é sempre
   tratado como uma única "razão social".
+  Desde a `0095` (#1111): **prazo_entrega_dias** (integer, 0 a 365, trava
+  `ck_fornecedores_prazo_entrega`; vazio = o Estoquista mede o prazo pelo histórico das compras) e
+  **pedido_minimo** (numeric(12,2), maior que zero, trava `ck_fornecedores_pedido_minimo`; vazio =
+  sem mínimo).
 - **`pedidos_compra`** (por loja, migration `0039`): id, **numero** (int, sequencial **por loja**,
   trigger no insert, mesmo padrão de `ordens_servico.numero`), loja_id (FK lojas), fornecedor_id
   (FK fornecedores), status (`pendente`/`parcial`/`recebido`/`cancelado`), data_pedido, observacao,
@@ -1068,6 +1082,25 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
+- **`estoque_config_loja`** (migration `0095`, #1111): loja_id (PK, 1 linha por loja, `on delete
+  cascade`), prazo_padrao_dias (0 a 365; padrão 7), dias_entre_compras (1 a 365; padrão 15),
+  folga_a/folga_b/folga_c (0 a 90 dias cada; padrão 5/3/0), semanas_historico (4 a 52; padrão 12),
+  dias_parado (7 a 3650; padrão 90), meses_sobrando (1 a 60; padrão 6, o programa conta meses × 30
+  dias), alta_preco_percentual (1 a 100; padrão 10), atualizado_em. Os números do Estoquista da loja
+  (sugestão de compra, dinheiro parado, alta de preço). **Coluna vazia = vale o padrão**
+  (`REGRAS_PADRAO_DA_LOJA` em `src/schemas/estoque.ts`); loja sem linha = tudo no padrão. Travas
+  `ck_estoque_config_loja_prazo_padrao`, `_dias_entre_compras`, `_folgas`, `_semanas_historico`,
+  `_dias_parado`, `_meses_sobrando` e `_alta_preco`. **RLS: o módulo Estoque e a loja**, nos quatro
+  comandos, em policies separadas (padrão da `0080`); sem auditoria. Teste em
+  `supabase/scripts/testar-estoquista-ajustes.sql`.
+- **`pecas_reposicao_loja`** (migration `0095`, #1111): peca_id (FK pecas, `on delete cascade`),
+  loja_id (FK lojas, `on delete cascade`), PK (peca_id, loja_id), multiplo (numeric(12,2), maior que
+  zero: a embalagem), nao_repor (boolean, padrão false), maximo (numeric(12,2), zero ou mais: o
+  teto), minimo (numeric(12,2), zero ou mais; **vazio = vale `pecas.estoque_minimo`**), atualizado_em.
+  Índice na `loja_id` (a tela lê a loja inteira). Sem linha = peça sem ajuste. Travas
+  `ck_pecas_reposicao_loja_multiplo`, `_maximo` e `_minimo`. **RLS igual à `estoque_config_loja`.**
+  Apagar a peça leva o ajuste junto; **a `juntar_pecas` recusa juntar** se a peça que sai tem
+  ajuste (a rede de segurança da 0067; ela ainda não leva o ajuste pra peça que fica).
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,
