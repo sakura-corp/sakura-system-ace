@@ -3,7 +3,7 @@
 - **Tarefa**: #1106, Conferências da OS: o aviso no campo e o campo que já pede certo
 - **Chefe**: frontend
 - **Data**: 2026-12-03
-- **PR**: (link na descrição do PR)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1291
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
