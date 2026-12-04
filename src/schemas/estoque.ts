@@ -2,6 +2,7 @@ import { diaLocal, diasEntre } from "@/lib/datas";
 import { mesPorExtenso } from "@/schemas/aliquotaCompetencia";
 import { classificarABC, CORTES_ABC, type LetraABC } from "@/schemas/curvaABC";
 import { arredondarCentavo, formatarMoeda, formatarPercentual, somar } from "@/schemas/dinheiro";
+import type { CamposDaConfiguracao } from "@/types/configuracaoEstoque";
 import type { MotivoMovimento, NovoMovimentoEstoque, TipoMovimento } from "@/types/estoque";
 
 /**
@@ -1866,6 +1867,88 @@ export const REGRAS_DO_DINHEIRO_PARADO = {
       "não entra, porque não dá pra dizer quanto tempo o estoque dura.",
   },
 } as const;
+
+// --- Os números da loja e o ajuste por peça × loja (#1111) ----------------
+
+/**
+ * Os números do estoquista que a loja pode trocar na engrenagem do Comprar
+ * (#1111, decidido em 17/11). Onde a loja não mexeu, vale o padrão, que é
+ * o número de sempre (`REGRAS_DA_SUGESTAO`, `REGRAS_DO_DINHEIRO_PARADO` e a
+ * alta de preço de 10%). Os outros números da conta continuam fixos.
+ */
+export interface RegrasDaLoja {
+  /** Dias de entrega quando o fornecedor não tem prazo digitado nem medido. */
+  prazoPadraoEmDias: number;
+  /** Dias que a compra cobre depois de chegar ("compra a cada"). */
+  diasDeCobertura: number;
+  /** Dias a mais de estoque pela letra ABC. */
+  folgaPorLetra: { A: number; B: number; C: number };
+  /** Quantas semanas de venda o ritmo olha. */
+  semanasDoRitmo: number;
+  /** "Parado": sem saída há mais disto. */
+  diasSemSaida: number;
+  /** "Sobrando": estoque pra mais disto pelo ritmo. */
+  diasDeSobra: number;
+  /** "Subiu de preço": a cotação nova ficou isto ou mais acima da anterior. */
+  altaMinimaEmPorcento: number;
+}
+
+export const REGRAS_PADRAO_DA_LOJA: RegrasDaLoja = {
+  prazoPadraoEmDias: REGRAS_DA_SUGESTAO.prazoPadraoEmDias.valor,
+  diasDeCobertura: REGRAS_DA_SUGESTAO.diasDeCobertura.valor,
+  folgaPorLetra: { ...REGRAS_DA_SUGESTAO.folgaPorLetra.valor },
+  semanasDoRitmo: REGRAS_DA_SUGESTAO.semanasDoRitmo.valor,
+  diasSemSaida: REGRAS_DO_DINHEIRO_PARADO.diasSemSaida.valor,
+  diasDeSobra: REGRAS_DO_DINHEIRO_PARADO.diasDeSobra.valor,
+  altaMinimaEmPorcento: ALTA_MINIMA_EM_PORCENTO,
+};
+
+/** Um "mês" do "sobrando" tem 30 dias: 6 meses = 180 dias, o número de antes. */
+const DIAS_POR_MES_DA_SOBRA = 30;
+
+/**
+ * As regras de uma loja a partir da linha de `estoque_config_loja`: coluna
+ * vazia (ou a loja sem linha nenhuma) vale o padrão. Zero é número de
+ * verdade (prazo 0, folga 0), por isso a troca é só no `null`.
+ */
+export function regrasDaLoja(config: CamposDaConfiguracao | null | undefined): RegrasDaLoja {
+  const p = REGRAS_PADRAO_DA_LOJA;
+  const ou = (valor: number | null | undefined, padrao: number) => (valor == null ? padrao : Number(valor));
+  return {
+    prazoPadraoEmDias: ou(config?.prazo_padrao_dias, p.prazoPadraoEmDias),
+    diasDeCobertura: ou(config?.dias_entre_compras, p.diasDeCobertura),
+    folgaPorLetra: {
+      A: ou(config?.folga_a, p.folgaPorLetra.A),
+      B: ou(config?.folga_b, p.folgaPorLetra.B),
+      C: ou(config?.folga_c, p.folgaPorLetra.C),
+    },
+    semanasDoRitmo: ou(config?.semanas_historico, p.semanasDoRitmo),
+    diasSemSaida: ou(config?.dias_parado, p.diasSemSaida),
+    diasDeSobra:
+      config?.meses_sobrando == null ? p.diasDeSobra : Number(config.meses_sobrando) * DIAS_POR_MES_DA_SOBRA,
+    altaMinimaEmPorcento: ou(config?.alta_preco_percentual, p.altaMinimaEmPorcento),
+  };
+}
+
+/** O ajuste de UMA peça numa loja (`pecas_reposicao_loja`); ausente = sem ajuste. */
+export interface AjusteDaReposicao {
+  /** A embalagem: a compra vem em múltiplos disto. `null` = sem. */
+  multiplo: number | null;
+  /** Sai da sugestão de compra (continua vendendo). */
+  nao_repor: boolean;
+  /** O teto do estoque nesta loja. `null` = sem teto. */
+  maximo: number | null;
+  /** O mínimo desta loja. `null` = vale o `estoque_minimo` da peça. */
+  minimo: number | null;
+}
+
+/** O que a conta usa do cadastro do fornecedor (#1111). */
+export interface FornecedorParaSugestao {
+  /** Prazo digitado: vale no lugar do medido. `null` = o medido (ou o padrão da loja). */
+  prazo_entrega_dias: number | null;
+  /** Pedido mínimo em R$. `null` = sem mínimo. */
+  pedido_minimo: number | null;
+}
 
 export interface PecaParaDinheiroParado extends PecaParaSugestao {
   /** Custo da peça. Em branco ou zero = "sem custo". */
