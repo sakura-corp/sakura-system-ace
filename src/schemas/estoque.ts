@@ -847,15 +847,26 @@ function quantidadeComAjuste(
   };
 }
 
-/** "Arredondei de 7 pra 12: vem em caixa com 12." / "A conta pedia 17; limitei a 10, o máximo desta loja." */
+/**
+ * "Arredondei de 7 pra 12: vem em caixa com 12." /
+ * "A conta pedia 17; ficou em 5 pro estoque não passar de 10, o máximo desta loja."
+ *
+ * O máximo é o teto do ESTOQUE (saldo + já pedido + compra), não da compra:
+ * a frase diz quanto a compra ficou, pra ninguém ler "limitei a 10" e achar
+ * que vai comprar 10. Com o máximo, a caixa só aparece quando arredondou PRA
+ * BAIXO pra caber no teto (`quantidadeComAjuste`), e ela explica por que a
+ * compra ficou abaixo do teto.
+ */
 function fraseDoAjuste(ajuste: AjusteDaLinha | null, quantidade: number): string | null {
   if (!ajuste || (ajuste.multiplo === null && ajuste.maximo === null)) return null;
   const caixa = ajuste.multiplo === null ? "" : `vem em caixa com ${quantidadeEmTexto(ajuste.multiplo)}`;
   if (ajuste.maximo === null) {
     return `Arredondei de ${quantidadeEmTexto(ajuste.semAjuste)} pra ${quantidadeEmTexto(quantidade)}: ${caixa}.`;
   }
-  const limite = `A conta pedia ${quantidadeEmTexto(ajuste.semAjuste)}; limitei a ${quantidadeEmTexto(ajuste.maximo)}, o máximo desta loja`;
-  return ajuste.multiplo === null ? `${limite}.` : `${limite}, e arredondei pra ${quantidadeEmTexto(quantidade)}: ${caixa}.`;
+  const limite =
+    `A conta pedia ${quantidadeEmTexto(ajuste.semAjuste)}; ficou em ${quantidadeEmTexto(quantidade)} ` +
+    `pro estoque não passar de ${quantidadeEmTexto(ajuste.maximo)}, o máximo desta loja`;
+  return ajuste.multiplo === null ? `${limite}.` : `${limite}: ${caixa}.`;
 }
 
 /**
