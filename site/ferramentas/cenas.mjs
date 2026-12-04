@@ -396,7 +396,7 @@ export const CENAS = [
   // ------------------------------------------------------------------- caixa
   { arquivo: "26-caixa-diario", modulo: "Caixa Diário", titulo: "Caixa do dia",
     rota: "/caixa",
-    descricao: "Uma página só: o saldo do dia em destaque (com o de ontem pra comparar) e o botão de fechar o caixa, logo abaixo o dinheiro na gaveta, o Pix e cartão e o lucro do dia, e a lista dos lançamentos do dia escolhido. Do lado: as formas de pagamento do dia, as saídas do mês e os últimos fechamentos." },
+    descricao: "Uma página só: o saldo do dia em destaque (com o de ontem pra comparar) e o botão de fechar o caixa, logo abaixo o dinheiro na gaveta, o Pix e cartão e o lucro do dia, e a lista dos lançamentos do dia escolhido. Do lado: as formas de pagamento do dia, o cartão do mês (saídas ou entradas por categoria, numa chave) e os últimos fechamentos." },
   { arquivo: "27-caixa-form", modulo: "Caixa Diário", titulo: "Lançamento manual no caixa",
     rota: "/caixa", passos: [{ clicar: "Novo lançamento" }],
     descricao: "Dinheiro que entrou ou saiu sem passar por uma ordem de serviço — venda de sucata, pagamento de fornecedor, troco. Na ordem do balcão: entrada ou saída, o valor, a forma de pagamento escolhida na lista e a categoria, que é o que faz esses valores aparecerem organizados nos relatórios." },
