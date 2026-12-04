@@ -296,7 +296,8 @@ describe("FaturamentoCard — parcelamento sem dividir o pagamento", () => {
   });
 
   it("forma de pagamento à vista não deixa escolher parcela", async () => {
-    montar();
+    const { user } = montar();
+    await escolherForma(user, "pix");
     const [, parcelas] = screen.getAllByRole("combobox");
     expect(parcelas).toBeDisabled();
   });
@@ -312,7 +313,8 @@ describe("FaturamentoCard — Pix da loja (#456)", () => {
 
   it("sem Pix configurado, nada aparece (a tela é a de hoje)", async () => {
     pixDaLoja.atual = null;
-    montar();
+    const { user } = montar();
+    await escolherForma(user, "pix");
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByTestId("qr-pix")).toBeNull();
     expect(screen.queryByRole("button", { name: "Copiar código" })).toBeNull();

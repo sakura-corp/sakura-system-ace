@@ -393,7 +393,7 @@ export function FaturamentoCard({
         </>
       }
     >
-      <form id={idDoFormulario} onSubmit={handleSubmit(aoSubmeter)} className="space-y-5">
+      <form id={idDoFormulario} onSubmit={handleSubmit(aoSubmeter, () => setErro(null))} className="space-y-5">
         {!permiteAReceber ? (
           <p className="text-rotulo text-texto-2">
             Venda no Consumidor é recebida na hora. Pra deixar a receber depois, escolha quem está

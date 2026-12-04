@@ -201,7 +201,11 @@ describe("a peça abaixo do custo, na linha (#1106)", () => {
   });
 
   it("quem não vê custo (sem Estoque) não recebe o aviso: o custo não sai da janela", async () => {
+    // O custo existe no cadastro: o que cala o aviso é a falta da permissão.
+    operadorDoTeste.permissoes = [];
+    listarPecas.mockResolvedValue([{ id: "peca-1", preco_custo: 450 }]);
     const { user } = montar({ ordemExistente: undefined });
+    expect(listarPecas).not.toHaveBeenCalled();
     const busca = screen.getByRole("combobox", { name: "Buscar peça ou serviço" });
     await user.type(busca, "7891111111111{Enter}");
     await screen.findByRole("spinbutton", { name: "Preço de PNEU 175/70 R14" });

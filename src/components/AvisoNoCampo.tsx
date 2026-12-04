@@ -1,4 +1,4 @@
-﻿import { CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Botao } from "./Botao";
 
