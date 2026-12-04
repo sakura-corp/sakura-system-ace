@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { IdRegra, Ocorrencia, ResultadoConferencia } from "@/schemas/conferencia";
 import { AvisoDeErro } from "./Aviso";
@@ -115,6 +115,7 @@ export function Conferencia({
       onFechar={() => {
         if (!continuando) onVoltar();
       }}
+      notaDoRodape={travado ? 'Resolva o que está em "Precisa" pra continuar.' : undefined}
       rodape={
         <>
           <Botao variante="secundario" onClick={onVoltar} disabled={continuando}>
@@ -125,7 +126,6 @@ export function Conferencia({
             onClick={onContinuar}
             disabled={travado}
             ocupado={continuando}
-            title={travado ? "Resolva o que está em \"Precisa\" pra continuar." : undefined}
             data-continuar-conferencia=""
           >
             {continuando ? "Salvando..." : "Salvar e continuar"}
@@ -193,9 +193,16 @@ function Grupo({
   children: ReactNode;
 }) {
   const id = useId();
+  // Ícone e palavra junto da cor (regra 4 do visual novo, #990): a forma também
+  // separa os dois, como no `Aviso` (triângulo é perigo, círculo é atenção).
+  const Icone = tom === "perigo" ? TriangleAlert : CircleAlert;
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h3 id={id} className={`text-corpo font-semibold ${tom === "perigo" ? "text-perigo" : "text-atencao"}`}>
+      <h3
+        id={id}
+        className={`flex items-center gap-1.5 text-corpo font-semibold ${tom === "perigo" ? "text-perigo" : "text-atencao"}`}
+      >
+        <Icone aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
         {titulo}
       </h3>
       {children}

@@ -160,6 +160,7 @@ describe("Conferencia (#1107)", () => {
   it("com a trava ligada, 'Precisa' desliga o 'Salvar e continuar'", () => {
     montar(resultado({ precisa: [kmFaltando] }), { travarComPrecisa: true });
     expect(screen.getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+    expect(within(janela()).getByText(/Resolva o que está em "Precisa"/)).toBeInTheDocument();
   });
 
   it("com a trava desligada, dá pra seguir com 'Precisa' e a lista diz isso", async () => {
