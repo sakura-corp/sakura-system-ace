@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { guardarSituacaoDoEsquema } from "@/lib/errors";
 import { buscarVersaoDoBanco } from "@/lib/schemaVersao";
 import { situacaoDoEsquema, type SituacaoEsquema } from "@/schemas/versaoEsquema";
 
@@ -42,6 +43,12 @@ export function useSituacaoDoEsquema(ativo: boolean): SituacaoEsquema {
       cancelado = true;
     };
   }, [ativo]);
+
+  // Guarda a situação lida pra `mensagemDeErro()` decidir o aviso de banco
+  // desatualizado pela versão, sem consultar o banco de novo a cada erro (#1000).
+  useEffect(() => {
+    guardarSituacaoDoEsquema(situacao);
+  }, [situacao]);
 
   return situacao;
 }
