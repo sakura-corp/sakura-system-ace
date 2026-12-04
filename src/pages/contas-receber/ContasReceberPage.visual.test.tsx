@@ -124,6 +124,23 @@ describe("Contas a Receber, molde de lista (#1094)", () => {
     expect(linhaDe(/Acerto antigo/).getByText("Atrasada")).toBeInTheDocument();
   });
 
+  it("conta zerada pela correção aparece como abatida, sem 'Recebida' nem R$ 0,00 (#1195)", async () => {
+    listarContasReceber.mockResolvedValue([
+      conta({
+        id: "z", descricao: "Diferença da correção da OS 30 (abatida na correção)", vencimento: "2026-11-20",
+        valor: 0, status: "recebido", data_recebimento: "2026-11-25T13:00:00Z", origem: "correcao",
+      }),
+    ]);
+    renderizar(<ContasReceberPage />);
+    await screen.findByText(/Diferença da correção da OS 30/);
+
+    const linha = linhaDe(/Diferença da correção da OS 30/);
+    expect(linha.getByText("Abatida na correção da OS 30")).toBeInTheDocument();
+    expect(linha.queryByText("Recebida")).toBeNull();
+    expect(linha.queryByText(/recebida em/)).toBeNull();
+    expect(linha.queryByText(/R[$].0,00/)).toBeNull();
+  });
+
   it("a cobrança do WhatsApp (no ⋯) leva o dia certo do vencimento (#1005)", async () => {
     const { user } = renderizar(<ContasReceberPage />);
     await screen.findByText(/Serviço da frota/);

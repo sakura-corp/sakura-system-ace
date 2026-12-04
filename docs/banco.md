@@ -738,6 +738,23 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
+- `0095`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da Sofia
+  em 25/11/2026). Número `0095` por ser o próximo livre na `main` em 03/12 (o "Atualizar o banco"
+  não aceita buraco na numeração); a `0095` também está nos PRs abertos #1265 e #1272 (e a
+  `0096`/`0097` nos #1268/#1279): quem entrar depois renumera. Não depende de nenhuma delas. Colunas novas
+  `caixa_movimentos.correcao_id` e `contas_receber.correcao_id` (a linha do histórico
+  `ordens_servico_trocas` da correção; chave estrangeira conferida só no fim da transação) e
+  `ordens_servico_trocas.contas_receber_ids` (todas as contas que a correção mexeu;
+  `conta_receber_id` continua a mais nova). `corrigir_os_faturada` (mesma assinatura) grava essas
+  ligações e só aceita as formas `dinheiro`, `pix`, `cartao_debito` e `cartao_credito`. Função
+  nova `receber_conta_receber(conta, valor_esperado, valor_recebido, forma, operador)`: o
+  "Receber" de Contas a Receber numa transação só, com a conta travada; recusa com `SKMUD`, sem
+  lançar nada, a conta que não está mais pendente ou cujo valor não é o que a tela mostrou.
+  `security invoker`, nenhuma policy muda. Preenche as ligações do que a `0092` já gravou. Sobe
+  **antes** da versão (a nova chama `receber_conta_receber`), sem `versao-minima-do-programa`.
+  Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0095` de
+  novo depois que todas as lojas atualizarem preenche. Teste em
+  `supabase/scripts/testar-correcao-mais-firme.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

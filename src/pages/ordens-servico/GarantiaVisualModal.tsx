@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/Modal";
-import { listarMovimentosCaixaPorOrdem } from "@/lib/caixa";
+import { listarPagamentosEDevolucoesDaOrdem } from "@/lib/caixa";
 import { buscarConfiguracaoFiscal } from "@/lib/configuracoes";
 import { mensagemDeErro } from "@/lib/errors";
 import { montarHtmlGarantiaOS } from "@/lib/garantiaDocumento";
 import { buscarClienteEVeiculoDaOrdem } from "@/lib/clientes";
 import type { OrdemServico } from "@/types/os";
 import { nomeDocumento } from "@/types/os";
-import { somar } from "@/schemas/dinheiro";
+import { valorPagoDaOrdem } from "@/schemas/trocaFaturada";
 import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
 
 interface GarantiaVisualModalProps {
@@ -31,11 +31,11 @@ export function GarantiaVisualModal({ ordem, textoGarantia, onFechar }: Garantia
           buscarClienteEVeiculoDaOrdem(ordem.id).catch(() => ({ cliente: null, veiculo: null })),
           buscarConfiguracaoFiscal(ordem.loja_id).catch(() => null),
           ordem.status === "faturada"
-            ? listarMovimentosCaixaPorOrdem(ordem.id).catch(() => [])
+            ? listarPagamentosEDevolucoesDaOrdem(ordem.id).catch(() => [])
             : [],
         ]);
-        const valorCobrado =
-          movimentos.length > 0 ? somar(movimentos.map((m) => m.valor)) : null;
+        // O pago já descontada a devolução de uma correção (#1195).
+        const valorCobrado = valorPagoDaOrdem(movimentos);
         setHtml(
           montarHtmlGarantiaOS({
             ordem,

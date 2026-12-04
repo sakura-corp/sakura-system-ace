@@ -17,6 +17,11 @@ export interface MovimentoCaixa<I extends ItemParaVenda = ItemParaVenda> {
   valor: number;
   descricao: string | null;
   categoria_id: string | null;
+  /**
+   * A linha do histórico da correção de OS faturada que este lançamento
+   * acerta (#1195, migration 0095). Ausente em banco anterior à 0095.
+   */
+  correcao_id?: string | null;
   ordem_servico?: {
     id: string;
     numero: number;

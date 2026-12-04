@@ -44,6 +44,13 @@ describe("MENSAGEM_DA_TRAVA", () => {
 });
 
 describe("mensagemDeErro", () => {
+  it("o e-mail que o Supabase recusa (usuário de operador com espaço) vira português (#1195)", () => {
+    const doAuth = { name: "AuthApiError", status: 400, message: "Unable to validate email address: invalid format" };
+    expect(mensagemDeErro(doAuth)).toBe(
+      "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).",
+    );
+  });
+
   it("troca a mensagem crua da trava pela frase", () => {
     const erro = {
       code: "23514",

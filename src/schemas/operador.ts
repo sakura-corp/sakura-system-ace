@@ -1,12 +1,26 @@
 import { z } from "zod";
 import type { ModuloChave, NovoOperador, Operador } from "@/types/operador";
 
+const USUARIO_VALIDO = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
 // A senha só é obrigatória (e com tamanho mínimo) ao criar — ao editar, o
 // campo nem aparece no formulário. Por isso o schema é uma função, não um
 // objeto fixo: `editando` muda a regra de validação da senha.
 export function criarOperadorFormSchema(editando: boolean) {
   return z.object({
-    usuario: z.string().trim().min(1, "Usuário é obrigatório."),
+    // O usuário vira o e-mail `<usuario>@sakura.local` (src/lib/auth.ts): espaço, acento
+    // ou símbolo faria o cadastro falhar só na hora de salvar. Na edição o campo nem
+    // é editável, então o usuário antigo fora da regra não trava nada.
+    usuario: editando
+      ? z.string().trim().min(1, "Usuário é obrigatório.")
+      : z
+          .string()
+          .trim()
+          .min(1, "Usuário é obrigatório.")
+          .regex(
+            USUARIO_VALIDO,
+            "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).",
+          ),
     nome: z.string().trim().min(1, "Nome é obrigatório."),
     senha: editando ? z.string() : z.string().min(6, "A senha precisa ter pelo menos 6 caracteres."),
     admin: z.boolean(),

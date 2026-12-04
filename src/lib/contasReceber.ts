@@ -1,4 +1,3 @@
-import { criarMovimentoCaixa } from "./caixa";
 import { supabase } from "./supabase";
 import { buscarTudoEmPaginas } from "./paginacao";
 import type { ContaReceber, NovaContaReceber } from "@/types/contaReceber";
@@ -36,35 +35,26 @@ interface ReceberContaParams {
   operadorId: string;
 }
 
-// Marca a conta como recebida e lança a Entrada correspondente no Caixa
-// nesse momento — mesmo padrão do "pagarConta" de Contas a Pagar, só que do
-// lado do que a loja tem a receber.
+// Recebe a conta numa chamada só ao banco (`receber_conta_receber`, migration
+// 0095, #1195): ele trava a conta, confere que ainda está pendente e com o
+// valor que a tela MOSTROU, lança a Entrada no Caixa (ligada à correção da
+// OS, se a conta veio de uma) e marca a conta recebida, tudo ou nada. Se uma
+// correção da OS mudou ou zerou a conta no meio, o banco recusa (SKMUD) com a
+// frase pedindo pra atualizar a tela, e nada é lançado. Antes eram dois
+// passos aqui (lançar, depois marcar), sem conferir nada.
 export async function receberConta({
   conta,
   valorRecebido,
   formaPagamento,
   operadorId,
 }: ReceberContaParams): Promise<void> {
-  const movimentoId = await criarMovimentoCaixa(
-    {
-      ordem_servico_id: conta.ordem_servico_id,
-      tipo: "entrada",
-      forma_pagamento: formaPagamento || null,
-      valor: valorRecebido,
-      descricao: conta.descricao,
-      categoria_id: null,
-    },
-    conta.loja_id,
-  );
-
-  const { error } = await supabase
-    .from("contas_receber")
-    .update({
-      status: "recebido",
-      data_recebimento: new Date().toISOString(),
-      caixa_movimento_id: movimentoId,
-      operador_id: operadorId,
-    })
-    .eq("id", conta.id);
+  const { error } = await supabase.rpc("receber_conta_receber", {
+    p_conta: conta.id,
+    // Sem arredondar: o banco compara com a folga de meio centavo (0086).
+    p_valor_esperado: conta.valor,
+    p_valor_recebido: valorRecebido,
+    p_forma_pagamento: formaPagamento || null,
+    p_operador: operadorId,
+  });
   if (error) throw error;
 }
