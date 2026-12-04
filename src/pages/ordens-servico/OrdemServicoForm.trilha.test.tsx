@@ -139,7 +139,11 @@ describe("OrdemServicoForm — a trilha do fechamento (#1088)", () => {
     expect(atual).toHaveTextContent("Conferir peças e serviços");
     expect(botaoLaranja()).toHaveTextContent("Encerrar e receber");
     await user.click(botaoLaranja());
-    expect(onEncerrar).toHaveBeenCalledTimes(1);
+    // Antes de encerrar, a lista do que falta (#1107); ela é que encerra.
+    expect(onEncerrar).not.toHaveBeenCalled();
+    const lista = screen.getByRole("dialog", { name: "Conferir antes de encerrar" });
+    await user.click(within(lista).getByRole("button", { name: "Salvar e continuar" }));
+    await waitFor(() => expect(onEncerrar).toHaveBeenCalledTimes(1));
   });
 
   it("concluída: passo 2 de 4, o número grande é o a receber, e o botão abre o Faturar", async () => {
