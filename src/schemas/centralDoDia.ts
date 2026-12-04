@@ -9,7 +9,7 @@ import type { ContaPagar } from "@/types/contaPagar";
 import type { ContaReceber } from "@/types/contaReceber";
 import type { MovimentoCaixa } from "@/types/caixa";
 import type { FechamentoCaixa } from "@/types/fechamentoCaixa";
-import type { NotaFiscalArquivo } from "@/types/notaFiscal";
+import type { NotaFiscalArquivo, TipoNotaFiscal } from "@/types/notaFiscal";
 import type { ModuloChave } from "@/types/operador";
 import { nomeDocumento, totalOrdem, type OrdemServico } from "@/types/os";
 
@@ -656,4 +656,97 @@ export function marcadoresDoCarroPronto(
     os: nomeDocumento(ordem),
     loja,
   };
+}
+
+/*
+ * O botão da Central abre o item exato (#856), do mesmo jeito da OS e de
+ * Fornecedores: a Central manda um pedido no `state` da navegação, a tela de
+ * destino lê, abre e limpa (o pedido vale uma vez só). O formato de cada
+ * pedido mora aqui, pra a Central e a tela não combinarem "de boca".
+ *
+ * Se o item não existe mais quando a tela abre (outra pessoa já pagou, a nota
+ * foi excluída), a tela fica na lista normal e mostra um aviso curto: aviso,
+ * nunca tranca.
+ */
+
+/** Contas a receber: abrir a janela de Receber desta conta. */
+export interface PedidoReceberConta {
+  receberContaId: string;
+}
+/** Contas a pagar: abrir a janela de Pagar desta conta. */
+export interface PedidoPagarConta {
+  pagarContaId: string;
+}
+/** Caixa: abrir o Fechamento neste dia ("AAAA-MM-DD", dia de calendário). */
+export interface PedidoFecharCaixa {
+  fecharCaixaDia: string;
+}
+/** Notas fiscais: abrir na aba da nota e destacar a linha dela. */
+export interface PedidoVerNota {
+  verNotaId: string;
+  tipoDaNota: TipoNotaFiscal;
+}
+
+/** O que a tela faz com o pedido: abre o item, ou mostra o aviso. */
+export type DestinoDoPedido<T> = { abrir: T } | { aviso: string };
+
+function campoDeTexto(state: unknown, nome: string): string | null {
+  if (!state || typeof state !== "object") return null;
+  const valor = (state as Record<string, unknown>)[nome];
+  return typeof valor === "string" && valor !== "" ? valor : null;
+}
+
+export function lerPedidoReceberConta(state: unknown): PedidoReceberConta | null {
+  const id = campoDeTexto(state, "receberContaId");
+  return id ? { receberContaId: id } : null;
+}
+
+export function lerPedidoPagarConta(state: unknown): PedidoPagarConta | null {
+  const id = campoDeTexto(state, "pagarContaId");
+  return id ? { pagarContaId: id } : null;
+}
+
+export function lerPedidoFecharCaixa(state: unknown): PedidoFecharCaixa | null {
+  const dia = campoDeTexto(state, "fecharCaixaDia");
+  return dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? { fecharCaixaDia: dia } : null;
+}
+
+export function lerPedidoVerNota(state: unknown): PedidoVerNota | null {
+  const id = campoDeTexto(state, "verNotaId");
+  const tipo = campoDeTexto(state, "tipoDaNota");
+  return id && (tipo === "nfe" || tipo === "nfse") ? { verNotaId: id, tipoDaNota: tipo } : null;
+}
+
+/**
+ * A conta do pedido, na lista que a tela acabou de carregar (nunca a cópia
+ * que a Central tinha: o valor e a situação valem os de agora).
+ */
+export function contaDoPedido<T extends { id: string; status: string }>(
+  contas: T[],
+  id: string,
+  quitada: "recebida" | "paga",
+): DestinoDoPedido<T> {
+  const conta = contas.find((c) => c.id === id);
+  if (!conta) return { aviso: "Não achei essa conta: ela pode ter sido excluída." };
+  if (conta.status !== "pendente") return { aviso: `Essa conta já foi ${quitada}.` };
+  return { abrir: conta };
+}
+
+/** O dia do fechamento pedido: abre se ainda não foi fechado. */
+export function fechamentoDoPedido(
+  fechamentos: Pick<FechamentoCaixa, "data">[],
+  dia: string,
+  hoje: string,
+): DestinoDoPedido<string> {
+  if (dia > hoje) return { aviso: "Não dá pra fechar um dia que ainda não chegou." };
+  if (fechamentos.some((f) => f.data === dia)) {
+    return { aviso: `O caixa de ${diaBrasileiro(dia)} já foi fechado.` };
+  }
+  return { abrir: dia };
+}
+
+/** A nota do pedido, na lista da aba. */
+export function notaDoPedido<T extends { id: string }>(notas: T[], id: string): DestinoDoPedido<T> {
+  const nota = notas.find((n) => n.id === id);
+  return nota ? { abrir: nota } : { aviso: "Não achei essa nota: ela pode ter sido excluída." };
 }
