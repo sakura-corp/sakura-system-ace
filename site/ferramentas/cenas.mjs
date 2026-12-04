@@ -565,16 +565,21 @@ export const CENAS = [
   // ------------------------------------------------------------ funcionários
   { arquivo: "43-funcionarios", modulo: "Funcionários", titulo: "Lista de funcionários",
     rota: "/funcionarios",
-    descricao: "Quem trabalha na loja. Serve pra escolher o vendedor da ordem e o técnico de cada item — inclusive quem não usa o sistema. Todo operador criado nas Configurações ganha uma ficha aqui automaticamente." },
+    descricao: "Quem trabalha na loja, no molde de lista: busca em cima (nome, cargo, login ou telefone), o nome em cima e o cargo embaixo, e editar os dados e inativar no '⋯'. Clicar no nome abre o perfil do funcionário. Serve pra escolher o vendedor da ordem e o técnico de cada item, inclusive quem não usa o sistema; todo operador criado nas Configurações ganha uma ficha aqui automaticamente." },
+  // O perfil (#1099): a Bruna vende as OS pares, então tem comissão no mês.
+  { arquivo: "43b-funcionario-perfil", modulo: "Funcionários", titulo: "Perfil do funcionário",
+    rota: "/funcionarios",
+    passos: [{ seletor: 'ul[aria-label="Funcionários"] li button:has-text("Bruna Tavares")' }],
+    descricao: "Clicar no nome de um funcionário abre o perfil: nome, cargo e contato no cabeçalho, e a comissão como uma conta de 3 linhas (lucro gerado × a % dele = comissão, menos o já pago, igual ao que falta pagar). Cada aviso é uma frase do lado da linha de que fala. Embaixo, as OS que vendeu, os itens que executou e os pagamentos de comissão. \"Pagar comissão\" pede confirmação com o nome e o valor." },
   { arquivo: "44-funcionario-form", modulo: "Funcionários", titulo: "Ficha do funcionário",
-    rota: "/funcionarios", passos: [{ clicar: "+ Novo funcionário" }],
-    descricao: "Ficha de RH completa: documentos, endereço, cargo, admissão, salário e a porcentagem de comissão que alimenta o cálculo de comissões. Dados de saúde ficaram de fora de propósito, por serem informação sensível." },
+    rota: "/funcionarios", passos: [{ clicar: "Novo funcionário" }],
+    descricao: "Ficha de RH completa numa janela, em duas partes (Dados gerais e Família), sem abas: documentos, endereço, cargo, admissão, salário e a porcentagem de comissão que alimenta o cálculo de comissões. Dados de saúde ficaram de fora de propósito, por serem informação sensível." },
   { arquivo: "45-funcionario-familia", modulo: "Funcionários", titulo: "Ficha do funcionário — Família",
-    rota: "/funcionarios", passos: [{ clicar: "+ Novo funcionário" }, { clicar: "Família" }],
-    descricao: "A segunda aba da ficha: filiação, naturalidade, cônjuge e a lista de filhos — o que costuma ser exigido em documento de admissão." },
+    rota: "/funcionarios", passos: [{ clicar: "Novo funcionário" }, { rolar: 2400 }],
+    descricao: "A segunda parte da ficha, logo abaixo dos dados gerais na mesma janela: filiação, naturalidade, cônjuge e a lista de filhos — o que costuma ser exigido em documento de admissão." },
   { arquivo: "46-comissoes", modulo: "Funcionários", titulo: "Comissões",
     rota: "/funcionarios", passos: [{ aba: "Comissões" }],
-    descricao: "Quanto cada um vendeu, quanto de lucro gerou e quanto tem de comissão a receber, separando quem vendeu de quem executou. A tela avisa quando o número merece desconfiança — peça sem custo cadastrado, OS ainda não recebida, funcionário sem porcentagem." },
+    descricao: "Quanto cada um vendeu, quanto de lucro gerou e quanto tem de comissão, separando quem vendeu de quem executou. Quando o número merece desconfiança (peça sem custo, OS ainda não recebida, funcionário sem porcentagem), uma frase curta aparece na linha da pessoa, no lugar das faixas de aviso empilhadas de antes." },
 
   // ---------------------------------------------------------- configurações
   { arquivo: "47-configuracoes", modulo: "Configurações", titulo: "Operadores e lojas",
