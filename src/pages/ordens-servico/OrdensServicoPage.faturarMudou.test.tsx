@@ -95,6 +95,8 @@ async function abrirFaturamentoEConfirmar() {
       /R\$\s*100,00/,
     ),
   );
+  // A forma começa vazia (#1106): quem recebe escolhe.
+  await usuario.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
   await usuario.click(screen.getByRole("button", { name: "Confirmar faturamento" }));
   // A pergunta de antes de faturar é a janela do programa, não mais o confirm() (#1088).
   await usuario.click(await screen.findByRole("button", { name: "Faturar" }));

@@ -356,6 +356,8 @@ describe("OrdemServicoForm — os avisos avisam, e não trancam", () => {
     const quantidade = screen.getByLabelText(/Quantidade de PNEU/);
     await user.clear(quantidade);
     await user.type(quantidade, "4"); // saldo é 2
+    // O aviso aparece ao sair do campo, não enquanto digita (#1106).
+    await user.tab();
 
     // Diz o saldo, quanto está sendo lançado e quanto vai faltar — um
     // "estoque insuficiente" genérico não ajudaria a decidir nada no balcão.

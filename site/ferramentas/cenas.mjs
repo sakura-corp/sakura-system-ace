@@ -121,6 +121,20 @@ export const CENAS = [
     // no mesmo lugar pelo "Voltar"), com uma busca só pra peça e serviço.
     semRolarAPartirDe: 1024,
     descricao: "Escolhe cliente e veículo, quilometragem de entrada e vendedor, e lança os itens por uma busca só: o mesmo campo acha peça e serviço (pelo nome, código, medida, ou passando o leitor de código de barras). A OS abre numa página só dela; o 'Voltar' devolve a lista no mesmo lugar. Peça lançada aqui já dá baixa no estoque sozinha." },
+  { arquivo: "08d-os-km-aviso", modulo: "Ordens de Serviço", titulo: "OS nova: o aviso da quilometragem que falta",
+    rota: "/ordens-servico",
+    passos: [
+      { clicar: "Nova ordem de serviço" },
+      { digitar: "Ricardo", em: 'label:has-text("Cliente") input[role="combobox"]' },
+      { clicar: "Ricardo Menezes" },
+      { digitar: "RTA", em: 'label:has-text("Veículo") input[role="combobox"]' },
+      { clicar: "RTA-4B71 — Volkswagen Gol 1.6" },
+      // Entra no campo da km e sai sem escrever nada: é isso que acende o aviso (#1106).
+      { seletor: 'label:has-text("KM de entrada") input' },
+      { seletor: 'label:has-text("Observação") textarea' },
+    ],
+    semRolarAPartirDe: 1024,
+    descricao: "Com o veículo escolhido, a quilometragem de entrada fica logo abaixo dele. O sistema mostra a última passagem do carro e oferece o botão 'usar a última', que só põe o número se a pessoa clicar (a km de entrada é a do painel de hoje). Se a pessoa sai do campo sem escrever nada, aparece embaixo um aviso amarelo, com ícone: 'Confira: Falta a quilometragem. É ela que vale na garantia.' O aviso só aparece ao sair do campo, nunca enquanto se digita, e não impede de salvar." },
   { arquivo: "08b-os-itens", modulo: "Ordens de Serviço", titulo: "Itens da OS: busca única e tabela",
     rota: "/ordens-servico",
     passos: [
@@ -143,6 +157,9 @@ export const CENAS = [
   { arquivo: "09-os-faturamento", modulo: "Ordens de Serviço", titulo: "Faturamento da ordem",
     rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
     descricao: "Fecha a conta com o cliente. Dá pra dividir o pagamento em mais de uma forma (metade Pix, metade cartão), parcelar só a parte do cartão com os juros configurados, e escolher entre receber na hora — que lança a entrada no caixa — ou deixar como conta a receber." },
+  { arquivo: "09b-os-faturar-sugestao", modulo: "Ordens de Serviço", titulo: "Faturar: a forma de pagamento começa vazia",
+    rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
+    descricao: "A janela de faturar não escolhe a forma de pagamento por conta própria: o campo começa em 'Escolha a forma', pra um recebimento em dinheiro não entrar no caixa como Pix sem ninguém ver. Se o cliente já pagou antes, aparece embaixo do campo 'Da última vez pagou com ...' e um botão pra usar essa forma num clique. Sem escolher a forma, o botão de confirmar avisa o que falta." },
   { arquivo: "10-os-fechamento", modulo: "Ordens de Serviço", titulo: "Fechar a OS: receber (passo 2 de 4)",
     // O "Fechamento" do "Mais ações" abre a OS no passo em que ela parou (#1088).
     // Desde a #1091 a lista é o molde de lista: cada OS é um <li>.
@@ -176,7 +193,9 @@ export const CENAS = [
     descricao: "O fim claro: os 4 passos com ✓ e o resumo do que foi feito (faturado, notas emitidas, cliente avisado e quando), com o DANFE e a garantia à mão. O botão laranja é o 'Pronto', que volta pra lista." },
   { arquivo: "10i-os-faturar-confirmar", modulo: "Ordens de Serviço", titulo: "Faturar: a pergunta antes de lançar",
     rota: "/ordens-servico",
-    passos: [{ clicar: "Faturar" }, { clicar: "Confirmar faturamento" }],
+    // A forma começa vazia (#1106): sem escolher, o botão não abre a pergunta. O cliente
+    // desta OS já pagou em Dinheiro, então "Usar Dinheiro" escolhe a forma num clique.
+    passos: [{ clicar: "Faturar" }, { clicar: "Usar Dinheiro" }, { clicar: "Confirmar faturamento" }],
     descricao: "Faturar não tem volta (depois não se acrescenta peça nem serviço), então o programa pergunta antes, numa janela dele e não mais na caixinha cinza do Windows: diz a OS e o valor, explica o que muda, e o foco começa no 'Cancelar', pra um Enter no automático não faturar." },
 
   // A recusa da SEFAZ por causa do CNPJ do cliente (#1112). O banco de mentira
