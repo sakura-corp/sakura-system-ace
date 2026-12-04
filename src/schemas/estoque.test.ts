@@ -2937,13 +2937,15 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     expect(linha.explicacao.frase.replace(/ /g, " ")).toContain("Arredondei de 6,2 pra 6,5: vem em caixa com 0,5.");
   });
 
-  it("fração sem cauda: falta 1,1 com múltiplo 0,1 dá 1,1 (1,1 / 0,1 é 11,000000000000002 no computador)", () => {
-    const [linha] = sugestao({ ...falta(1.1, { unidade: "L" }), ajustes: { p1: { multiplo: 0.1 } } });
-    expect(linha.quantidadeSugerida).toBe(1.1);
+  it("fração sem cauda: falta 2,1 com múltiplo 0,3 dá 2,1 (2,1 / 0,3 é 7,000000000000001 no computador)", () => {
+    const [linha] = sugestao({ ...falta(2.1, { unidade: "L" }), ajustes: { p1: { multiplo: 0.3 } } });
+    expect(linha.quantidadeSugerida).toBe(2.1);
     expect(linha.explicacao.ajuste).toBeNull();
-    // e 0,7 com múltiplo 0,1 (0,7 / 0,1 = 6,999999999999999) dá 0,7, não 0,6
-    const [outra] = sugestao({ ...falta(0.7, { unidade: "L" }), ajustes: { p1: { multiplo: 0.1 } } });
-    expect(outra.quantidadeSugerida).toBe(0.7);
+  });
+
+  it("fração sem cauda no teto: máximo 0,7 com múltiplo 0,1 dá 0,7, não 0,6 (0,7 / 0,1 é 6,999999999999999)", () => {
+    const [linha] = sugestao({ ...falta(2, { unidade: "L" }), ajustes: { p1: { multiplo: 0.1, maximo: 0.7 } } });
+    expect(linha.quantidadeSugerida).toBe(0.7);
   });
 
   it("sem embalagem, a compra continua em número inteiro (6,2 → 7, como antes)", () => {
