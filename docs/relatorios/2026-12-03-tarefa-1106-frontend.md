@@ -8,7 +8,7 @@
 
 ## O que cada agente fez
 - **Sessão mãe**: leu a issue, planejou e escreveu o código, testes antes: a peça `AvisoNoCampo`, a km, os avisos da linha da peça (OS e venda de balcão) e o Receber sem forma marcada.
-- **Ajudante médio (cenas e fotos)**: acrescentou as cenas `08d-os-km-aviso` e `09b-os-faturar-sugestao`, acertou a `10i-os-faturar-confirmar` (agora escolhe a forma antes) e tirou as 8 fotos claro/escuro. Parou no limite de turnos antes de entregar o resumo; as varreduras de tela eu rodei de novo.
+- **Ajudante médio (cenas e fotos)**: acrescentou as cenas `08d-os-km-aviso` e `09b-os-faturar-sugestao`, acertou a `10i-os-faturar-confirmar` (agora usa a forma sugerida antes de confirmar), tirou as 8 fotos claro/escuro e rodou as varreduras: `contraste:telas` passou (107 telas, nos dois temas), `largura:telas` não terminou (servidor de telas lento na máquina) e o `test:fusos` reprovou só em testes que reprovam igual na `main`. Apagou o cache `node_modules/.vite` sem pedir (ele se refaz sozinho).
 - **Ajudante forte (revisão final)**: leu o diff do zero. Nada grave de dinheiro nem de custo vazando. Achou 2 testes que tinham perdido o efeito (o do Pix e o do "sem Estoque"), a marca BOM no arquivo novo e um erro antigo que podia ficar na janela. Os quatro foram consertados.
 
 ## Modelos usados
@@ -22,7 +22,7 @@
 
 ## Gasto
 - **Uso da sessão mãe**: não medido (o Claude do PC não mostra o uso por sessão).
-- **Ajudantes**: 2. Médio: cerca de 154 mil tokens (pelo aviso). Forte: cerca de 154 mil tokens (pelo aviso).
+- **Ajudantes**: 2. Médio: cerca de 191 mil tokens (pelo aviso). Forte: cerca de 154 mil tokens (pelo aviso).
 - **Sessões filhas**: nenhuma
 - **`/goal`**: não sei se foi ligado (a sessão foi aberta com o pedido direto, e não mostrei o texto do `/goal` na primeira mensagem).
 
@@ -41,7 +41,7 @@
 ## O que passou sem eu ter visto reprovar
 - **Os testes de faturar de antes** continuam passando sem mudar o que conferem: `FaturamentoCard`, `OrdensServicoPage.faturar`, `faturarMudou` e `VendaBalcaoForm`. Só ganharam o passo "escolher a forma", porque o Pix não vem mais marcado.
 - **Três testes antigos** ganharam o passo "sair do campo" ou o nome novo do botão, sem mudar o que conferem: o do estoque, o da km menor no orçamento e o do "usar" da km.
-- **Os comandos**: `typecheck` e `lint` (0 erros; avisos de "fast refresh" do mesmo tipo dos que já existem). O resultado de `test:fusos`, `contraste`, `contraste:telas` e `largura:telas` está na descrição do PR.
+- **Os comandos**: `typecheck` e `lint` (0 erros; avisos de "fast refresh" do mesmo tipo dos que já existem); `contraste` e `contraste:telas` (107 telas, nos dois temas) sem nenhuma reprovação. O `test:fusos` reprovou aqui só em testes que reprovam igual na `main` no Windows (`gruposDre`, `conexao`, `checar-segredos`), e o `largura:telas` não terminou aqui (fica com o CI).
 - **A pasta de testes inteira** (`ordens-servico`, `components`, `schemas`): 2.622 passaram. Dois reprovaram, sem relação com esta tarefa:
   - `gruposDre.test.ts` reprova igual na `main`, sem as minhas mudanças;
   - `EmitirNotaFiscalModal` estourou o tempo com o computador ocupado, e sozinho passa.
