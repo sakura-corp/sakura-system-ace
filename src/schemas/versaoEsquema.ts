@@ -120,3 +120,13 @@ export function situacaoDoEsquema(
 
   return { estado: "banco_atrasado", versaoBanco, versaoApp, faltando };
 }
+
+/**
+ * O banco está ATRÁS do que este programa espera? Vale pro atraso de verdade e
+ * pra espera dos computadores (#757): nos dois falta migration, então um
+ * objeto que falta é o banco, não defeito do programa (#1000). Versão
+ * desconhecida responde não: é aviso, nunca tranca.
+ */
+export function bancoEstaAtrasDoPrograma(situacao: SituacaoEsquema): boolean {
+  return situacao.versaoBanco !== null && situacao.versaoBanco < situacao.versaoApp;
+}

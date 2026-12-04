@@ -43,7 +43,15 @@ export function OperadorForm({
     formState: { errors, isSubmitting },
   } = useForm<OperadorFormValues>({
     resolver: zodResolver(criarOperadorFormSchema(editando)),
-    defaultValues: paraValoresFormulario(operadorExistente, lojaIdsExistente),
+    // Empresa com uma loja só não mostra a lista de lojas: um operador que ficou
+    // sem loja (#1244) volta a ter a única que existe, em vez de travar o salvar
+    // com um aviso sobre uma lista que não aparece.
+    defaultValues: paraValoresFormulario(
+      operadorExistente,
+      lojaIdsExistente?.length || lojasDisponiveis.length !== 1
+        ? lojaIdsExistente
+        : [lojasDisponiveis[0].id],
+    ),
   });
 
   const admin = watch("admin");
@@ -171,7 +179,14 @@ export function OperadorForm({
               </label>
             ))}
           </div>
+          {errors.lojaIds && (
+            <span className="mt-2 block text-rotulo text-perigo">{errors.lojaIds.message}</span>
+          )}
         </section>
+      )}
+
+      {lojasDisponiveis.length <= 1 && errors.lojaIds && (
+        <AvisoDeErro>{errors.lojaIds.message}</AvisoDeErro>
       )}
 
       <div className="flex justify-end gap-3">

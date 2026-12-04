@@ -24,6 +24,7 @@ import type { Deposito } from "@/types/deposito";
 import type { MovimentoEstoque } from "@/types/estoque";
 import type { Peca } from "@/types/peca";
 import { JuntarPecasModal } from "./JuntarPecasModal";
+import { ultimaVendaPorPeca } from "@/schemas/estoque";
 import { ComprarSection } from "./ComprarSection";
 import { ContagemSection } from "./ContagemSection";
 import { MovimentacoesSection } from "./MovimentacoesSection";
@@ -43,7 +44,7 @@ type Vista =
   | { tipo: "produtos"; editar?: Peca }
   | { tipo: "movimentacoes" }
   | { tipo: "contagem" }
-  | { tipo: "comprar" }
+  | { tipo: "comprar"; aba?: "sugestao" | "parado" }
   | { tipo: "relatorios" }
   | { tipo: "peca"; pecaId: string };
 
@@ -153,7 +154,7 @@ export function EstoquePage() {
   }, [lojaAtual?.id]);
 
   // Carga da loja nova com erro: nada da loja anterior na tela, só o erro.
-  const pecasNaTela = dadosSaoDaLoja ? pecas : [];
+  const pecasNaTela = useMemo(() => (dadosSaoDaLoja ? pecas : []), [dadosSaoDaLoja, pecas]);
   // A carga que falhou (sem internet) busca de novo sozinha quando a internet
   // volta; a que está funcionando não recarrega (#1017). Só com a tela SEM
   // peça: a recarga troca tudo por "Carregando..." e levaria junto o produto
@@ -166,6 +167,9 @@ export function EstoquePage() {
   const saldos = calcularSaldoPorPeca(movimentosNaTela);
   const saldosPorDeposito = calcularSaldoPorPecaEDeposito(movimentosNaTela);
   const ultimaSaida = useMemo(() => ultimaSaidaPorPeca(movimentosNaTela), [movimentosNaTela]);
+  // Pro "Dinheiro parado" do Comprar (#1109): o custo de cada peça e o dia da última venda.
+  const custos = useMemo(() => new Map(pecasNaTela.map((p) => [p.id, p.preco_custo ?? null] as const)), [pecasNaTela]);
+  const ultimaVenda = useMemo(() => ultimaVendaPorPeca(movimentosNaTela), [movimentosNaTela]);
   const abrirPeca = (peca: Peca) => setVista({ tipo: "peca", pecaId: peca.id });
   const voltarALista = () => setVista({ tipo: "produtos" });
   const pecaDoPerfil = vista.tipo === "peca" ? pecasNaTela.find((p) => p.id === vista.pecaId) : undefined;
@@ -267,12 +271,22 @@ export function EstoquePage() {
           onRecarregar={carregar}
         />
       ) : vista.tipo === "comprar" && podeComprar ? (
-        <ComprarSection lojaId={lojaAtual.id} operadorId={operador?.id ?? null} />
+        <ComprarSection
+          lojaId={lojaAtual.id}
+          operadorId={operador?.id ?? null}
+          // Só com a carga da página inteira e sem erro: sem ela, o Comprar diz
+          // que não sabe, em vez de mostrar toda peça "parada" e "sem custo".
+          custos={dadosSaoDaLoja && !erro ? custos : undefined}
+          ultimaSaida={dadosSaoDaLoja && !erro ? ultimaVenda : undefined}
+          abaInicial={vista.aba ?? "sugestao"}
+          onAbrirPeca={(pecaId) => setVista({ tipo: "peca", pecaId })}
+        />
       ) : vista.tipo === "relatorios" ? (
         <RelatoriosEstoqueSection
           pecas={pecasNaTela}
           movimentos={movimentosNaTela}
           saldos={saldos}
+          onVerDinheiroParado={podeComprar ? () => setVista({ tipo: "comprar", aba: "parado" }) : undefined}
         />
       ) : (
         <ProdutosSection

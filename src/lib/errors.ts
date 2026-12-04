@@ -3,6 +3,7 @@ import {
   MENSAGEM_PERCENTUAL_PECAS,
   MENSAGEM_PERCENTUAL_TRIBUTOS_SIMPLES,
 } from "@/schemas/percentualTributosSimples";
+import { bancoEstaAtrasDoPrograma, type SituacaoEsquema } from "@/schemas/versaoEsquema";
 
 /**
  * A frase em português de cada trava do banco (migrations 0058 a 0060).
@@ -148,113 +149,63 @@ export const MENSAGEM_TRAVAMENTO_MUTUO =
   "Outro computador estava mexendo nas mesmas informações ao mesmo tempo, e este pedido não foi gravado. Atualize a tela e tente de novo.";
 
 /**
- * O programa pediu uma coluna ou view que o banco desta empresa ainda não tem: a
- * versão nova chegou antes da migration (a ordem certa é o banco primeiro,
- * mas migration com `versao-minima-do-programa` faz o contrário de
- * propósito — ex.: criar orçamento antes da 0065). Sem isto, a tela mostrava
- * o inglês técnico do PostgREST.
+ * O programa pediu uma coluna, tabela, view, ligação ou função que o banco
+ * desta empresa ainda não tem: a versão nova chegou antes da migration (a ordem
+ * certa é o banco primeiro, mas migration com `versao-minima-do-programa` faz o
+ * contrário de propósito — ex.: criar orçamento antes da 0065). Sem isto, a
+ * tela mostrava o inglês técnico do PostgREST.
  */
 export const MENSAGEM_BANCO_DESATUALIZADO =
   "O banco desta empresa ainda não foi atualizado pra esta versão do programa, então isto ainda não funciona. Avise quem cuida do sistema.";
 
 /**
- * Colunas e views novas do banco (da 0065 em diante). Só elas viram o aviso de
- * banco desatualizado: uma coluna ou tabela qualquer que falta é erro de
- * programação (nome errado), e mandar "atualizar o banco" ali só esconderia o
- * defeito.
- *
- * Migration nova que acrescenta coluna ou cria view entra aqui: o teste em
- * `errors.test.ts` lê `supabase/migrations/` e reprova se faltar.
+ * A situação do banco que o programa leu ao abrir (`useSituacaoDoEsquema`
+ * guarda aqui), pra `mensagemDeErro()` saber se o banco está atrás do programa
+ * sem perguntar de novo a cada erro (#1000). Começa desconhecida: antes do
+ * login, ou se a leitura falhou, nada vira o aviso.
  */
-export const OBJETOS_NOVOS_DO_BANCO = [
-  // 0065 (orçamento): colunas de ordens_servico.
-  "numero_orcamento",
-  "validade",
-  "aprovado_por",
-  "aprovado_em",
-  "motivo_recusa",
-  "recusado_em",
-  "orcado_em",
-  // 0066 (peça avulsa): coluna de ordens_servico_itens.
-  "custo_unitario",
-  // 0068 (clientes por janela): views.
-  "clientes_janela",
-  "veiculos_janela",
-  // 0073 (peças por janela): views.
-  "pecas_janela",
-  "estoque_saldos",
-  // 0075 (OS por janela): views.
-  "ordens_servico_caixa",
-  "ordens_servico_comissoes",
-  "ordens_servico_garantias",
-  "ordens_servico_notas",
-  "ordens_servico_clientes",
-  // 0078 (percentual dos tributos do Simples): coluna de configuracoes_fiscais_loja.
-  "percentual_tributos_simples",
-  // 0081 (Pix da loja): tabela.
-  "configuracoes_pix",
-  // 0082 (link de avaliação, #459): tabela nova. Sobe antes do programa, mas
-  // se alguém publicar sem rodar, a tela de Configurações cai aqui.
-  "configuracoes_avaliacao",
-  // 0083 (importação por planilha, #457): a tabela dos lotes e a marca do lote
-  // em clientes e veiculos.
-  "importacao_lotes",
-  "importacao_lote_id",
-  // 0084 (retorno do cliente, #381): colunas de servicos e de clientes.
-  "intervalo_dias",
-  "intervalo_km",
-  "nao_avisar",
-  // 0085 (contato da contabilidade, #383): tabela nova. Sobe antes do
-  // programa, mas se alguém publicar sem rodar, a tela cai aqui.
-  "configuracoes_contabilidade",
-  // 0088 (grupo do DRE, #386): coluna de categorias_caixa.
-  "grupo",
-  // 0089 (taxas da maquininha, #387): tabelas.
-  "configuracoes_taxas_maquininha",
-  "caixa_taxas_cartao",
-  "caixa_cartao_a_receber",
-  // 0090 (tributos aproximados, #1040): colunas de configuracoes_fiscais_loja.
-  "percentual_tributos_pecas",
-  "percentual_estimativa_icms_st",
-  "competencia_tributos_confirmada",
-  // 0091 (reabrir orçamento, #1181): coluna de ordens_servico_trocas.
-  "tipo",
-  // 0092 (corrigir OS faturada, #1182): coluna de contas_receber e do histórico.
-  "origem",
-  "total_antes",
-  "total_depois",
-  "acerto",
-  "caixa_movimento_id",
-  "conta_receber_id",
-  "chave",
-  // 0093 (origem do cliente, #1021): colunas de clientes e de ordens_servico
-  // (o "origem" já está na lista, pela 0092). Sobe antes do programa; se
-  // alguém publicar sem rodar, salvar cliente, OS, orçamento ou venda cai aqui.
-  "origem_detalhe",
-  // 0094 (atendimento e garantia dos serviços, #1033): tabela nova.
-  "configuracoes_atendimento",
-  // 0095 (o fornecedor da conta a pagar, #1229): coluna de contas_pagar. Se
-  // alguém publicar sem rodar, salvar conta a pagar ou importar nota cai aqui.
-  "fornecedor_id",
-] as const;
+let situacaoGuardada: SituacaoEsquema | null = null;
+
+export function guardarSituacaoDoEsquema(situacao: SituacaoEsquema): void {
+  situacaoGuardada = situacao;
+}
 
 /**
- * O nome da coluna, tabela ou view que falta, do jeito do PostgREST ou do
- * Postgres; null se não é esse erro.
+ * Os erros de "objeto que falta", pelo código (#1000): ligação (embed) que o
+ * PostgREST não acha (PGRST200), função (PGRST202), coluna (PGRST204), tabela
+ * ou view (PGRST205); e, do Postgres, coluna (42703), tabela ou view (42P01) e
+ * função (42883).
  */
-function objetoQueFalta(mensagem: string): string | null {
-  const colunaDoPostgrest = /Could not find the '([^']+)' column/.exec(mensagem);
-  if (colunaDoPostgrest) return colunaDoPostgrest[1];
-  // "column ordens_servico.validade does not exist" ou
-  // 'column "validade" of relation "ordens_servico" does not exist'
-  const colunaDoPostgres = /column "?(?:[\w]+\.)?([\w]+)"?(?: of relation "[^"]+")? does not exist/.exec(mensagem);
-  if (colunaDoPostgres) return colunaDoPostgres[1];
-  // "Could not find the table 'public.clientes_janela' in the schema cache"
-  const tabelaDoPostgrest = /Could not find the table '(?:[\w]+\.)?([\w]+)'/.exec(mensagem);
-  if (tabelaDoPostgrest) return tabelaDoPostgrest[1];
-  // 'relation "clientes_janela" does not exist' (ou "public.clientes_janela")
-  const tabelaDoPostgres = /relation "(?:[\w]+\.)?([\w]+)" does not exist/.exec(mensagem);
-  return tabelaDoPostgres ? tabelaDoPostgres[1] : null;
+const CODIGOS_DE_OBJETO_QUE_FALTA = new Set(["PGRST200", "PGRST202", "PGRST204", "PGRST205", "42703", "42P01", "42883"]);
+
+/**
+ * As mesmas frases, pra quando quem chamou relançou só a mensagem
+ * (`new Error(error.message)`) e o código se perdeu.
+ */
+const FRASES_DE_OBJETO_QUE_FALTA = [
+  /Could not find a relationship between /,
+  /Could not find the function /,
+  /Could not find the '[^']+' column/,
+  /Could not find the table '/,
+  /\bcolumn "?[\w.]+"?(?: of relation "[^"]+")? does not exist/,
+  // Sem o "for relation" de `constraint "x" for relation "y" does not exist`.
+  /(?<!for )\brelation "[^"]+" does not exist/,
+  /\bfunction [\w."]+\(.*\) does not exist/,
+];
+
+function ehObjetoQueFalta(codigo: unknown, mensagem: string): boolean {
+  if (typeof codigo === "string" && CODIGOS_DE_OBJETO_QUE_FALTA.has(codigo)) return true;
+  return FRASES_DE_OBJETO_QUE_FALTA.some((frase) => frase.test(mensagem));
+}
+
+/**
+ * O aviso só sai com o banco ATRÁS do programa (faltando migration, de
+ * propósito ou não). Banco em dia, à frente ou de versão desconhecida: a
+ * mensagem original, porque aí o objeto que falta é defeito do programa, e
+ * mandar "atualizar o banco" só esconderia o defeito. É aviso, nunca tranca.
+ */
+function bancoAtrasDoPrograma(): boolean {
+  return situacaoGuardada !== null && bancoEstaAtrasDoPrograma(situacaoGuardada);
 }
 
 /**
@@ -322,13 +273,10 @@ function quedaDeRede(erro: unknown, profundidade: number): boolean {
   return typeof e.message === "string" && FRASE_DE_QUEDA.test(e.message.trim());
 }
 
-function traduzir(mensagem: string): string {
+function traduzir(mensagem: string, codigo?: unknown): string {
   if (/violates row-level security policy/.test(mensagem)) return MENSAGEM_SEM_PERMISSAO;
   if (/\bdeadlock detected\b/.test(mensagem)) return MENSAGEM_TRAVAMENTO_MUTUO;
-  const objeto = objetoQueFalta(mensagem);
-  if (objeto && (OBJETOS_NOVOS_DO_BANCO as readonly string[]).includes(objeto)) {
-    return MENSAGEM_BANCO_DESATUALIZADO;
-  }
+  if (bancoAtrasDoPrograma() && ehObjetoQueFalta(codigo, mensagem)) return MENSAGEM_BANCO_DESATUALIZADO;
   return traduzirTrava(mensagem) ?? mensagem;
 }
 
@@ -340,8 +288,8 @@ export function mensagemDeErro(erro: unknown): string {
     return MENSAGEM_TRAVAMENTO_MUTUO;
   }
   if (erro && typeof erro === "object" && "message" in erro) {
-    const mensagem = (erro as { message?: unknown }).message;
-    if (typeof mensagem === "string" && mensagem.length > 0) return traduzir(mensagem);
+    const { message: mensagem, code: codigo } = erro as { message?: unknown; code?: unknown };
+    if (typeof mensagem === "string" && mensagem.length > 0) return traduzir(mensagem, codigo);
   }
   if (erro instanceof Error) return traduzir(erro.message);
   return "Erro desconhecido ao salvar. Se continuar, mande um print desta mensagem pra quem cuida do sistema.";

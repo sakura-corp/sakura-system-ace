@@ -2,7 +2,8 @@ import { arredondarCentavo, formatarMoeda, repartirEmCentavos } from "./dinheiro
 import { z } from "zod";
 import type { PagamentoOrdem } from "@/lib/ordensServico";
 import type { JurosParcela } from "@/types/configuracao";
-import type { ItemOS } from "@/types/os";
+import { ehConsumidor } from "@/types/cliente";
+import { FORMA_PAGAMENTO_LABEL, type ItemOS, type OrdemServico } from "@/types/os";
 import type { Peca } from "@/types/peca";
 
 const linhaPagamentoSchema = z.object({
@@ -13,14 +14,25 @@ const linhaPagamentoSchema = z.object({
   parcelas: z.string(),
 });
 
-export const faturamentoFormSchema = z.object({
-  recebidoAgora: z.boolean(),
-  previsaoRecebimento: z.string(),
-  dividirPagamento: z.boolean(),
-  formaPagamento: z.string(),
-  parcelas: z.string(),
-  linhasPagamento: z.array(linhaPagamentoSchema),
-});
+export const MENSAGEM_ESCOLHA_A_FORMA = "Escolha a forma de pagamento.";
+
+export const faturamentoFormSchema = z
+  .object({
+    recebidoAgora: z.boolean(),
+    previsaoRecebimento: z.string(),
+    dividirPagamento: z.boolean(),
+    formaPagamento: z.string(),
+    parcelas: z.string(),
+    linhasPagamento: z.array(linhaPagamentoSchema),
+  })
+  // A forma começa vazia (#1106): quem recebe escolhe. Só o pagamento dividido
+  // e recebido agora dispensa a forma única, porque cada linha tem a sua.
+  .superRefine((valores, ctx) => {
+    const usaFormaUnica = !(valores.recebidoAgora && valores.dividirPagamento);
+    if (usaFormaUnica && valores.formaPagamento.trim() === "") {
+      ctx.addIssue({ code: "custom", path: ["formaPagamento"], message: MENSAGEM_ESCOLHA_A_FORMA });
+    }
+  });
 
 export type FaturamentoFormValues = z.infer<typeof faturamentoFormSchema>;
 export type LinhaPagamentoValues = FaturamentoFormValues["linhasPagamento"][number];
@@ -37,13 +49,57 @@ export function faturamentoFormVazio(total: number): FaturamentoFormValues {
     recebidoAgora: true,
     previsaoRecebimento: hojeIso(),
     dividirPagamento: false,
-    formaPagamento: "pix",
+    // Sem forma marcada (#1106): com "Pix" já escolhido, quem recebia em
+    // dinheiro confirmava sem olhar e o caixa do dia saía errado. A última
+    // forma do cliente aparece como sugestão (`ultimaFormaDoCliente`).
+    formaPagamento: "",
     parcelas: "1",
     linhasPagamento: [
       { formaPagamento: "pix", valor: String(total), parcelas: "1" },
       { formaPagamento: "cartao_credito", valor: "0", parcelas: "1" },
     ],
   };
+}
+
+export type OrdemParaFormaSugerida = Pick<
+  OrdemServico,
+  "cliente_id" | "status" | "forma_pagamento" | "data_abertura" | "data_fechamento"
+>;
+
+const CHAVE_DO_ROTULO = new Map(
+  Object.entries(FORMA_PAGAMENTO_LABEL).map(([chave, rotulo]) => [rotulo, chave]),
+);
+
+/** A chave da forma ("pix") a partir do que a OS guardou: o rótulo ("Pix") ou, nas antigas, a chave. */
+function chaveDaFormaGravada(gravada: string): string | null {
+  const texto = gravada.trim();
+  if (Object.hasOwn(FORMA_PAGAMENTO_LABEL, texto)) return texto;
+  return CHAVE_DO_ROTULO.get(texto) ?? null;
+}
+
+/**
+ * A forma com que o cliente pagou da última vez (#1106), pra sugerir no
+ * Receber. A OS grava o resumo legível ("Pix", "Pix + Dinheiro"): pagamento
+ * dividido não vira sugestão, porque não dá pra dizer qual das formas. O
+ * Consumidor é gente diferente a cada venda: nunca tem sugestão.
+ */
+export function ultimaFormaDoCliente(
+  ordens: readonly OrdemParaFormaSugerida[],
+  clienteId: string | null | undefined,
+): string | null {
+  if (!clienteId || ehConsumidor(clienteId)) return null;
+  let ultima: OrdemParaFormaSugerida | null = null;
+  let quandoUltima = "";
+  for (const ordem of ordens) {
+    if (ordem.cliente_id !== clienteId || !ordem.forma_pagamento) continue;
+    if (ordem.status === "orcamento" || ordem.status === "recusado") continue;
+    const quando = ordem.data_fechamento ?? ordem.data_abertura;
+    if (ultima === null || quando > quandoUltima) {
+      ultima = ordem;
+      quandoUltima = quando;
+    }
+  }
+  return ultima?.forma_pagamento ? chaveDaFormaGravada(ultima.forma_pagamento) : null;
 }
 
 // --- Cálculo de juros/parcelas — funções puras, sem depender do React,

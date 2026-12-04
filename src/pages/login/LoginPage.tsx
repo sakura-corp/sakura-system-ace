@@ -41,10 +41,10 @@ export function LoginPage({ onConfigurarConexao }: LoginPageProps) {
       <div className="sakura-vidro w-full max-w-[26rem] p-8">
         <Logo className="mb-6" />
 
-        <h1 className="text-center font-titulo text-botao-grande font-semibold text-texto">
-          Bem-vindo de volta
+        {/* Uma frase só (#1100; #1079, item 8): a logo já diz onde a pessoa está. */}
+        <h1 className="mb-6 text-center font-titulo text-botao-grande font-semibold text-texto">
+          Entre com seu usuário e senha
         </h1>
-        <p className="mb-6 text-center text-corpo text-texto-2">Entre com seu usuário para continuar</p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {erro && (
