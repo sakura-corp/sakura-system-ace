@@ -30,7 +30,10 @@ import {
   contarCadastroAArrumar,
   montarDinheiroParado,
   ultimaVendaPorPeca,
+  regrasDaLoja,
+  REGRAS_PADRAO_DA_LOJA,
 } from "./estoque";
+import type { AjusteDaReposicao, RegrasDaLoja } from "./estoque";
 
 describe("lerSaldo", () => {
   it("trata saldo negativo como erro de lançamento, não como pouco estoque", () => {
@@ -259,6 +262,10 @@ function sugestao(dados: {
   pedidosParaPrazo?: PedidoParaPrazo[];
   entradasDePedido?: MovimentoParaConsumo[];
   hoje?: string;
+  /** Os ajustes da #1111: ausentes = a conta de antes, com os padrões. */
+  regras?: RegrasDaLoja;
+  ajustes?: Record<string, Partial<AjusteDaReposicao>>;
+  fornecedores?: Record<string, { prazo_entrega_dias?: number | null; pedido_minimo?: number | null }>;
 }) {
   return montarSugestaoCompra({
     pecas: dados.pecas,
@@ -269,6 +276,27 @@ function sugestao(dados: {
     pedidosParaPrazo: dados.pedidosParaPrazo ?? [],
     entradasDePedido: dados.entradasDePedido ?? [],
     hoje: dados.hoje ?? HOJE,
+    ...(dados.regras ? { regras: dados.regras } : {}),
+    ...(dados.ajustes
+      ? {
+          ajustes: new Map(
+            Object.entries(dados.ajustes).map(([id, a]) => [
+              id,
+              { multiplo: null, nao_repor: false, maximo: null, minimo: null, ...a },
+            ]),
+          ),
+        }
+      : {}),
+    ...(dados.fornecedores
+      ? {
+          fornecedores: new Map(
+            Object.entries(dados.fornecedores).map(([id, f]) => [
+              id,
+              { prazo_entrega_dias: null, pedido_minimo: null, ...f },
+            ]),
+          ),
+        }
+      : {}),
   });
 }
 
@@ -2530,5 +2558,78 @@ describe("margemEmTexto — a margem da aba Preços, com 1 casa (#1110)", () => 
   it("negativa por 1 centavo nunca mostra \"-0,0%\"", () => {
     // Venda 100,00 e custo 100,01: margem −0,0001.
     expect(margemEmTexto(-0.0001)).toBe("-0,1%");
+  });
+});
+
+// --- Os ajustes por loja e por peça × loja (#1111, "Estoquista 6") ---------
+
+describe("regrasDaLoja — os números da loja, com o padrão onde ela não mexeu (#1111)", () => {
+  it("o padrão são os números decididos em 17/11", () => {
+    expect(REGRAS_PADRAO_DA_LOJA).toEqual({
+      prazoPadraoEmDias: 7,
+      diasDeCobertura: 15,
+      folgaPorLetra: { A: 5, B: 3, C: 0 },
+      semanasDoRitmo: 12,
+      diasSemSaida: 90,
+      diasDeSobra: 180,
+      altaMinimaEmPorcento: 10,
+    });
+  });
+
+  it("sem configuração (null, undefined ou tudo vazio), vale o padrão", () => {
+    const vazia = {
+      prazo_padrao_dias: null,
+      dias_entre_compras: null,
+      folga_a: null,
+      folga_b: null,
+      folga_c: null,
+      semanas_historico: null,
+      dias_parado: null,
+      meses_sobrando: null,
+      alta_preco_percentual: null,
+    };
+    expect(regrasDaLoja(null)).toEqual(REGRAS_PADRAO_DA_LOJA);
+    expect(regrasDaLoja(undefined)).toEqual(REGRAS_PADRAO_DA_LOJA);
+    expect(regrasDaLoja(vazia)).toEqual(REGRAS_PADRAO_DA_LOJA);
+  });
+
+  it("o que a loja preencheu vale no lugar do padrão (meses de sobra viram dias × 30); o resto fica no padrão", () => {
+    expect(
+      regrasDaLoja({
+        prazo_padrao_dias: 3,
+        dias_entre_compras: 30,
+        folga_a: 8,
+        folga_b: null,
+        folga_c: 1,
+        semanas_historico: 8,
+        dias_parado: 60,
+        meses_sobrando: 4,
+        alta_preco_percentual: 15,
+      }),
+    ).toEqual({
+      prazoPadraoEmDias: 3,
+      diasDeCobertura: 30,
+      folgaPorLetra: { A: 8, B: 3, C: 1 },
+      semanasDoRitmo: 8,
+      diasSemSaida: 60,
+      diasDeSobra: 120,
+      altaMinimaEmPorcento: 15,
+    });
+  });
+
+  it("zero é número de verdade (prazo 0, folga 0), diferente de vazio", () => {
+    const regras = regrasDaLoja({
+      prazo_padrao_dias: 0,
+      dias_entre_compras: null,
+      folga_a: 0,
+      folga_b: null,
+      folga_c: null,
+      semanas_historico: null,
+      dias_parado: null,
+      meses_sobrando: null,
+      alta_preco_percentual: null,
+    });
+    expect(regras.prazoPadraoEmDias).toBe(0);
+    expect(regras.folgaPorLetra.A).toBe(0);
   });
 });
