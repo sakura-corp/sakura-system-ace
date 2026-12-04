@@ -19,6 +19,7 @@ import { BarraDoEstoque } from "./BarraDoEstoque";
 import { lerBarraDoEstoque } from "./contaDaBarra";
 import { LinhaDoMovimento } from "./MovimentacoesSection";
 import { MOTIVO_DO_MOVIMENTO } from "./filtroDeMovimentos";
+import { ReposicaoDaPeca } from "./ReposicaoDaPeca";
 
 /**
  * O perfil da peça (#1093, molde de perfil da #1134): o que a pessoa vê ao
@@ -50,6 +51,7 @@ export function PerfilDaPeca({
   onEditar,
   onComprar,
   onRecarregar,
+  lojaId,
 }: {
   peca: Peca;
   saldo: number;
@@ -62,6 +64,12 @@ export function PerfilDaPeca({
   /** Leva à Sugestão de compra. Sem ele (sem acesso a Fornecedores), não aparece. */
   onComprar?: () => void;
   onRecarregar: () => Promise<void>;
+  /**
+   * A loja de quem está olhando: o bloco "Reposição" é o ajuste da peça NESSA
+   * loja (#1111). Sem ela, o bloco não aparece. O Estoque só abre pra quem
+   * tem o módulo, e a RLS do banco confere de novo.
+   */
+  lojaId?: string;
 }) {
   const [erro, setErro] = useState<string | null>(null);
   const { confirmar, janela } = useConfirmar();
@@ -218,6 +226,7 @@ export function PerfilDaPeca({
           }),
         ]}
       />
+      {lojaId && <ReposicaoDaPeca peca={peca} lojaId={lojaId} />}
     </div>
   );
 }
