@@ -80,7 +80,7 @@ pede**:
 
 | Arquivo | O que tem | Abrir quando |
 |---|---|---|
-| `docs/decisoes.md` | o projeto, as fases, identidade visual, **tabela de decisões técnicas** | antes de qualquer decisão estrutural |
+| `docs/decisoes.md` | o projeto, regras pra empresa e loja nova, identidade visual, **tabela de decisões técnicas** | antes de qualquer decisão estrutural |
 | `docs/estrutura.md` | pastas, padrão de código, **padrão de formulário** (react-hook-form + zod) | antes de criar arquivo/módulo novo |
 | `docs/banco.md` | as migrations, cada tabela, multi-loja, RLS | antes de mexer em banco/migration |
 | `docs/licoes.md` | as dívidas técnicas e os **padrões de bug** já vividos | ao investigar bug, e antes de mexer em área sensível |

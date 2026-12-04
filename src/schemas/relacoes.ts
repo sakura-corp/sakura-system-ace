@@ -679,6 +679,8 @@ export interface LinhaDoRankingDaSobra {
   tipo: "peca" | "servico";
   custoNaoInformado: boolean;
   pecaId: string | null;
+  /** A OS que o link "cadastre o custo da peça" abre (#1176); `null` com custo. */
+  ordemSemCustoId: string | null;
 }
 
 /** As linhas da Lucratividade (já do maior pro menor) no formato do ranking. */
@@ -691,6 +693,7 @@ export function linhasDoRanking(linhas: readonly LinhaLucro[]): LinhaDoRankingDa
     tipo: l.tipo,
     custoNaoInformado: l.custoNaoInformado,
     pecaId: l.pecaId,
+    ordemSemCustoId: l.ordemSemCustoId,
   }));
 }
 
