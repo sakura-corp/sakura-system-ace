@@ -26,6 +26,11 @@ export const CENAS = [
   // ------------------------------------------------------------------ início
   { arquivo: "04-inicio", modulo: "Início", titulo: "Painel de início",
     rota: "/",
+    // Com os mínimos acima do saldo, o cartão "O que comprar esta semana" da Central do dia mostra peças.
+    alterarLinhas: { pecas: {
+      p1: { estoque_minimo: 20 }, p2: { estoque_minimo: 14 }, p3: { estoque_minimo: 8 },
+      p4: { estoque_minimo: 10 }, p5: { estoque_minimo: 9 },
+    } },
     descricao: "A tela que abre depois do login. Em destaque, o \"Hoje até agora\": quanto a loja já vendeu hoje, comparado com um dia comum da mesma semana até este mesmo horário. Ao lado, os cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), a Central do dia com o que pede atenção, o \"No pátio agora\" (os carros em serviço e os prontos pra retirar, cada um com o desenho do veículo) e o calendário do mês, que não muda de altura, com feriados, aniversários de clientes e contas a vencer." },
 
   // ---------------------------------------------------------------- clientes
@@ -248,8 +253,9 @@ export const CENAS = [
     descricao: "Recusar fica longe do Aprovar, no fim do menu de três pontos, e abre a sua própria janela: só ali aparece o motivo (opcional, um clique). O orçamento recusado vai pra aba Recusados e fica como histórico." },
 
   // ----------------------------------------------------------------- estoque
-  // Os dados de mentira não têm peça abaixo do mínimo: a cena sobe o mínimo de
-  // duas, pra foto mostrar o "falta" com o "Comprar" e o "perto" (#1093).
+  // Nos dados de mentira só a Bateria está em falta (zerada, #1103): a cena
+  // sobe o mínimo de mais duas, pra foto mostrar o "falta" com o "Comprar" e o
+  // "perto" (#1093).
   { arquivo: "11-estoque-produtos", modulo: "Estoque", titulo: "Produtos",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
     descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que abre a tela Comprar (a sugestão de compra). Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
