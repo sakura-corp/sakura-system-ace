@@ -23,7 +23,7 @@ export function irAteOCampo(raiz: HTMLElement | null, oc: Ocorrencia): void {
   // edição e procura de novo depois de a tela redesenhar (só abre: nada é
   // salvo sozinho).
   if (oc.itemId && oc.campo === "itens.preco_unitario") {
-    const editar = botaoEditar(caixaDa(raiz.querySelector<HTMLElement>(seletorDoItem(oc.itemId))));
+    const editar = botaoEditar(raiz.querySelector<HTMLElement>(seletorDoItem(oc.itemId)));
     if (editar) {
       editar.click();
       setTimeout(() => focar(raiz, oc), 0);
@@ -55,7 +55,7 @@ function botaoEditar(linha: HTMLElement | null): HTMLButtonElement | undefined {
 
 function acharAlvo(raiz: HTMLElement, oc: Ocorrencia): { elemento: HTMLElement; foco: HTMLElement } | null {
   if (oc.itemId) {
-    const linha = caixaDa(raiz.querySelector<HTMLElement>(seletorDoItem(oc.itemId)));
+    const linha = raiz.querySelector<HTMLElement>(seletorDoItem(oc.itemId));
     if (!linha) return null;
     const preco =
       oc.campo === "itens.preco_unitario"
@@ -79,11 +79,6 @@ function acharAlvo(raiz: HTMLElement, oc: Ocorrencia): { elemento: HTMLElement; 
   return null;
 }
 
-/** O invólucro `contents` não tem caixa (não rola nem mostra o destaque): vale o de dentro. */
-function caixaDa(elemento: HTMLElement | null): HTMLElement | null {
-  if (elemento?.classList.contains("contents")) return elemento.firstElementChild as HTMLElement | null;
-  return elemento;
-}
 
 function tornarFocavel(elemento: HTMLElement): HTMLElement {
   if (!elemento.hasAttribute("tabindex")) elemento.setAttribute("tabindex", "-1");

@@ -14,9 +14,12 @@ import type { PecaJanela } from "@/types/peca";
  * O que a tela não sabe, a regra não pode acusar (item 33 de
  * `docs/licoes.md`: dado que falta não vira bloqueio):
  * - custo: `preco_custo` fica undefined e o "abaixo do custo" cala;
- * - garantia: o "sem prazo" é só pro prazo que se SABE que está vazio. Sem
- *   saber (a lista de peças não veio, a configuração da loja não carregou),
- *   vai 0, que a regra lê como "escolheram sem garantia" e cala.
+ * - garantia: o "sem prazo" é só pro prazo que se SABE que está vazio, e que
+ *   se conserta numa peça. Sem saber (a peça não está na lista), vai 0, que a
+ *   regra lê como "escolheram sem garantia" e cala. Serviço também cala: o
+ *   prazo dele é um só pra loja toda (Configurações), e quase nenhuma loja
+ *   preencheu; acusaria todo serviço de toda OS, sem conserto na OS (#1107,
+ *   achado da revisão; a Sofia decide se volta).
  * - nota fiscal: o passo ainda não sabe se vai sair NFC-e (isso é do passo da
  *   nota), então `emitir_nfce` fica de fora e a regra fiscal cala.
  */
@@ -30,8 +33,6 @@ export interface DadosDaConferencia {
   /** Custo das peças do cadastro; null = quem está na tela não vê custo. */
   custoPeca: MapaCusto | null;
   custoServico: MapaCusto;
-  /** A garantia de serviço da loja; undefined = ainda não sei. */
-  garantiaServicoDias: number | null | undefined;
 }
 
 /** Prazo que não se sabe: a regra "sem prazo" lê 0 como escolha e cala. */
@@ -44,7 +45,6 @@ export function osParaConferir({
   pecas,
   custoPeca,
   custoServico,
-  garantiaServicoDias,
 }: DadosDaConferencia): OsParaConferir {
   const pecaPorId = new Map(pecas.map((peca) => [peca.id, peca]));
   return {
@@ -55,7 +55,7 @@ export function osParaConferir({
       let prazo: number | null;
       let custo: number | null | undefined;
       if (item.tipo === "servico") {
-        prazo = garantiaServicoDias === undefined ? PRAZO_DESCONHECIDO : garantiaServicoDias;
+        prazo = PRAZO_DESCONHECIDO;
         custo = item.servico_id ? custoServico.get(item.servico_id) : undefined;
       } else if (item.peca_id) {
         const peca = pecaPorId.get(item.peca_id);

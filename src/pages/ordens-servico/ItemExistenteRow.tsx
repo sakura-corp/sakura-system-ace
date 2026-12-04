@@ -132,10 +132,8 @@ export function ItemExistenteRow({
 
   if (!editando) {
     return (
-      // `data-item-id`: o "ir até o item" da lista de conferências (#1107)
-      // acha a linha por ele. `contents`: o invólucro não muda a grade.
-      <div data-item-id={item.id} className="contents">
       <LinhaDeItem
+        itemId={item.id}
         comTecnico
         tipo={item.tipo}
         descricaoParaLeitor={item.descricao}
@@ -167,7 +165,6 @@ export function ItemExistenteRow({
           ) : null
         }
       />
-      </div>
     );
   }
 

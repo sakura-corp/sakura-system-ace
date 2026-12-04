@@ -71,7 +71,7 @@ function ordem({ km, precoPneu }: { km: number | null; precoPneu: number }): Ord
   } as unknown as OrdemServico;
 }
 
-function montar(os: OrdemServico) {
+function montar(os: OrdemServico, extra: Partial<Parameters<typeof OrdemServicoForm>[0]> = {}) {
   const props = {
     onEncerrar: vi.fn().mockResolvedValue(undefined),
     onSalvarEdicao: vi.fn().mockResolvedValue(undefined),
@@ -93,6 +93,7 @@ function montar(os: OrdemServico) {
       onCadastrarCliente={vi.fn()}
       onCadastrarVeiculo={vi.fn()}
       {...props}
+      {...extra}
     />,
   );
   return { ...tela, ...props };
@@ -134,6 +135,18 @@ describe("OrdemServicoForm — a lista do passo 'conferir' (#1107)", () => {
     expect(onEncerrar.mock.calls[0][0]).toMatchObject({ id: "os-1", km_entrada: 84200 });
     // Gravou antes de encerrar.
     expect(onSalvarEdicao.mock.invocationCallOrder[0]).toBeLessThan(onEncerrar.mock.invocationCallOrder[0]);
+  });
+
+  it("com a página dando o onSalvarKm, grava só a km (sem fechar a OS) e encerra", async () => {
+    const onSalvarKm = vi.fn().mockResolvedValue(undefined);
+    const tela = montar(ordem({ km: null, precoPneu: 400 }), { onSalvarKm });
+    const janela = await abrirLista(tela.user);
+    await tela.user.type(within(janela).getByRole("textbox", { name: "Quilometragem" }), "84200{Enter}");
+    await tela.user.click(within(janela).getByRole("button", { name: "Salvar e continuar" }));
+    await waitFor(() => expect(tela.onEncerrar).toHaveBeenCalledTimes(1));
+    expect(onSalvarKm).toHaveBeenCalledWith(expect.objectContaining({ id: "os-1" }), 84200);
+    expect(tela.onSalvarEdicao).not.toHaveBeenCalled();
+    expect(onSalvarKm.mock.invocationCallOrder[0]).toBeLessThan(tela.onEncerrar.mock.invocationCallOrder[0]);
   });
 
   it("km que não é número não passa pra lista", async () => {

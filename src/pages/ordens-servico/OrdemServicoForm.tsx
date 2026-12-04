@@ -69,7 +69,6 @@ import type { TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
 import { TrocarItensFaturadaModal, type ConfirmacaoDaCorrecao } from "./TrocarItensFaturadaModal";
 import { Conferencia } from "@/components/Conferencia";
-import { buscarConfiguracaoAtendimento } from "@/lib/configuracoes";
 import { conferir, lerKm, type Ocorrencia } from "@/schemas/conferencia";
 import { osParaConferir } from "./conferenciaDaOrdem";
 import { irAteOCampo } from "./irAteOCampo";
@@ -116,6 +115,11 @@ interface OrdemServicoFormProps {
   ) => Promise<void>;
   onEditarItem: (item: ItemOS, patch: PatchItemOS) => Promise<void>;
   onEncerrar: (ordem: OrdemServico) => Promise<void>;
+  /**
+   * Grava só a km, sem fechar a OS: a km digitada na lista de conferências
+   * (#1107), logo antes do encerrar. Sem ela, a km vai pelo `onSalvarEdicao`.
+   */
+  onSalvarKm?: (ordem: OrdemServico, km: number) => Promise<void>;
   /**
    * Cadastro rápido feito de dentro da OS. As duas devolvem o id do registro
    * criado pra que o formulário já deixe ele escolhido — sair da OS pra
@@ -284,6 +288,7 @@ export function OrdemServicoForm({
   trocas = [],
   onReceber,
   avisoCarroPronto,
+  onSalvarKm,
 }: OrdemServicoFormProps) {
   const [janelaTroca, setJanelaTroca] = useState(false);
   const [cancelandoNota, setCancelandoNota] = useState(false);
@@ -295,7 +300,6 @@ export function OrdemServicoForm({
   const [conferindo, setConferindo] = useState(false);
   const [kmDaConferencia, setKmDaConferencia] = useState<string | null>(null);
   const [erroDaConferencia, setErroDaConferencia] = useState<string | null>(null);
-  const [garantiaServicoDias, setGarantiaServicoDias] = useState<number | null | undefined>(undefined);
   const cartaoRef = useRef<HTMLDivElement>(null);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
   // quando o orçamento ainda pode ser aprovado (ou recusado).
@@ -519,26 +523,6 @@ export function OrdemServicoForm({
     }
   }
 
-  // A garantia de serviço da loja, pro "sem prazo de garantia" da lista
-  // (#1107). Só no passo "conferir"; sem ela (não carregou), a regra cala.
-  const lojaDaOrdem = ordemExistente?.loja_id;
-  const noConferir = passoAtual === "conferir";
-  useEffect(() => {
-    if (!noConferir || !lojaDaOrdem) return;
-    let cancelado = false;
-    (async () => {
-      try {
-        const config = await buscarConfiguracaoAtendimento(lojaDaOrdem);
-        if (!cancelado) setGarantiaServicoDias(config?.garantia_servico_dias ?? null);
-      } catch (err) {
-        console.error("Erro ao buscar a garantia de serviço da loja:", err);
-      }
-    })();
-    return () => {
-      cancelado = true;
-    };
-  }, [noConferir, lojaDaOrdem]);
-
   function abrirConferencia() {
     setErro(null);
     setErroDaConferencia(null);
@@ -569,10 +553,17 @@ export function OrdemServicoForm({
     try {
       let ordemParaEncerrar = ordemExistente;
       if (kmDaConferencia !== null) {
-        setValue("km_entrada", kmDaConferencia, { shouldDirty: true });
-        await onSalvarEdicao(ordemExistente.id, paraCamposComuns(getValues()), []);
+        const km = lerKm(kmDaConferencia);
+        if (onSalvarKm && km != null) {
+          await onSalvarKm(ordemExistente, km);
+          // Gravada: a km entra no campo da OS como o valor salvo (sem "alteração sem salvar").
+          reset({ ...getValues(), km_entrada: kmDaConferencia });
+        } else {
+          setValue("km_entrada", kmDaConferencia, { shouldDirty: true });
+          await onSalvarEdicao(ordemExistente.id, paraCamposComuns(getValues()), []);
+        }
         rascunho.limpar();
-        ordemParaEncerrar = { ...ordemExistente, km_entrada: lerKm(kmDaConferencia) };
+        ordemParaEncerrar = { ...ordemExistente, km_entrada: km };
       }
       await onEncerrar(ordemParaEncerrar);
       setConferindo(false);
@@ -1232,7 +1223,6 @@ export function OrdemServicoForm({
             pecas,
             custoPeca,
             custoServico,
-            garantiaServicoDias,
           }),
           "encerrar",
         )}
