@@ -185,6 +185,23 @@ export function paraItensDaVenda(itens: ItemVendaValues[]): NovoItemOS[] {
 }
 
 /**
+ * "Virar venda" (#888): as peças do orçamento do balcão voltam a ser as
+ * linhas da venda, com a quantidade, o preço e o desconto que o cliente
+ * ouviu. Só peça com cadastro: a venda de balcão não tem peça avulsa (#655).
+ */
+export function itensDoOrcamento(itens: readonly ItemOS[]): ItemVendaValues[] {
+  return itens
+    .filter((item) => item.tipo === "peca" && item.peca_id)
+    .map((item) => ({
+      peca_id: item.peca_id as string,
+      descricao: item.descricao,
+      quantidade: String(item.quantidade),
+      preco_unitario: String(item.preco_unitario),
+      desconto: item.desconto ? String(item.desconto) : "",
+    }));
+}
+
+/**
  * Os itens com cara de item gravado — é o que a tela de pagamento
  * (FaturamentoCard) sabe somar. Ela só olha quantidade, preço e desconto;
  * os ids em branco não vão pra lugar nenhum.
