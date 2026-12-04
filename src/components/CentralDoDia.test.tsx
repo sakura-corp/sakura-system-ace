@@ -9,6 +9,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, userEvent, waitFor } from "@/testes/tela";
 import type { DadosDaSugestao } from "@/lib/sugestaoCompra";
+import { REGRAS_PADRAO_DA_LOJA } from "@/schemas/estoque";
 import type { Operador } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
@@ -59,6 +60,9 @@ function dadosVazios(): DadosDaSugestao {
     pedidos: [],
     pedidosParaPrazo: [],
     entradasDePedido: [],
+    regras: REGRAS_PADRAO_DA_LOJA,
+    ajustes: new Map(),
+    fornecedores: new Map(),
   };
 }
 

@@ -216,8 +216,10 @@ export function movimentoDeEstoqueInicial(
 /**
  * Os números da conta da Sugestão de compra, num lugar só, cada um com o
  * texto que explica por que ele existe (decididos na #1102). É regra, não
- * IA: quem quiser outro número muda aqui (a tarefa "Estoquista 6" troca por
- * uma configuração da loja). Nenhum deles aparece como configuração na tela.
+ * IA. Desde a #1111 ("Estoquista 6"), o prazo padrão, a cobertura, a folga
+ * por letra e as semanas do ritmo daqui são o PADRÃO: a loja troca os dela
+ * na engrenagem do Comprar (`RegrasDaLoja`, `regrasDaLoja`). Os outros
+ * números continuam fixos.
  */
 export const REGRAS_DA_SUGESTAO = {
   semanasDoRitmo: {
@@ -277,10 +279,11 @@ export const REGRAS_DA_SUGESTAO = {
 
 /**
  * Quantos dias de venda a compra cobre depois de chegar (o "+15 dias";
- * Sofia, 10/11). Continua exportado com o nome antigo pra tela.
+ * Sofia, 10/11). Continua exportado com o nome antigo pra tela. É o PADRÃO:
+ * a loja pode ter outro (`dados.regras.diasDeCobertura`, #1111).
  */
 export const DIAS_DE_FOLGA_SUGESTAO = REGRAS_DA_SUGESTAO.diasDeCobertura.valor;
-/** A janela, em dias de calendário contando hoje, de onde sai o ritmo de saída (12 semanas). */
+/** A janela padrão, em dias de calendário contando hoje, de onde sai o ritmo de saída (12 semanas; a loja pode ter outra, #1111). */
 export const DIAS_DO_RITMO_DE_SAIDA = REGRAS_DA_SUGESTAO.semanasDoRitmo.valor * 7;
 
 export interface MovimentoParaConsumo {
@@ -410,6 +413,16 @@ function montarCalendario(hoje: string, diasDoRitmo: number = DIAS_DO_RITMO_DE_S
       nome: mesPorExtenso(mes.competencia),
     },
   };
+}
+
+/**
+ * Quantos dias de movimento (contando hoje) a leitura precisa trazer pra
+ * conta do ritmo: as semanas da loja e, se elas forem mais curtas que o mês
+ * passado inteiro (4 semanas, #1111), desde o dia 1º dele. Com as 12
+ * semanas de sempre, são os mesmos 84 dias.
+ */
+export function diasParaLerORitmo(hoje: string, semanasDoRitmo: number): number {
+  return montarCalendario(hoje, semanasDoRitmo * 7).diasDaVolta.length;
 }
 
 /** Quantos dias de `inicio` a `fim` (os dois inclusive) são do cadastro em diante. */
@@ -697,7 +710,11 @@ export interface ExplicacaoDaSugestao {
   vendasGrandes: { dia: string; quantidade: number }[];
   /** Vendido nas 12 semanas / 12. */
   mediaSemanal: number;
-  prazo: { dias: number; medido: boolean; pedidosMedidos: number };
+  /**
+   * `digitado`: o prazo é o cadastrado no fornecedor (#1111), que vale no
+   * lugar do medido; `pedidosMedidos` continua dizendo quantos foram medidos.
+   */
+  prazo: { dias: number; medido: boolean; pedidosMedidos: number; digitado: boolean };
   letra: LetraABC;
   /** Dias a mais pela letra (A 5, B 3, C 0). */
   folga: number;
@@ -1004,11 +1021,11 @@ function prazoPorFornecedor(
 /** O prazo medido; com menos de 3 pedidos medidos, o padrão da loja (`prazoPadrao`). */
 function prazoDosDias(dias: readonly number[], prazoPadrao: number): ExplicacaoDaSugestao["prazo"] {
   if (dias.length < REGRAS_DA_SUGESTAO.minimoDePedidosMedidos.valor) {
-    return { dias: prazoPadrao, medido: false, pedidosMedidos: dias.length };
+    return { dias: prazoPadrao, medido: false, pedidosMedidos: dias.length, digitado: false };
   }
   const meio = Math.floor(dias.length / 2);
   const mediana = dias.length % 2 === 1 ? dias[meio] : (dias[meio - 1] + dias[meio]) / 2;
-  return { dias: Math.ceil(mediana), medido: true, pedidosMedidos: dias.length };
+  return { dias: Math.ceil(mediana), medido: true, pedidosMedidos: dias.length, digitado: false };
 }
 
 const formatoQuantidade = new Intl.NumberFormat("pt-BR", {
@@ -1191,6 +1208,7 @@ export function fraseDaSugestao(
     );
   }
   if (!linha.fornecedor) partes.push(`Sem fornecedor com cotação: contei ${dias(prazo.dias)} de entrega.`);
+  else if (prazo.digitado) partes.push(`O fornecedor leva ${dias(prazo.dias)} (prazo cadastrado no fornecedor).`);
   else if (prazo.medido) {
     partes.push(
       `O fornecedor leva ${dias(prazo.dias)} (medido nos últimos ${prazo.pedidosMedidos} pedidos).`,
@@ -1247,7 +1265,12 @@ export function fraseDaSugestao(
  * chegou — sem esse desconto, quem abre a tela duas vezes na semana compra o
  * mesmo pneu duas vezes. Cada linha leva a explicação: os números e a frase.
  */
-export function montarSugestaoCompra(dados: {
+export function montarSugestaoCompra(dados: DadosDaSugestaoCompra): LinhaSugestaoCompra[] {
+  return contaDaSugestao(dados).linhas;
+}
+
+/** O que a Sugestão de compra lê (o mesmo de `carregarDadosDaSugestao`, mais o dia). */
+export interface DadosDaSugestaoCompra {
   pecas: readonly PecaParaSugestao[];
   saldos: ReadonlyMap<string, number>;
   movimentos: readonly MovimentoParaConsumo[];
@@ -1260,7 +1283,23 @@ export function montarSugestaoCompra(dados: {
   regras?: RegrasDaLoja;
   /** O ajuste de cada peça nesta loja (#1111), por `peca_id`. Ausente = nenhum. */
   ajustes?: ReadonlyMap<string, AjusteDaReposicao>;
-}): LinhaSugestaoCompra[] {
+  /** O prazo e o pedido mínimo cadastrados, por `fornecedor_id` (#1111). Ausente = nenhum. */
+  fornecedores?: ReadonlyMap<string, FornecedorParaSugestao>;
+}
+
+/** Uma peça com ritmo que ficou FORA da sugestão (ainda acima do ponto de pedido): a base do "adiantar". */
+interface ForaDaSugestao {
+  peca: PecaParaSugestao;
+  saldo: number;
+  ritmoPorDia: number;
+  cotacao: CotacaoParaSugestao | undefined;
+  alvo: number;
+  jaPedido: number;
+  ajuste: AjusteDaReposicao | undefined;
+}
+
+/** A conta da Sugestão de compra: as linhas e, à parte, as peças com ritmo que ficaram fora. */
+function contaDaSugestao(dados: DadosDaSugestaoCompra): { linhas: LinhaSugestaoCompra[]; fora: ForaDaSugestao[] } {
   const regras = REGRAS_DA_SUGESTAO;
   const daLoja = dados.regras ?? REGRAS_PADRAO_DA_LOJA;
   const cobertura = daLoja.diasDeCobertura;
@@ -1286,6 +1325,7 @@ export function montarSugestaoCompra(dados: {
   );
 
   const linhas: { linha: LinhaSugestaoCompra; grupo: number }[] = [];
+  const fora: ForaDaSugestao[] = [];
   for (const { peca, saldo, ritmo, diasDeCadastro, pecaNova, poucasSaidas } of ativas) {
     if (saldo < 0) continue;
     // "Não repor" (#1111) sai da lista, mas só aqui: a venda dela continua
@@ -1312,8 +1352,14 @@ export function montarSugestaoCompra(dados: {
     // O fornecedor da linha é o da cotação mais barata: é dele que a compra
     // vai sair, então é o prazo dele que importa.
     const cotacao = cotacaoPorPeca.get(peca.id);
-    const prazo =
-      (cotacao && prazos.get(cotacao.fornecedor_id)) || prazoDosDias([], daLoja.prazoPadraoEmDias);
+    // O prazo digitado no fornecedor (#1111) vale no lugar do medido; vazio
+    // volta pro medido e, sem medido, pro padrão da loja.
+    const medido = (cotacao && prazos.get(cotacao.fornecedor_id)) || prazoDosDias([], daLoja.prazoPadraoEmDias);
+    const digitado = cotacao ? dados.fornecedores?.get(cotacao.fornecedor_id)?.prazo_entrega_dias : null;
+    const prazo: ExplicacaoDaSugestao["prazo"] =
+      digitado != null
+        ? { dias: Number(digitado), medido: false, pedidosMedidos: medido.pedidosMedidos, digitado: true }
+        : medido;
     const letra = letras.get(peca.id) ?? "C";
     const folga = daLoja.folgaPorLetra[letra];
 
@@ -1353,7 +1399,11 @@ export function montarSugestaoCompra(dados: {
       noPontoDePedido = ritmoPorDia > 0 && semCauda(saldo) <= semCauda(pontoDePedido);
       entra = precisaComprar(saldo, minimo) || noPontoDePedido;
     }
-    if (!entra) continue;
+    const jaPedido = pedidoPorPeca.get(peca.id) ?? 0;
+    if (!entra) {
+      if (ritmoPorDia > 0) fora.push({ peca, saldo, ritmoPorDia, cotacao, alvo, jaPedido, ajuste: ajusteDaPeca });
+      continue;
+    }
 
     // Venda grande: um dia que vendeu mais de 3 vezes a média da semana (um
     // frotista, uma promoção). SÓ avisa, e continua na conta: tirar sozinho
@@ -1369,7 +1419,6 @@ export function montarSugestaoCompra(dados: {
           .sort((a, b) => (a.dia < b.dia ? -1 : 1));
 
     const diasRestantes = ritmoPorDia > 0 ? saldo / ritmoPorDia : null;
-    const jaPedido = pedidoPorPeca.get(peca.id) ?? 0;
     const ajustada = quantidadeComAjuste(alvo, saldo, jaPedido, ajusteDaPeca);
     const quantidadeSugerida = ajustada.quantidade;
     // "Comprar 0" sem nada a caminho não é sugestão: é a peça no mínimo exato
@@ -1425,7 +1474,7 @@ export function montarSugestaoCompra(dados: {
   // Dentro do grupo: a letra (o A não pode faltar), depois o que acaba
   // primeiro (sem ritmo vai pro fim), depois a descrição — e o id, se até a
   // descrição empatar, pra lista não pular de uma abertura pra outra.
-  return linhas
+  const ordenadas = linhas
     .sort((a, b) => {
       if (a.grupo !== b.grupo) return a.grupo - b.grupo;
       if (a.linha.letra !== b.linha.letra) return a.linha.letra < b.linha.letra ? -1 : 1;
@@ -1441,6 +1490,88 @@ export function montarSugestaoCompra(dados: {
       return a.linha.peca_id < b.linha.peca_id ? -1 : a.linha.peca_id > b.linha.peca_id ? 1 : 0;
     })
     .map(({ linha }) => linha);
+  return { linhas: ordenadas, fora };
+}
+
+/**
+ * Quanto falta pro pedido mínimo do fornecedor (#1111), em R$, fechado no
+ * centavo: 0 quando o total já chegou nele; `null` quando o fornecedor não
+ * tem pedido mínimo (não há o que avisar).
+ */
+export function faltaProPedidoMinimo(total: number, pedidoMinimo: number | null | undefined): number | null {
+  if (pedidoMinimo == null) return null;
+  return Math.max(0, emCentavos(Number(pedidoMinimo)) - emCentavos(total)) / 100;
+}
+
+/** Uma peça que dá pra adiantar no pedido de um fornecedor (#1111); serve pro `agruparPorFornecedor`. */
+export interface ItemParaAdiantar {
+  peca_id: string;
+  descricao: string;
+  unidade: string | null;
+  saldo: number;
+  /** saldo / ritmo de venda. */
+  diasRestantes: number;
+  /** A quantidade pela mesma conta da sugestão (quanto ter − saldo − já pedido, com embalagem e máximo). */
+  quantidade: number;
+  fornecedor: { id: string; nome: string };
+  preco: number;
+  /** `totalDaLinha(quantidade, preco)`. */
+  total: number;
+}
+
+/**
+ * O que dá pra adiantar pra chegar no pedido mínimo de cada fornecedor
+ * (#1111): as peças daquele fornecedor (o da cotação mais barata, como na
+ * sugestão) que AINDA não estão na sugestão, mas vão acabar antes da compra
+ * seguinte — o saldo já está abaixo do "quanto ter", só não chegou no ponto
+ * de pedido. Abaixo do quanto ter, a peça sempre chega no ponto de pedido em
+ * até `diasDeCobertura` dias (15): é a que entraria na lista da próxima vez.
+ *
+ * A quantidade é a mesma conta da sugestão (quanto ter − saldo − já pedido,
+ * com a embalagem e o máximo desta loja); peça que daria 0 fica fora. Fica
+ * fora também o "não repor", o pouco histórico (sem ritmo não dá pra dizer
+ * quando acaba) e a peça sem cotação. Só fornecedor com pedido mínimo ganha
+ * lista. Dentro dela, o que acaba primeiro vem antes.
+ *
+ * `linhas` é opcional: a conta é refeita aqui (as mesmas entradas dão as
+ * mesmas linhas), e o parâmetro existe pra a tela poder passar o que já tem.
+ */
+export function itensParaAdiantar(
+  dados: DadosDaSugestaoCompra & { linhas?: readonly LinhaSugestaoCompra[] },
+): Map<string, ItemParaAdiantar[]> {
+  const { fora } = contaDaSugestao(dados);
+  const naLista = dados.linhas ? new Set(dados.linhas.map((l) => l.peca_id)) : null;
+  const porFornecedor = new Map<string, ItemParaAdiantar[]>();
+  for (const [id, fornecedor] of dados.fornecedores ?? []) {
+    if (fornecedor.pedido_minimo != null) porFornecedor.set(id, []);
+  }
+  for (const item of fora) {
+    if (!item.cotacao || naLista?.has(item.peca.id)) continue;
+    const lista = porFornecedor.get(item.cotacao.fornecedor_id);
+    if (!lista) continue;
+    const { quantidade } = quantidadeComAjuste(item.alvo, item.saldo, item.jaPedido, item.ajuste);
+    if (quantidade <= 0) continue;
+    lista.push({
+      peca_id: item.peca.id,
+      descricao: item.peca.descricao,
+      unidade: item.peca.unidade,
+      saldo: item.saldo,
+      diasRestantes: item.saldo / item.ritmoPorDia,
+      quantidade,
+      fornecedor: { id: item.cotacao.fornecedor_id, nome: item.cotacao.fornecedor_nome },
+      preco: item.cotacao.preco,
+      total: totalDaLinha(quantidade, item.cotacao.preco),
+    });
+  }
+  for (const lista of porFornecedor.values()) {
+    lista.sort(
+      (a, b) =>
+        a.diasRestantes - b.diasRestantes ||
+        compararNomes(a.descricao, b.descricao) ||
+        compararIds(a.peca_id, b.peca_id),
+    );
+  }
+  return porFornecedor;
 }
 
 /** Um dia do mini gráfico do "Por quê?" da tela Comprar (#1104). */
@@ -1968,7 +2099,8 @@ export function agruparPorMedida(dados: {
 /**
  * Os números do "Dinheiro parado" da tela Comprar, num lugar só e com o
  * porquê de cada um (decididos pela Sofia em 17/11), como em
- * `REGRAS_DA_SUGESTAO`. Nenhum deles aparece como configuração na tela.
+ * `REGRAS_DA_SUGESTAO`. Desde a #1111 são o PADRÃO: a loja troca os dela
+ * na engrenagem do Comprar (`RegrasDaLoja`).
  */
 export const REGRAS_DO_DINHEIRO_PARADO = {
   diasSemSaida: {

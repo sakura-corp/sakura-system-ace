@@ -16,6 +16,8 @@ const INATIVO: Fornecedor = {
   uf: "SP",
   ativo: false,
   criado_em: "2026-01-01T00:00:00.000Z",
+  prazo_entrega_dias: null,
+  pedido_minimo: null,
 };
 
 describe("paraNovoFornecedor", () => {

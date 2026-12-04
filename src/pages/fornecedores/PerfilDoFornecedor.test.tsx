@@ -35,6 +35,8 @@ const base = {
   uf: "SP",
   ativo: true,
   criado_em: "2026-01-01T00:00:00.000Z",
+  prazo_entrega_dias: null,
+  pedido_minimo: null,
 };
 const PIRELLI: Fornecedor = { ...base, id: "f-1", nome: "Pirelli" };
 const OUTRO: Fornecedor = { ...base, id: "f-2", nome: "Michelin" };

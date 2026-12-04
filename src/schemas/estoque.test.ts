@@ -32,6 +32,8 @@ import {
   ultimaVendaPorPeca,
   regrasDaLoja,
   REGRAS_PADRAO_DA_LOJA,
+  faltaProPedidoMinimo,
+  itensParaAdiantar,
 } from "./estoque";
 import type { AjusteDaReposicao, RegrasDaLoja } from "./estoque";
 
@@ -652,7 +654,7 @@ describe("montarSugestaoCompra — prazo medido do fornecedor (#1102)", () => {
       ],
     });
     // 4, 6, 8, 9, 10 → a do meio é 8.
-    expect(prazo).toEqual({ dias: 8, medido: true, pedidosMedidos: 5 });
+    expect(prazo).toEqual({ dias: 8, medido: true, pedidosMedidos: 5, digitado: false });
   });
 
   it("mediana com número par de pedidos arredonda pra cima; sem entrada achada ou com data trocada fica fora", () => {
@@ -674,7 +676,7 @@ describe("montarSugestaoCompra — prazo medido do fornecedor (#1102)", () => {
       ],
     });
     // 4, 5, 6, 9 → (5 + 6) / 2 = 5,5 → 6 dias.
-    expect(prazo).toEqual({ dias: 6, medido: true, pedidosMedidos: 4 });
+    expect(prazo).toEqual({ dias: 6, medido: true, pedidosMedidos: 4, digitado: false });
   });
 
   it("com menos de 3 pedidos medidos, usa 7 dias", () => {
@@ -682,7 +684,7 @@ describe("montarSugestaoCompra — prazo medido do fornecedor (#1102)", () => {
       pedidosParaPrazo: [pedido(1, "2026-10-01"), pedido(2, "2026-10-10")],
       entradasDePedido: [chegou(1, "2026-10-03"), chegou(2, "2026-10-12")],
     });
-    expect(prazo).toEqual({ dias: 7, medido: false, pedidosMedidos: 2 });
+    expect(prazo).toEqual({ dias: 7, medido: false, pedidosMedidos: 2, digitado: false });
   });
 
   it("sem fornecedor com cotação, usa 7 dias", () => {
@@ -692,7 +694,7 @@ describe("montarSugestaoCompra — prazo medido do fornecedor (#1102)", () => {
       pedidosParaPrazo: [pedido(1, "2026-10-01"), pedido(2, "2026-10-05"), pedido(3, "2026-10-10")],
       entradasDePedido: [chegou(1, "2026-10-02"), chegou(2, "2026-10-06"), chegou(3, "2026-10-11")],
     });
-    expect(explicacaoDe(linhas, "p1").prazo).toEqual({ dias: 7, medido: false, pedidosMedidos: 0 });
+    expect(explicacaoDe(linhas, "p1").prazo).toEqual({ dias: 7, medido: false, pedidosMedidos: 0, digitado: false });
   });
 });
 
@@ -1045,13 +1047,14 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
     poucoHistorico: null,
     vendasGrandes: [],
     mediaSemanal: 3.5,
-    prazo: { dias: 7, medido: false, pedidosMedidos: 1 },
+    prazo: { dias: 7, medido: false, pedidosMedidos: 1, digitado: false },
     letra: "C",
     folga: 0,
     cobertura: 15,
     pontoDePedido: 7.5,
     alvo: 11,
     alvoDoMinimo: false,
+    ajuste: null,
     vendaPerdida: null,
   };
   const comFornecedor = { fornecedor: { id: "f1", nome: "Ana Pneus" }, estoque_minimo: null };
@@ -1090,7 +1093,7 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
   it("a conta do ideal fecha de cabeça: ritmo com 2 casas", () => {
     // 0,712 × 30 = 21,36 → 22. Mostrado: 0,71 × 30 = 21,3 → 22 também.
     const frase = fraseDaSugestao(
-      { ...base, ritmoPorDia: 0.712, prazo: { dias: 10, medido: true, pedidosMedidos: 3 }, letra: "A", folga: 5, alvo: 21.36 },
+      { ...base, ritmoPorDia: 0.712, prazo: { dias: 10, medido: true, pedidosMedidos: 3, digitado: false }, letra: "A", folga: 5, alvo: 21.36 },
       { ...comFornecedor, saldo: 0, jaPedido: 0, quantidadeSugerida: 22 },
     );
     expect(frase).toContain(
@@ -1101,7 +1104,7 @@ describe("fraseDaSugestao — as variações (#1102)", () => {
   it("quando 2 casas não fecham a conta, mostra as casas que fecham", () => {
     // 0,7004 × 30 = 21,012 → 22; mas 0,70 × 30 = 21 daria 21. Com 4 casas fecha.
     const frase = fraseDaSugestao(
-      { ...base, ritmoPorDia: 0.7004, prazo: { dias: 10, medido: true, pedidosMedidos: 3 }, letra: "A", folga: 5, alvo: 21.012 },
+      { ...base, ritmoPorDia: 0.7004, prazo: { dias: 10, medido: true, pedidosMedidos: 3, digitado: false }, letra: "A", folga: 5, alvo: 21.012 },
       { ...comFornecedor, saldo: 0, jaPedido: 0, quantidadeSugerida: 22 },
     );
     expect(frase).toContain(" O ideal é ter 22 (0,7004 por dia × 30 dias: ");
@@ -1203,7 +1206,7 @@ describe("montarSugestaoCompra — revisão final (#1102)", () => {
           dias.map((dia, i) => nota(i + 1, dia)),
           dias.map((dia, i) => chegou(i + 1, dia)),
         ),
-      ).toEqual({ dias: 7, medido: false, pedidosMedidos: 0 });
+      ).toEqual({ dias: 7, medido: false, pedidosMedidos: 0, digitado: false });
     });
 
     it("3 notas + 3 pedidos de verdade: mede só os de verdade", () => {
@@ -1226,7 +1229,7 @@ describe("montarSugestaoCompra — revisão final (#1102)", () => {
             chegou(6, "2026-10-30"),
           ],
         ),
-      ).toEqual({ dias: 12, medido: true, pedidosMedidos: 3 });
+      ).toEqual({ dias: 12, medido: true, pedidosMedidos: 3, digitado: false });
     });
   });
 
@@ -2110,13 +2113,14 @@ describe("fraseDaSugestao — a venda perdida (#1110)", () => {
     poucoHistorico: null,
     vendasGrandes: [],
     mediaSemanal: 3.5,
-    prazo: { dias: 7, medido: false, pedidosMedidos: 1 },
+    prazo: { dias: 7, medido: false, pedidosMedidos: 1, digitado: false },
     letra: "C",
     folga: 0,
     cobertura: 15,
     pontoDePedido: 7.5,
     alvo: 11,
     alvoDoMinimo: false,
+    ajuste: null,
     vendaPerdida: { diasZerado: 2, quantidade: 1, valor: 50, semValor: null },
   };
   const linha = { fornecedor: { id: "f1", nome: "Ana Pneus" }, estoque_minimo: null, saldo: 3, jaPedido: 0, quantidadeSugerida: 8 };
@@ -2934,7 +2938,7 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
   it("fração respeitada: óleo em litro, frasco de 0,5 e falta de 6,2 → 6,5 (sem cauda do ponto flutuante)", () => {
     const [linha] = sugestao({ ...falta(6.2, { unidade: "L" }), ajustes: { p1: { multiplo: 0.5 } } });
     expect(linha.quantidadeSugerida).toBe(6.5);
-    expect(linha.explicacao.frase.replace(/ /g, " ")).toContain("Arredondei de 6,2 pra 6,5: vem em caixa com 0,5.");
+    expect(linha.explicacao.frase).toContain("Arredondei de 6,2 pra 6,5: vem em caixa com 0,5.");
   });
 
   it("fração sem cauda: falta 2,1 com múltiplo 0,3 dá 2,1 (2,1 / 0,3 é 7,000000000000001 no computador)", () => {
@@ -2943,9 +2947,9 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     expect(linha.explicacao.ajuste).toBeNull();
   });
 
-  it("fração sem cauda no teto: máximo 0,7 com múltiplo 0,1 dá 0,7, não 0,6 (0,7 / 0,1 é 6,999999999999999)", () => {
-    const [linha] = sugestao({ ...falta(2, { unidade: "L" }), ajustes: { p1: { multiplo: 0.1, maximo: 0.7 } } });
-    expect(linha.quantidadeSugerida).toBe(0.7);
+  it("frasco que passaria do máximo arredonda pra baixo, em fração: teto 1,25 com frasco 0,5 dá 1", () => {
+    const [linha] = sugestao({ ...falta(2, { unidade: "L" }), ajustes: { p1: { multiplo: 0.5, maximo: 1.25 } } });
+    expect(linha.quantidadeSugerida).toBe(1);
   });
 
   it("sem embalagem, a compra continua em número inteiro (6,2 → 7, como antes)", () => {
@@ -3010,5 +3014,190 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
       ajustes: { p1: { multiplo: 12 } },
     });
     expect(linha).toMatchObject({ quantidadeSugerida: 12, preco: 2.5, total: 30 });
+  });
+});
+
+describe("montarSugestaoCompra — prazo e pedido mínimo cadastrados no fornecedor (#1111)", () => {
+  // Ritmo 1, letra C. Fornecedor f1 medido em 12 dias (3 pedidos).
+  const medido12 = {
+    pecas: [peca("p1")],
+    saldos: { p1: 0 },
+    movimentos: vendaTodoDia("p1", "2026-08-19", "2026-11-10", 1),
+    cotacoes: [cotacao("p1", "f1", "Ana Pneus", 10, "2026-11-01")],
+    pedidosParaPrazo: [1, 2, 3].map((numero) => ({
+      fornecedor_id: "f1",
+      numero,
+      data_pedido: `2026-10-0${numero}`,
+      status: "recebido" as const,
+    })),
+    entradasDePedido: [1, 2, 3].map((numero) => entrada("outra", `2026-10-1${numero + 2}`, 1, "compra", `Pedido ${numero}`)),
+  };
+
+  it("prazo digitado (2 dias) vale no lugar do medido (12): quanto ter cai de 27 pra 17", () => {
+    const [medido] = sugestao(medido12);
+    expect(medido.explicacao.prazo).toEqual({ dias: 12, medido: true, pedidosMedidos: 3, digitado: false });
+    expect(medido.quantidadeSugerida).toBe(27); // 1 × (12 + 15 + 0)
+    const [digitado] = sugestao({ ...medido12, fornecedores: { f1: { prazo_entrega_dias: 2 } } });
+    expect(digitado.explicacao.prazo).toEqual({ dias: 2, medido: false, pedidosMedidos: 3, digitado: true });
+    expect(digitado.quantidadeSugerida).toBe(17); // 1 × (2 + 15 + 0)
+    expect(digitado.explicacao.frase).toContain("O fornecedor leva 2 dias (prazo cadastrado no fornecedor).");
+    expect(digitado.explicacao.frase).toContain("1 por dia × 17 dias: 2 de prazo, 15 de cobertura e 0 de folga da letra C");
+  });
+
+  it("prazo digitado 0 (entrega no mesmo dia) é prazo de verdade", () => {
+    const [linha] = sugestao({ ...medido12, fornecedores: { f1: { prazo_entrega_dias: 0 } } });
+    expect(linha.explicacao.prazo).toMatchObject({ dias: 0, digitado: true });
+  });
+
+  it("prazo vazio volta pro medido; sem medido, pro padrão da loja", () => {
+    const [medido] = sugestao({ ...medido12, fornecedores: { f1: { prazo_entrega_dias: null } } });
+    expect(medido.explicacao.prazo).toMatchObject({ dias: 12, medido: true, digitado: false });
+    const [padrao] = sugestao({
+      ...medido12,
+      pedidosParaPrazo: [],
+      entradasDePedido: [],
+      fornecedores: { f1: { prazo_entrega_dias: null } },
+      regras: { ...REGRAS_PADRAO_DA_LOJA, prazoPadraoEmDias: 4 },
+    });
+    expect(padrao.explicacao.prazo).toEqual({ dias: 4, medido: false, pedidosMedidos: 0, digitado: false });
+  });
+
+  it("o prazo digitado é só do fornecedor dele: outra peça, de outro fornecedor, segue o medido/padrão", () => {
+    const linhas = sugestao({
+      ...medido12,
+      pecas: [peca("p1"), peca("p2")],
+      saldos: { p1: 0, p2: 0 },
+      movimentos: [...medido12.movimentos, ...vendaTodoDia("p2", "2026-08-19", "2026-11-10", 1)],
+      cotacoes: [...medido12.cotacoes, cotacao("p2", "f2", "Bia Peças", 10, "2026-11-01")],
+      fornecedores: { f1: { prazo_entrega_dias: 2 } },
+    });
+    expect(explicacaoDe(linhas, "p1").prazo).toMatchObject({ dias: 2, digitado: true });
+    expect(explicacaoDe(linhas, "p2").prazo).toEqual({ dias: 7, medido: false, pedidosMedidos: 0, digitado: false });
+  });
+});
+
+describe("faltaProPedidoMinimo — quanto falta pro pedido mínimo do fornecedor (#1111)", () => {
+  it("total abaixo do mínimo: a diferença, no centavo", () => {
+    expect(faltaProPedidoMinimo(450, 500)).toBe(50);
+    expect(faltaProPedidoMinimo(499.99, 500)).toBe(0.01);
+    // 0,1 + 0,2 = 0,30000000000000004: a diferença sai fechada no centavo.
+    expect(faltaProPedidoMinimo(0.1 + 0.2, 1)).toBe(0.7);
+  });
+
+  it("chegou ou passou do mínimo: falta 0", () => {
+    expect(faltaProPedidoMinimo(500, 500)).toBe(0);
+    expect(faltaProPedidoMinimo(612.4, 500)).toBe(0);
+  });
+
+  it("fornecedor sem pedido mínimo: null (não há o que avisar)", () => {
+    expect(faltaProPedidoMinimo(100, null)).toBeNull();
+    expect(faltaProPedidoMinimo(100, undefined)).toBeNull();
+  });
+});
+
+describe("itensParaAdiantar — o que dá pra adiantar pra chegar no pedido mínimo (#1111)", () => {
+  // Todas vendem 1 por dia (letra C, prazo padrão 7): ponto de pedido 15, quanto ter 22.
+  const umPorDia = (id: string) => vendaTodoDia(id, "2026-08-19", "2026-11-10", 1);
+  const dados = (extra: Parameters<typeof sugestao>[0] extends infer T ? Partial<T> : never = {}) => ({
+    pecas: [
+      peca("na-lista"), // saldo 10: já está na sugestão
+      peca("logo"), // saldo 18: acima do ponto (15), abaixo do quanto ter (22)
+      peca("longe"), // saldo 30: acima do quanto ter, não precisa
+      peca("outro-forn"), // saldo 18, mas é de outro fornecedor
+      peca("nao-repor"), // saldo 18, "não repor"
+      peca("rara", { estoque_minimo: 2 }), // pouco histórico: sem ritmo não dá pra dizer quando acaba
+    ],
+    saldos: { "na-lista": 10, logo: 18, longe: 30, "outro-forn": 18, "nao-repor": 18, rara: 5 },
+    movimentos: [
+      ...umPorDia("na-lista"),
+      ...umPorDia("logo"),
+      ...umPorDia("longe"),
+      ...umPorDia("outro-forn"),
+      ...umPorDia("nao-repor"),
+      saida("rara", "2026-10-20", 1),
+    ],
+    cotacoes: [
+      cotacao("na-lista", "f1", "Ana Pneus", 10, "2026-11-01"),
+      cotacao("logo", "f1", "Ana Pneus", 7.5, "2026-11-01"),
+      cotacao("longe", "f1", "Ana Pneus", 10, "2026-11-01"),
+      cotacao("outro-forn", "f2", "Bia Peças", 10, "2026-11-01"),
+      cotacao("nao-repor", "f1", "Ana Pneus", 10, "2026-11-01"),
+      cotacao("rara", "f1", "Ana Pneus", 10, "2026-11-01"),
+    ],
+    ajustes: { "nao-repor": { nao_repor: true } },
+    fornecedores: { f1: { pedido_minimo: 500 }, f2: { pedido_minimo: 500 } },
+    ...extra,
+  });
+  /** Monta como a tela: as mesmas entradas de `sugestao`, mais as linhas. */
+  function adiantar(d: ReturnType<typeof dados>) {
+    const linhas = sugestao(d);
+    const entrada = {
+      pecas: d.pecas,
+      saldos: new Map(Object.entries(d.saldos)),
+      movimentos: d.movimentos,
+      cotacoes: d.cotacoes,
+      pedidos: (d as { pedidos?: PedidoParaSugestao[] }).pedidos ?? [],
+      pedidosParaPrazo: [],
+      entradasDePedido: [],
+      hoje: HOJE,
+      regras: (d as { regras?: RegrasDaLoja }).regras,
+      ajustes: new Map(
+        Object.entries(d.ajustes).map(([id, a]) => [id, { multiplo: null, nao_repor: false, maximo: null, minimo: null, ...a }]),
+      ),
+      fornecedores: new Map(
+        Object.entries(d.fornecedores).map(([id, f]) => [id, { prazo_entrega_dias: null, pedido_minimo: null, ...f }]),
+      ),
+    };
+    return { linhas, porFornecedor: itensParaAdiantar({ ...entrada, linhas }) };
+  }
+
+  it("a peça do fornecedor que entra na sugestão antes da próxima compra, com a quantidade pela conta do quanto ter", () => {
+    const { linhas, porFornecedor } = adiantar(dados());
+    expect(linhas.map((l) => l.peca_id)).toEqual(["na-lista"]);
+    expect(porFornecedor.get("f1")).toEqual([
+      {
+        peca_id: "logo",
+        descricao: "Peça logo",
+        unidade: "un",
+        saldo: 18,
+        diasRestantes: 18,
+        quantidade: 4, // quanto ter 22 − 18
+        fornecedor: { id: "f1", nome: "Ana Pneus" },
+        preco: 7.5,
+        total: 30,
+      },
+    ]);
+    // f2 também tem mínimo e a "outro-forn" é dele.
+    expect(porFornecedor.get("f2")?.map((i) => i.peca_id)).toEqual(["outro-forn"]);
+  });
+
+  it("fornecedor sem pedido mínimo não ganha lista", () => {
+    const { porFornecedor } = adiantar(dados({ fornecedores: { f1: { pedido_minimo: 500 } } }));
+    expect(porFornecedor.has("f2")).toBe(false);
+  });
+
+  it("o já pedido desconta, e a embalagem e o máximo valem como na sugestão", () => {
+    const { porFornecedor } = adiantar(
+      dados({
+        ajustes: { "nao-repor": { nao_repor: true }, logo: { multiplo: 6 } },
+      }),
+    );
+    expect(porFornecedor.get("f1")?.[0]).toMatchObject({ peca_id: "logo", quantidade: 6 });
+    const comPedido = adiantar(
+      dados({
+        pedidos: [{ status: "pendente", itens: [{ peca_id: "logo", quantidade_pedida: 4, quantidade_recebida: 0 }] }],
+      } as never),
+    );
+    expect(comPedido.porFornecedor.get("f1")).toEqual([]);
+  });
+
+  it("compra a cada 30 dias: o quanto ter sobe (37) e a \"longe\" também dá pra adiantar", () => {
+    const { porFornecedor } = adiantar(dados({ regras: { ...REGRAS_PADRAO_DA_LOJA, diasDeCobertura: 30 } } as never));
+    // ponto de pedido 30: a "logo" (18) e a "na-lista" (10) já entram na sugestão; "longe" (30) também.
+    expect(porFornecedor.get("f1")).toEqual([]);
+    const maisLonge = adiantar(
+      dados({ regras: { ...REGRAS_PADRAO_DA_LOJA, diasDeCobertura: 30 }, saldos: { "na-lista": 10, logo: 18, longe: 33, "outro-forn": 18, "nao-repor": 18, rara: 5 } } as never),
+    );
+    expect(maisLonge.porFornecedor.get("f1")).toMatchObject([{ peca_id: "longe", quantidade: 4 }]); // 37 − 33
   });
 });
