@@ -2969,7 +2969,11 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     const [linha] = sugestao({ ...dados, ajustes: { p1: { maximo: 10 } } });
     expect(linha.quantidadeSugerida).toBe(5);
     expect(linha.explicacao.ajuste).toEqual({ minimoDaLoja: false, semAjuste: 17, multiplo: null, maximo: 10 });
-    expect(linha.explicacao.frase).toContain("A conta pedia 17; limitei a 10, o máximo desta loja.");
+    // A frase diz quanto ficou a compra (5), e que o 10 é o teto do ESTOQUE, não da compra.
+    expect(linha.explicacao.frase).toContain(
+      "A conta pedia 17; ficou em 5 pro estoque não passar de 10, o máximo desta loja.",
+    );
+    expect(linha.explicacao.frase).not.toContain("limitei a 10");
   });
 
   it("máximo acima da conta não muda nada", () => {
@@ -2995,7 +2999,7 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     expect(linha.quantidadeSugerida).toBe(12);
     expect(linha.explicacao.ajuste).toEqual({ minimoDaLoja: false, semAjuste: 30, multiplo: 12, maximo: 20 });
     expect(linha.explicacao.frase).toContain(
-      "A conta pedia 30; limitei a 20, o máximo desta loja, e arredondei pra 12: vem em caixa com 12.",
+      "A conta pedia 30; ficou em 12 pro estoque não passar de 20, o máximo desta loja: vem em caixa com 12.",
     );
   });
 
@@ -3005,6 +3009,9 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     // pede 15, caixa 12 → 24, teto 20 → 12.
     const [linha] = sugestao({ ...falta(15), ajustes: { p1: { multiplo: 12, maximo: 20 } } });
     expect(linha.quantidadeSugerida).toBe(12);
+    expect(linha.explicacao.frase).toContain(
+      "A conta pedia 15; ficou em 12 pro estoque não passar de 20, o máximo desta loja: vem em caixa com 12.",
+    );
   });
 
   it("o total da linha usa a quantidade ajustada", () => {

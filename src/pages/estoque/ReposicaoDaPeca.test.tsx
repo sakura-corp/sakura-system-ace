@@ -96,6 +96,16 @@ describe("ReposicaoDaPeca (#1111)", () => {
     expect(salvarReposicaoDaPeca).not.toHaveBeenCalled();
   });
 
+  it("caixa maior que o máximo não grava e mostra o motivo no máximo", async () => {
+    const { user } = renderizar(<ReposicaoDaPeca peca={PECA} lojaId="l2" />);
+    await waitFor(() => expect(campo(/embalagem/).disabled).toBe(false));
+    await user.type(campo(/embalagem/), "12");
+    await user.type(campo(/máximo/), "10");
+    await user.click(screen.getByRole("button", { name: /salvar/i }));
+    expect(await screen.findByText("O máximo precisa caber pelo menos uma embalagem.")).toBeTruthy();
+    expect(salvarReposicaoDaPeca).not.toHaveBeenCalled();
+  });
+
   it("erro ao salvar aparece na tela", async () => {
     salvarReposicaoDaPeca.mockRejectedValue(new Error("sem rede"));
     const { user } = renderizar(<ReposicaoDaPeca peca={PECA} lojaId="l2" />);

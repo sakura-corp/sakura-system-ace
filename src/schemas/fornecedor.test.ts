@@ -81,4 +81,15 @@ describe("prazo de entrega e pedido mínimo (#1111)", () => {
     expect(ok("", "-5")).toBe(false);
     expect(ok("", "abc")).toBe(false);
   });
+
+  it("recusa pedido mínimo com mais de 2 casas depois da vírgula (o banco guarda 2)", () => {
+    const resultado = fornecedorFormSchema.safeParse(comCampos("", "350,555"));
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues[0]).toMatchObject({
+      path: ["pedido_minimo"],
+      message: "Use no máximo 2 casas depois da vírgula.",
+    });
+    expect(fornecedorFormSchema.safeParse(comCampos("", "350,55")).success).toBe(true);
+    expect(fornecedorFormSchema.safeParse(comCampos("", "350.5")).success).toBe(true);
+  });
 });

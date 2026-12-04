@@ -745,9 +745,11 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   loja); ver a seção das tabelas. RLS das duas tabelas novas: o módulo Estoque **e** a loja, nos
   quatro comandos (padrão da `0080`); a de `fornecedores` não muda. Só cria coisa nova e opcional:
   sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0094`**. **Junção
-  de peças**: a `juntar_pecas` (0067) não foi ensinada a levar o ajuste, então a rede de segurança
-  dela **recusa a junção** quando a peça que sai tem linha em `pecas_reposicao_loja` (apagar antes
-  o ajuste da peça que sai destrava). Teste em `supabase/scripts/testar-estoquista-ajustes.sql`.
+  de peças**: a 0095 recria a `juntar_pecas` (a da 0067, mesma assinatura) pra levar o ajuste: na
+  loja onde só a peça que sai tem linha em `pecas_reposicao_loja`, a linha passa pra peça que fica;
+  na loja onde as duas têm, vale a da peça que fica e a da que sai é apagada, guardada inteira na
+  linha da junção da auditoria (`reposicao_da_que_saiu`). Teste em
+  `supabase/scripts/testar-estoquista-ajustes.sql` e, a junção, em `testar-juntar-pecas.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1099,8 +1101,8 @@ outro projeto Supabase do zero (ver seção 9).
   teto), minimo (numeric(12,2), zero ou mais; **vazio = vale `pecas.estoque_minimo`**), atualizado_em.
   Índice na `loja_id` (a tela lê a loja inteira). Sem linha = peça sem ajuste. Travas
   `ck_pecas_reposicao_loja_multiplo`, `_maximo` e `_minimo`. **RLS igual à `estoque_config_loja`.**
-  Apagar a peça leva o ajuste junto; **a `juntar_pecas` recusa juntar** se a peça que sai tem
-  ajuste (a rede de segurança da 0067; ela ainda não leva o ajuste pra peça que fica).
+  Apagar a peça leva o ajuste junto; **juntar peças leva o ajuste** (`juntar_pecas` recriada na
+  0095): só a peça que sai tem ajuste na loja, ele passa pra que fica; as duas têm, fica o da que fica.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,

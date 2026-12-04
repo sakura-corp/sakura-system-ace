@@ -7,6 +7,8 @@ const prazoValido = (valor: string) => {
   const n = lerNumero(valor);
   return Number.isInteger(n) && n >= 0 && n <= 365;
 };
+// O banco guarda `numeric(12,2)`: a terceira casa seria arredondada calada.
+const ateDuasCasas = (valor: string) => !/[.,]\d{3,}$/.test(valor.trim());
 const minimoValido = (valor: string) => {
   if (valor.trim() === "") return true;
   const n = lerNumero(valor);
@@ -26,7 +28,10 @@ export const fornecedorFormSchema = z.object({
   uf: z.string(),
   // Opcionais (#1111): vazio = sem ajuste. Texto no formulário, número na gravação.
   prazo_entrega_dias: z.string().refine(prazoValido, "Informe um número inteiro de 0 a 365."),
-  pedido_minimo: z.string().refine(minimoValido, "Informe um valor maior que zero."),
+  pedido_minimo: z
+    .string()
+    .refine(minimoValido, "Informe um valor maior que zero.")
+    .refine(ateDuasCasas, "Use no máximo 2 casas depois da vírgula."),
 });
 
 export type FornecedorFormValues = z.infer<typeof fornecedorFormSchema>;
