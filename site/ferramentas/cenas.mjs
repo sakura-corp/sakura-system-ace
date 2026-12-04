@@ -26,6 +26,11 @@ export const CENAS = [
   // ------------------------------------------------------------------ início
   { arquivo: "04-inicio", modulo: "Início", titulo: "Painel de início",
     rota: "/",
+    // Com os mínimos acima do saldo, o cartão "O que comprar esta semana" da Central do dia mostra peças.
+    alterarLinhas: { pecas: {
+      p1: { estoque_minimo: 20 }, p2: { estoque_minimo: 14 }, p3: { estoque_minimo: 8 },
+      p4: { estoque_minimo: 10 }, p5: { estoque_minimo: 9 },
+    } },
     descricao: "A tela que abre depois do login. Em destaque, o \"Hoje até agora\": quanto a loja já vendeu hoje, comparado com um dia comum da mesma semana até este mesmo horário. Ao lado, os cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), a Central do dia com o que pede atenção, o \"No pátio agora\" (os carros em serviço e os prontos pra retirar, cada um com o desenho do veículo) e o calendário do mês, que não muda de altura, com feriados, aniversários de clientes e contas a vencer." },
 
   // ---------------------------------------------------------------- clientes
@@ -116,6 +121,20 @@ export const CENAS = [
     // no mesmo lugar pelo "Voltar"), com uma busca só pra peça e serviço.
     semRolarAPartirDe: 1024,
     descricao: "Escolhe cliente e veículo, quilometragem de entrada e vendedor, e lança os itens por uma busca só: o mesmo campo acha peça e serviço (pelo nome, código, medida, ou passando o leitor de código de barras). A OS abre numa página só dela; o 'Voltar' devolve a lista no mesmo lugar. Peça lançada aqui já dá baixa no estoque sozinha." },
+  { arquivo: "08d-os-km-aviso", modulo: "Ordens de Serviço", titulo: "OS nova: o aviso da quilometragem que falta",
+    rota: "/ordens-servico",
+    passos: [
+      { clicar: "Nova ordem de serviço" },
+      { digitar: "Ricardo", em: 'label:has-text("Cliente") input[role="combobox"]' },
+      { clicar: "Ricardo Menezes" },
+      { digitar: "RTA", em: 'label:has-text("Veículo") input[role="combobox"]' },
+      { clicar: "RTA-4B71 — Volkswagen Gol 1.6" },
+      // Entra no campo da km e sai sem escrever nada: é isso que acende o aviso (#1106).
+      { seletor: 'label:has-text("KM de entrada") input' },
+      { seletor: 'label:has-text("Observação") textarea' },
+    ],
+    semRolarAPartirDe: 1024,
+    descricao: "Com o veículo escolhido, a quilometragem de entrada fica logo abaixo dele. O sistema mostra a última passagem do carro e oferece o botão 'usar a última', que só põe o número se a pessoa clicar (a km de entrada é a do painel de hoje). Se a pessoa sai do campo sem escrever nada, aparece embaixo um aviso amarelo, com ícone: 'Confira: Falta a quilometragem. É ela que vale na garantia.' O aviso só aparece ao sair do campo, nunca enquanto se digita, e não impede de salvar." },
   { arquivo: "08b-os-itens", modulo: "Ordens de Serviço", titulo: "Itens da OS: busca única e tabela",
     rota: "/ordens-servico",
     passos: [
@@ -138,6 +157,9 @@ export const CENAS = [
   { arquivo: "09-os-faturamento", modulo: "Ordens de Serviço", titulo: "Faturamento da ordem",
     rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
     descricao: "Fecha a conta com o cliente. Dá pra dividir o pagamento em mais de uma forma (metade Pix, metade cartão), parcelar só a parte do cartão com os juros configurados, e escolher entre receber na hora — que lança a entrada no caixa — ou deixar como conta a receber." },
+  { arquivo: "09b-os-faturar-sugestao", modulo: "Ordens de Serviço", titulo: "Faturar: a forma de pagamento começa vazia",
+    rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
+    descricao: "A janela de faturar não escolhe a forma de pagamento por conta própria: o campo começa em 'Escolha a forma', pra um recebimento em dinheiro não entrar no caixa como Pix sem ninguém ver. Se o cliente já pagou antes, aparece embaixo do campo 'Da última vez pagou com ...' e um botão pra usar essa forma num clique. Sem escolher a forma, o botão de confirmar avisa o que falta." },
   { arquivo: "10-os-fechamento", modulo: "Ordens de Serviço", titulo: "Fechar a OS: receber (passo 2 de 4)",
     // O "Fechamento" do "Mais ações" abre a OS no passo em que ela parou (#1088).
     // Desde a #1091 a lista é o molde de lista: cada OS é um <li>.
@@ -171,7 +193,9 @@ export const CENAS = [
     descricao: "O fim claro: os 4 passos com ✓ e o resumo do que foi feito (faturado, notas emitidas, cliente avisado e quando), com o DANFE e a garantia à mão. O botão laranja é o 'Pronto', que volta pra lista." },
   { arquivo: "10i-os-faturar-confirmar", modulo: "Ordens de Serviço", titulo: "Faturar: a pergunta antes de lançar",
     rota: "/ordens-servico",
-    passos: [{ clicar: "Faturar" }, { clicar: "Confirmar faturamento" }],
+    // A forma começa vazia (#1106): sem escolher, o botão não abre a pergunta. O cliente
+    // desta OS já pagou em Dinheiro, então "Usar Dinheiro" escolhe a forma num clique.
+    passos: [{ clicar: "Faturar" }, { clicar: "Usar Dinheiro" }, { clicar: "Confirmar faturamento" }],
     descricao: "Faturar não tem volta (depois não se acrescenta peça nem serviço), então o programa pergunta antes, numa janela dele e não mais na caixinha cinza do Windows: diz a OS e o valor, explica o que muda, e o foco começa no 'Cancelar', pra um Enter no automático não faturar." },
 
   // A recusa da SEFAZ por causa do CNPJ do cliente (#1112). O banco de mentira
@@ -248,11 +272,12 @@ export const CENAS = [
     descricao: "Recusar fica longe do Aprovar, no fim do menu de três pontos, e abre a sua própria janela: só ali aparece o motivo (opcional, um clique). O orçamento recusado vai pra aba Recusados e fica como histórico." },
 
   // ----------------------------------------------------------------- estoque
-  // Os dados de mentira não têm peça abaixo do mínimo: a cena sobe o mínimo de
-  // duas, pra foto mostrar o "falta" com o "Comprar" e o "perto" (#1093).
+  // Nos dados de mentira só a Bateria está em falta (zerada, #1103): a cena
+  // sobe o mínimo de mais duas, pra foto mostrar o "falta" com o "Comprar" e o
+  // "perto" (#1093).
   { arquivo: "11-estoque-produtos", modulo: "Estoque", titulo: "Produtos",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
-    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que leva à Sugestão de compra. Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
+    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que abre a tela Comprar (a sugestão de compra). Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
   { arquivo: "11b-estoque-perfil-peca", modulo: "Estoque", titulo: "Perfil da peça",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 } } },
     passos: [{ seletor: 'ul[aria-label="Produtos"] li button:has-text("Pneu 175/70 R14")' }],
@@ -278,6 +303,53 @@ export const CENAS = [
   { arquivo: "17-estoque-relatorios", modulo: "Estoque", titulo: "Relatórios de estoque",
     rota: "/estoque", passos: [{ clicar: "Relatórios" }],
     descricao: "Quanto dinheiro está parado em peça, o que está com saldo negativo (sinal de erro de lançamento) e o que não tem movimentação há tempo demais." },
+  // A tela Comprar (#1104): a Sugestão de compra, que saiu de Fornecedores. O
+  // mesmo mínimo alto da cena 11, pra ter peça faltando nos blocos.
+  { arquivo: "17b-estoque-comprar", modulo: "Estoque", titulo: "Comprar: a sugestão de compra",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [{ seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' }],
+    descricao: "Uma pergunta: quanto comprar e de quem? Em cima, a data da conta, o total a comprar e quantas peças zeradas ainda vendem. Os botões filtram (Pedir agora, Vai acabar, Zerados, Pouco histórico, Todos). As peças vêm em blocos por fornecedor, cada um com o prazo de entrega, o total e um botão 'Gerar pedido', que confirma antes. A quantidade de cada peça pode ser mudada (a tela marca 'você mudou de 7 pra 10'), e a zerada que vende aparece em cima, com a marca. Quem decide é você." },
+  { arquivo: "17c-estoque-comprar-por-que", modulo: "Estoque", titulo: "Comprar: o \"Por quê?\" de uma peça",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
+    ],
+    descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
+  // A aba Preços e o chip "Pneus por medida" (#1110). Os dados de mentira são
+  // mexidos só enquanto a cena dura: duas cotações viram "subiu" (o mesmo
+  // fornecedor, o preço antigo mais baixo), duas peças ficam com margem baixa
+  // (uma negativa) e a Rovelo e a Pirelli passam a ter a mesma medida.
+  { arquivo: "17d-estoque-comprar-precos", modulo: "Estoque", titulo: "Comprar: a aba Preços",
+    rota: "/estoque",
+    alterarLinhas: {
+      pecas: { p3: { preco_venda: 280 }, p4: { preco_venda: 125 } },
+      cotacoes_pecas: {
+        ct2: { fornecedor_id: "fo1", preco: 190, fornecedor: { nome: "Distribuidora Central de Pneus Ltda" } },
+        ct5: { fornecedor_id: "fo3", preco: 240, fornecedor: { nome: "Suspensão & Cia Comércio" } },
+      },
+    },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: '[role="tab"]:has-text("Preços")' },
+    ],
+    descricao: "A segunda aba do Comprar. 'Subiu de preço' lista a peça cuja última cotação veio 10% ou mais acima da anterior do mesmo fornecedor (antes, agora e a diferença; quando outro fornecedor cobra menos, uma linha pequena diz quanto). 'Margem baixa' lista a peça cujo preço de venda de hoje deixa menos de 10% sobre o custo da última compra; a que vende abaixo do custo leva o selo 'Negativa'. É só aviso: nenhum preço muda sozinho, e por isso não há botão de pedido aqui." },
+  { arquivo: "17e-estoque-comprar-por-medida", modulo: "Estoque", titulo: "Comprar: pneus por medida",
+    rota: "/estoque",
+    alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p2: { descricao: "Pneu Pirelli 175/70 R14", medida: "175/70 R14", estoque_minimo: 12 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button:has-text("Pneus por medida")' },
+    ],
+    descricao: "O botão 'Pneus por medida' troca os blocos por fornecedor por um bloco por medida: todas as marcas da mesma medida juntas, com quanto a loja tem, quanto vende por semana e quanto está pra comprar (a quantidade que ficou na Sugestão). É só leitura: o 'Gerar pedido' continua nos blocos por fornecedor." },
+  // A aba "Dinheiro parado" do Comprar (#1109).
+  { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
+    rota: "/estoque",
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[role="tab"]:has-text("Dinheiro parado")' },
+    ],
+    descricao: "Quanto dinheiro está preso em peça que não gira: o total em cima (só das peças com custo) e dois grupos, as sem venda há mais de 90 dias e as com estoque pra mais de 6 meses pelo ritmo de venda, cada um com o maior valor primeiro. Peça sem custo aparece com 'sem custo' e não soma. Em cima, quando há, 'N peças com cadastro a arrumar' abre a lista do saldo negativo, sem custo e sem cotação, com o link pra cada peça." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",

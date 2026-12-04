@@ -1,6 +1,6 @@
-import { ArrowLeftRight, ClipboardCheck, FileBarChart } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, FileBarChart, ShoppingCart } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
@@ -24,6 +24,8 @@ import type { Deposito } from "@/types/deposito";
 import type { MovimentoEstoque } from "@/types/estoque";
 import type { Peca } from "@/types/peca";
 import { JuntarPecasModal } from "./JuntarPecasModal";
+import { ultimaVendaPorPeca } from "@/schemas/estoque";
+import { ComprarSection } from "./ComprarSection";
 import { ContagemSection } from "./ContagemSection";
 import { MovimentacoesSection } from "./MovimentacoesSection";
 import { PerfilDaPeca } from "./PerfilDaPeca";
@@ -42,25 +44,30 @@ type Vista =
   | { tipo: "produtos"; editar?: Peca }
   | { tipo: "movimentacoes" }
   | { tipo: "contagem" }
+  | { tipo: "comprar"; aba?: "sugestao" | "parado" }
   | { tipo: "relatorios" }
   | { tipo: "peca"; pecaId: string };
 
 const TITULO_DA_PARTE = {
   movimentacoes: { titulo: "Movimentações", frase: "Tudo que entrou e saiu do estoque, e de onde veio" },
   contagem: { titulo: "Contagem", frase: "Conferir o estoque de verdade e acertar o saldo" },
+  comprar: { titulo: "Sugestão de compra", frase: "Quanto comprar e de quem" },
   relatorios: { titulo: "Relatórios do estoque", frase: "Valor parado, peças sem saída e a Curva ABC" },
 } as const;
 
 export function EstoquePage() {
   const { lojaAtual, operador } = useAuth();
-  const navigate = useNavigate();
   const [juntando, setJuntando] = useState(false);
-  const [vista, setVista] = useState<Vista>({ tipo: "produtos" });
-  // O "Comprar" leva à Sugestão de compra, que mora em Fornecedores: sem esse
-  // módulo, o botão não aparece (igual à Central do dia).
-  const onComprar = temPermissao(operador, "fornecedores")
-    ? () => navigate("/fornecedores", { state: { aba: "sugestao" } })
-    : undefined;
+  // A Sugestão de compra cria cotações e pedidos de compra, que a RLS só deixa
+  // a quem tem Fornecedores: sem esse módulo, o botão não aparece (igual à
+  // Central do dia) e a vista nem abre.
+  const podeComprar = temPermissao(operador, "fornecedores");
+  // Quem vem de Fornecedores (o link) ou da Central do dia pede a vista no state.
+  const vistaPedida = (useLocation().state as { vista?: string } | null)?.vista;
+  const [vista, setVista] = useState<Vista>(
+    vistaPedida === "comprar" && podeComprar ? { tipo: "comprar" } : { tipo: "produtos" },
+  );
+  const onComprar = podeComprar ? () => setVista({ tipo: "comprar" }) : undefined;
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [movimentos, setMovimentos] = useState<MovimentoEstoque[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -147,7 +154,7 @@ export function EstoquePage() {
   }, [lojaAtual?.id]);
 
   // Carga da loja nova com erro: nada da loja anterior na tela, só o erro.
-  const pecasNaTela = dadosSaoDaLoja ? pecas : [];
+  const pecasNaTela = useMemo(() => (dadosSaoDaLoja ? pecas : []), [dadosSaoDaLoja, pecas]);
   // A carga que falhou (sem internet) busca de novo sozinha quando a internet
   // volta; a que está funcionando não recarrega (#1017). Só com a tela SEM
   // peça: a recarga troca tudo por "Carregando..." e levaria junto o produto
@@ -160,11 +167,14 @@ export function EstoquePage() {
   const saldos = calcularSaldoPorPeca(movimentosNaTela);
   const saldosPorDeposito = calcularSaldoPorPecaEDeposito(movimentosNaTela);
   const ultimaSaida = useMemo(() => ultimaSaidaPorPeca(movimentosNaTela), [movimentosNaTela]);
+  // Pro "Dinheiro parado" do Comprar (#1109): o custo de cada peça e o dia da última venda.
+  const custos = useMemo(() => new Map(pecasNaTela.map((p) => [p.id, p.preco_custo ?? null] as const)), [pecasNaTela]);
+  const ultimaVenda = useMemo(() => ultimaVendaPorPeca(movimentosNaTela), [movimentosNaTela]);
   const abrirPeca = (peca: Peca) => setVista({ tipo: "peca", pecaId: peca.id });
   const voltarALista = () => setVista({ tipo: "produtos" });
   const pecaDoPerfil = vista.tipo === "peca" ? pecasNaTela.find((p) => p.id === vista.pecaId) : undefined;
 
-  const parte = vista.tipo === "movimentacoes" || vista.tipo === "contagem" || vista.tipo === "relatorios"
+  const parte = vista.tipo === "movimentacoes" || vista.tipo === "contagem" || vista.tipo === "relatorios" || vista.tipo === "comprar"
     ? TITULO_DA_PARTE[vista.tipo]
     : null;
   // Na lista de Produtos ainda vazia, o erro da carga vai DENTRO dela, com o
@@ -196,6 +206,11 @@ export function EstoquePage() {
               <Botao icone={<FileBarChart />} onClick={() => setVista({ tipo: "relatorios" })}>
                 Relatórios
               </Botao>
+              {podeComprar && (
+                <Botao icone={<ShoppingCart />} onClick={() => setVista({ tipo: "comprar" })}>
+                  Comprar
+                </Botao>
+              )}
               {operador?.admin === true && (
                 <AcoesDaLinha
                   descricao="o estoque"
@@ -255,11 +270,23 @@ export function EstoquePage() {
           lojaId={lojaAtual.id}
           onRecarregar={carregar}
         />
+      ) : vista.tipo === "comprar" && podeComprar ? (
+        <ComprarSection
+          lojaId={lojaAtual.id}
+          operadorId={operador?.id ?? null}
+          // Só com a carga da página inteira e sem erro: sem ela, o Comprar diz
+          // que não sabe, em vez de mostrar toda peça "parada" e "sem custo".
+          custos={dadosSaoDaLoja && !erro ? custos : undefined}
+          ultimaSaida={dadosSaoDaLoja && !erro ? ultimaVenda : undefined}
+          abaInicial={vista.aba ?? "sugestao"}
+          onAbrirPeca={(pecaId) => setVista({ tipo: "peca", pecaId })}
+        />
       ) : vista.tipo === "relatorios" ? (
         <RelatoriosEstoqueSection
           pecas={pecasNaTela}
           movimentos={movimentosNaTela}
           saldos={saldos}
+          onVerDinheiroParado={podeComprar ? () => setVista({ tipo: "comprar", aba: "parado" }) : undefined}
         />
       ) : (
         <ProdutosSection

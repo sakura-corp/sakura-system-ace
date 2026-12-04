@@ -162,8 +162,7 @@ describe("o número do menu é igual ao da Central do dia", () => {
       contasReceber: contasReceber as unknown as ContaReceber[],
       ordens: ordens.map((o) => ({ ...o, data_abertura: "2026-11-01T12:00:00Z" })) as unknown as OrdemServico[],
       contasPagar: contasPagar as unknown as ContaPagar[],
-      pecas: [],
-      saldos: new Map(),
+      compra: { estado: "carregando" },
     };
     const linhas = montarCentralDoDia(central, () => true);
     const n = numerosDoMenu(entrada({ ordens, contasReceber, contasPagar }));

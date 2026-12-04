@@ -38,6 +38,13 @@ export interface LinhaLucro {
    * da peça"). `null` no serviço e na peça avulsa. Não muda conta nenhuma.
    */
   pecaId: string | null;
+  /**
+   * A OS mais recente (pelo dia de abertura) em que um item desta linha está
+   * sem custo informado (#1176): o link "cadastre o custo da peça" abre ela,
+   * que é onde a peça avulsa está e onde se corrige. `null` quando a linha tem
+   * custo. Não muda conta nenhuma.
+   */
+  ordemSemCustoId: string | null;
 }
 
 export interface Lucratividade {
@@ -97,6 +104,8 @@ export function lucratividadePorItem({
   ate: string;
 }): Lucratividade {
   const mapa = new Map<string, LinhaLucro>();
+  /** Chave da linha → abertura da OS guardada em `ordemSemCustoId`, pra ficar com a mais recente. */
+  const aberturaDaOrdemSemCusto = new Map<string, string>();
 
   for (const ordem of ordensDoPeriodo(ordens, de, ate)) {
     for (const item of ordem.itens ?? []) {
@@ -124,12 +133,20 @@ export function lucratividadePorItem({
         margem: 0,
         custoNaoInformado: false,
         pecaId: item.peca_id ?? null,
+        ordemSemCustoId: null,
       };
       existente.quantidade += item.quantidade;
       existente.receita += receita;
       existente.custo += custo;
       existente.margem += receita - custo;
-      if (custoNaoInformado) existente.custoNaoInformado = true;
+      if (custoNaoInformado) {
+        existente.custoNaoInformado = true;
+        const guardada = aberturaDaOrdemSemCusto.get(chave);
+        if (guardada === undefined || new Date(ordem.data_abertura) > new Date(guardada)) {
+          existente.ordemSemCustoId = ordem.id;
+          aberturaDaOrdemSemCusto.set(chave, ordem.data_abertura);
+        }
+      }
       mapa.set(chave, existente);
     }
   }

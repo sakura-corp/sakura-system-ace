@@ -78,8 +78,8 @@ describe("lucratividadePorItem", () => {
     // Pneu: 3 un., receita 600-20+300 = 880, custo 3x200 = 600, margem 280.
     // Alinhamento: receita 80, custo 30, margem 50.
     expect(resultado.linhas).toEqual([
-      { descricao: "Pneu", tipo: "peca", quantidade: 3, receita: 880, custo: 600, margem: 280, custoNaoInformado: false, pecaId: "pneu" },
-      { descricao: "Alinhamento", tipo: "servico", quantidade: 1, receita: 80, custo: 30, margem: 50, custoNaoInformado: false, pecaId: null },
+      { descricao: "Pneu", tipo: "peca", quantidade: 3, receita: 880, custo: 600, margem: 280, custoNaoInformado: false, pecaId: "pneu", ordemSemCustoId: null },
+      { descricao: "Alinhamento", tipo: "servico", quantidade: 1, receita: 80, custo: 30, margem: 50, custoNaoInformado: false, pecaId: null, ordemSemCustoId: null },
     ]);
     expect(resultado.totalReceita).toBe(960);
     expect(resultado.totalCusto).toBe(630);
@@ -112,7 +112,7 @@ describe("lucratividadePorItem", () => {
       ...periodo,
     });
     expect(resultado.linhas).toEqual([
-      { descricao: "Pneu", tipo: "peca", quantidade: 1, receita: 300, custo: 200, margem: 100, custoNaoInformado: false, pecaId: "pneu" },
+      { descricao: "Pneu", tipo: "peca", quantidade: 1, receita: 300, custo: 200, margem: 100, custoNaoInformado: false, pecaId: "pneu", ordemSemCustoId: null },
     ]);
   });
 
@@ -136,11 +136,33 @@ describe("lucratividadePorItem", () => {
     });
     // Pneu: 300 − 200 = 100. Palheta: 100 − 2x40 = 20. Farol: sem custo.
     expect(resultado.linhas).toEqual([
-      { descricao: "Pneu", tipo: "peca", quantidade: 1, receita: 300, custo: 200, margem: 100, custoNaoInformado: false, pecaId: "pneu" },
-      { descricao: "Palheta", tipo: "peca", quantidade: 2, receita: 100, custo: 80, margem: 20, custoNaoInformado: false, pecaId: null },
-      { descricao: "Farol", tipo: "peca", quantidade: 1, receita: 500, custo: 0, margem: 500, custoNaoInformado: true, pecaId: null },
+      { descricao: "Pneu", tipo: "peca", quantidade: 1, receita: 300, custo: 200, margem: 100, custoNaoInformado: false, pecaId: "pneu", ordemSemCustoId: null },
+      { descricao: "Palheta", tipo: "peca", quantidade: 2, receita: 100, custo: 80, margem: 20, custoNaoInformado: false, pecaId: null, ordemSemCustoId: null },
+      { descricao: "Farol", tipo: "peca", quantidade: 1, receita: 500, custo: 0, margem: 500, custoNaoInformado: true, pecaId: null, ordemSemCustoId: "os-1" },
     ]);
     expect(resultado.algumCustoNaoInformado).toBe(true);
+  });
+
+  // #1176: o link "cadastre o custo da peça" abre a OS onde a peça avulsa
+  // está sem custo. Em mais de uma OS, a mais recente; a OS em que a mesma
+  // peça já tem custo não conta.
+  it("guarda a OS mais recente em que o item está sem custo", () => {
+    const farol = (custo: number | null) => item({ peca_id: null, custo_unitario: custo, descricao: "Farol", preco_unitario: 500 });
+    const resultado = lucratividadePorItem({
+      ordens: [
+        ordem({ id: "os-antiga", data_abertura: "2026-10-05T12:00:00.000Z", itens: [farol(null)] }),
+        ordem({ id: "os-recente", data_abertura: "2026-10-20T12:00:00.000Z", itens: [farol(null)] }),
+        ordem({ id: "os-do-meio", data_abertura: "2026-10-12T12:00:00.000Z", itens: [farol(null)] }),
+        ordem({ id: "os-com-custo", data_abertura: "2026-10-28T12:00:00.000Z", itens: [farol(100)] }),
+        ordem({ id: "os-pneu", data_abertura: "2026-10-29T12:00:00.000Z", itens: [item({})] }),
+      ],
+      custoPeca,
+      custoServico,
+      ...periodo,
+    });
+    const linhaFarol = resultado.linhas.find((l) => l.descricao === "Farol");
+    expect(linhaFarol).toMatchObject({ custoNaoInformado: true, ordemSemCustoId: "os-recente" });
+    expect(resultado.linhas.find((l) => l.descricao === "Pneu")?.ordemSemCustoId).toBeNull();
   });
 
   it("sem peça avulsa sem custo, o total não fica marcado", () => {
@@ -174,7 +196,7 @@ describe("lucratividadePorItem", () => {
       ...periodo,
     });
     expect(resultado.linhas).toEqual([
-      { descricao: "Bico de válvula (exemplo)", tipo: "peca", quantidade: 2, receita: 22, custo: 8, margem: 14, custoNaoInformado: false, pecaId: "bico" },
+      { descricao: "Bico de válvula (exemplo)", tipo: "peca", quantidade: 2, receita: 22, custo: 8, margem: 14, custoNaoInformado: false, pecaId: "bico", ordemSemCustoId: null },
     ]);
   });
 
@@ -314,6 +336,7 @@ describe("margemPercentual e deCadaCem (visual novo, 17/11)", () => {
     margem: receita - custo,
     custoNaoInformado: false,
     pecaId: null,
+    ordemSemCustoId: null,
     ...extra,
   });
 

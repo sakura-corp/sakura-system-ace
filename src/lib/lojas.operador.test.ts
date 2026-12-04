@@ -1,0 +1,92 @@
+/**
+ * Tarefa #1244: um administrador editado em Configurações → Operadores ficou
+ * sem nenhuma loja (lista de operadores vazia, sem cadastrar cliente). A troca
+ * das lojas apagava tudo antes de gravar as novas: com a lista vazia, ou com a
+ * gravação nova falhando, o operador ficava trancado fora.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+type Vinculo = { operador_id: string; loja_id: string };
+
+const banco = vi.hoisted(() => ({
+  vinculos: [] as Vinculo[],
+  insercaoFalha: false,
+}));
+
+vi.mock("./supabase", () => {
+  const tabela = () => ({
+    select: () => ({
+      eq: async (_campo: string, operadorId: string) => ({
+        data: banco.vinculos
+          .filter((v) => v.operador_id === operadorId)
+          .map((v) => ({ loja_id: v.loja_id })),
+        error: null,
+      }),
+    }),
+    insert: async (linhas: Vinculo[]) => {
+      if (banco.insercaoFalha) return { error: { message: "falhou a gravação" } };
+      banco.vinculos.push(...linhas);
+      return { error: null };
+    },
+    delete: () => {
+      const filtros: Array<(v: Vinculo) => boolean> = [];
+      const consulta = {
+        eq: (campo: keyof Vinculo, valor: string) => {
+          filtros.push((v) => v[campo] === valor);
+          return consulta;
+        },
+        in: (campo: keyof Vinculo, valores: string[]) => {
+          filtros.push((v) => valores.includes(v[campo]));
+          return consulta;
+        },
+        then: (resolver: (r: { error: null }) => void) => {
+          banco.vinculos = banco.vinculos.filter((v) => !filtros.every((f) => f(v)));
+          resolver({ error: null });
+        },
+      };
+      return consulta;
+    },
+  });
+  return { supabase: { from: () => tabela() } };
+});
+
+const { definirLojasDoOperador } = await import("./lojas");
+
+const lojasDe = (operadorId: string) =>
+  banco.vinculos
+    .filter((v) => v.operador_id === operadorId)
+    .map((v) => v.loja_id)
+    .sort();
+
+beforeEach(() => {
+  banco.vinculos = [
+    { operador_id: "op-1", loja_id: "loja-a" },
+    { operador_id: "op-1", loja_id: "loja-b" },
+    { operador_id: "op-2", loja_id: "loja-a" },
+  ];
+  banco.insercaoFalha = false;
+});
+
+describe("definirLojasDoOperador", () => {
+  it("recusa a lista de lojas vazia e o operador continua com as lojas que tinha", async () => {
+    await expect(definirLojasDoOperador("op-1", [])).rejects.toThrow(/pelo menos uma loja/);
+    expect(lojasDe("op-1")).toEqual(["loja-a", "loja-b"]);
+  });
+
+  it("se a gravação das lojas novas falha, as antigas continuam", async () => {
+    banco.insercaoFalha = true;
+    await expect(definirLojasDoOperador("op-1", ["loja-c"])).rejects.toBeTruthy();
+    expect(lojasDe("op-1")).toEqual(["loja-a", "loja-b"]);
+  });
+
+  it("troca as lojas: grava as novas, tira as que saíram e não mexe em outro operador", async () => {
+    await definirLojasDoOperador("op-1", ["loja-b", "loja-c"]);
+    expect(lojasDe("op-1")).toEqual(["loja-b", "loja-c"]);
+    expect(lojasDe("op-2")).toEqual(["loja-a"]);
+  });
+
+  it("não grava de novo uma loja que o operador já tinha", async () => {
+    await definirLojasDoOperador("op-1", ["loja-a", "loja-b"]);
+    expect(banco.vinculos.filter((v) => v.operador_id === "op-1")).toHaveLength(2);
+  });
+});

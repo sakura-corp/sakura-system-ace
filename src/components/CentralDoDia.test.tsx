@@ -8,14 +8,14 @@ import { cleanup, render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, userEvent, waitFor } from "@/testes/tela";
+import type { DadosDaSugestao } from "@/lib/sugestaoCompra";
 import type { Operador } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
 const listarNotasComErro = vi.fn();
 const listarFechamentosCaixa = vi.fn();
 const listarContasReceber = vi.fn();
-const listarPecas = vi.fn();
-const listarSaldos = vi.fn();
+const carregarDadosDaSugestao = vi.fn();
 const listarModelosWhatsapp = vi.fn();
 const listarNotasDoMesParaPacote = vi.fn();
 const gerarPacoteContabilidade = vi.fn();
@@ -35,8 +35,9 @@ vi.mock("@/lib/whatsapp", () => ({
 }));
 vi.mock("@/lib/fechamentoCaixa", () => ({ listarFechamentosCaixa: (...a: unknown[]) => listarFechamentosCaixa(...a) }));
 vi.mock("@/lib/contasReceber", () => ({ listarContasReceber: (...a: unknown[]) => listarContasReceber(...a) }));
-vi.mock("@/lib/pecas", () => ({ listarPecas: (...a: unknown[]) => listarPecas(...a) }));
-vi.mock("@/lib/estoque", () => ({ listarSaldos: (...a: unknown[]) => listarSaldos(...a) }));
+vi.mock("@/lib/sugestaoCompra", () => ({
+  carregarDadosDaSugestao: (...a: unknown[]) => carregarDadosDaSugestao(...a),
+}));
 vi.mock("@/lib/modelosWhatsapp", () => ({
   listarModelosWhatsapp: (...a: unknown[]) => listarModelosWhatsapp(...a),
   registrarMensagemAberta: (...a: unknown[]) => registrarMensagemAberta(...a),
@@ -48,6 +49,38 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/components/AreaRolavel", () => ({
   AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+
+function dadosVazios(): DadosDaSugestao {
+  return {
+    pecas: [],
+    saldos: new Map(),
+    movimentos: [],
+    cotacoes: [],
+    pedidos: [],
+    pedidosParaPrazo: [],
+    entradasDePedido: [],
+  };
+}
+
+/** Peças abaixo do mínimo (sem preço, sem venda: a lista usa o estoque mínimo). */
+function dadosComPecas(ids: string[], saldos: Record<string, number> = {}): DadosDaSugestao {
+  return {
+    ...dadosVazios(),
+    pecas: ids.map((id) => ({
+      id,
+      descricao: `Peça ${id}`,
+      unidade: "UN",
+      estoque_minimo: 10,
+      ativo: true,
+      preco_venda: 100,
+      criado_em: "2025-01-01T12:00:00.000Z",
+    })),
+    saldos: new Map(ids.map((id, i) => [id, saldos[id] ?? i + 1])),
+  };
+}
+
+const SETE = ["a", "b", "c", "d", "e", "f", "g"];
+const CHAVE_VISTO = "ssace:central:compra-vista:loja-a";
 
 let operador: Partial<Operador> = {};
 let lojaAtual = { id: "loja-a", nome: "Loja Centro" };
@@ -119,8 +152,8 @@ beforeEach(() => {
   listarNotasComErro.mockResolvedValue([]);
   listarFechamentosCaixa.mockResolvedValue([]);
   listarContasReceber.mockResolvedValue([]);
-  listarPecas.mockResolvedValue([]);
-  listarSaldos.mockResolvedValue(new Map());
+  carregarDadosDaSugestao.mockResolvedValue(dadosVazios());
+  localStorage.clear();
   listarModelosWhatsapp.mockResolvedValue({});
   buscarContatoContabilidade.mockResolvedValue(null);
   listarNotasDoMesParaPacote.mockResolvedValue([]);
@@ -140,7 +173,7 @@ describe("CentralDoDia", () => {
     expect(screen.queryByText("Central do dia")).toBeNull();
     expect(listarNotasComErro).not.toHaveBeenCalled();
     expect(listarContasReceber).not.toHaveBeenCalled();
-    expect(listarPecas).not.toHaveBeenCalled();
+    expect(carregarDadosDaSugestao).not.toHaveBeenCalled();
     expect(listarFechamentosCaixa).not.toHaveBeenCalled();
   });
 
@@ -153,14 +186,18 @@ describe("CentralDoDia", () => {
     expect(listarNotasComErro).not.toHaveBeenCalled();
     expect(listarFechamentosCaixa).not.toHaveBeenCalled();
     expect(listarContasReceber).not.toHaveBeenCalled();
-    expect(listarPecas).not.toHaveBeenCalled();
-    expect(listarSaldos).not.toHaveBeenCalled();
+    expect(carregarDadosDaSugestao).not.toHaveBeenCalled();
   });
 
   it("com todos os módulos e nada pendente, diz 'Nada pendente hoje.'", async () => {
-    operador = { id: "op", admin: false, permissoes: [...MODULOS_DA_CENTRAL] as Operador["permissoes"] };
+    // Sem o Estoque o cartão de compra nem existe; o vazio dele está nos testes do cartão.
+    operador = {
+      id: "op",
+      admin: false,
+      permissoes: MODULOS_DA_CENTRAL.filter((m) => m !== "estoque") as Operador["permissoes"],
+    };
     montar();
-    expect(await screen.findByText("Nada pendente hoje.")).toBeInTheDocument();
+    expect(await screen.findByText("Nada pendente hoje nas áreas que você pode ver.")).toBeInTheDocument();
     expect(listarContasReceber).toHaveBeenCalledWith("loja-a");
   });
 
@@ -210,7 +247,8 @@ describe("CentralDoDia", () => {
     it("zero itens: a capa diz 'Tudo em dia', sem número", async () => {
       operador = { id: "op", admin: false, permissoes: [...MODULOS_DA_CENTRAL] as Operador["permissoes"] };
       montar();
-      await screen.findByText("Nada pendente hoje.");
+      // Com o Estoque, o que sobra na lista é o cartão de compra dizendo que não há o que comprar.
+      await screen.findByText(/Ainda tenho pouco histórico de venda/);
       expect(screen.getByText("Tudo em dia")).toBeInTheDocument();
       expect(document.querySelector("[data-total-da-central]")).toBeNull();
     });
@@ -255,30 +293,279 @@ describe("CentralDoDia", () => {
     });
   });
 
-  describe("estoque baixo", () => {
-    const PECA_BAIXA = { id: "p1", descricao: "Pneu 175/70", estoque_minimo: 5, ativo: true, unidade: "UN" };
-    beforeEach(() => {
-      listarPecas.mockResolvedValue([PECA_BAIXA]);
-      listarSaldos.mockResolvedValue(new Map([["p1", 1]]));
+  describe("o cartão 'O que comprar esta semana' (#1103)", () => {
+    const TODOS_COM_FORNECEDORES = [...MODULOS_DA_CENTRAL, "fornecedores"] as Operador["permissoes"];
+    const comEstoque = () => {
+      operador = { id: "op", admin: false, permissoes: ["estoque"] };
+    };
+    const titulo = () => screen.findByRole("heading", { name: "O que comprar esta semana" });
+
+    it("mostra as 5 primeiras peças, o 'e mais 2' e nenhuma linha 'Estoque baixo'", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+      expect(carregarDadosDaSugestao).toHaveBeenCalledWith("loja-a", "2026-11-20");
+      const itens = document.querySelectorAll("[data-item-de-compra]");
+      expect(itens).toHaveLength(5);
+      expect(screen.getByText("e mais 2")).toBeInTheDocument();
+      expect(screen.queryByText(/Estoque baixo/)).toBeNull();
+      expect(screen.queryByText("Baixo")).toBeNull();
+      // Cada item: nome, o cinza "tem N" e o "comprar N" em destaque.
+      const primeiro = itens[0] as HTMLElement;
+      expect(primeiro).toHaveTextContent(/Peça [a-g]/);
+      expect(primeiro.textContent).toMatch(/tem \d/);
+      expect(primeiro.textContent).toMatch(/comprar \d/);
     });
 
-    it("com Fornecedores: o botão abre a aba Sugestão de compra", async () => {
-      operador = { id: "op", admin: false, permissoes: ["estoque", "fornecedores"] };
+    it("conta o cartão no total da capa (1), e não as peças", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+      expect(document.querySelector("[data-total-da-central]")).toHaveTextContent("1");
+    });
+
+    it("marca só a peça zerada e vendendo, com a palavra 'Zerado', e diz há quantos dias", async () => {
+      comEstoque();
+      const dados = dadosComPecas(["z", "n"], { z: 0, n: 3 });
+      dados.movimentos = [
+        { peca_id: "z", tipo: "saida", motivo: "venda", quantidade: 2, criado_em: new Date(2026, 10, 17, 12).toISOString() },
+      ];
+      carregarDadosDaSugestao.mockResolvedValue(dados);
+      montar();
+      await titulo();
+      const itens = document.querySelectorAll("[data-item-de-compra]");
+      expect(itens[0]).toHaveTextContent("Peça z");
+      expect(itens[0].querySelector("[data-selo]")).toHaveTextContent("Zerado");
+      expect(itens[0]).toHaveTextContent("zerado há 3 dias");
+      expect(itens[1].querySelector("[data-selo]")).toBeNull();
+    });
+
+    it("vazio: o texto da issue, sem botão 'Visto'", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue({
+        ...dadosVazios(),
+        movimentos: [
+          { peca_id: "x", tipo: "saida", motivo: "venda", quantidade: 1, criado_em: new Date(2026, 10, 1, 12).toISOString() },
+        ],
+      });
+      montar();
+      expect(
+        await screen.findByText("Nada pra comprar esta semana. Tudo cobre a próxima entrega."),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Visto" })).toBeNull();
+      // Só com o Estoque a pessoa não vê a loja inteira: a capa não afirma "Tudo em dia".
+      expect(document.querySelector("[data-capa-central]")).toHaveTextContent("Nada pendente");
+      expect(document.querySelector("[data-total-da-central]")).toBeNull();
+    });
+
+    it("pouco histórico, sem itens: avisa que usa o estoque mínimo, não que 'tudo cobre'", async () => {
+      comEstoque();
+      montar();
+      expect(
+        await screen.findByText("Ainda tenho pouco histórico de venda; por enquanto uso o estoque mínimo."),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Tudo cobre a próxima entrega/)).toBeNull();
+    });
+
+    it("pouco histórico, com itens: a frase vira nota pequena e os itens continuam", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(["a", "b"]));
+      montar();
+      await titulo();
+      expect(screen.getByText(/Ainda tenho pouco histórico de venda/)).toBeInTheDocument();
+      expect(document.querySelectorAll("[data-item-de-compra]")).toHaveLength(2);
+    });
+
+    it("carregando: esqueleto no tamanho do cartão cheio, sem dizer 'nada', e o resto da central não espera", async () => {
+      operador = { id: "op", admin: false, permissoes: ["estoque", "ordens_servico"] };
+      carregarDadosDaSugestao.mockReturnValue(new Promise(() => {}));
+      const parada = {
+        id: "os-9", numero: 9, tipo: "os", status: "em_andamento",
+        data_abertura: new Date(2026, 10, 10, 9, 0, 0).toISOString(),
+        data_fechamento: null, cliente: { nome: "Ana" }, veiculo: null, itens: [],
+      } as unknown as OrdemServico;
+      montar({ ordens: [parada] });
+      // A OS parada já aparece enquanto a compra ainda carrega.
+      expect(await screen.findByRole("button", { name: "Abrir a OS" })).toBeInTheDocument();
+      const esqueleto = document.querySelector("[data-cartao-de-compra-carregando]") as HTMLElement;
+      expect(esqueleto).not.toBeNull();
+      expect(esqueleto.getAttribute("aria-busy")).toBe("true");
+      expect(esqueleto.querySelectorAll("[data-esqueleto-do-item]")).toHaveLength(5);
+      expect(screen.queryByText(/Nada pra comprar/)).toBeNull();
+      expect(screen.queryByText(/pouco histórico/)).toBeNull();
+      // Carregando não entra na conta da capa: só a OS conta.
+      expect(document.querySelector("[data-total-da-central]")).toHaveTextContent("1");
+    });
+
+    it("erro de leitura: só o erro e 'Tentar de novo', nunca 'Nada pra comprar'; tentar de novo recarrega", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockRejectedValueOnce(new Error("Failed to fetch"));
+      montar();
+      const botao = await screen.findByRole("button", { name: "Tentar de novo" });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByText(/Nada pra comprar/)).toBeNull();
+      expect(screen.queryByText(/pouco histórico/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Ver a lista" })).toBeNull();
+      expect(screen.queryByText("Tudo em dia")).toBeNull();
+
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(["a"]));
+      const user = userEvent.setup();
+      await user.click(botao);
+      await titulo();
+      expect(carregarDadosDaSugestao).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    });
+
+    it("sem o módulo Estoque, o cartão não aparece e a compra nem é lida", async () => {
+      operador = { id: "op", admin: false, permissoes: ["ordens_servico", "caixa"] };
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await screen.findByText("Nada pendente hoje nas áreas que você pode ver.");
+      expect(screen.queryByRole("heading", { name: "O que comprar esta semana" })).toBeNull();
+      expect(carregarDadosDaSugestao).not.toHaveBeenCalled();
+    });
+
+    it("'Visto' esconde o cartão; com peça nova na lista ele volta", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
       montar();
       const user = userEvent.setup();
-      await user.click(await screen.findByRole("button", { name: "Sugestão de compra" }));
+      await titulo();
+      await user.click(screen.getByRole("button", { name: "Visto" }));
+      await waitFor(() => expect(screen.queryByRole("heading", { name: "O que comprar esta semana" })).toBeNull());
+      expect(JSON.parse(localStorage.getItem(CHAVE_VISTO) ?? "null")).toEqual(
+        expect.arrayContaining(SETE),
+      );
+      cleanup();
+
+      // Abre de novo com a mesma lista: continua escondido.
+      montar();
+      await screen.findByText("Nada pendente hoje nas áreas que você pode ver.");
+      expect(screen.queryByRole("heading", { name: "O que comprar esta semana" })).toBeNull();
+      cleanup();
+
+      // Entrou uma peça nova na lista: volta.
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas([...SETE, "h"]));
+      montar();
+      await titulo();
+    });
+
+    it("o 'Visto' esquece a peça comprada: se ela zerar de novo, o cartão volta (revisão)", async () => {
+      comEstoque();
+      localStorage.setItem(CHAVE_VISTO, JSON.stringify(SETE));
+      // Comprou tudo: a lista fica vazia e o que estava guardado é apagado.
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas([]));
+      montar();
+      await waitFor(() => expect(localStorage.getItem(CHAVE_VISTO)).toBeNull());
+      cleanup();
+
+      // Dias depois, uma das peças vistas volta pra lista: é peça nova.
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas([SETE[0]]));
+      montar();
+      await titulo();
+    });
+
+    it("depois do 'Visto', o foco vai pro título da Central, não se perde", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+      await userEvent.setup().click(screen.getByRole("button", { name: "Visto" }));
       await waitFor(() =>
-        expect(screen.getByTestId("local")).toHaveTextContent('/fornecedores{"aba":"sugestao"}'),
+        expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Central do dia" })),
       );
     });
 
-    it("sem Fornecedores: continua levando ao estoque", async () => {
-      operador = { id: "op", admin: false, permissoes: ["estoque"] };
+    it("o 'Visto' é por loja: o da loja A não esconde o da loja B", async () => {
+      comEstoque();
+      localStorage.setItem(CHAVE_VISTO, JSON.stringify(SETE));
+      lojaAtual = { id: "loja-b", nome: "Loja B" };
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+    });
+
+    it("não conseguiu ler o que ficou guardado: o cartão aparece", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      const leitura = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("bloqueado");
+      });
+      try {
+        montar();
+        await titulo();
+      } finally {
+        leitura.mockRestore();
+      }
+    });
+
+    it("lixo guardado no lugar da lista de vistos: o cartão aparece", async () => {
+      comEstoque();
+      localStorage.setItem(CHAVE_VISTO, "{não é lista");
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      await titulo();
+    });
+
+    it("não conseguiu guardar o 'Visto': ainda assim esconde nesta sessão, sem quebrar", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(["a"]));
+      montar();
+      await titulo();
+      const escrita = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("cheio");
+      });
+      try {
+        await userEvent.setup().click(screen.getByRole("button", { name: "Visto" }));
+        await waitFor(() => expect(screen.queryByRole("heading", { name: "O que comprar esta semana" })).toBeNull());
+      } finally {
+        escrita.mockRestore();
+      }
+    });
+
+    it("'Ver a lista' com Fornecedores abre direto Estoque > Comprar", async () => {
+      operador = { id: "op", admin: false, permissoes: TODOS_COM_FORNECEDORES };
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
       montar();
       const user = userEvent.setup();
-      await user.click(await screen.findByRole("button", { name: "Ver no estoque" }));
+      await user.click(await screen.findByRole("button", { name: "Ver a lista" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("local")).toHaveTextContent('/estoque{"vista":"comprar"}'),
+      );
+    });
+
+    it("'Ver a lista' sem Fornecedores leva ao Estoque; é um botão só", async () => {
+      comEstoque();
+      carregarDadosDaSugestao.mockResolvedValue(dadosComPecas(SETE));
+      montar();
+      const user = userEvent.setup();
+      const botoes = await screen.findAllByRole("button", { name: "Ver a lista" });
+      expect(botoes).toHaveLength(1);
+      await user.click(botoes[0]);
       await waitFor(() => expect(screen.getByTestId("local")).toHaveTextContent("/estoque"));
-      expect(screen.queryByRole("button", { name: "Sugestão de compra" })).toBeNull();
+    });
+
+    it("a resposta atrasada da loja anterior não aparece na loja nova", async () => {
+      comEstoque();
+      let entregarDaLojaA: (d: DadosDaSugestao) => void = () => {};
+      carregarDadosDaSugestao.mockImplementation((lojaId: string) =>
+        lojaId === "loja-a"
+          ? new Promise((resolve) => {
+              entregarDaLojaA = resolve;
+            })
+          : Promise.resolve(dadosComPecas(["b1"])),
+      );
+      const { rerender } = montarComRerender();
+      await waitFor(() => expect(carregarDadosDaSugestao).toHaveBeenCalledWith("loja-a", expect.any(String)));
+      lojaAtual = { id: "loja-b", nome: "Loja B" };
+      rerender();
+      await screen.findByText("Peça b1");
+      entregarDaLojaA(dadosComPecas(["a1"]));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(screen.queryByText("Peça a1")).toBeNull();
+      expect(screen.getByText("Peça b1")).toBeInTheDocument();
     });
   });
 });
@@ -473,7 +760,8 @@ describe("CentralDoDia: pacote da contabilidade (#383)", () => {
   it("fora da janela (dia 20) não busca o contato", async () => {
     vi.setSystemTime(new Date(2026, 10, 20, 12, 0, 0));
     montar();
-    await screen.findByText("Nada pendente hoje.");
+    // Admin tem o Estoque: sobra só o cartão de compra, sem histórico de venda.
+    await screen.findByText(/Ainda tenho pouco histórico de venda/);
     expect(buscarContatoContabilidade).not.toHaveBeenCalled();
   });
 });
