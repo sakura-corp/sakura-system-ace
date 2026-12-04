@@ -32,7 +32,7 @@
 --   1. `configuracoes_garantia`, `configuracoes_fiscais_loja`,
 --      `configuracoes_painel_inicio`, `configuracoes_pix`,
 --      `configuracoes_avaliacao`, `configuracoes_contabilidade`,
---      `configuracoes_atendimento` e `segredos_fiscais_loja` têm linha só
+--      `configuracoes_atendimento`, `saldos_informados` e `segredos_fiscais_loja` têm linha só
 --      na loja B, de propósito.
 --      A chave primária delas é o `loja_id` sozinho, então, com a loja A já
 --      ocupada, a sonda de INSERT bateria na chave duplicada — e um erro de
@@ -56,7 +56,7 @@ truncate table
   computadores, schema_versao, auditoria, fechamentos_caixa, comissoes_fechamentos, whatsapp_mensagens, configuracoes_whatsapp,
   caixa_cartao_a_receber, caixa_taxas_cartao, configuracoes_taxas_maquininha,
   configuracoes_juros_parcelas, configuracoes_painel_inicio,
-  configuracoes_fiscais_loja, configuracoes_garantia, configuracoes_pix, configuracoes_avaliacao, configuracoes_contabilidade, configuracoes_atendimento, segredos_fiscais_loja,
+  configuracoes_fiscais_loja, configuracoes_garantia, configuracoes_pix, configuracoes_avaliacao, configuracoes_contabilidade, configuracoes_atendimento, saldos_informados, segredos_fiscais_loja,
   cotacoes_pecas, pedidos_compra_itens, pedidos_compra,
   notas_fiscais_arquivos, contas_receber, contas_pagar,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
@@ -233,7 +233,7 @@ insert into configuracoes_taxas_maquininha (loja_id, forma, parcelas, taxa_perce
   ('11111111-1111-1111-1111-1111111111aa', 'cartao_credito', 2, 4.00, 30),
   ('11111111-1111-1111-1111-1111111111bb', 'cartao_credito', 2, 4.00, 30);
 
--- E estas sete têm o `loja_id` como chave primária inteira: recebem linha SÓ
+-- E estas nove têm o `loja_id` como chave primária inteira: recebem linha SÓ
 -- na loja B, pra deixar a loja A livre pra sonda de INSERT (ver o item 1 do
 -- cabeçalho). É por isso que a leitura delas na matriz é "1,0,0,0,0".
 insert into configuracoes_garantia (loja_id, texto) values
@@ -259,6 +259,11 @@ insert into configuracoes_contabilidade (loja_id, nome, email) values
 -- O atendimento da loja (#1033). WhatsApp inventado, de exemplo.
 insert into configuracoes_atendimento (loja_id, whatsapp, horario_funcionamento, garantia_servico_dias) values
   ('11111111-1111-1111-1111-1111111111bb', '16955500199', 'Seg a sex, 8h às 18h', 90);
+
+-- O "quanto tenho hoje" da loja (#1177). Valor inventado, de exemplo. Lê
+-- só quem pode ver Relações; grava só o admin da loja.
+insert into saldos_informados (loja_id, valor, informado_em) values
+  ('11111111-1111-1111-1111-1111111111bb', 1500.00, current_date);
 
 -- O cofre do token da Focus NFe (TR-04.2). Tem linha na loja B pra que o
 -- "0" do dono na leitura queira dizer "a tabela recusou", e não "estava
