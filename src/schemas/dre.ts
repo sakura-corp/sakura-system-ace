@@ -1,5 +1,5 @@
 import { diaLocal } from "@/lib/datas";
-import { deCentavos, paraCentavos } from "./dinheiro";
+import { deCentavos, formatarMoeda, paraCentavos } from "./dinheiro";
 import type { GrupoDre } from "./gruposDre";
 import { lucratividadePorItem } from "./lucratividade";
 import { ehAcertoDeCorrecao, type MapaCusto } from "./metricasCaixa";
@@ -116,6 +116,15 @@ export interface Dre {
 
 export const FRASE_DO_MES_DO_DRE =
   "A venda entra no mês em que a OS foi aberta (o mesmo jeito do resto de Relações); a despesa, no dia do lançamento no Caixa, o dia em que o dinheiro saiu.";
+
+/** O aviso de taxa da maquininha faltando: a tela e o documento de imprimir usam estas mesmas palavras. */
+export const AVISO_DA_TAXA_DA_MAQUININHA_FALTANDO =
+  "Falta a taxa da maquininha de parte das vendas no cartão: as Deduções podem estar menores do que são.";
+
+/** A frase do pé sobre as devoluções de OS corrigida (não são despesa); tela e documento usam a mesma. */
+export function fraseDasDevolucoesDeOs(total: number): string {
+  return `As devoluções de OS corrigida (${formatarMoeda(total)}) também não são despesa: a venda da OS já entra corrigida na Receita bruta.`;
+}
 
 /** Os grupos em que a ENTRADA soma (nos outros, a saída soma e a entrada desconta). */
 const GRUPOS_DE_ENTRADA: readonly GrupoDre[] = ["outras_receitas", "receitas_financeiras"];
