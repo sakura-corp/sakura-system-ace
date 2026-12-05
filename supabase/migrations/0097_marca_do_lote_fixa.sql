@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0095: a marca do lote de importação não muda, e o histórico do
+-- Migration 0097: a marca do lote de importação não muda, e o histórico do
 -- lote fica fixo (tarefa #993, achado na revisão do PR #985).
 --
 -- O PROBLEMA. A importação por planilha (0083, #457) marca cada cliente e
@@ -84,7 +84,7 @@ end;
 $$;
 
 comment on function marca_do_lote_fixa() is
-  '#993 (0095). Recusa mudar importacao_lote_id em clientes e veiculos, menos '
+  '#993 (0097). Recusa mudar importacao_lote_id em clientes e veiculos, menos '
   'o on delete set null de um lote apagado. security definer pra enxergar o lote '
   'mesmo quando quem grava não lê importacao_lotes.';
 
@@ -179,7 +179,7 @@ end;
 $$;
 
 comment on function importacao_lote_historico_fixo() is
-  '#993 (0095). O lote nasce agora e sem desfeito; depois, '
+  '#993 (0097). O lote nasce agora e sem desfeito; depois, '
   'em importacao_lotes só mudam os números e a marca de desfeito '
   '(uma vez, na hora, por quem está logado); depois de desfeito, nada. '
   'security definer pra conferir se o operador apontado ainda existe.';
@@ -189,4 +189,4 @@ create trigger trigger_importacao_lote_historico_fixo
   for each row
   execute function importacao_lote_historico_fixo();
 
-insert into schema_versao (versao) values (95) on conflict do nothing;
+insert into schema_versao (versao) values (97) on conflict do nothing;

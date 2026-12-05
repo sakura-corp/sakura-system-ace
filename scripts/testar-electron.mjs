@@ -964,10 +964,12 @@ try {
         );
 
         // A loja da demonstração. Com uma loja só, o nome dela não aparece
-        // no menu; aparece em Configurações (botão da engrenagem).
+        // no menu; aparece em Configurações (botão da engrenagem), na seção
+        // Lojas, que chega fechada (uma seção aberta por vez, #1100).
         await tentar('está na loja "Auto Center Modelo"', async () => {
           await pagina.getByRole("link", { name: "Configurações" }).click(ESPERA);
           await titulo.filter({ hasText: "Configurações" }).waitFor(ESPERA);
+          await pagina.getByRole("button", { name: /^Lojas/ }).click(ESPERA);
           await pagina.getByText("Auto Center Modelo").first().waitFor(ESPERA);
         });
 

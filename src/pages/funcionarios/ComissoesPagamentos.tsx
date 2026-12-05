@@ -6,18 +6,21 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
 import { Modal } from "@/components/Modal";
 import { diaBrasileiro as dataBr, hojeLocal } from "@/lib/datas";
-import { desfazerComissaoPaga, registrarComissaoPaga } from "@/lib/comissoesFechamentos";
+import { registrarComissaoPaga } from "@/lib/comissoesFechamentos";
 import { mensagemDeErro } from "@/lib/errors";
 import { montarHtmlReciboComissao } from "@/lib/reciboComissao";
 import type { ComissaoFuncionario } from "@/schemas/comissoes";
-import { retratoDaLinha, type JaPagoEmOutroPeriodo } from "@/schemas/comissoesPagas";
+import type { JaPagoEmOutroPeriodo } from "@/schemas/comissoesPagas";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import type { ComissaoFechamento } from "@/types/comissaoFechamento";
 import { Aviso } from "@/components/Aviso";
 import { MensagemDeErro } from "./campos/FormCompartilhado";
+import { montarPagamento, valorSugeridoDoPagamento } from "./pagamentoDaComissao";
+import { useDesfazerPagamento } from "./useDesfazerPagamento";
 
 const campo = "sakura-campo";
 
@@ -53,7 +56,7 @@ export function RegistrarPagamentoModal({
   } = useForm<PagamentoValues>({
     resolver: zodResolver(pagamentoSchema),
     defaultValues: {
-      valorPago: String(Math.max(0, linha.comissaoTotal)),
+      valorPago: String(valorSugeridoDoPagamento(linha)),
       dataPagamento: hojeLocal(),
       observacao: "",
     },
@@ -62,19 +65,17 @@ export function RegistrarPagamentoModal({
   async function aoRegistrar(valores: PagamentoValues) {
     setErro(null);
     try {
-      await registrarComissaoPaga({
-        loja_id: lojaId,
-        funcionario_id: linha.funcionarioId,
-        funcionario_nome: linha.nome,
-        periodo_inicio: de,
-        periodo_fim: ate,
-        percentual: linha.percentual,
-        valor_calculado: linha.comissaoTotal,
-        valor_pago: Number(valores.valorPago),
-        data_pagamento: valores.dataPagamento,
-        observacao: valores.observacao.trim() || null,
-        snapshot: retratoDaLinha(linha),
-      });
+      await registrarComissaoPaga(
+        montarPagamento({
+          lojaId,
+          linha,
+          de,
+          ate,
+          valorPago: Number(valores.valorPago),
+          dataPagamento: valores.dataPagamento,
+          observacao: valores.observacao.trim() || null,
+        }),
+      );
       await onRegistrado();
     } catch (err) {
       console.error("Erro ao registrar pagamento de comissão:", err);
@@ -197,30 +198,12 @@ export function HistoricoPagamentos({
   onRecibo: (p: ComissaoFechamento) => void;
   onDesfeito: () => Promise<void>;
 }) {
-  const [erro, setErro] = useState<string | null>(null);
+  const { desfazer, janela, erro } = useDesfazerPagamento(onDesfeito);
   if (pagamentos.length === 0) return null;
-
-  async function desfazer(p: ComissaoFechamento) {
-    if (
-      !confirm(
-        `Desfazer o registro do pagamento de ${p.funcionario_nome} (${dataBr(p.periodo_inicio)} a ${dataBr(p.periodo_fim)}, ${formatarMoeda(p.valor_pago)})?\n\n` +
-          "Isso só apaga o REGISTRO — não mexe no dinheiro. Fica gravado na Auditoria quem desfez.",
-      )
-    ) {
-      return;
-    }
-    setErro(null);
-    try {
-      await desfazerComissaoPaga(p.id);
-      await onDesfeito();
-    } catch (err) {
-      console.error("Erro ao desfazer pagamento de comissão:", err);
-      setErro(mensagemDeErro(err));
-    }
-  }
 
   return (
     <section>
+      {janela}
       <h2 className="mb-3 text-corpo font-semibold text-texto">Pagamentos já registrados</h2>
       {erro && (
         <Aviso tipo="perigo" role="alert" className="mb-3">
@@ -248,19 +231,27 @@ export function HistoricoPagamentos({
                   <td>
                     {dataBr(p.periodo_inicio)} a {dataBr(p.periodo_fim)}
                   </td>
-                  <td className="text-right">{formatarMoeda(p.valor_pago)}</td>
+                  <td className="text-right tabular-nums">{formatarMoeda(p.valor_pago)}</td>
                   <td>{dataBr(p.data_pagamento)}</td>
                   <td className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Botao variante="secundario" tamanho="pequeno" onClick={() => onRecibo(p)}>
-                        Recibo
-                      </Botao>
-                      {podeDesfazer && (
-                        <Botao variante="fantasma" tamanho="pequeno" onClick={() => desfazer(p)}>
-                          Desfazer
-                        </Botao>
-                      )}
-                    </div>
+                    {/* "Recibo" à vista; o "Desfazer" (que apaga o registro) vai
+                        pro "⋯", em vermelho e longe de qualquer "Pagar". */}
+                    <AcoesDaLinha
+                      descricao={`o pagamento de ${p.funcionario_nome}`}
+                      acoes={[
+                        { tipo: "texto", rotulo: "Recibo", aoClicar: () => onRecibo(p) },
+                        ...(podeDesfazer
+                          ? [
+                              {
+                                tipo: "menu" as const,
+                                rotulo: "Desfazer pagamento",
+                                perigosa: true,
+                                aoClicar: () => void desfazer(p),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}

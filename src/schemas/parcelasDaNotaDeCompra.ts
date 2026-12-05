@@ -96,7 +96,13 @@ export function descricaoDaParcela(
 /** As contas a pagar que a importação grava, uma por parcela. */
 export function contasPagarDaNota(
   parcelas: readonly ParcelaDaNota[],
-  dados: { numeroNota: string | null; fornecedorNome: string; categoriaId: string },
+  dados: {
+    numeroNota: string | null;
+    fornecedorNome: string;
+    /** O fornecedor da nota (achado pelo CNPJ ou criado agora): o perfil acha a conta por ele (#1229). */
+    fornecedorId: string;
+    categoriaId: string;
+  },
 ): NovaContaPagar[] {
   return parcelas.map((parcela, indice) => ({
     descricao: descricaoDaParcela(dados.numeroNota, dados.fornecedorNome, indice, parcelas.length),
@@ -105,5 +111,6 @@ export function contasPagarDaNota(
     categoria_id: dados.categoriaId || null,
     recorrente: false,
     recorrente_ate: null,
+    fornecedor_id: dados.fornecedorId,
   }));
 }

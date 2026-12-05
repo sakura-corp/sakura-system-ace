@@ -120,3 +120,24 @@ describe("CategoriasCaixaSection — grupos (#386)", () => {
     });
   });
 });
+
+describe("CategoriasCaixaSection — excluir pela janela do programa (#1100)", () => {
+  it("a janela diz o nome da categoria e Cancelar não apaga", async () => {
+    const { user } = renderizar(<CategoriasCaixaSection categorias={categorias} onSalvo={async () => {}} />);
+    await user.click(screen.getByRole("button", { name: "Excluir a categoria Aluguel" }));
+    expect(await screen.findByText("Excluir a categoria Aluguel?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(m.excluirCategoriaCaixa).not.toHaveBeenCalled();
+    expect(screen.queryByText("Excluir a categoria Aluguel?")).not.toBeInTheDocument();
+  });
+
+  it("o botão da janela apaga a categoria certa", async () => {
+    m.excluirCategoriaCaixa.mockResolvedValue(undefined);
+    const onSalvo = vi.fn().mockResolvedValue(undefined);
+    const { user } = renderizar(<CategoriasCaixaSection categorias={categorias} onSalvo={onSalvo} />);
+    await user.click(screen.getByRole("button", { name: "Excluir a categoria Internet" }));
+    await user.click(await screen.findByRole("button", { name: "Excluir categoria" }));
+    await waitFor(() => expect(m.excluirCategoriaCaixa).toHaveBeenCalledWith("2"));
+    await waitFor(() => expect(onSalvo).toHaveBeenCalled());
+  });
+});

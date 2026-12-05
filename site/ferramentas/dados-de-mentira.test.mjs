@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { filtrarComoOSupabase } from "./banco-falso.mjs";
 
@@ -320,4 +322,65 @@ describe("dados de mentira: as telas não se contradizem", async () => {
     );
     expect(lucro).toBeGreaterThan(2000);
   });
+});
+
+// #1216: os dados nascem no Node e a tela abre em Brasília. Das 21h à
+// meia-noite de Brasília, o servidor do CI (UTC) já está no dia seguinte: o
+// "ontem" do Node era o "hoje" da tela, um fechamento de exemplo caía hoje, o
+// Caixa mostrava "Ver o fechamento" no lugar de "Fechar o caixa de hoje" e as
+// cenas 29b, 29d, 29e e 29f esperavam 30 s e reprovavam. Aqui os dados são
+// montados num processo à parte, com o Node num fuso adiantado (Tóquio) e o
+// relógio parado em horários em que o CI roda em outro dia.
+describe("dados de mentira: o 'hoje' é o de Brasília, qualquer que seja o fuso do Node (#1216)", () => {
+  const DADOS = new URL("./dados-demo.mjs", import.meta.url).href;
+  // Roda no processo filho: para o relógio, monta os dados e devolve os dias
+  // (no calendário de Brasília) do que as cenas usam.
+  const FILHO = `
+    const AGORA = Date.parse(process.env.AGORA_DO_TESTE);
+    const DataDeVerdade = Date;
+    globalThis.Date = class extends DataDeVerdade {
+      constructor(...a) { super(...(a.length ? a : [AGORA])); }
+      static now() { return AGORA; }
+    };
+    const fusoDoNode = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const { TABELAS } = await import(process.env.DADOS_DO_TESTE);
+    const emBrasilia = (iso) => new DataDeVerdade(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    console.log(JSON.stringify({
+      fusoDoNode,
+      hoje: emBrasilia(AGORA),
+      fechamentos: TABELAS.fechamentos_caixa.map((f) => f.data),
+      entradas: TABELAS.caixa_movimentos.filter((m) => m.tipo === "entrada").map((m) => emBrasilia(m.data)),
+      ordens: TABELAS.ordens_servico.map((o) => emBrasilia(o.data_abertura)),
+    }));
+  `;
+  const montar = (agora) => {
+    const r = spawnSync(process.execPath, ["--input-type=module", "-e", FILHO], {
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      env: { ...process.env, TZ: "Asia/Tokyo", AGORA_DO_TESTE: agora, DADOS_DO_TESTE: DADOS },
+      encoding: "utf8",
+    });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return JSON.parse(r.stdout.trim().split("\n").at(-1));
+  };
+
+  // 22h34 de Brasília (01h34 UTC): a rodada vermelha da main em 26/11. E 23h50
+  // de um sábado na virada do mês, pra o "amanhã" do Node cair num domingo
+  // (loja fechada) e noutro mês.
+  for (const agora of ["2026-11-26T01:34:00Z", "2026-11-01T02:50:00Z"]) {
+    it(`às ${agora} (UTC), com o Node em Tóquio`, { timeout: 60_000 }, () => {
+      const d = montar(agora);
+      // Garante que o filho rodou mesmo noutro dia: senão o teste não prova nada.
+      expect(d.fusoDoNode).toBe("Asia/Tokyo");
+      expect(new Date(agora).toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" })).not.toBe(d.hoje);
+      // Cenas 29b, 29d, 29e e 29f: hoje ainda não tem fechamento.
+      expect(d.fechamentos.length).toBeGreaterThan(0);
+      expect(d.fechamentos, `hoje em Brasília: ${d.hoje}`).not.toContain(d.hoje);
+      for (const f of d.fechamentos) expect(f < d.hoje, f).toBe(true);
+      // Início ("Hoje até agora") e "No pátio agora": tem venda e OS de hoje.
+      expect(d.entradas.filter((x) => x === d.hoje).length).toBeGreaterThan(0);
+      expect(d.ordens.filter((x) => x === d.hoje).length).toBeGreaterThan(3);
+      // E nada no futuro de Brasília.
+      for (const x of [...d.entradas, ...d.ordens]) expect(x <= d.hoje, x).toBe(true);
+    });
+  }
 });

@@ -19,7 +19,7 @@ import { compararVersoes } from "./computadores";
  * Sobe junto com toda migration nova — `versaoEsquema.test.ts` reprova se
  * este número ficar pra trás da pasta `supabase/migrations/`.
  */
-export const VERSAO_ESQUEMA_ESPERADA = 95;
+export const VERSAO_ESQUEMA_ESPERADA = 97;
 
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
@@ -119,4 +119,14 @@ export function situacaoDoEsquema(
   }
 
   return { estado: "banco_atrasado", versaoBanco, versaoApp, faltando };
+}
+
+/**
+ * O banco está ATRÁS do que este programa espera? Vale pro atraso de verdade e
+ * pra espera dos computadores (#757): nos dois falta migration, então um
+ * objeto que falta é o banco, não defeito do programa (#1000). Versão
+ * desconhecida responde não: é aviso, nunca tranca.
+ */
+export function bancoEstaAtrasDoPrograma(situacao: SituacaoEsquema): boolean {
+  return situacao.versaoBanco !== null && situacao.versaoBanco < situacao.versaoApp;
 }

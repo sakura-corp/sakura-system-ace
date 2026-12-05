@@ -63,3 +63,6 @@ Terminei.
 - **Onde eu errei ou tive que adivinhar**: escolhi o número da migration pulando os que estão em PR aberto, sem saber que o teste proíbe buraco; o revisor pegou. Esqueci de montar o `/goal` na abertura. Não achei a sessão "Recepção 02/12" pra avisar.
 - **O que faltou na skill**: dizer como provar "reprova antes" num PC Windows sem Postgres (aqui foi um commit só com o teste, no CI). E que o CI só roda em PR: o primeiro push sem PR não roda nada, e neste PR o GitHub só disparou depois de fechar e reabrir.
 - **Sugestão de ajuste (opcional)**: no ritual, uma linha "migration nova usa o próximo número da `main`, mesmo que esteja em PR aberto; quem mescla depois renumera".
+
+## Renumeração (05/12)
+Pedido da Sofia na revisão de 04/12: a ordem ficou 0095 (#1265, já na `main`) → 0096 (#1268) → **0097 (esta)**. Trouxe a `main`, renomeei pra `0097_marca_do_lote_fixa.sql`, troquei o `insert into schema_versao` pra 97, o `VERSAO_ESQUEMA_ESPERADA` pra 97, o `\ir` e as checagens do `testar-marca-do-lote.sql`, e rodei `npm run gerar-instalacao`. Até a #1268 entrar, o teste "sem buraco na numeração" reprova (falta a 0096); depois de trazer a `main` de novo, ele passa. O código da migration não mudou.

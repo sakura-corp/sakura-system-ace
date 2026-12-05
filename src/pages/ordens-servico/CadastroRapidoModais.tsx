@@ -1,7 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { mensagemDeErro } from "@/lib/errors";
 import {
   clienteFormSchema,
@@ -42,17 +43,24 @@ import { CampoOrigem } from "@/components/CampoOrigem";
  * nenhum tratamento especial.
  */
 
+/**
+ * No rodapé fixo da janela (#1125), fora da parte que rola: o "Cadastrar"
+ * sempre à vista, mesmo em zoom 125%. Fica fora do `<form>` no HTML, então o
+ * de enviar vai ligado a ele pelo `form`.
+ */
 function BotoesDoModal({
+  formId,
   salvando,
   rotulo,
   onFechar,
 }: {
+  formId: string;
   salvando: boolean;
   rotulo: string;
   onFechar: () => void;
 }) {
   return (
-    <div className="flex justify-end gap-3 border-t border-linha pt-4">
+    <RodapeDaJanela>
       <button
         type="button"
         onClick={onFechar}
@@ -62,12 +70,13 @@ function BotoesDoModal({
       </button>
       <button
         type="submit"
+        form={formId}
         disabled={salvando}
         className="rounded-xl bg-acao px-5 py-2 text-corpo font-medium text-sobre-acao hover:opacity-90 disabled:opacity-50"
       >
         {salvando ? "Salvando..." : rotulo}
       </button>
-    </div>
+    </RodapeDaJanela>
   );
 }
 
@@ -78,6 +87,7 @@ export function NovoClienteRapidoModal({
   onFechar: () => void;
   onCadastrar: (cliente: NovoCliente, veiculos: VeiculoFormulario[]) => Promise<void>;
 }) {
+  const formId = useId();
   const [erro, setErro] = useState<string | null>(null);
   const {
     register,
@@ -105,7 +115,7 @@ export function NovoClienteRapidoModal({
 
   return (
     <Modal titulo="Cadastrar cliente" onFechar={onFechar}>
-      <form onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
         {erro && <AvisoDeErro className="text-corpo">{erro}</AvisoDeErro>}
 
         <Campo label="Nome" obrigatorio erro={errors.nome?.message}>
@@ -139,6 +149,7 @@ export function NovoClienteRapidoModal({
         </p>
 
         <BotoesDoModal
+          formId={formId}
           salvando={isSubmitting}
           rotulo="Cadastrar e usar nesta OS"
           onFechar={onFechar}
@@ -157,6 +168,7 @@ export function NovoVeiculoRapidoModal({
   onFechar: () => void;
   onCadastrar: (veiculo: VeiculoFormulario) => Promise<void>;
 }) {
+  const formId = useId();
   const [erro, setErro] = useState<string | null>(null);
   const {
     register,
@@ -190,7 +202,7 @@ export function NovoVeiculoRapidoModal({
 
   return (
     <Modal titulo="Cadastrar veículo" onFechar={onFechar}>
-      <form onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
         {erro && <AvisoDeErro className="text-corpo">{erro}</AvisoDeErro>}
 
         <p className="text-corpo text-texto-2">
@@ -205,6 +217,7 @@ export function NovoVeiculoRapidoModal({
         />
 
         <BotoesDoModal
+          formId={formId}
           salvando={isSubmitting}
           rotulo="Cadastrar e usar nesta OS"
           onFechar={onFechar}
@@ -229,6 +242,7 @@ export function NovoClienteVendaModal({
   onFechar: () => void;
   onCadastrar: (cliente: NovoCliente) => Promise<void>;
 }) {
+  const formId = useId();
   const [erro, setErro] = useState<string | null>(null);
   const {
     register,
@@ -253,7 +267,7 @@ export function NovoClienteVendaModal({
 
   return (
     <Modal titulo="Cliente da venda" onFechar={onFechar}>
-      <form onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit(aoSubmeter)} className="space-y-4">
         {erro && <AvisoDeErro className="text-corpo">{erro}</AvisoDeErro>}
 
         <Campo label={juridica ? "Razão social" : "Nome"} obrigatorio erro={errors.nome?.message}>
@@ -287,6 +301,7 @@ export function NovoClienteVendaModal({
         </p>
 
         <BotoesDoModal
+          formId={formId}
           salvando={isSubmitting}
           rotulo="Cadastrar e usar nesta venda"
           onFechar={onFechar}

@@ -9,12 +9,12 @@ import { arredondarCentavo, somar } from "./dinheiro";
  * números do perfil. Conta de dinheiro nunca dentro de tela
  * (`docs/licoes.md`, item 49).
  *
- * **De quem é a conta a pagar**: a tabela `contas_pagar` não guarda o
- * fornecedor (não tem coluna pra isso). O que liga a conta a ele é o NOME na
- * descrição: as parcelas da nota XML já nascem "NF 123 — Pirelli (1/2)"
- * (`descricaoDaParcela`), e quem lança à mão costuma escrever o nome. Por
- * isso o "quanto deve" é uma leitura pela descrição, e a tela diz isso
- * (validação incerta é aviso, nunca tranca: item 33).
+ * **De quem é a conta a pagar** (#1229): desde a migration 0095 a conta
+ * guarda o fornecedor (`fornecedor_id`, opcional): a nota XML grava sozinha e,
+ * no lançamento à mão, a pessoa escolhe. As contas de antes não têm a coluna
+ * preenchida (de propósito: adivinhar pelo nome por SQL erraria), então pra
+ * elas vale a regra antiga, o NOME na descrição ("NF 123 — Pirelli (1/2)").
+ * Validação incerta é aviso, nunca tranca (item 33).
  */
 
 type FornecedorDaBusca = {
@@ -54,17 +54,24 @@ function nomeNaDescricao(nome: string, descricao: string): boolean {
 }
 
 /**
- * As contas a pagar deste fornecedor: as que têm o nome dele na descrição.
- * Quando dois nomes cabem ("Pirelli" e "Pirelli Pneus Ltda"), a conta fica com
- * o mais comprido, que é o mais exato. Só dois fornecedores com o MESMO nome
- * (cadastro duplicado) dividem a conta: ela aparece nos dois.
+ * As contas a pagar deste fornecedor.
+ *
+ * 1. **Pelo id** (#1229, migration 0095): a conta com `fornecedor_id` é daquele
+ *    fornecedor e de mais nenhum, diga a descrição o que disser. Nunca vai
+ *    pelo nome.
+ * 2. **Pelo nome, só de reserva**, nas contas SEM `fornecedor_id` (as antigas,
+ *    de antes da coluna, e as lançadas à mão sem escolher): as que têm o nome
+ *    dele na descrição. Quando dois nomes cabem ("Pirelli" e "Pirelli Pneus
+ *    Ltda"), a conta fica com o mais comprido, que é o mais exato. Só dois
+ *    fornecedores com o MESMO nome (cadastro duplicado) dividem essa conta.
  */
-export function contasDoFornecedor<T extends { descricao: string }>(
+export function contasDoFornecedor<T extends { descricao: string; fornecedor_id?: string | null }>(
   contas: readonly T[],
   fornecedor: { id: string; nome: string },
   todos: ReadonlyArray<{ id: string; nome: string }>,
 ): T[] {
   return contas.filter((conta) => {
+    if (conta.fornecedor_id) return conta.fornecedor_id === fornecedor.id;
     if (!nomeNaDescricao(fornecedor.nome, conta.descricao)) return false;
     const tamanho = semAcento(fornecedor.nome.trim()).length;
     return !todos.some(
