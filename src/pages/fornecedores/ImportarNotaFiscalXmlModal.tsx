@@ -285,6 +285,7 @@ export function ImportarNotaFiscalXmlModal({
             numeroNota: nota.numero,
             fornecedorNome:
               fornecedorEncontrado?.nome ?? nota.fornecedor_nome ?? "Fornecedor sem nome",
+            fornecedorId,
             categoriaId,
           })
         : [];

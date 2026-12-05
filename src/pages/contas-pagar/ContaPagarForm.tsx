@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Combobox } from "@/components/Combobox";
 import { CampoDoMolde } from "@/components/molde/CampoDoMolde";
 import { MoldeFormulario, SecaoDoFormulario } from "@/components/molde/MoldeFormulario";
 import { mensagemDeErro } from "@/lib/errors";
+import { listarFornecedores } from "@/lib/fornecedores";
 import {
   contaPagarFormSchema,
   contaPagarFormVazio,
@@ -29,6 +30,21 @@ interface ContaPagarFormProps {
 export function ContaPagarForm({ categorias, onSalvar, onCancelar }: ContaPagarFormProps) {
   const [erro, setErro] = useState<string | undefined>();
   const categoriasSaida = categorias.filter((c) => c.tipo === "saida");
+  // #1229: o fornecedor da conta (opcional), escolhido dos ativos. Quem não tem
+  // o módulo Fornecedores recebe a lista vazia do banco, e aí o campo nem
+  // aparece; falhar a busca também só esconde o campo (aviso, nunca tranca).
+  const [fornecedores, setFornecedores] = useState<{ id: string; nome: string }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    listarFornecedores()
+      .then((lista) => {
+        if (vivo) setFornecedores(lista.filter((f) => f.ativo));
+      })
+      .catch((err: unknown) => console.error("Erro ao carregar os fornecedores da conta a pagar:", err));
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   const {
     register,
@@ -100,6 +116,25 @@ export function ContaPagarForm({ categorias, onSalvar, onCancelar }: ContaPagarF
             />
           )}
         </CampoDoMolde>
+
+        {fornecedores.length > 0 && (
+          <CampoDoMolde
+            rotulo="Fornecedor"
+            largura="inteira"
+            ajuda="Opcional. Escolha quando a conta é de um fornecedor: ela aparece no perfil dele."
+          >
+            {(campo) => (
+              <Combobox
+                id={campo.id}
+                opcoes={fornecedores.map((f) => ({ valor: f.id, rotulo: f.nome }))}
+                valor={watch("fornecedor_id")}
+                onMudar={(v) => setValue("fornecedor_id", v)}
+                opcaoVazia="Sem fornecedor"
+                placeholder="Sem fornecedor"
+              />
+            )}
+          </CampoDoMolde>
+        )}
 
         <label className="col-span-full flex min-h-10 items-center gap-3 text-corpo text-texto">
           <input type="checkbox" {...register("recorrente")} className="size-5 shrink-0 accent-acao" />

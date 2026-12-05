@@ -34,7 +34,7 @@ function conta(id: string, descricao: string, status: ContaPagar["status"] = "pe
   return {
     id, loja_id: "loja", descricao, valor: 100, vencimento: "2026-11-30", categoria_id: null,
     recorrente: false, recorrente_ate: null, status, data_pagamento: null,
-    caixa_movimento_id: null, operador_id: null, criado_em: "2026-11-01T00:00:00Z",
+    caixa_movimento_id: null, operador_id: null, fornecedor_id: null, criado_em: "2026-11-01T00:00:00Z",
   };
 }
 

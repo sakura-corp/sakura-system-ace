@@ -66,6 +66,38 @@ describe("contasDoFornecedor", () => {
     const abc = forn("x", "ABC");
     expect(contasDoFornecedor([conta("a", "Conta ABCD")], abc, [abc])).toEqual([]);
   });
+
+  // #1229: a conta com fornecedor_id vai pelo id, nunca pelo nome.
+  const michelin = forn("m", "Michelin");
+  const comId = (id: string, descricao: string, fornecedor_id: string | null) => ({
+    ...conta(id, descricao),
+    fornecedor_id,
+  });
+
+  it("conta com fornecedor_id fica só com aquele fornecedor, mesmo com outro nome na descrição", () => {
+    const contas = [comId("a", "Boleto da distribuidora", "p"), comId("b", "NF 5 — Michelin (1/1)", "p")];
+    expect(contasDoFornecedor(contas, pirelli, [...todos, michelin]).map((c) => c.id)).toEqual(["a", "b"]);
+    expect(contasDoFornecedor(contas, michelin, [...todos, michelin])).toEqual([]);
+  });
+
+  it("conta antiga sem fornecedor_id ainda é achada pelo nome; com o id de outro, não entra", () => {
+    const contas = [comId("velha", "NF 1 — Pirelli (1/1)", null), comId("outro", "NF 2 — Pirelli (1/1)", "m")];
+    expect(contasDoFornecedor(contas, pirelli, [...todos, michelin]).map((c) => c.id)).toEqual(["velha"]);
+  });
+
+  it("cadastro duplicado com o mesmo nome: a conta com id não aparece nos dois", () => {
+    const pirelli2 = forn("p2", "Pirelli");
+    const contas = [comId("a", "NF 3 — Pirelli (1/1)", "p2")];
+    expect(contasDoFornecedor(contas, pirelli, [pirelli, pirelli2])).toEqual([]);
+    expect(contasDoFornecedor(contas, pirelli2, [pirelli, pirelli2]).map((c) => c.id)).toEqual(["a"]);
+  });
+
+  it("a conta com id não entra na disputa do nome mais comprido", () => {
+    // "Pirelli Pneus Ltda" na descrição, mas a conta é do "Pirelli" (pelo id): fica com ele.
+    const contas = [comId("a", "NF 9 — Pirelli Pneus Ltda (1/1)", "p")];
+    expect(contasDoFornecedor(contas, pirelli, todos).map((c) => c.id)).toEqual(["a"]);
+    expect(contasDoFornecedor(contas, pirelliPneus, todos)).toEqual([]);
+  });
 });
 
 describe("quantoDeve", () => {
