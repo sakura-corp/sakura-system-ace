@@ -141,10 +141,19 @@ export function CaixaPage() {
         </div>
         <label className="sakura-rotulo w-44">
           Dia
+          {/* Não passa de hoje (#1258): um lançamento feito olhando um dia futuro
+              entraria no caixa de hoje. O `max` segura a seta e o calendário; o
+              dia digitado ou colado depois de hoje fica em hoje. */}
           <input
             type="date"
             value={dia}
-            onChange={(e) => e.target.value && setDia(e.target.value)}
+            max={hojeLocal()}
+            onChange={(e) => {
+              const escolhido = e.target.value;
+              if (!escolhido) return;
+              const hoje = hojeLocal();
+              setDia(escolhido > hoje ? hoje : escolhido);
+            }}
             className="sakura-campo sakura-campo-filtro"
           />
         </label>
