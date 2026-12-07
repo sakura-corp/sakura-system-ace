@@ -358,6 +358,13 @@ begin
   if n <> 3 then
     raise exception 'FALHOU 7: importacao_lotes devia continuar com 3 policies e tem %', n;
   end if;
+  -- funções de gatilho não se chamam direto: sem execute pra ninguém do app
+  if has_function_privilege('anon', 'marca_do_lote_fixa()', 'execute')
+     or has_function_privilege('authenticated', 'marca_do_lote_fixa()', 'execute')
+     or has_function_privilege('anon', 'importacao_lote_historico_fixo()', 'execute')
+     or has_function_privilege('authenticated', 'importacao_lote_historico_fixo()', 'execute') then
+    raise exception 'FALHOU 7: as funções dos gatilhos não deviam ter execute pra anon/authenticated';
+  end if;
 
   -- ---- limpeza ------------------------------------------------------------
   delete from veiculos where id::text like '09934444-%';

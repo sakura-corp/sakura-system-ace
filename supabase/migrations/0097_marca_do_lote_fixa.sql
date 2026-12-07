@@ -88,6 +88,9 @@ comment on function marca_do_lote_fixa() is
   'o on delete set null de um lote apagado. security definer pra enxergar o lote '
   'mesmo quando quem grava não lê importacao_lotes.';
 
+-- Função de gatilho: ninguém chama direto (o gatilho roda mesmo sem execute).
+revoke execute on function marca_do_lote_fixa() from public, anon, authenticated;
+
 -- O `when` deixa o gatilho de fora de todo update que não mexe na marca (o
 -- formulário do cliente, a junção de cadastros...): custo zero pra eles.
 create trigger trigger_clientes_marca_do_lote_fixa
@@ -183,6 +186,9 @@ comment on function importacao_lote_historico_fixo() is
   'em importacao_lotes só mudam os números e a marca de desfeito '
   '(uma vez, na hora, por quem está logado); depois de desfeito, nada. '
   'security definer pra conferir se o operador apontado ainda existe.';
+
+-- Função de gatilho: ninguém chama direto (o gatilho roda mesmo sem execute).
+revoke execute on function importacao_lote_historico_fixo() from public, anon, authenticated;
 
 create trigger trigger_importacao_lote_historico_fixo
   before insert or update on importacao_lotes
