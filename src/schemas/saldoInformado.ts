@@ -14,11 +14,16 @@ export const LIMITE_DO_SALDO_INFORMADO = 999_999_999.99;
 /**
  * O texto digitado → reais. Aceita o jeito brasileiro ("1.234,56", "-500,5")
  * e o do campo de número ("1234.56"). Vazio ou o que não é número → `null`.
+ *
+ * Sem vírgula, ponto seguido de exatamente 3 dígitos (um ou mais grupos) é
+ * milhar: "1.500" é mil e quinhentos, não R$ 1,50 (revisão do #1279). Com 1 ou
+ * 2 dígitos depois, o ponto segue decimal ("1500.5").
  */
 export function lerValorInformado(texto: string): number | null {
   let limpo = texto.trim().replace(/\s/g, "").replace(/^−/, "-").replace(/^R\$/i, "");
   if (limpo === "") return null;
   if (limpo.includes(",")) limpo = limpo.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(limpo)) limpo = limpo.replace(/\./g, "");
   if (!/^-?\d+(\.\d+)?$/.test(limpo)) return null;
   const n = Number(limpo);
   return Number.isFinite(n) ? n : null;

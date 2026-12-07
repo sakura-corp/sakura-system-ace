@@ -24,6 +24,16 @@ describe("lerValorInformado", () => {
     ["−300", -300],
     ["R$ 2.500,00", 2500],
     ["0", 0],
+    // Sem vírgula, ponto com exatamente 3 dígitos depois é milhar (do jeito
+    // que se escreve no Brasil), não decimal: "1.500" é mil e quinhentos.
+    ["1.500", 1500],
+    ["25.000", 25000],
+    ["1.500.000", 1500000],
+    ["-1.500", -1500],
+    ["R$ 1.500", 1500],
+    // Ponto com 1 ou 2 dígitos depois continua decimal.
+    ["1500.5", 1500.5],
+    ["0.75", 0.75],
   ])("%s → %s", (texto, esperado) => {
     expect(lerValorInformado(texto)).toBe(esperado);
   });
