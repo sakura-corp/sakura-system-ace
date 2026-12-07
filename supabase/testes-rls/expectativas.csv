@@ -69,14 +69,14 @@ veiculos,delete,2,2,0,0,0,
 # "desfazer" é pela função desfazer_importacao, testada em testar-importacao.sql.
 #
 # O QUE muda no lote, e na marca do lote em clientes/veiculos, a matriz não
-# mede (0095, #993): quem pode é a policy (os números abaixo); o que pode é um
+# mede (0096, #993): quem pode é a policy (os números abaixo); o que pode é um
 # gatilho — só os números do lote e a marca de desfeito mudam, e a marca
 # `importacao_lote_id` de um cliente ou veículo nunca muda, nem pro admin. A
 # matriz roda com `session_replication_role = replica`, que desliga gatilho,
 # então essa trava é provada em testar-marca-do-lote.sql, não aqui.
 importacao_lotes,select,2,2,0,0,0,só admin com o módulo Clientes
 importacao_lotes,insert,1,1,0,0,0,e só em nome de quem está logado
-importacao_lotes,update,2,2,0,0,0,só os números e o desfeito (gatilho da 0095)
+importacao_lotes,update,2,2,0,0,0,só os números e o desfeito (gatilho da 0096)
 importacao_lotes,delete,0,0,0,0,0,ninguém apaga lote: desfazer é pela função
 #
 # As views da 0068. Como a funcionarios_publico, rodam com os direitos do dono:

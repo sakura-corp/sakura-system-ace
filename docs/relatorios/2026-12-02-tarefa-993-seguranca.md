@@ -66,3 +66,32 @@ Terminei.
 
 ## Renumeração (05/12)
 Pedido da Sofia na revisão de 04/12: a ordem ficou 0095 (#1265, já na `main`) → 0096 (#1268) → **0097 (esta)**. Trouxe a `main`, renomeei pra `0097_marca_do_lote_fixa.sql`, troquei o `insert into schema_versao` pra 97, o `VERSAO_ESQUEMA_ESPERADA` pra 97, o `\ir` e as checagens do `testar-marca-do-lote.sql`, e rodei `npm run gerar-instalacao`. Até a #1268 entrar, o teste "sem buraco na numeração" reprova (falta a 0096); depois de trazer a `main` de novo, ele passa. O código da migration não mudou.
+
+## Rodada de 07/12 (chefe de segurança, de novo)
+Pedido: a tarefa inteira de novo, com o PR já aberto e o código aprovado em 04/12. O que faltava era o que a recepção da Bibi pediu e a regra nova da Sofia para a numeração.
+
+**O que cada agente fez**
+- **Sessão mãe**: leu a issue, o PR e os pareceres da recepção; pôs o `revoke execute` (commit `2a052a0a`); pôs `pg_temp` no `search_path` das 2 funções; renumerou a migration; rodou `typecheck`, `lint` e os testes do programa no PC.
+- **Ajudante revisor (forte)**: leu o diff do zero contra a `main`. Confirmou que o gatilho continua disparando depois do `revoke` (o Postgres só confere o `execute` ao criar o gatilho), que o `proconfig` grava `search_path=public, pg_temp` como a checagem 7 espera, e que a migration segue idempotente. Achou 1 defeito de texto: o `expectativas.csv` ainda dizia "0095" (consertado).
+- **Explorador e caçador de segredo**: não chamados. O diff desta rodada só tem SQL e números, sem variável de ambiente nem credencial.
+
+**Achados desta rodada**
+6. **Função de gatilho executável por qualquer um (baixo, consertado)**: achado da recepção. As 2 funções são `security definer` e tinham `execute` para `public`, `anon` e `authenticated`. Caminho real: chamar uma função de gatilho fora de um gatilho dá erro no Postgres, então não havia dano. É endurecimento. Agora tem `revoke execute`, e a checagem 7 confere com `has_function_privilege`.
+7. **`pg_temp` fora do `search_path` (baixo, consertado)**: achado da recepção. Sem `pg_temp` no fim da lista, o Postgres procura tabela temporária **antes** de `public`, e o corpo das funções usa `importacao_lotes` e `operadores` sem schema. Caminho real: para tirar proveito, alguém precisa criar uma tabela temporária na mesma conexão, e o app (PostgREST) não roda SQL solto. É endurecimento. Agora fica `set search_path = public, pg_temp`, e a checagem 7 procura esse valor.
+
+**Numeração**: pela regra da Sofia de 07/12 (as migrations da leva 8 entram na ordem de quem ficar pronto, cada uma com o próximo número livre da `main`), esta passou de 0097 pra **0096**. A `main` termina na 0095. Mudaram: o nome do arquivo, o `insert into schema_versao` (96), o `VERSAO_ESQUEMA_ESPERADA` (96), o `\ir` e as checagens do teste, o texto do `expectativas.csv` e a `instalacao-completa.sql` (gerada de novo). Se outra migration da leva entrar antes, esta renumera de novo.
+
+**O que testei e VI reprovar**
+- O teste "sem buraco na numeração" (`scripts/atualizar-bancos.test.ts`) reprovava no CI com a 0097 (a recepção registrou no PR). Com a 0096, passam os 40 testes do arquivo no PC.
+- As checagens novas do `testar-marca-do-lote.sql` (revoke e `pg_temp`) **não vi reprovar**: o PC não tem Postgres, e elas rodam no CI. Fica a conferir na rodada do CI deste commit.
+
+**O que ficou de fora**
+- Os achados 4 e 5 seguem como proposta para a Sofia.
+- `docs/banco.md` segue sem a linha da migration: não está na lista de arquivos da issue.
+- As linhas antigas deste relatório falam em 0095 e 0097. Ficaram como estavam, porque contam o que aconteceu em cada dia.
+
+**O que depende de alguém**
+- **A Sofia**: aplicar a 0096 no Supabase de teste e decidir os achados 4 e 5. Mesclar é com ela (tem migration).
+- **O Tiago, no PC**: o roteiro "No PC de quem fez" (importar, editar, desfazer), depois de a Sofia aplicar.
+
+**Como eu agi**: a skill me fez conferir o caminho real dos 2 achados da recepção antes de mexer, e por isso eles ficaram registrados como baixa gravidade (endurecimento). Faltou na skill dizer o que fazer quando a tarefa já tem PR aberto e aprovado: aqui a tarefa virou "terminar o que a recepção pediu", não "fazer de novo".

@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0097: a marca do lote de importação não muda, e o histórico do
+-- Migration 0096: a marca do lote de importação não muda, e o histórico do
 -- lote fica fixo (tarefa #993, achado na revisão do PR #985).
 --
 -- O PROBLEMA. A importação por planilha (0083, #457) marca cada cliente e
@@ -70,7 +70,7 @@ create function marca_do_lote_fixa()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   -- a chave `on delete set null`: o lote foi apagado e o banco limpa a marca
@@ -84,7 +84,7 @@ end;
 $$;
 
 comment on function marca_do_lote_fixa() is
-  '#993 (0097). Recusa mudar importacao_lote_id em clientes e veiculos, menos '
+  '#993 (0096). Recusa mudar importacao_lote_id em clientes e veiculos, menos '
   'o on delete set null de um lote apagado. security definer pra enxergar o lote '
   'mesmo quando quem grava não lê importacao_lotes.';
 
@@ -116,7 +116,7 @@ create function importacao_lote_historico_fixo()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   operador_sumiu boolean;
@@ -182,7 +182,7 @@ end;
 $$;
 
 comment on function importacao_lote_historico_fixo() is
-  '#993 (0097). O lote nasce agora e sem desfeito; depois, '
+  '#993 (0096). O lote nasce agora e sem desfeito; depois, '
   'em importacao_lotes só mudam os números e a marca de desfeito '
   '(uma vez, na hora, por quem está logado); depois de desfeito, nada. '
   'security definer pra conferir se o operador apontado ainda existe.';
@@ -195,4 +195,4 @@ create trigger trigger_importacao_lote_historico_fixo
   for each row
   execute function importacao_lote_historico_fixo();
 
-insert into schema_versao (versao) values (97) on conflict do nothing;
+insert into schema_versao (versao) values (96) on conflict do nothing;

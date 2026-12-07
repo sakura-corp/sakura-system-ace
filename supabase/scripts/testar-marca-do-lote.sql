@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0097 (a marca do lote de importação não muda, e o
+-- TESTE da migration 0096 (a marca do lote de importação não muda, e o
 -- histórico do lote fica fixo, tarefa #993). NÃO é migration, e NUNCA deve
 -- ser rodado no Supabase de verdade — grava e apaga dado de teste.
 --
@@ -327,17 +327,17 @@ begin
 end;
 $$;
 
--- A instalação completa JÁ rodou a 0097; esta segunda rodada é a de "rodar
+-- A instalação completa JÁ rodou a 0096; esta segunda rodada é a de "rodar
 -- de novo".
-\ir ../migrations/0097_marca_do_lote_fixa.sql
+\ir ../migrations/0096_marca_do_lote_fixa.sql
 
 do $$
 declare
   n int;
 begin
   -- ---- 7. rodar de novo não duplicou nada ---------------------------------
-  if not exists (select 1 from schema_versao where versao = 97) then
-    raise exception 'FALHOU 7: a 0097 não gravou a versão 97';
+  if not exists (select 1 from schema_versao where versao = 96) then
+    raise exception 'FALHOU 7: a 0096 não gravou a versão 96';
   end if;
   select count(*) into n from pg_trigger
    where not tgisinternal
@@ -349,7 +349,7 @@ begin
   end if;
   select count(*) into n from pg_proc
    where proname in ('marca_do_lote_fixa', 'importacao_lote_historico_fixo')
-     and prosecdef and proconfig @> array['search_path=public'];
+     and prosecdef and proconfig @> array['search_path=public, pg_temp'];
   if n <> 2 then
     raise exception 'FALHOU 7: as 2 funções dos gatilhos deviam ser security definer, com search_path';
   end if;
