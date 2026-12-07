@@ -45,7 +45,7 @@ function conta(id: string, lojaId: string, descricao: string): ContaPagar {
     // Vence hoje: a lista abre no mês de hoje (#1094).
     id, loja_id: lojaId, descricao, valor: 100, vencimento: hojeLocal(), categoria_id: null,
     recorrente: false, recorrente_ate: null, status: "pendente", data_pagamento: null,
-    caixa_movimento_id: null, operador_id: null, criado_em: "2026-01-01T00:00:00Z",
+    caixa_movimento_id: null, operador_id: null, fornecedor_id: null, criado_em: "2026-01-01T00:00:00Z",
   };
 }
 

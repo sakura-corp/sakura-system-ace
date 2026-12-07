@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0095 (correção de valor mais firme, tarefa #1195). NÃO é
+-- TESTE da migration 0096 (correção de valor mais firme, tarefa #1195). NÃO é
 -- migration, e NUNCA deve ser rodado no Supabase de verdade: grava e apaga
 -- dado de teste.
 --
@@ -16,7 +16,12 @@
 --     lança a Entrada (ligada à correção, se a conta veio de uma) e marca a
 --     conta recebida; recusa, SEM LANÇAR NADA, a conta que uma correção mudou
 --     (SKMUD), a que já foi recebida ou zerada, valor zero e quem não tem
---     Contas a Receber nem Caixa; sem login não chama.
+--     Contas a Receber nem Caixa; sem login não chama;
+--   • o passo 5 da migration preenche as ligações do que a 0092 já tinha
+--     gravado (o histórico, a Entrada/Devolução, a conta da diferença e a
+--     Entrada de quando ela foi recebida pela versão anterior), sem mexer no
+--     que já está ligado nem marcar o que não é correção (G, rodando a
+--     migration de novo por cima).
 --
 -- Como rodar: `npm run test:sql -- testar-correcao-mais-firme` (no CI, sozinho).
 -- Terminou imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
@@ -396,6 +401,138 @@ begin
      or (select valor from caixa_movimentos where id = r.movimento_id) <> 100
      or (select descricao from caixa_movimentos where id = r.movimento_id) <> 'Faturamento da OS 9505' then
     raise exception 'FALHOU (F17): a Entrada da conta do faturamento veio errada';
+  end if;
+
+end $$;
+
+-- -----------------------------------------------------------------
+-- G. O passo 5: o que a 0092 já gravou ganha as ligações
+-- -----------------------------------------------------------------
+-- A instalação já tem a 0096, então aqui o "antigo" é gravado à mão do jeito
+-- que a 0092 gravava (sem correcao_id e sem contas_receber_ids), e a
+-- migration roda de novo por cima, como na loja. O que A-F ligou é guardado
+-- antes, pra conferir que rodar de novo não muda nada.
+create temp table t1195_antes as
+  select 'caixa' as tabela, id, correcao_id from caixa_movimentos where correcao_id is not null
+  union all
+  select 'conta', id, correcao_id from contas_receber where correcao_id is not null;
+
+do $$
+declare
+  loja_a   uuid := '11950000-0000-0000-0000-00000000000a';
+  cliente  uuid := '11952222-0000-0000-0000-000000000001';
+  os_velha uuid := '11956666-0000-0000-0000-000000000006';
+  ontem    timestamptz := now() - interval '1 day';
+  hoje     date := (now() at time zone 'UTC')::date;
+begin
+  insert into ordens_servico (id, numero, loja_id, cliente_id, status, forma_pagamento, parcelas, data_fechamento) values
+    (os_velha, 9506, loja_a, cliente, 'faturada', 'Pix', 1, ontem);
+
+  -- Os lançamentos, todos sem ligação (como a 0092 deixava).
+  insert into caixa_movimentos (id, loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao, data) values
+    ('1195aaaa-0000-0000-0000-000000000001', loja_a, os_velha, 'entrada', 'pix', 100, 'Faturamento da OS 9506', ontem),
+    ('1195aaaa-0000-0000-0000-000000000002', loja_a, os_velha, 'entrada', 'pix', 40, 'Correção da OS 9506 (paga agora)', ontem),
+    ('1195aaaa-0000-0000-0000-000000000003', loja_a, os_velha, 'entrada', 'pix', 25, 'Recebimento da diferença da OS 9506', ontem),
+    ('1195aaaa-0000-0000-0000-000000000004', loja_a, os_velha, 'entrada', 'pix', 60, 'Recebimento do faturamento da OS 9506', ontem),
+    ('1195aaaa-0000-0000-0000-000000000005', loja_a, os_velha, 'saida', 'dinheiro', 10, 'Devolução da OS 9506', ontem);
+
+  -- A conta da diferença (origem correcao), recebida pela versão anterior; e
+  -- a conta do faturamento (origem faturamento), também recebida.
+  insert into contas_receber (id, loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento,
+                              status, data_recebimento, caixa_movimento_id, origem) values
+    ('1195bbbb-0000-0000-0000-000000000001', loja_a, cliente, os_velha, 'Diferença da correção da OS 9506', 25,
+     hoje, 'recebido', ontem, '1195aaaa-0000-0000-0000-000000000003', 'correcao'),
+    ('1195bbbb-0000-0000-0000-000000000002', loja_a, cliente, os_velha, 'Faturamento da OS 9506', 60,
+     hoje, 'recebido', ontem, '1195aaaa-0000-0000-0000-000000000004', 'faturamento');
+
+  insert into ordens_servico_trocas (id, ordem_servico_id, loja_id, operador_id, motivo, total, tipo,
+                                     total_antes, total_depois, acerto, caixa_movimento_id, conta_receber_id,
+                                     contas_receber_ids) values
+    -- paga agora: aponta a Entrada; nenhuma conta.
+    ('1195cccc-0000-0000-0000-000000000001', os_velha, loja_a, null, 'velha paga agora', 140, 'correcao_valor',
+     100, 140, 'pago_agora', '1195aaaa-0000-0000-0000-000000000002', null, '{}'),
+    -- fica a receber: aponta a conta nova da diferença.
+    ('1195cccc-0000-0000-0000-000000000002', os_velha, loja_a, null, 'velha a receber', 165, 'correcao_valor',
+     140, 165, 'a_receber', null, '1195bbbb-0000-0000-0000-000000000001', '{}'),
+    -- conta em aberto: aponta a conta do FATURAMENTO (que não vira correção).
+    ('1195cccc-0000-0000-0000-000000000003', os_velha, loja_a, null, 'velha conta aberta', 160, 'correcao_valor',
+     165, 160, 'conta_aberta', null, '1195bbbb-0000-0000-0000-000000000002', '{}'),
+    -- já com a lista preenchida: não pode ser trocada pela de uma conta só.
+    ('1195cccc-0000-0000-0000-000000000004', os_velha, loja_a, null, 'velha já com lista', 150, 'correcao_valor',
+     160, 150, 'conta_aberta', null, '1195bbbb-0000-0000-0000-000000000002',
+     array['1195bbbb-0000-0000-0000-000000000001', '1195bbbb-0000-0000-0000-000000000002']::uuid[]),
+    -- devolução cuja Saída já está ligada a OUTRA linha: não pode mudar.
+    ('1195cccc-0000-0000-0000-000000000005', os_velha, loja_a, null, 'velha devolução', 150, 'correcao_valor',
+     160, 150, 'devolvido', '1195aaaa-0000-0000-0000-000000000005', null, '{}');
+  update caixa_movimentos set correcao_id = '1195cccc-0000-0000-0000-000000000004'
+   where id = '1195aaaa-0000-0000-0000-000000000005';
+end $$;
+
+\ir ../migrations/0096_correcao_mais_firme.sql
+
+do $$
+declare
+  v uuid[];
+  n int;
+begin
+  -- G1. paga agora: a Entrada ganhou a ligação.
+  if (select correcao_id from caixa_movimentos where id = '1195aaaa-0000-0000-0000-000000000002')
+     is distinct from '1195cccc-0000-0000-0000-000000000001' then
+    raise exception 'FALHOU (G1): a Entrada da correção "paga agora" antiga não ganhou a ligação';
+  end if;
+  if (select contas_receber_ids from ordens_servico_trocas where id = '1195cccc-0000-0000-0000-000000000001') <> '{}' then
+    raise exception 'FALHOU (G2): a correção "paga agora" antiga ganhou conta no histórico';
+  end if;
+
+  -- G3. fica a receber: a conta da diferença ganhou a ligação, o histórico
+  -- ganhou a lista, e a Entrada do recebimento (versão anterior) também.
+  if (select correcao_id from contas_receber where id = '1195bbbb-0000-0000-0000-000000000001')
+     is distinct from '1195cccc-0000-0000-0000-000000000002' then
+    raise exception 'FALHOU (G3): a conta da diferença antiga não ganhou a ligação com a correção';
+  end if;
+  if (select contas_receber_ids from ordens_servico_trocas where id = '1195cccc-0000-0000-0000-000000000002')
+     is distinct from array['1195bbbb-0000-0000-0000-000000000001']::uuid[] then
+    raise exception 'FALHOU (G4): o histórico antigo "a receber" não ganhou a lista com a conta dele';
+  end if;
+  if (select correcao_id from caixa_movimentos where id = '1195aaaa-0000-0000-0000-000000000003')
+     is distinct from '1195cccc-0000-0000-0000-000000000002' then
+    raise exception 'FALHOU (G5): a Entrada do recebimento antigo da diferença não ganhou a ligação';
+  end if;
+
+  -- G6. conta em aberto: o histórico ganhou a lista, mas a conta do
+  -- faturamento e o recebimento dela NÃO viram correção.
+  if (select contas_receber_ids from ordens_servico_trocas where id = '1195cccc-0000-0000-0000-000000000003')
+     is distinct from array['1195bbbb-0000-0000-0000-000000000002']::uuid[] then
+    raise exception 'FALHOU (G6): o histórico antigo "conta em aberto" não ganhou a lista com a conta dele';
+  end if;
+  if (select correcao_id from contas_receber where id = '1195bbbb-0000-0000-0000-000000000002') is not null
+     or (select correcao_id from caixa_movimentos where id = '1195aaaa-0000-0000-0000-000000000004') is not null then
+    raise exception 'FALHOU (G7): a conta do faturamento (ou o recebimento dela) ficou marcada como correção';
+  end if;
+  if (select correcao_id from caixa_movimentos where id = '1195aaaa-0000-0000-0000-000000000001') is not null then
+    raise exception 'FALHOU (G8): o lançamento do faturamento ficou marcado como correção';
+  end if;
+
+  -- G9. O que já estava preenchido não muda.
+  select contas_receber_ids into v from ordens_servico_trocas where id = '1195cccc-0000-0000-0000-000000000004';
+  if coalesce(cardinality(v), 0) <> 2 then
+    raise exception 'FALHOU (G9): a lista já preenchida foi trocada: %', v;
+  end if;
+  if (select correcao_id from caixa_movimentos where id = '1195aaaa-0000-0000-0000-000000000005')
+     is distinct from '1195cccc-0000-0000-0000-000000000004' then
+    raise exception 'FALHOU (G10): a ligação que já existia na Saída foi trocada';
+  end if;
+
+  -- G11. O que A-F ligou continua igual depois de rodar a migration de novo.
+  select count(*) into n
+    from t1195_antes a
+   where (a.tabela = 'caixa' and (select correcao_id from caixa_movimentos where id = a.id) is distinct from a.correcao_id)
+      or (a.tabela = 'conta' and (select correcao_id from contas_receber where id = a.id) is distinct from a.correcao_id);
+  if n > 0 then
+    raise exception 'FALHOU (G11): rodar a migration de novo mudou % ligação(ões) que já existiam', n;
+  end if;
+  if (select count(*) from t1195_antes) = 0 then
+    raise exception 'FALHOU (G12): nada de A-F foi guardado pra comparar (o teste perdeu o preparo)';
   end if;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';

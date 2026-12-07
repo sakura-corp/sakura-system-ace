@@ -19,6 +19,7 @@
 import { percorrerTelas } from "../site/ferramentas/percorrer-telas.mjs";
 import { comServidorDeTelas } from "../site/ferramentas/servidor-telas.mjs";
 import { MEDIR_LARGURA } from "./medir-largura.mjs";
+import { MEDIR_JANELA_NO_ZOOM } from "./medir-janela-no-zoom.mjs";
 
 // 1536 e 1600 entram por causa da lista de OS, que esconde duas colunas
 // abaixo de 1600 (#425): é onde a folga é menor. 1536 é a largura de um
@@ -31,6 +32,12 @@ const PAINEL_EM_DIAS_FIXOS = [
   { rotulo: "dia 2, com o aviso da contabilidade", hora: new Date("2026-11-02T10:00:00-03:00"), comAviso: true },
   { rotulo: "dia 16, sem o aviso", hora: new Date("2026-11-16T10:00:00-03:00"), comAviso: false },
 ];
+// A tela de 1366 x 768 com o zoom de 125% do Windows (#1125): 1366/1,25 de
+// largura e, de altura, 768 menos a barra de tarefas (48), dividido por 1,25.
+// Só as cenas que terminam com uma janela (modal) aberta são medidas nela:
+// os botões de baixo da janela têm que aparecer sem rolar.
+const TELA_NO_ZOOM_125 = { width: 1093, height: 576 };
+const ROTULO_ZOOM_125 = "1366 com zoom 125%";
 // Até quantas telas que falharam ganham a segunda chance (#911).
 const MAXIMO_PRA_REPETIR = 5;
 
@@ -49,6 +56,7 @@ process.exit(await comServidorDeTelas(varrer));
 
 async function varrer() {
   const achados = [];
+  const janelasNoZoom = new Set();
 
   // A sessão de mentira às vezes cai (percorrer-telas.mjs explica), e o app
   // troca a tela pelo login sem navegar. Se cair depois do último clique, ou
@@ -78,6 +86,15 @@ async function varrer() {
         }
         await conferirSessao(cena, pagina);
       }
+      if ((await pagina.locator("[role='dialog']").count()) > 0) {
+        await pagina.setViewportSize(TELA_NO_ZOOM_125);
+        await pagina.waitForTimeout(250);
+        for (const achado of await pagina.evaluate(MEDIR_JANELA_NO_ZOOM)) {
+          daCena.push({ tela: cena.titulo, largura: ROTULO_ZOOM_125, ...achado });
+        }
+        janelasNoZoom.add(cena.titulo);
+        await conferirSessao(cena, pagina);
+      }
     } finally {
       // A próxima cena clica em botões que podem só existir na largura de
       // sempre; voltar evita uma falha que não tem nada a ver com largura.
@@ -86,7 +103,14 @@ async function varrer() {
     achados.push(...daCena);
   }
 
-  const primeira = await percorrerTelas(aoChegar, () => true, { menu: MENU });
+  // `CENAS=10c-nfce-recusada-cnpj,25-servico-form npm run largura:telas` mede
+  // só essas (pra conferir um conserto sem esperar as 100 telas). O CI roda
+  // todas; com o filtro, o Painel em dias fixos não roda.
+  const soEstas = (process.env.CENAS ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+  if (soEstas.length) console.log(`Só as cenas: ${soEstas.join(", ")}.`);
+  const incluir = soEstas.length ? (cena) => soEstas.includes(cena.arquivo) : () => true;
+
+  const primeira = await percorrerTelas(aoChegar, incluir, { menu: MENU });
   const feitas = [...primeira.feitas];
   let falhas = primeira.falhas;
 
@@ -105,7 +129,7 @@ async function varrer() {
   // Com falha em massa, não roda: só atrasaria um resultado que já é vermelho.
   const falhasDoPainel = [];
   const painelMedidoEm = [];
-  if (primeira.falhas.length <= MAXIMO_PRA_REPETIR) {
+  if (!soEstas.length && primeira.falhas.length <= MAXIMO_PRA_REPETIR) {
     for (const { rotulo, hora, comAviso } of PAINEL_EM_DIAS_FIXOS) {
       let erro;
       for (let tentativa = 1; tentativa <= 2; tentativa++) {
@@ -174,6 +198,7 @@ async function varrer() {
   }
 
   console.log(`\n${feitas.length} telas percorridas, cada uma em ${LARGURAS.join(", ")} de largura.`);
+  console.log(`Janelas abertas medidas também em ${ROTULO_ZOOM_125}: ${janelasNoZoom.size}.`);
   if (painelMedidoEm.length) console.log(`Painel de início medido também com o relógio parado: ${painelMedidoEm.join("; ")}.`);
   // Tela que só passou na segunda chance aparece no resumo: se a mesma tela
   // tropeça em toda rodada, isso é sinal de tela instável, não de máquina lenta.

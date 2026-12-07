@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
 import { useConexao } from "@/hooks/useConexao";
 import { Botao } from "@/components/Botao";
 import { Combobox } from "@/components/Combobox";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { buscarConfiguracaoFiscal } from "@/lib/configuracoes";
 import { criarMovimento } from "@/lib/estoque";
 import { mensagemDeErro } from "@/lib/errors";
@@ -46,6 +47,8 @@ export function ImportarNotasFiscaisModal({
 }: ImportarNotasFiscaisModalProps) {
   // #374: aviso perto do botão; o botão continua clicável (aviso, nunca tranca).
   const { semConexao } = useConexao();
+  // O "Cadastrar" fica no rodapé fixo da janela, fora do <form> (#1125).
+  const formId = useId();
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [itens, setItens] = useState<ItemRevisao[] | null>(null);
   const [lendo, setLendo] = useState(false);
@@ -208,7 +211,7 @@ export function ImportarNotasFiscaisModal({
               Sem internet não dá pra ler a nota por foto: a leitura é feita na nuvem.
             </AvisoDeAtencao>
           )}
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={onFechar}>
               Cancelar
             </Botao>
@@ -220,12 +223,12 @@ export function ImportarNotasFiscaisModal({
             >
               {lendo ? "Lendo..." : "Ler arquivos"}
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
 
       {itens !== null && (
-        <form onSubmit={handleCadastrar} className="space-y-4">
+        <form id={formId} onSubmit={handleCadastrar} className="space-y-4">
           {/* Aviso, não tranca: dá pra cadastrar assim mesmo e acertar
               depois em Estoque → Produtos. Só evita a surpresa de descobrir
               isso lá na frente, na recusa da SEFAZ. */}
@@ -384,12 +387,13 @@ export function ImportarNotasFiscaisModal({
             </div>
           )}
 
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={onFechar}>
               Cancelar
             </Botao>
             <Botao
               type="submit"
+              form={formId}
               variante="principal"
               disabled={quantidadeSelecionada === 0}
               ocupado={salvando}
@@ -398,7 +402,7 @@ export function ImportarNotasFiscaisModal({
                 ? "Cadastrando..."
                 : `Cadastrar ${quantidadeSelecionada} produto(s)`}
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </form>
       )}
     </Modal>

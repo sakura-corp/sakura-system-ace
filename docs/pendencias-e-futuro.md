@@ -71,8 +71,9 @@ de uma planilha qualquer, com a pessoa escolhendo qual coluna é o quê. Essa pa
 cabeçalho do sistema antigo das lojas, que ainda não chegou. **Cuidado**: o tamanho das levas tem que caber
 no tempo dela de revisar (a aprovação é dela em todo PR; revisão de colega não é exigida, `docs/revisao-cruzada.md`).
 
-**O que falta do guia de melhorias e o que o concorrente tem e nós não** (`docs/comparativo-anexar.md`, que mora no `sakura-corp/escritorio`, privado)
-**viraram tarefa no GitHub** (30/09, etiqueta `guia`, #365 a #385 e #386 a #412), cada uma com o que fazer, onde, "Pronto quando", o que não fazer e, quando depende dela, a
+**O que falta do guia de melhorias e as outras funções novas viraram tarefa no GitHub** (30/09,
+etiqueta `guia`, #365 a #385 e #386 a #412), cada uma com o que fazer, onde, "Pronto quando", o
+que não fazer e, quando depende dela, a
 instrução de **parar e mandar mensagem pra ela** se quem estiver fazendo não for ela. Desde 19/10/2026
 a equipe também pega essas, sempre contra o Supabase de teste (seção 0 do `PROJETO_STATUS.md`).
 
@@ -93,8 +94,7 @@ a equipe também pega essas, sempre contra o Supabase de teste (seção 0 do `PR
 | #382 | Sugestão de compra (`FN-07`) |
 | #383 | Relatório mensal pra contabilidade (`FN-13`) |
 | #384 | Modo demonstração (`FN-14`) |
-| **Do comparativo** | |
-| #386 → #387 → #388 | **DRE**, nesta ordem: plano de contas em grupos; taxa da maquininha; a tela do DRE. O DRE de modelo, com números reais, fica só no repositório privado (`dre/`) |
+| #386 → #387 → #388 | **DRE**, nesta ordem (uma depende da outra): plano de contas em grupos; taxa da maquininha; a tela do DRE. O DRE de modelo, com números reais, fica só no repositório privado (`dre/`) |
 | #389 | Fluxo de caixa projetado |
 | #390 | Curva ABC |
 | #391 | Limite de crédito por cliente (aviso, nunca tranca) |
@@ -106,25 +106,23 @@ a equipe também pega essas, sempre contra o Supabase de teste (seção 0 do `PR
 | #397 | Resumo pro dono no WhatsApp |
 | #398 | Metas do mês (`FN-12`) |
 | #399 | Devolução e troca (`FN-08`) |
-| #400 | Agenda (`FN-05`; pro perfil de loja grande) |
+| #400 | Agenda (`FN-05`) |
 | #401 | Reserva de produto |
 | #402 | Etiqueta com código de barras, com a impressão térmica (`FN-10`) |
 | #403 | Manutenção dos equipamentos da loja |
 | #404 | Relatório por marca e modelo de veículo |
 | #405 | Relatórios com filtro livre |
 | #406 | Horas do mecânico em cada OS |
-| #407, #408 | Tabela de preço por tipo de cliente; convênio (fatura do mês). Quando aparecer loja com frota |
+| #407, #408 | Tabela de preço por tipo de cliente; convênio (fatura do mês) |
 | #409, #410 | NF-e modelo 55; manifestação do destinatário (MD-e). Fiscal: só com ela |
 | #411 | Boleto (levantamento) |
 | #412 | App de celular pro mecânico (levantamento; decisão estrutural) |
-| **Da visão** (12/10, `docs/visao.md`, que mora no `sakura-corp/escritorio`, privado) | |
 | #456 | Pix copia e cola na cobrança e no faturamento |
-| #457 | Importar do sistema antigo, por planilha (`FN-15`); as lojas da fase 2 usam outro sistema |
+| #457 | Importar do sistema antigo, por planilha (`FN-15`) |
 | #458 | Desenho do assistente de IA (conversa, sem código) |
 | #459 | Pedir avaliação no Google depois do serviço |
 
-**A ordem** (sem custo primeiro, em ondas) está em `docs/visao.md` (mora no `sakura-corp/escritorio`, privado), "Prioridade", e cada tarefa
-tem a linha "**Prioridade** (12/10)".
+A ordem das tarefas mora no `sakura-corp/escritorio`, privado (`docs/visao.md`).
 
 O orçamento rápido no balcão entrou na #379, e a assinatura do cliente na #380. Ficaram **sem
 tarefa**, de propósito: MDF-e, SPED (é da contabilidade), SMS (o WhatsApp cobre), expedição e

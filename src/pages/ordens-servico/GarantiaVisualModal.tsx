@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { listarPagamentosEDevolucoesDaOrdem } from "@/lib/caixa";
 import { buscarConfiguracaoFiscal } from "@/lib/configuracoes";
 import { mensagemDeErro } from "@/lib/errors";
@@ -91,7 +92,7 @@ export function GarantiaVisualModal({ ordem, textoGarantia, onFechar }: Garantia
                 srcDoc={html}
                 className="h-96 w-full rounded-lg border border-linha bg-white"
               />
-              <div className="mt-4 flex justify-end gap-3">
+              <RodapeDaJanela>
                 <button
                   type="button"
                   onClick={onFechar}
@@ -113,7 +114,7 @@ export function GarantiaVisualModal({ ordem, textoGarantia, onFechar }: Garantia
                 >
                   Imprimir
                 </button>
-              </div>
+              </RodapeDaJanela>
             </>
           )}
         </>

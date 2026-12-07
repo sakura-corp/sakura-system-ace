@@ -13,9 +13,10 @@ avulsa, #655), a `0067` (juntar peças, #656), a `0068` e a `0069` (clientes só
 a `0070` (limpa a cópia antiga do token da Focus NFe, #368), a `0071` (item e aprovação com a OS
 travada, #706), a `0072` (serviços padrão da empresa nova, #787), a `0073` e a `0074` (peças e
 estoque só com o módulo, #366) e a `0075` e a `0076` (ordens de serviço só com o módulo, #367). Da `0077` em diante, cada migration está descrita abaixo, na ordem. Todas são idempotentes; migration nova entra pelo botão "Atualizar o
-banco de todas as empresas" (seção 9). **Coluna ou view nova entra em `OBJETOS_NOVOS_DO_BANCO`
-(`src/lib/errors.ts`); o teste avisa se faltar** (#874): é o que troca o inglês do Supabase pelo aviso
-de "banco ainda não atualizado" quando o programa chega antes da migration. As `0001` a `0027` criam a base (cadastros, OS, estoque,
+banco de todas as empresas" (seção 9). **O aviso de "banco ainda não atualizado" é decidido pela
+versão do banco** (#1000, `src/lib/errors.ts`): com o banco atrás do programa, todo erro de objeto que
+falta (coluna, tabela, view, ligação ou função) vira o aviso; em dia, à frente ou de versão
+desconhecida, sai a mensagem original. Migration nova não precisa registrar nome em lista nenhuma. As `0001` a `0027` criam a base (cadastros, OS, estoque,
 caixa, operadores, RLS de login) e estão descritas tabela por tabela mais abaixo. O que cada uma
 das seguintes trouxe, e as decisões que valem saber antes de mexer:
 
@@ -738,10 +739,18 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
-- `0095`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da Sofia
-  em 25/11/2026). Número `0095` por ser o próximo livre na `main` em 03/12 (o "Atualizar o banco"
-  não aceita buraco na numeração); a `0095` também está nos PRs abertos #1265 e #1272 (e a
-  `0096`/`0097` nos #1268/#1279): quem entrar depois renumera. Não depende de nenhuma delas. Colunas novas
+- `0095`: **a conta a pagar diz de qual fornecedor ela é** (tarefa #1229). Coluna opcional
+  `contas_pagar.fornecedor_id` (FK `contas_pagar_fornecedor_id_fkey` pra `fornecedores`, **`on delete
+  set null`**: apagar o fornecedor deixa a conta, sem ele). Luz e aluguel seguem sem fornecedor.
+  Índice `contas_pagar_fornecedor_pendentes_idx` em `(loja_id, fornecedor_id)` **só das pendentes**
+  (o perfil do fornecedor busca as pendentes da loja). **Nenhuma conta antiga é preenchida por SQL**
+  (adivinhar pela descrição erraria; Sofia, #1229). Nenhuma policy muda (segue a da `0061`); a
+  auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
+  **antes** da versão (o programa novo grava a coluna). Teste em
+  `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
+- `0096`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da Sofia
+  em 25/11/2026). Nasceu como `0095` (03/12) e passou a `0096` porque a `0095` da #1229 entrou
+  antes na `main`: **aplicar depois da `0095`**. Não depende dela. Colunas novas
   `caixa_movimentos.correcao_id` e `contas_receber.correcao_id` (a linha do histórico
   `ordens_servico_trocas` da correção; chave estrangeira conferida só no fim da transação) e
   `ordens_servico_trocas.contas_receber_ids` (todas as contas que a correção mexeu;
@@ -752,7 +761,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   lançar nada, a conta que não está mais pendente ou cujo valor não é o que a tela mostrou.
   `security invoker`, nenhuma policy muda. Preenche as ligações do que a `0092` já gravou. Sobe
   **antes** da versão (a nova chama `receber_conta_receber`), sem `versao-minima-do-programa`.
-  Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0095` de
+  Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0096` de
   novo depois que todas as lojas atualizarem preenche. Teste em
   `supabase/scripts/testar-correcao-mais-firme.sql`.
 
@@ -1036,7 +1045,8 @@ outro projeto Supabase do zero (ver seção 9).
 - **`contas_pagar`**: id, loja_id (FK lojas), descricao, valor, vencimento (date), categoria_id (FK
   categorias_caixa, opcional), recorrente (bool), status (`pendente`/`paga`), data_pagamento
   (opcional), caixa_movimento_id (FK, opcional — a Saída gerada ao marcar como paga), operador_id
-  (FK operadores), criado_em. Marcar como paga gera automaticamente uma Saída em
+  (FK operadores), fornecedor_id (FK fornecedores, opcional, `on delete set null`; desde a `0095`),
+  criado_em. Marcar como paga gera automaticamente uma Saída em
   `caixa_movimentos` e, se `recorrente`, cria a próxima ocorrência (mesmo valor, +1 mês) sozinha.
   **"Desfazer pagamento"** (`desfazerPagamento()` em `lib/contasPagar.ts`) volta a conta pra
   pendente e apaga a Saída que tinha sido gerada.

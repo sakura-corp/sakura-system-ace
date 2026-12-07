@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { AvisoDeErro } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
@@ -27,6 +27,7 @@ import {
   ultimasMensagensPorReferencia,
 } from "@/lib/modelosWhatsapp";
 import { abrirConversaWhatsapp } from "@/lib/whatsapp";
+import { contaDoPedido, lerPedidoReceberConta, type PedidoReceberConta } from "@/schemas/centralDoDia";
 import {
   casaComABusca,
   contasDoMes,
@@ -102,6 +103,9 @@ export function ContasReceberPage() {
   const [situacao, setSituacao] = useState<Situacao>("todas");
   // Só a carga mais nova mexe na tela (#927).
   const { comecar, dadosSaoDaLoja } = useCargaMaisNova(lojaAtual?.id);
+  const location = useLocation();
+  // O "Receber" da Central do dia (#856) pede pra abrir a janela de uma conta.
+  const [pedido, setPedido] = useState<PedidoReceberConta | null>(null);
 
   async function carregar() {
     const carga = comecar(lojaAtual?.id);
@@ -142,6 +146,34 @@ export function ContasReceberPage() {
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lojaAtual?.id]);
+
+  // Guarda o pedido e limpa o `state` na hora (mesmo jeito da OS): voltar pra
+  // esta tela depois não abre a janela de novo.
+  useEffect(() => {
+    const novo = lerPedidoReceberConta(location.state);
+    if (!novo) return;
+    setPedido(novo);
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
+  // Com a lista carregada, abre a janela da conta DESTA carga (o valor e a
+  // situação de agora, não os que a Central tinha). Já recebida ou sumida:
+  // fica a lista normal e um aviso, nunca tranca.
+  useEffect(() => {
+    if (!pedido || carregando) return;
+    // A carga falhou: o pedido é esquecido (o "Tentar de novo" não abre a
+    // janela de surpresa bem depois).
+    if (erroDaCarga) {
+      setPedido(null);
+      return;
+    }
+    if (!dadosSaoDaLoja) return;
+    setPedido(null);
+    const destino = contaDoPedido(contas, pedido.receberContaId, "recebida");
+    if ("abrir" in destino) setContaRecebendo(destino.abrir);
+    else avisar(destino.aviso);
+  }, [pedido, carregando, dadosSaoDaLoja, contas, erroDaCarga]);
 
   async function handleCadastrar(conta: NovaContaReceber) {
     if (!lojaAtual) return;

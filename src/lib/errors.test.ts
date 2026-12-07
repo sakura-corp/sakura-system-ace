@@ -6,15 +6,16 @@ import { join } from "node:path";
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/functions-js";
 import { StorageApiError, StorageUnknownError } from "@supabase/storage-js";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { situacaoDoEsquema } from "@/schemas/versaoEsquema";
 import {
-  OBJETOS_NOVOS_DO_BANCO,
   MENSAGEM_BANCO_DESATUALIZADO,
   MENSAGEM_DA_TRAVA,
   MENSAGEM_SEM_CONEXAO,
   MENSAGEM_SEM_PERMISSAO,
   MENSAGEM_TRAVAMENTO_MUTUO,
   ehErroDeRede,
+  guardarSituacaoDoEsquema,
   mensagemDeErro,
   traduzirTrava,
 } from "./errors";
@@ -68,58 +69,6 @@ describe("mensagemDeErro", () => {
     expect(mensagemDeErro(erro)).toMatch(/recusado só volta pelo botão "Reabrir orçamento"/);
   });
 
-  it("coluna que o banco ainda não tem vira o aviso de banco desatualizado", () => {
-    // Programa novo num banco que ainda não recebeu a migration (ex.: criar
-    // orçamento antes da 0065): o PostgREST responde em inglês técnico.
-    const doPostgrest = {
-      code: "PGRST204",
-      message: "Could not find the 'validade' column of 'ordens_servico' in the schema cache",
-    };
-    const doPostgres = { code: "42703", message: 'column ordens_servico.numero_orcamento does not exist' };
-    expect(mensagemDeErro(doPostgrest)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-    expect(mensagemDeErro(doPostgres)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-    // O Postgres também escreve o nome entre aspas.
-    expect(mensagemDeErro({ message: 'column "orcado_em" of relation "ordens_servico" does not exist' }))
-      .toBe(MENSAGEM_BANCO_DESATUALIZADO);
-  });
-
-  it("view nova que o banco ainda não tem vira o aviso de banco desatualizado", () => {
-    // Programa novo lendo uma view (ex.: `clientes_janela`, da 0068) num banco
-    // que ainda não recebeu a migration.
-    const doPostgrest = {
-      code: "PGRST205",
-      message: "Could not find the table 'public.clientes_janela' in the schema cache",
-    };
-    const doPostgres = { code: "42P01", message: 'relation "ordens_servico_caixa" does not exist' };
-    const doPostgresComSchema = { message: 'relation "public.pecas_janela" does not exist' };
-    expect(mensagemDeErro(doPostgrest)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-    expect(mensagemDeErro(doPostgres)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-    expect(mensagemDeErro(doPostgresComSchema)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-  });
-
-  it("tabela inventada que falta passa como veio (é erro de programação, não banco atrasado)", () => {
-    const doPostgrest = { message: "Could not find the table 'public.tabela_inventada' in the schema cache" };
-    const doPostgres = { message: 'relation "tabela_inventada" does not exist' };
-    expect(mensagemDeErro(doPostgrest)).toBe(doPostgrest.message);
-    expect(mensagemDeErro(doPostgres)).toBe(doPostgres.message);
-  });
-
-  it("todo objeto novo da lista vira o aviso", () => {
-    for (const nome of OBJETOS_NOVOS_DO_BANCO) {
-      const comoColuna = { message: `Could not find the '${nome}' column of 'ordens_servico' in the schema cache` };
-      const comoView = { message: `Could not find the table 'public.${nome}' in the schema cache` };
-      expect(mensagemDeErro(comoColuna), nome).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-      expect(mensagemDeErro(comoView), nome).toBe(MENSAGEM_BANCO_DESATUALIZADO);
-    }
-  });
-
-  it("coluna que não é da lista passa como veio (é erro de programação, não banco atrasado)", () => {
-    const doPostgrest = { message: "Could not find the 'xyz' column of 'ordens_servico' in the schema cache" };
-    const doPostgres = { message: "column ordens_servico.xyz does not exist" };
-    expect(mensagemDeErro(doPostgrest)).toBe(doPostgrest.message);
-    expect(mensagemDeErro(doPostgres)).toBe(doPostgres.message);
-  });
-
   it("trava desconhecida e erro comum passam como vieram", () => {
     expect(traduzirTrava('violates check constraint "algo_de_fora"')).toBeNull();
     expect(mensagemDeErro({ message: "falhou a rede" })).toBe("falhou a rede");
@@ -168,47 +117,89 @@ describe("travamento mútuo (deadlock)", () => {
   });
 });
 
-// A lembrança vira mecanismo: toda coluna ou view nova (da 0065 em diante)
-// precisa estar em OBJETOS_NOVOS_DO_BANCO, senão a versão do programa que
-// chega antes da migration mostra o inglês técnico do Supabase. Quem escreve
-// a próxima migration descobre aqui, no CI.
-const PRIMEIRA_MIGRATION_DA_LISTA = 65;
+// #1000: o aviso "o banco ainda não foi atualizado" é decidido pela VERSÃO do
+// banco (a que o programa já lê ao abrir), não por uma lista de nomes escrita
+// à mão. Banco atrás do programa + erro de "objeto que falta" = o aviso. Banco
+// em dia, à frente ou de versão desconhecida = a mensagem original, que mostra
+// o defeito em vez de escondê-lo (é aviso, nunca tranca).
+describe("aviso de banco desatualizado, pela versão do banco", () => {
+  const SITUACOES = {
+    atrasado: situacaoDoEsquema(93, 94, {}),
+    // Migration com `versao-minima-do-programa`: o programa chega antes de
+    // propósito (ex.: criar orçamento antes da 0065). O banco também está atrás.
+    esperando: situacaoDoEsquema(93, 94, { 94: "0.9.60" }),
+    emDia: situacaoDoEsquema(94, 94, {}),
+    aFrente: situacaoDoEsquema(95, 94, {}),
+    desconhecido: situacaoDoEsquema(null, 94, {}),
+  };
 
-function objetosNovosDasMigrations(): { migration: string; nome: string }[] {
-  const achados: { migration: string; nome: string }[] = [];
-  for (const arquivo of readdirSync(PASTA).filter((n) => n.endsWith(".sql")).sort()) {
-    if (Number(arquivo.slice(0, 4)) < PRIMEIRA_MIGRATION_DA_LISTA) continue;
-    // Tira os comentários de linha, pra um exemplo num comentário não contar.
-    const sql = readFileSync(join(PASTA, arquivo), "utf8").replace(/--.*$/gm, "");
-    const padroes = [
-      /add\s+column\s+(?:if\s+not\s+exists\s+)?"?(?:\w+\.)?(\w+)"?/gi,
-      /create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?"?(?:public\.)?(\w+)"?/gi,
-    ];
-    for (const padrao of padroes) {
-      for (const casou of sql.matchAll(padrao)) achados.push({ migration: arquivo, nome: casou[1] });
-    }
-  }
-  return achados;
-}
+  // Um exemplo de cada erro de "objeto que falta", com a frase que o
+  // PostgREST ou o Postgres mandam de verdade.
+  const OBJETO_QUE_FALTA = [
+    {
+      code: "PGRST200",
+      message: "Could not find a relationship between 'ordens_servico' and 'ordens_servico_clientes' in the schema cache",
+    },
+    {
+      code: "PGRST202",
+      message: "Could not find the function public.corrigir_valor_os(p_os_id) in the schema cache",
+    },
+    { code: "PGRST204", message: "Could not find the 'origem_detalhe' column of 'clientes' in the schema cache" },
+    { code: "PGRST205", message: "Could not find the table 'public.configuracoes_atendimento' in the schema cache" },
+    { code: "42703", message: "column clientes.origem_detalhe does not exist" },
+    { code: "42P01", message: 'relation "configuracoes_atendimento" does not exist' },
+    { code: "42883", message: "function public.corrigir_valor_os(uuid, numeric) does not exist" },
+  ];
 
-describe("OBJETOS_NOVOS_DO_BANCO acompanha as migrations", () => {
-  it("acha as colunas e views que já se sabe que existem (o leitor funciona)", () => {
-    const nomes = objetosNovosDasMigrations().map((o) => o.nome);
-    expect(nomes).toContain("numero_orcamento");
-    expect(nomes).toContain("custo_unitario");
-    expect(nomes).toContain("clientes_janela");
-    expect(nomes).toContain("ordens_servico_clientes");
+  afterEach(() => guardarSituacaoDoEsquema(SITUACOES.desconhecido));
+
+  it.each(OBJETO_QUE_FALTA)("$code com o banco atrasado vira o aviso", (erro) => {
+    guardarSituacaoDoEsquema(SITUACOES.atrasado);
+    expect(mensagemDeErro(erro)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
   });
 
-  it("toda add column e create view da 0065 em diante está na lista", () => {
-    const lista = OBJETOS_NOVOS_DO_BANCO as readonly string[];
-    const faltando = objetosNovosDasMigrations()
-      .filter((o) => !lista.includes(o.nome))
-      .map((o) => `${o.nome} (${o.migration})`);
-    expect(
-      faltando,
-      "Coluna ou view nova entra em OBJETOS_NOVOS_DO_BANCO (src/lib/errors.ts)",
-    ).toEqual([]);
+  it.each(OBJETO_QUE_FALTA)("$code com o banco esperando os computadores vira o aviso", (erro) => {
+    guardarSituacaoDoEsquema(SITUACOES.esperando);
+    expect(mensagemDeErro(erro)).toBe(MENSAGEM_BANCO_DESATUALIZADO);
+  });
+
+  it.each(OBJETO_QUE_FALTA)("$code com o banco em dia passa como veio (é defeito, não atraso)", (erro) => {
+    guardarSituacaoDoEsquema(SITUACOES.emDia);
+    expect(mensagemDeErro(erro)).toBe(erro.message);
+  });
+
+  it.each(OBJETO_QUE_FALTA)("$code com o banco à frente do programa passa como veio", (erro) => {
+    guardarSituacaoDoEsquema(SITUACOES.aFrente);
+    expect(mensagemDeErro(erro)).toBe(erro.message);
+  });
+
+  it.each(OBJETO_QUE_FALTA)("$code com a versão do banco desconhecida passa como veio", (erro) => {
+    guardarSituacaoDoEsquema(SITUACOES.desconhecido);
+    expect(mensagemDeErro(erro)).toBe(erro.message);
+  });
+
+  it("com o banco atrasado, a frase embrulhada sem o código também vira o aviso", () => {
+    // Quem chamou às vezes relança só a frase (`new Error(error.message)`).
+    guardarSituacaoDoEsquema(SITUACOES.atrasado);
+    for (const erro of OBJETO_QUE_FALTA) {
+      expect(mensagemDeErro(new Error(erro.message)), erro.code).toBe(MENSAGEM_BANCO_DESATUALIZADO);
+    }
+  });
+
+  it("com o banco atrasado, erro que não é de objeto que falta segue o caminho de sempre", () => {
+    guardarSituacaoDoEsquema(SITUACOES.atrasado);
+    const trava = {
+      code: "23514",
+      message: 'new row for relation "pecas" violates check constraint "ck_pecas_preco_venda"',
+    };
+    expect(mensagemDeErro(trava)).toBe("O preço de venda não pode ser negativo.");
+    expect(mensagemDeErro({ code: "42501", message: "permission denied for table pecas" })).toBe(
+      "permission denied for table pecas",
+    );
+    expect(mensagemDeErro({ message: "falhou a rede" })).toBe("falhou a rede");
+    // Trava que falta (42704) cita "for relation", mas não é tabela que falta.
+    const travaQueFalta = 'constraint "ck_x" for relation "pecas" does not exist';
+    expect(mensagemDeErro(new Error(travaQueFalta))).toBe(travaQueFalta);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { criarOperadorFormSchema } from "./operador";
 
-const base = { nome: "João", senha: "123456", admin: false, permissoes: [], ativo: true, lojaIds: [] };
+const base = { nome: "João", senha: "123456", admin: false, permissoes: [], ativo: true, lojaIds: ["loja-1"] };
 
 describe("usuário do operador (#1195)", () => {
   const schema = criarOperadorFormSchema(false);

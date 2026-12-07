@@ -20,6 +20,7 @@ import {
   listarArquivos,
   listarOrdensParaNotas,
 } from "@/lib/notasFiscais";
+import { notaDoPedido } from "@/schemas/centralDoDia";
 import { contaNosNumeros } from "@/schemas/orcamento";
 import { NOTA_LABEL, situacaoDaNota } from "@/schemas/situacaoFiscal";
 import type { NotaFiscalArquivo, TipoNotaFiscal } from "@/types/notaFiscal";
@@ -87,6 +88,11 @@ const TODOS_OS_MESES = "todos";
 
 interface ArquivosSectionProps {
   tipo: TipoNotaFiscal;
+  /**
+   * A nota que a Central do dia pediu pra mostrar (#856): com a lista
+   * carregada, vai pro mês dela e destaca a linha. Sumida: aviso.
+   */
+  notaPedidaId?: string | null;
 }
 
 function competenciaAtual(): string {
@@ -104,7 +110,7 @@ function formatarCompetencia(competencia: string): string {
 const SEM_ARQUIVOS: NotaFiscalArquivo[] = [];
 const SEM_ORDENS: OrdemParaNotas[] = [];
 
-export function ArquivosSection({ tipo }: ArquivosSectionProps) {
+export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionProps) {
   const { operador, lojaAtual } = useAuth();
   // #927: só a carga mais nova mexe na tela; e se a da loja nova der erro, os
   // dados da loja anterior (guardados no estado) não aparecem.
@@ -130,6 +136,10 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
   // O mês da lista (a competência, "AAAA-MM"). `null` = o mais recente que tem nota.
   const [mesEscolhido, setMesEscolhido] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
+  // A nota em destaque (o pedido da Central do dia, #856), e o pedido já
+  // atendido (cada pedido vale uma vez, mesmo com a lista recarregando).
+  const [destacadaId, setDestacadaId] = useState<string | null>(null);
+  const pedidoAtendido = useRef<string | null>(null);
   const { confirmar, janela } = useConfirmar();
   const [mesBaixando, setMesBaixando] = useState<string | null>(null);
   // O pacote pro contador (#383): de que mês, e quantos PDFs já vieram.
@@ -178,6 +188,33 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
     setBusca("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipo, lojaAtual?.id]);
+
+  // Com a lista carregada: a nota pedida vai pro mês dela e fica destacada.
+  // Sumida (excluída): fica a lista normal e um aviso, nunca tranca.
+  useEffect(() => {
+    if (!notaPedidaId || pedidoAtendido.current === notaPedidaId || carregando) return;
+    // A carga falhou: o pedido é esquecido (o "Tentar de novo" não destaca de
+    // surpresa uma nota bem depois).
+    if (erroDeCarga) {
+      pedidoAtendido.current = notaPedidaId;
+      return;
+    }
+    if (!dadosSaoDaLoja) return;
+    pedidoAtendido.current = notaPedidaId;
+    const destino = notaDoPedido(arquivos, notaPedidaId);
+    if ("aviso" in destino) {
+      avisar(destino.aviso);
+      return;
+    }
+    setDestacadaId(destino.abrir.id);
+    setMesEscolhido(destino.abrir.competencia.slice(0, 7));
+  }, [notaPedidaId, carregando, dadosSaoDaLoja, arquivos, erroDeCarga]);
+
+  // A linha destacada vem pra vista (a lista pode ser comprida).
+  useEffect(() => {
+    if (!destacadaId) return;
+    document.querySelector('[data-destacada="true"]')?.scrollIntoView?.({ block: "center" });
+  }, [destacadaId]);
 
   async function handleEnviar(e: React.FormEvent) {
     e.preventDefault();
@@ -408,6 +445,7 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
           </div>
         }
         mais={maisAcoes(arquivo)}
+        destacada={arquivo.id === destacadaId}
       />
     );
   }
@@ -497,7 +535,9 @@ export function ArquivosSection({ tipo }: ArquivosSectionProps) {
         itens={visiveis}
         chave={(arquivo) => arquivo.id}
         linha={linhaDaNota}
-        limite={50}
+        // A lista mostra 50 e guarda o resto no "Ver todos": a nota pedida pela
+        // Central depois da 50ª ficaria escondida, então a lista já abre inteira.
+        limite={visiveis.findIndex((a) => a.id === destacadaId) >= 50 ? undefined : 50}
         busca={
           arquivos.length > 0
             ? {

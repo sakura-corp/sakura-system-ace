@@ -3,6 +3,10 @@ import type { ModuloChave, NovoOperador, Operador } from "@/types/operador";
 
 const USUARIO_VALIDO = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
+// Operador sem loja fica trancado fora: some a lista de operadores e não
+// cadastra cliente (#1244). A mesma frase vale no formulário e em `src/lib`.
+export const MENSAGEM_OPERADOR_SEM_LOJA = "Marque pelo menos uma loja para o operador.";
+
 // A senha só é obrigatória (e com tamanho mínimo) ao criar — ao editar, o
 // campo nem aparece no formulário. Por isso o schema é uma função, não um
 // objeto fixo: `editando` muda a regra de validação da senha.
@@ -26,7 +30,7 @@ export function criarOperadorFormSchema(editando: boolean) {
     admin: z.boolean(),
     permissoes: z.array(z.string()),
     ativo: z.boolean(),
-    lojaIds: z.array(z.string()),
+    lojaIds: z.array(z.string()).min(1, MENSAGEM_OPERADOR_SEM_LOJA),
   });
 }
 

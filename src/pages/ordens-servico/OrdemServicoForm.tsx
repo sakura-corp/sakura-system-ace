@@ -1012,6 +1012,7 @@ export function OrdemServicoForm({
             saldoPorPeca={saldoPorPeca}
             saldoCarregado={saldoCarregado}
             permitePecaAvulsa={modoOrcamento}
+            custoPeca={custoPeca}
             buscaRef={buscaRef}
           />
         </div>

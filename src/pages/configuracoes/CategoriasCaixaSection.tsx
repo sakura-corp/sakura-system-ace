@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import {
   criarCategoriaCaixa,
   excluirCategoriaCaixa,
@@ -30,6 +31,7 @@ export function CategoriasCaixaSection({ categorias, onSalvo }: CategoriasCaixaS
   const [grupo, setGrupo] = useState<GrupoDre>(GRUPO_PADRAO);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { confirmar, janela } = useConfirmar();
   // O grupo escolhido enquanto salva: o select mostra a escolha na hora, sem
   // piscar de volta pro grupo antigo até a lista recarregar.
   const [escolhas, setEscolhas] = useState<Record<string, GrupoDre>>({});
@@ -80,7 +82,14 @@ export function CategoriasCaixaSection({ categorias, onSalvo }: CategoriasCaixaS
   }
 
   async function handleExcluir(id: string) {
-    if (!confirm("Excluir esta categoria? Lançamentos nela ficam sem categoria.")) return;
+    const categoria = categorias.find((c) => c.id === id);
+    const confirmado = await confirmar({
+      acao: "Excluir a categoria",
+      item: categoria?.nome,
+      explicacao: "Lançamentos nela ficam sem categoria.",
+      botao: "Excluir categoria",
+    });
+    if (!confirmado) return;
     setErro(null);
     try {
       await excluirCategoriaCaixa(id);
@@ -182,6 +191,7 @@ export function CategoriasCaixaSection({ categorias, onSalvo }: CategoriasCaixaS
         {lista("Categorias de entrada", categoriasEntrada)}
         {lista("Categorias de saída", categoriasSaida)}
       </div>
+      {janela}
     </>
   );
 }

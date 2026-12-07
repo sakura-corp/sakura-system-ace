@@ -429,7 +429,7 @@ Quatro coisas que valem saber:
     receber"; paga e desceu: "Devolver agora"; ou o atalho "Manter o total", que vira desconto nos
     itens), e o rodapé diz o que vai lançar. A diferença entra no Caixa de HOJE; trava só o caixa
     de hoje fechado. Nota emitida leva ao "Cancelar nota". Regras em `src/schemas/trocaFaturada.ts`.
-    **Desde a #1195 (migration `0095`)**: "Cliente paga agora" no cartão grava a taxa da
+    **Desde a #1195 (migration `0096`)**: "Cliente paga agora" no cartão grava a taxa da
     maquininha e o "Cartão a receber" como o faturamento (à vista, 1x; a janela não pergunta
     parcelas); o banco só aceita as formas que o programa conhece; a Entrada e a Devolução ficam
     ligadas à linha do histórico (`correcao_id`) e o Caixa/Painel reconhecem o acerto por ela, não
