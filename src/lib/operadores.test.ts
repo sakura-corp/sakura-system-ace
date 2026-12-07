@@ -46,3 +46,22 @@ describe("criarClienteTemporario", () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 });
+
+// #1244: operador sem loja fica trancado fora. A trava vem antes de criar o
+// login: depois dele, "criar de novo" já não funciona ("o usuário já existe").
+describe("criarOperador", () => {
+  it("recusa a lista de lojas vazia antes de criar o login", async () => {
+    const signUp = vi.fn();
+    createClient.mockReturnValueOnce({ auth: { signUp } } as never);
+    conexaoAtual.mockReturnValue({ url: "https://empresa.supabase.co", chave: "chave" });
+    const { criarOperador } = await import("./operadores");
+    await expect(
+      criarOperador(
+        { usuario: "novo", nome: "Novo", admin: false, permissoes: [], ativo: true },
+        "senha123",
+        [],
+      ),
+    ).rejects.toThrow(/pelo menos uma loja/);
+    expect(signUp).not.toHaveBeenCalled();
+  });
+});

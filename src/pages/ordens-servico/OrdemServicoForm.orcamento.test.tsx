@@ -207,6 +207,8 @@ describe("OrdemServicoForm — aviso de KM só com o veículo escolhido", () => 
     await user.click(screen.getByDisplayValue("Selecione o cliente"));
     await user.click(screen.getByRole("button", { name: "Maria da Silva" }));
     await user.type(screen.getByLabelText("KM de entrada"), "80000");
+    // O aviso aparece ao sair do campo, não enquanto digita (#1106).
+    await user.tab();
 
     expect(await screen.findByText(/o KM era 90\.000/)).toBeInTheDocument();
     expect(buscarOrdensDoVeiculo).toHaveBeenCalledWith("veiculo-1");

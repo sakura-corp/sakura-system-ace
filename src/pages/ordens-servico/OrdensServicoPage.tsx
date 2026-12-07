@@ -23,6 +23,7 @@ import { buscarLinkAvaliacao, listarJurosParcelas } from "@/lib/configuracoes";
 import { dataCurta, diaLocal, hojeLocal, primeiroDiaDoMesLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
+import { ultimaFormaDoCliente } from "@/schemas/faturamento";
 import type { CustoDoBanco } from "@/schemas/metricasCaixa";
 import { buscarCustoDasOrdens } from "@/lib/caixa";
 import {
@@ -1177,6 +1178,7 @@ export function OrdensServicoPage() {
           jurosParcelas={jurosParcelas}
           onRegistrar={handleRegistrarVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
+          formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}
           podeVerCadastro={podeVerCadastro}
           onCancelar={() => setMostrarVenda(false)}
         />
@@ -1215,6 +1217,7 @@ export function OrdensServicoPage() {
       {ordemFaturando && (
         <FaturamentoCard
           ordem={ordemFaturando}
+          formaSugerida={ultimaFormaDoCliente(ordens, ordemFaturando.cliente_id)}
           jurosParcelas={jurosParcelas}
           onConfirmar={confirmarFaturamento}
           onCancelar={() => setOrdemFaturando(null)}

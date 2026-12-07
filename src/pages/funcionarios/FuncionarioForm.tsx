@@ -1,10 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
-import { Botao } from "@/components/Botao";
-import { Abas } from "@/components/Abas";
-import { BotaoVoltar } from "@/components/BotaoVoltar";
+import { MoldeFormulario } from "@/components/molde/MoldeFormulario";
 import { useRascunho } from "@/hooks/useRascunhoFormulario";
 import { ehErroDeRede, mensagemDeErro } from "@/lib/errors";
 import {
@@ -15,7 +13,6 @@ import {
   type FuncionarioFormValues,
 } from "@/schemas/funcionario";
 import type { Funcionario, NovoFuncionario, NovoFuncionarioFilho } from "@/types/funcionario";
-import { Aviso } from "@/components/Aviso";
 import { CargoAdmissaoFields } from "./campos/CargoAdmissaoFields";
 import { ConjugeFields } from "./campos/ConjugeFields";
 import { ContatoFields } from "./campos/ContatoFields";
@@ -31,16 +28,33 @@ interface FuncionarioFormProps {
   onCancelar: () => void;
 }
 
-type Aba = "gerais" | "familia";
+/** Uma parte da ficha: o título e, embaixo, os grupos de campos de sempre. */
+function ParteDaFicha({ titulo, children }: { titulo: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="space-y-5 border-t border-linha pt-6 first-of-type:border-t-0 first-of-type:pt-0">
+      <h3 id={id} className="text-subtitulo font-semibold text-texto">
+        {titulo}
+      </h3>
+      {children}
+    </section>
+  );
+}
 
+/**
+ * A ficha do funcionário, numa janela (#1099, molde de formulário da #1134).
+ * Antes eram 2 abas ("Dados gerais" e "Família") dentro das 2 abas da página;
+ * agora é uma janela só, com as duas partes uma embaixo da outra. Nenhum campo
+ * saiu: só deixaram de ficar escondidos atrás de uma aba (e o erro do nome não
+ * some mais numa aba que não está à vista).
+ */
 export function FuncionarioForm({
   funcionarioExistente,
   onSalvar,
   onCancelar,
 }: FuncionarioFormProps) {
   const editando = Boolean(funcionarioExistente);
-  const [aba, setAba] = useState<Aba>("gerais");
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | undefined>();
 
   const {
     register,
@@ -49,7 +63,7 @@ export function FuncionarioForm({
     setValue,
     reset,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<FuncionarioFormValues>({
     resolver: zodResolver(funcionarioFormSchema),
     defaultValues: paraValoresFormulario(funcionarioExistente),
@@ -61,16 +75,8 @@ export function FuncionarioForm({
     reset,
   );
 
-  // Todos os campos com validação (só "nome" por enquanto) ficam na aba "Dados
-  // gerais" — se o envio falhar com o usuário na aba "Família", troca de aba
-  // sozinho, senão a mensagem de erro fica escondida numa aba que não é a
-  // que está sendo exibida.
-  function aoFalharValidacao() {
-    setAba("gerais");
-  }
-
   async function aoSubmeter(valores: FuncionarioFormValues) {
-    setErro(null);
+    setErro(undefined);
     try {
       await onSalvar(paraNovoFuncionario(valores), paraFilhosPreenchidos(valores.filhos));
       rascunho.limpar();
@@ -83,19 +89,15 @@ export function FuncionarioForm({
   }
 
   return (
-    <form
-      onSubmit={handleSubmit(aoSubmeter, aoFalharValidacao)}
-      className="sakura-card space-y-4 p-6"
+    <MoldeFormulario
+      em="janela"
+      largura="4xl"
+      titulo={editando ? `Editar dados de ${funcionarioExistente?.nome}` : "Novo funcionário"}
+      rotuloDoEnviar="Salvar funcionário"
+      aoEnviar={handleSubmit(aoSubmeter)}
+      aoCancelar={onCancelar}
+      erro={erro}
     >
-      <div className="flex items-center gap-3">
-        <BotaoVoltar onClick={onCancelar} />
-        <h2 className="font-titulo text-subtitulo font-bold text-texto">
-          {editando ? "Editar funcionário" : "Novo funcionário"}
-        </h2>
-      </div>
-
-      {erro && <Aviso tipo="perigo" role="alert">{erro}</Aviso>}
-
       {rascunho.rascunho && (
         <AvisoRascunho
           descricao="deste funcionário"
@@ -112,49 +114,21 @@ export function FuncionarioForm({
         </p>
       )}
 
-      <Abas
-        rotulo="Partes do cadastro do funcionário"
-        prefixoId="aba-funcionario"
-        ativa={aba}
-        aoEscolher={setAba}
-        abas={[
-          { valor: "gerais", nome: "Dados gerais" },
-          { valor: "familia", nome: "Família" },
-        ]}
-      />
+      <div className="space-y-8">
+        <ParteDaFicha titulo="Dados gerais">
+          <IdentificacaoFields register={register} errors={errors} />
+          <DocumentosFields register={register} />
+          <EnderecoFields register={register} setValue={setValue} />
+          <ContatoFields register={register} />
+          <CargoAdmissaoFields register={register} />
+        </ParteDaFicha>
 
-      {/* Os dois painéis ficam montados (só um aparece): o formulário guarda o
-          que foi digitado na outra aba. */}
-      <div
-        role="tabpanel"
-        aria-labelledby="aba-funcionario-gerais"
-        className={aba === "gerais" ? "space-y-5" : "hidden"}
-      >
-        <IdentificacaoFields register={register} errors={errors} />
-        <DocumentosFields register={register} />
-        <EnderecoFields register={register} setValue={setValue} />
-        <ContatoFields register={register} />
-        <CargoAdmissaoFields register={register} />
+        <ParteDaFicha titulo="Família">
+          <FiliacaoFields register={register} />
+          <ConjugeFields register={register} />
+          <FilhosFields control={control} register={register} />
+        </ParteDaFicha>
       </div>
-
-      <div
-        role="tabpanel"
-        aria-labelledby="aba-funcionario-familia"
-        className={aba === "familia" ? "space-y-5" : "hidden"}
-      >
-        <FiliacaoFields register={register} />
-        <ConjugeFields register={register} />
-        <FilhosFields control={control} register={register} />
-      </div>
-
-      <div className="flex justify-end gap-3">
-        <Botao variante="fantasma" onClick={onCancelar}>
-          Cancelar
-        </Botao>
-        <Botao type="submit" variante="principal" ocupado={isSubmitting}>
-          {isSubmitting ? "Salvando..." : "Salvar funcionário"}
-        </Botao>
-      </div>
-    </form>
+    </MoldeFormulario>
   );
 }

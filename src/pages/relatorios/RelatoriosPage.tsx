@@ -40,6 +40,7 @@ import { BlocoProximos } from "./BlocoProximos";
 import { BlocoResumo } from "./BlocoResumo";
 import { BlocoDiaADia, BlocoMes, BlocoPonte } from "./BlocosDoTempo";
 import { DreSection } from "./DreSection";
+import { OrigemSection } from "./OrigemSection";
 import { EsqueletoDeRelacoes } from "./EsqueletoDeRelacoes";
 import { PeriodoEIrPara, type DestinoDoIrPara } from "./PeriodoEIrPara";
 import { useResumoDoDono } from "./useResumoDoDono";
@@ -56,6 +57,12 @@ const DESTINOS: DestinoDoIrPara[] = [
   { id: "proximos-30-dias", nome: "Próximos 30 dias" },
 ];
 
+// A aba "De onde vieram" (#1022) usa o mesmo período; o "Ir para" leva às duas tabelas dela.
+const DESTINOS_DA_ORIGEM: DestinoDoIrPara[] = [
+  { id: "origem-vendas", nome: "Vendas por origem" },
+  { id: "origem-orcamentos", nome: "Orçamentos por origem" },
+];
+
 /** Os dois campos De e Até só valem como período quando são um dia de verdade (o campo manda "" no meio da digitação). */
 function diaValido(dia: string): boolean {
   const [ano, mes, d] = dia.split("-").map(Number);
@@ -64,17 +71,19 @@ function diaValido(dia: string): boolean {
   return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === d;
 }
 
-type ParteDeRelacoes = "visao" | "dre";
+type ParteDeRelacoes = "visao" | "dre" | "origem";
 
 const PARTES: ReadonlyArray<{ valor: ParteDeRelacoes; nome: string }> = [
   { valor: "visao", nome: "Visão geral" },
   { valor: "dre", nome: "DRE" },
+  { valor: "origem", nome: "De onde vieram" },
 ];
 
 export function RelatoriosPage() {
   const { lojaAtual, operador } = useAuth();
   const podeVerPagar = temPermissao(operador, "contas_pagar");
   const podeVerReceber = temPermissao(operador, "contas_receber");
+  const podeVerClientes = temPermissao(operador, "clientes");
   const escolhasDoResumo = useResumoDoDono();
   const hoje = hojeLocal();
 
@@ -306,7 +315,7 @@ export function RelatoriosPage() {
 
       <Abas rotulo="Partes de Relações" abas={PARTES} ativa={parte} aoEscolher={setParte} />
 
-      {parte === "visao" && (
+      {parte !== "dre" && (
       <PeriodoEIrPara
         periodo={periodo}
         hoje={hoje}
@@ -320,7 +329,7 @@ export function RelatoriosPage() {
             ? "A data De precisa ser antes da Até. Os números ainda são do período anterior."
             : null
         }
-        destinos={destinos}
+        destinos={parte === "origem" ? DESTINOS_DA_ORIGEM : destinos}
       />
       )}
 
@@ -343,6 +352,8 @@ export function RelatoriosPage() {
         <EsqueletoDeRelacoes />
       ) : parte === "dre" ? (
         <DreSection ordens={ordens} movimentos={movimentos} pecas={pecas} servicos={servicos} />
+      ) : parte === "origem" ? (
+        <OrigemSection ordens={ordens} periodo={periodo} podeVerClientes={podeVerClientes} />
       ) : (
         <>
           <BlocoResumo resumo={resumo} anterior={resumoAnterior} contra={nomeDoMesAnterior} />

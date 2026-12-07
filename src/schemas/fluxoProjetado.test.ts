@@ -23,6 +23,7 @@ function pagar(id: string, campos: Partial<ContaPagar> = {}): ContaPagar {
     data_pagamento: null,
     caixa_movimento_id: null,
     operador_id: null,
+    fornecedor_id: null,
     criado_em: "2026-10-01T12:00:00Z",
     ...campos,
   };

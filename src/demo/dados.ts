@@ -105,17 +105,19 @@ const item = (tipo: Qualquer, id: Qualquer, descricao: Qualquer, qtd: Qualquer, 
 // As OS de hoje, com o número subindo junto com a hora (a 146 foi concluída
 // hoje, depois da 145).
 export const ordens: Qualquer[] = [
-  { numero: 148, cliente: "c1", veiculo: "v1", status: "em_andamento", abertura: -0.25,
+  // "De onde veio" (#1021) em parte das OS de hoje, pra aba Relações → De
+  // onde vieram (#1022) ter o que mostrar; a 146 fica sem (Não informado).
+  { numero: 148, cliente: "c1", veiculo: "v1", status: "em_andamento", abertura: -0.25, origem: "google", detalhe: "Anúncio pneu aro 14",
     itens: [item("peca", "p1", "Pneu 175/70 R14", 2, 389.9), item("servico", "s1", "Alinhamento e balanceamento", 1, 120)] },
-  { numero: 147, cliente: "c4", veiculo: "v4", status: "em_andamento", abertura: -0.4,
+  { numero: 147, cliente: "c4", veiculo: "v4", status: "em_andamento", abertura: -0.4, origem: "indicacao", detalhe: "Seu Ricardo",
     itens: [item("peca", "p3", "Amortecedor dianteiro", 2, 445), item("servico", "s3", "Troca de amortecedor", 1, 260)] },
   { numero: 146, cliente: "c3", veiculo: "v3", status: "concluida", abertura: -0.5,
     itens: [item("peca", "p4", "Pastilha de freio dianteira", 1, 189.5), item("servico", "s4", "Troca de pastilha de freio", 1, 90)] },
-  { numero: 145, cliente: "c2", veiculo: "v2", status: "faturada", abertura: -0.6,
+  { numero: 145, cliente: "c2", veiculo: "v2", status: "faturada", abertura: -0.6, origem: "parceiro", detalhe: "Frota Boa Vista",
     itens: [item("peca", "p2", "Pneu 205/60 R16", 4, 612), item("servico", "s1", "Alinhamento e balanceamento", 1, 140)] },
-  { numero: 144, cliente: "c5", veiculo: "v5", status: "faturada", abertura: -0.75,
+  { numero: 144, cliente: "c5", veiculo: "v5", status: "faturada", abertura: -0.75, origem: "anuncio_redes", detalhe: "Post do Instagram",
     itens: [item("servico", "s2", "Troca de óleo e filtro", 1, 165)] },
-  { numero: 143, cliente: "c1", veiculo: "v1", status: "faturada", abertura: -0.9,
+  { numero: 143, cliente: "c1", veiculo: "v1", status: "faturada", abertura: -0.9, origem: "google", detalhe: "anúncio  PNEU aro 14",
     itens: [item("peca", "p5", "Bateria 60Ah", 1, 549), item("servico", "s5", "Instalação de bateria", 1, 40)] },
   // Duas passagens antigas do mesmo Gol (v1), pra ficha do veículo (FN-04)
   // ter uma linha do tempo de verdade: KM subindo, uma peça ainda na
@@ -145,6 +147,8 @@ function montarOrdem(o: Qualquer) {
     criado_por: { nome: "Marcos Andrade" },
     atualizado_por: { nome: "Marcos Andrade" },
     itens: o.itens,
+    origem: o.origem ?? null,
+    origem_detalhe: o.detalhe ?? null,
   };
 }
 
@@ -476,6 +480,19 @@ for (const peca_id of Object.keys(SALDO_FINAL)) {
     peca_id, tipo: "entrada", quantidade: Math.max(SALDO_FINAL[peca_id as keyof typeof SALDO_FINAL] - semPartida, 2 - maisBaixo), motivo: "ajuste",
     referencia: "Contagem geral do estoque", criado_em: diaAs(-28, 8, 0),
   });
+}
+// A contagem de anteontem achou baterias a menos (perda): sobraram as 2 que a
+// OS e a venda de hoje levaram. A Bateria termina o dia zerada e vendendo, e
+// o Início mostra no cartão "O que comprar esta semana" a marca "Zerado"
+// (#1103). É ajuste, não venda: não infla o ritmo nem aparece no caixa.
+{
+  const restante = movimentosDeEstoque.filter((m) => m.peca_id === "p5").reduce((t, m) => t + delta(m), 0);
+  if (restante > 0) {
+    movimentosDeEstoque.push({
+      peca_id: "p5", tipo: "saida", quantidade: restante, motivo: "ajuste",
+      referencia: "Ajuste por contagem de estoque", criado_em: diaAs(-2, 18, 31),
+    });
+  }
 }
 movimentosDeEstoque.sort((a, b) => (a.criado_em < b.criado_em ? -1 : 1));
 

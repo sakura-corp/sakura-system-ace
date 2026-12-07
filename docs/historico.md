@@ -1190,18 +1190,9 @@ em 08/10; banco na **`0064`**. O marco anterior (12 e 13/10) está no topo de `d
 em 08/10; banco na **`0064`**. O marco anterior (08/10) está no topo de `docs/historico.md`.
 
 #### O que foi feito
-- **A visão dela, documentada e aprovada** (`docs/visao.md`, que mora no `sakura-corp/escritorio`, privado), a partir do artigo "Services: The
-  New Software" (Sequoia): um programa só pra loja inteira, o máximo automático, integração com o
-  WhatsApp e, mais pra frente, um assistente de IA. Os princípios que ela confirmou: **a IA
-  sugere, a pessoa confirma**, com a dinâmica do assistente muito bem planejada antes de qualquer
-  código; e **muitas funções, cada uma simples** (automatizar é tirar trabalho). O WhatsApp que
-  manda sozinho (número e custo) ela adiou.
-- **A prioridade em ondas, sem custo primeiro**, aprovada por ela. **6 tarefas novas** (#454
-  Central do dia, #455 Clientes que sumiram, #456 Pix copia e cola, #457 Importar do sistema
-  antigo, #458 Desenho do assistente, #459 Pedir avaliação no Google) e **42 tarefas** com a
-  linha de prioridade (a #385 também com o andamento do Electron).
-- **As lojas da fase 2 usam outro sistema**, que exporta planilhas: a importação (#457) subiu
-  pra onda 1 e precisa ser compatível com tudo.
+- **A visão e a prioridade das tarefas**: moram no `sakura-corp/escritorio`, privado
+  (`docs/visao.md`). Tarefas novas: #454, #455, #456, #457, #458 e #459; a #457 (importar por
+  planilha) precisa ser compatível com qualquer planilha exportada.
 - **A contabilidade da Pneus Amigão respondeu (13/10)** as três perguntas (seção 8, "Perguntas
   pra fora"):
   - a NFC-e com CSOSN 500 está certa;
@@ -1225,8 +1216,7 @@ em 08/10; banco na **`0064`**. O marco anterior (08/10) está no topo de `docs/h
      14/10;
    - o WhatsApp e o horário do suporte;
    - o **acordo de vesting ou memorando com os amigos**, que o advogado pediu pra não demorar.
-5. **Quando ela quiser construir**: a onda 1 de `docs/visao.md` (mora no `sakura-corp/escritorio`, privado).
-6. **Ainda vale**:
+5. **Ainda vale**:
    - o Balcão pegar a `v0.9.51` (conferir no Diagnóstico);
    - o salto 2 do Electron (40);
    - a #442;
@@ -1841,11 +1831,7 @@ ele deixou em aberto continua valendo**.
 
 **Estado do código**: não mudou. `main` na **`v0.9.46`** (publicada e liberada), banco na **`0064`**.
 
-- **Comparativo com o Anexar** (`docs/comparativo-anexar.md`, que mora no `sakura-corp/escritorio`, privado): ela mandou 8 prints do site do
-  concorrente. Dos 56 recursos que eles anunciam, temos 12, temos em parte 10 e faltam 34. Os que
-  mais pesam: orçamento (`FN-01`), checklist com fotos e assinatura (`FN-02`), agenda (`FN-05`),
-  devolução (`FN-08`), DRE, curva ABC, fluxo de caixa projetado e o app de celular. **É lista de
-  consulta, não plano**: nada é pra construir antes de ela pedir.
+- **O comparativo**: mora no `sakura-corp/escritorio`, privado (`docs/comparativo-anexar.md`).
 - **Exemplo de DRE** (no privado, `sakura-corp`, pasta `dre/`): a explicação de DRE que o pai dela
   escreveu, os números dos prints transcritos e os 2 PDFs. **Os números são de uma das lojas do
   pai dela, tirados do sistema daquela loja: só exemplo de como um DRE funciona, sem relação com

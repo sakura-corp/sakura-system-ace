@@ -8,6 +8,7 @@ import {
   itemAvulso,
   type ResultadoDaBusca,
 } from "@/schemas/buscaDeItens";
+import type { MapaCusto } from "@/schemas/metricasCaixa";
 import type { OrdemServicoFormValues } from "@/schemas/ordemServico";
 import type { FuncionarioPublico } from "@/types/funcionario";
 import type { ItemOS, PatchItemOS } from "@/types/os";
@@ -39,6 +40,7 @@ export function ItensFields({
   saldoPorPeca,
   saldoCarregado,
   permitePecaAvulsa = false,
+  custoPeca = null,
   buscaRef,
 }: {
   control: Control<OrdemServicoFormValues>;
@@ -57,6 +59,8 @@ export function ItensFields({
   saldoCarregado: boolean;
   /** Só o orçamento (#655): peça digitada sem cadastro. */
   permitePecaAvulsa?: boolean;
+  /** O custo das peças, pro aviso "abaixo do custo" (#1106); null pra quem não vê custo. */
+  custoPeca?: MapaCusto | null;
   /** Pro formulário pôr o foco na busca ao abrir. */
   buscaRef?: RefObject<HTMLInputElement | null>;
 }) {
@@ -162,6 +166,7 @@ export function ItensFields({
             saldoPorPeca={saldoPorPeca}
             saldoCarregado={saldoCarregado}
             permitePecaAvulsa={permitePecaAvulsa}
+            custoPeca={custoPeca}
             onRemover={() => remove(index)}
           />
         ))}

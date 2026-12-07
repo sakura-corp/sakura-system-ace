@@ -13,9 +13,10 @@ avulsa, #655), a `0067` (juntar peças, #656), a `0068` e a `0069` (clientes só
 a `0070` (limpa a cópia antiga do token da Focus NFe, #368), a `0071` (item e aprovação com a OS
 travada, #706), a `0072` (serviços padrão da empresa nova, #787), a `0073` e a `0074` (peças e
 estoque só com o módulo, #366) e a `0075` e a `0076` (ordens de serviço só com o módulo, #367). Da `0077` em diante, cada migration está descrita abaixo, na ordem. Todas são idempotentes; migration nova entra pelo botão "Atualizar o
-banco de todas as empresas" (seção 9). **Coluna ou view nova entra em `OBJETOS_NOVOS_DO_BANCO`
-(`src/lib/errors.ts`); o teste avisa se faltar** (#874): é o que troca o inglês do Supabase pelo aviso
-de "banco ainda não atualizado" quando o programa chega antes da migration. As `0001` a `0027` criam a base (cadastros, OS, estoque,
+banco de todas as empresas" (seção 9). **O aviso de "banco ainda não atualizado" é decidido pela
+versão do banco** (#1000, `src/lib/errors.ts`): com o banco atrás do programa, todo erro de objeto que
+falta (coluna, tabela, view, ligação ou função) vira o aviso; em dia, à frente ou de versão
+desconhecida, sai a mensagem original. Migration nova não precisa registrar nome em lista nenhuma. As `0001` a `0027` criam a base (cadastros, OS, estoque,
 caixa, operadores, RLS de login) e estão descritas tabela por tabela mais abaixo. O que cada uma
 das seguintes trouxe, e as decisões que valem saber antes de mexer:
 
@@ -738,10 +739,19 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
+- `0095`: **a conta a pagar diz de qual fornecedor ela é** (tarefa #1229). Coluna opcional
+  `contas_pagar.fornecedor_id` (FK `contas_pagar_fornecedor_id_fkey` pra `fornecedores`, **`on delete
+  set null`**: apagar o fornecedor deixa a conta, sem ele). Luz e aluguel seguem sem fornecedor.
+  Índice `contas_pagar_fornecedor_pendentes_idx` em `(loja_id, fornecedor_id)` **só das pendentes**
+  (o perfil do fornecedor busca as pendentes da loja). **Nenhuma conta antiga é preenchida por SQL**
+  (adivinhar pela descrição erraria; Sofia, #1229). Nenhuma policy muda (segue a da `0061`); a
+  auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
+  **antes** da versão (o programa novo grava a coluna). Teste em
+  `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
 - `0097`: **o "quanto tenho hoje" de cada loja** (tarefa #1177; desenho da #1086, Sofia, 24/11/2026),
   pro cartão "Próximos 30 dias" de Relações começar do saldo de verdade em vez do zero. Tabela nova
   `saldos_informados` (ver a seção das tabelas). Tabela nova e opcional: sobe **antes** da versão,
-  sem `versao-minima-do-programa`. Número provisório: a `0095` e a `0096` estão em PRs abertos, e o
+  sem `versao-minima-do-programa`. Número provisório: a `0096` está em PR aberto, e o
   número final é a Sofia quem confirma (o teste de numeração não aceita buraco): **aplicar depois da
   `0096`**. Não usa nada das migrations 0095 e 0096. Teste em
   `supabase/scripts/testar-quanto-tenho-hoje.sql`.
@@ -1026,7 +1036,8 @@ outro projeto Supabase do zero (ver seção 9).
 - **`contas_pagar`**: id, loja_id (FK lojas), descricao, valor, vencimento (date), categoria_id (FK
   categorias_caixa, opcional), recorrente (bool), status (`pendente`/`paga`), data_pagamento
   (opcional), caixa_movimento_id (FK, opcional — a Saída gerada ao marcar como paga), operador_id
-  (FK operadores), criado_em. Marcar como paga gera automaticamente uma Saída em
+  (FK operadores), fornecedor_id (FK fornecedores, opcional, `on delete set null`; desde a `0095`),
+  criado_em. Marcar como paga gera automaticamente uma Saída em
   `caixa_movimentos` e, se `recorrente`, cria a próxima ocorrência (mesmo valor, +1 mês) sozinha.
   **"Desfazer pagamento"** (`desfazerPagamento()` em `lib/contasPagar.ts`) volta a conta pra
   pendente e apaga a Saída que tinha sido gerada.

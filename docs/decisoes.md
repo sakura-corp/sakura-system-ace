@@ -16,34 +16,28 @@ direto que ela acompanha é o Anexar (`docs/comparativo-anexar.md`, que mora no 
 
 **Pra onde o produto vai** (a visão dela, 12/10/2026): `docs/visao.md` (mora no `sakura-corp/escritorio`, privado).
 
-### Plano de expansão (definido por ela)
+### Plano de expansão
 
-Três fases, nessa ordem, sem pressa de pular etapa:
+O plano de expansão mora no `sakura-corp/escritorio`, privado (`docs/visao.md`, "O plano de
+expansão").
 
-1. **A borracharia do pai dela** ("Pneus Amigão", Araraquara): **feito e em uso real**. Usar de
-   verdade é como ela acha os bugs que só aparecem no dia a dia e descobre o que faz falta.
-   Cadastro, OS, estoque, caixa, contas, comissões e venda de balcão rodam lá, com **NFC-e e NFS-e
-   emitidas em produção pela Focus NFe** (item 1 da seção 8). A atualização chega sozinha
-   (canal de teste e "Liberar", seção 9).
-2. **Mais 2 ou 3 lojas de conhecidos do pai dela, também em Araraquara**: **é a fase atual**
-   (preparar a venda). Duas empresas estão pra entrar: a de um amigo do pai, com 2 lojas, e outra
-   com 1 loja. **Elas usam outro sistema, que exporta planilhas** (12/10; não se sabe ainda se
-   exporta tudo): por isso a importação (#457) subiu pra onda 1 de `docs/visao.md` (mora no `sakura-corp/escritorio`, privado). **Cada empresa (dono diferente) tem o próprio projeto Supabase**, totalmente
-   isolado; várias lojas da mesma empresa usam o multi-loja dentro do mesmo projeto (seção 5). Um
-   instalador só serve qualquer empresa: cada computador escolhe a conexão na primeira abertura
-   ("Conexão com o banco", seção 7). **Pra começar a usar, nada de código**: cada empresa segue o
-   `INSTALAR-LOJA-NOVA.md`, e a empresa de 2 lojas é um banco só (a 2ª loja nasce em
-   Configurações → Lojas). A parte fiscal vem depois, por CNPJ (playbook no item 1 da seção 8).
-   **Recomendado antes da primeira loja de terceiro** (25/09): o contrato e a LGPD (item 10 da
-   seção 8), os lotes de permissão que faltam no banco (item 1 da seção 6), a parte 2 do porteiro
-   e o Electron atualizado (em andamento desde 03/10, item 14 da seção 8). O que um dono de 2 lojas deve pedir e **não existe**: ver as
-   lojas somadas, transferir peça entre elas, preço diferente por loja (seção 5, "Fora de
-   escopo"); esperar ele pedir. **Preço, custo e contrato ficam no repositório privado
-   `caranovavidanova/sakura-corp`.**
-3. **As ~30 lojas de autocenter que o pai dela conhece**: já envolve **outros estados e cidades**,
-   e a emissão fiscal muda com isso (ICMS por estado, ISS e portal por município): não assumir que
-   o que funciona na Pneus Amigão serve sem ajuste. É aí que entram o site de assinatura (item 2 da
-   seção 8) e a decisão de centralizar custos. Não adiantar esse trabalho sem ela pedir.
+### Regras pra empresa e loja nova
+
+- **Cada empresa (dono diferente) tem o próprio projeto Supabase**, totalmente isolado; várias
+  lojas da mesma empresa usam o multi-loja dentro do mesmo projeto (seção 5). Um instalador só
+  serve qualquer empresa: cada computador escolhe a conexão na primeira abertura ("Conexão com o
+  banco", seção 7).
+- **Pra começar a usar, nada de código**: cada empresa segue o `INSTALAR-LOJA-NOVA.md`, e uma
+  empresa com mais de uma loja é um banco só (a outra loja nasce em Configurações → Lojas). A
+  parte fiscal vem depois, por CNPJ (playbook no item 1 da seção 8).
+- **Antes da primeira loja de terceiro**: o contrato e a LGPD (item 10 da seção 8), os lotes de
+  permissão que faltam no banco (item 1 da seção 6), a parte 2 do porteiro e o Electron
+  atualizado (item 14 da seção 8).
+- **O que não existe pra quem tem mais de uma loja** (ver as lojas somadas, transferir peça entre
+  elas, preço diferente por loja): seção 5, "Fora de escopo"; esperar pedirem.
+- **Loja de outro estado ou cidade**: a emissão fiscal muda (ICMS por estado, ISS e portal por
+  município); não assumir que o que funciona na Pneus Amigão serve sem ajuste.
+- **Preço, custo e contrato ficam no repositório privado `caranovavidanova/sakura-corp`.**
 
 ### Identidade visual (como está hoje)
 

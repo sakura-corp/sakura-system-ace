@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { buscarTudoEmPaginas } from "./paginacao";
 import { listarCategoriasCaixa } from "./categoriasCaixa";
 import type { CategoriaDoDre, TaxaGravada } from "@/schemas/dre";
+import type { ClienteDaOrigem } from "@/schemas/origemRelatorio";
 
 /**
  * O que o DRE (#388) lê além das OS e do Caixa que Relações já carrega: as
@@ -50,4 +51,26 @@ export async function carregarDadosDoDre(
       valor_taxa: Number(t.valor_taxa),
     })),
   };
+}
+
+/**
+ * Os clientes pra aba "De onde vieram" (#1022): só o dia do cadastro e a
+ * origem ("De onde veio", #1021). O cliente é da empresa, não da loja (0069),
+ * então não há filtro de loja. Vêm todos, por páginas, e a conta em
+ * `src/schemas/origemRelatorio.ts` corta pelo dia no fuso da loja.
+ *
+ * Só quem tem o módulo Clientes lê esta tabela (0069): pra quem não tem, a
+ * tela nem chama isto (o banco devolveria uma lista vazia, que pareceria
+ * "nenhum cliente novo").
+ */
+export async function listarClientesDaOrigem(): Promise<ClienteDaOrigem[]> {
+  return buscarTudoEmPaginas<ClienteDaOrigem>((de, ate) =>
+    supabase
+      .from("clientes")
+      .select("id, criado_em, origem, origem_detalhe")
+      // `id` é único: sem empate, nenhuma linha cai em duas páginas.
+      .order("id")
+      .range(de, ate)
+      .then((r) => ({ data: r.data as unknown as ClienteDaOrigem[] | null, error: r.error })),
+  );
 }

@@ -55,6 +55,11 @@ interface FaturamentoCardProps {
   rotuloConfirmar?: string;
   /** Texto do botão de desistir (a venda nova volta pras peças: "Mudar as peças"). */
   rotuloCancelar?: string;
+  /**
+   * A forma com que o cliente pagou da última vez (`ultimaFormaDoCliente`,
+   * #1106): aparece como sugestão de um clique, nunca já marcada.
+   */
+  formaSugerida?: string | null;
   onConfirmar: (
     pagamentos: PagamentoOrdem[],
     parcelas: number,
@@ -150,10 +155,12 @@ export function FaturamentoCard({
   descricao,
   rotuloConfirmar = "Confirmar faturamento",
   rotuloCancelar = "Cancelar",
+  formaSugerida = null,
   onConfirmar,
   onCancelar,
 }: FaturamentoCardProps) {
   const idDoFormulario = useId();
+  const idDoErroDaForma = useId();
   const total = totalOrdem(ordem.itens ?? []);
   const { lojaAtual } = useAuth();
   const [erro, setErro] = useState<string | null>(null);
@@ -189,7 +196,7 @@ export function FaturamentoCard({
     setValue,
     handleSubmit,
     reset,
-    formState: { isSubmitting },
+    formState: { isSubmitting, errors },
   } = useForm<FaturamentoFormValues>({
     resolver: zodResolver(faturamentoFormSchema),
     defaultValues: faturamentoFormVazio(total),
@@ -386,7 +393,7 @@ export function FaturamentoCard({
         </>
       }
     >
-      <form id={idDoFormulario} onSubmit={handleSubmit(aoSubmeter)} className="space-y-5">
+      <form id={idDoFormulario} onSubmit={handleSubmit(aoSubmeter, () => setErro(null))} className="space-y-5">
         {!permiteAReceber ? (
           <p className="text-rotulo text-texto-2">
             Venda no Consumidor é recebida na hora. Pra deixar a receber depois, escolha quem está
@@ -561,16 +568,24 @@ export function FaturamentoCard({
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-4">
+            <div className="flex min-w-0 flex-col gap-1.5">
             <label className="sakura-rotulo">
               Forma de pagamento
+              {/* Começa sem forma (#1106): "Pix" já marcado fazia o dinheiro
+                  entrar no caixa como Pix quando ninguém olhava. */}
               <select
                 {...formaPagamentoField}
                 onChange={(e) => {
                   formaPagamentoField.onChange(e);
                   if (e.target.value !== "cartao_credito") setValue("parcelas", "1");
                 }}
+                aria-invalid={errors.formaPagamento ? true : undefined}
+                aria-describedby={errors.formaPagamento ? idDoErroDaForma : undefined}
                 className="sakura-campo"
               >
+                <option value="" disabled>
+                  Escolha a forma
+                </option>
                 {FORMAS_PAGAMENTO.map((forma) => (
                   <option key={forma.valor} value={forma.valor}>
                     {forma.label}
@@ -578,6 +593,33 @@ export function FaturamentoCard({
                 ))}
               </select>
             </label>
+            {errors.formaPagamento?.message && (
+              <p
+                id={idDoErroDaForma}
+                className="flex items-start gap-1.5 text-rotulo font-medium text-perigo"
+              >
+                <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0" />
+                <span>{errors.formaPagamento.message}</span>
+              </p>
+            )}
+            {/* A sugestão: a última forma do cliente, num clique. Some quando
+                já é a escolhida. */}
+            {formaSugerida && FORMA_PAGAMENTO_LABEL[formaSugerida] && formaPagamento !== formaSugerida && (
+              <div className="flex flex-wrap items-center gap-2 text-rotulo text-texto-2">
+                <span>Da última vez pagou com {FORMA_PAGAMENTO_LABEL[formaSugerida]}.</span>
+                <Botao
+                  tamanho="pequeno"
+                  variante="secundario"
+                  onClick={() => {
+                    setValue("formaPagamento", formaSugerida, { shouldValidate: true });
+                    if (formaSugerida !== "cartao_credito") setValue("parcelas", "1");
+                  }}
+                >
+                  Usar {FORMA_PAGAMENTO_LABEL[formaSugerida]}
+                </Botao>
+              </div>
+            )}
+            </div>
 
             <label className="sakura-rotulo">
               Parcelas
