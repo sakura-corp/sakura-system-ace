@@ -7,7 +7,8 @@ import { useRascunho } from "@/hooks/useRascunhoFormulario";
 import { ehErroDeRede, mensagemDeErro } from "@/lib/errors";
 import {
   type ClienteFormValues,
-  clienteFormSchema,
+  avisoDocumentoSalvo,
+  criarClienteFormSchema,
   paraNovoCliente,
   paraValoresFormulario,
   paraVeiculosPreenchidos,
@@ -41,7 +42,9 @@ export function ClienteForm({
     setFocus,
     formState: { errors },
   } = useForm<ClienteFormValues>({
-    resolver: zodResolver(clienteFormSchema),
+    // Cliente antigo com documento errado não trava o salvar se o documento
+    // não for mexido (#1296); o aviso aparece no campo.
+    resolver: zodResolver(criarClienteFormSchema(clienteExistente)),
     defaultValues: paraValoresFormulario(clienteExistente),
   });
 
@@ -97,6 +100,10 @@ export function ClienteForm({
               register={register}
               errors={errors}
               tipoPessoa={watch("tipo_pessoa")}
+              avisoDocumento={avisoDocumentoSalvo(
+                { cpf_cnpj: watch("cpf_cnpj"), tipo_pessoa: watch("tipo_pessoa") },
+                clienteExistente,
+              )}
             />
           </div>
         </SecaoDoFormulario>

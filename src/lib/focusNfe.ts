@@ -664,6 +664,15 @@ function documentoDoTomadorNFSe(
         "corrija o documento no cadastro do cliente (tela Clientes) e emita de novo.",
     );
   }
+  // O formato novo, com letras: a Focus aceita (#513), mas o resto do caminho
+  // da nota ainda tira o que não é número (#962). Parar com o motivo é melhor
+  // do que mandar o CNPJ mutilado.
+  if (documento.tipo === "cnpj_alfanumerico") {
+    throw new FocusNfeError(
+      "O CNPJ do cliente é do formato novo, com letras, e a nota com ele ainda não sai pelo " +
+        "programa. A nota não foi enviada: avise o suporte do Sakura System.",
+    );
+  }
   return documento;
 }
 

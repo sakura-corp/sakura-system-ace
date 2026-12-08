@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { erroDocumentoNoCadastro, lerDocumentoCliente } from "./documentoCliente";
-import { clienteFormSchema, paraValoresFormulario } from "./cliente";
+import {
+  avisoDocumentoSalvo,
+  clienteFormSchema,
+  criarClienteFormSchema,
+  paraValoresFormulario,
+} from "./cliente";
 
 // Números de exemplo, gerados (não são de ninguém).
 const CPF = "123.456.789-09";
@@ -18,6 +23,14 @@ describe("lerDocumentoCliente (#1296)", () => {
     expect(lerDocumentoCliente(texto)).toEqual(esperado);
   });
 
+  // O exemplo oficial da Receita do CNPJ com letras (IN RFB 2.229/2024).
+  it.each(["12ABC34501DE35", "12.ABC.345/01DE-35", "12.abc.345/01de-35"])(
+    "%s é CNPJ com letras, válido",
+    (texto) => {
+      expect(lerDocumentoCliente(texto)).toEqual({ tipo: "cnpj_alfanumerico", numero: "12ABC34501DE35" });
+    },
+  );
+
   it.each([null, undefined, "", "   ", "..-/"])("%j é vazio", (texto) => {
     expect(lerDocumentoCliente(texto)).toEqual({ tipo: "vazio" });
   });
@@ -34,7 +47,9 @@ describe("lerDocumentoCliente (#1296)", () => {
     ["66.217.744/0001-71", "digito", 14],
     ["00.000.000/0000-00", "digito", 14],
     ["123.456.789-0X", "caractere", 10],
-    ["CPF 123.456.789-09", "caractere", 11],
+    ["CPF: 123.456.789-09", "caractere", 11],
+    ["12ABC34501DE36", "digito", 14],
+    ["12ABC34501DEXY", "caractere", 7],
   ] as const)("%s é inválido (%s)", (texto, motivo, numeros) => {
     expect(lerDocumentoCliente(texto)).toEqual({ tipo: "invalido", motivo, numeros });
   });
@@ -51,9 +66,14 @@ describe("erroDocumentoNoCadastro (#1296)", () => {
     expect(erroDocumentoNoCadastro(CNPJ, "juridica")).toBeNull();
   });
 
+  it("CNPJ com letras passa como pessoa jurídica (o cadastro já aceitava, 0060)", () => {
+    expect(erroDocumentoNoCadastro("12.ABC.345/01DE-35", "juridica")).toBeNull();
+  });
+
   it("tipo trocado é recusado, dizendo o que fazer", () => {
-    expect(erroDocumentoNoCadastro(CNPJ, "fisica")).toMatch(/é um CNPJ.*Pessoa jurídica/);
-    expect(erroDocumentoNoCadastro(CPF, "juridica")).toMatch(/é um CPF.*Pessoa física/);
+    expect(erroDocumentoNoCadastro(CNPJ, "fisica")).toMatch(/é um CNPJ.*empresa \(pessoa jurídica\)/);
+    expect(erroDocumentoNoCadastro("12ABC34501DE35", "fisica")).toMatch(/é um CNPJ/);
+    expect(erroDocumentoNoCadastro(CPF, "juridica")).toMatch(/é um CPF.*pessoa física/);
   });
 
   it("tamanho e dígito errados são recusados em português", () => {
@@ -90,5 +110,43 @@ describe("clienteFormSchema confere o CPF/CNPJ ao salvar (#1296)", () => {
     const resultado = clienteFormSchema.safeParse(valores(CNPJ, "fisica"));
     expect(resultado.success).toBe(false);
     expect(resultado.error?.issues[0]?.path).toEqual(["cpf_cnpj"]);
+  });
+});
+
+describe("cliente antigo com documento errado (#1296)", () => {
+  const salvo = { cpf_cnpj: "123.456.789-00", tipo_pessoa: "fisica" as const };
+  const valores = (mudar: Partial<ReturnType<typeof paraValoresFormulario>> = {}) => ({
+    ...paraValoresFormulario(),
+    nome: "Cliente Exemplo",
+    ...salvo,
+    telefone: "(16) 99999-0000",
+    ...mudar,
+  });
+
+  it("salva se o documento e o tipo não foram mexidos, e avisa", () => {
+    expect(criarClienteFormSchema(salvo).safeParse(valores()).success).toBe(true);
+    expect(avisoDocumentoSalvo(valores(), salvo)).toMatch(/dígito verificador.*nota fiscal deste cliente não sai/);
+  });
+
+  it("trava se mexeu no documento e ele continua errado", () => {
+    const resultado = criarClienteFormSchema(salvo).safeParse(valores({ cpf_cnpj: "123.456.789-01" }));
+    expect(resultado.success).toBe(false);
+    expect(avisoDocumentoSalvo(valores({ cpf_cnpj: "123.456.789-01" }), salvo)).toBeNull();
+  });
+
+  it("trava se mexeu no tipo e ele não bate com o documento", () => {
+    const salvoCnpj = { cpf_cnpj: CNPJ, tipo_pessoa: "juridica" as const };
+    expect(
+      criarClienteFormSchema(salvoCnpj).safeParse(valores({ cpf_cnpj: CNPJ, tipo_pessoa: "fisica" })).success,
+    ).toBe(false);
+  });
+
+  it("documento certo não avisa nada", () => {
+    const certo = { cpf_cnpj: CPF, tipo_pessoa: "fisica" as const };
+    expect(avisoDocumentoSalvo(valores(certo), certo)).toBeNull();
+  });
+
+  it("cliente novo (sem nada salvo) não avisa: o erro é de travar", () => {
+    expect(avisoDocumentoSalvo(valores(), undefined)).toBeNull();
   });
 });

@@ -1159,6 +1159,14 @@ describe("documento do tomador na NFS-e (#1296)", () => {
     }
   });
 
+  it("CNPJ com letras (formato novo): para com o motivo, em vez de mandar o CNPJ mutilado (#962)", () => {
+    for (const montar of [nacional, municipal]) {
+      expect(() => montar({ tipo_pessoa: "juridica", cpf_cnpj: "12.ABC.345/01DE-35" })).toThrow(
+        /formato novo, com letras.*não foi enviada/,
+      );
+    }
+  });
+
   it("vazio (ou só máscara): a nacional sai sem tomador, como antes", () => {
     for (const cpf_cnpj of [null, "", "   ", "..-/"]) {
       const corpo = nacional({ cpf_cnpj });
