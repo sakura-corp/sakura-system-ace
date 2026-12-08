@@ -927,7 +927,7 @@ try {
         await ligarGravacao(true);
         await botaoEntrar.click();
 
-        const faixa = pagina.getByText("MODO DEMONSTRAÇÃO · nada aqui é de verdade");
+        const faixa = pagina.getByText("MODO DEMONSTRAÇÃO · dados de exemplo, nada aqui é de verdade");
         const titulo = pagina.getByRole("heading", { level: 1 });
         await tentar("a demonstração abre logada no Início, com a faixa no topo", async () => {
           await faixa.waitFor(ESPERA);
