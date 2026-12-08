@@ -779,6 +779,10 @@ export function montarCorpoNFSeNacional(
   const temEndereco = temTomador && Boolean(cliente.rua?.trim() && cliente.cep && cliente.bairro?.trim());
 
   return {
+    // Versao da DPS Nacional: a Focus gera "1.01" por padrao (XSD DPS_v1.01.xsd),
+    // mas o datatype TVerNFSe so aceita "1.00" e a homologacao recusa com E1235.
+    // Enviamos "1.00" explicito pra forçar a versao valida.
+    versao: "1.00",
     data_emissao: dataHoraLocalComFuso(agora),
     // Dia local — o mesmo cuidado da data de emissão da NFS-e municipal.
     data_competencia: diaLocal(agora),

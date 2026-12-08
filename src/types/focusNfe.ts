@@ -153,6 +153,11 @@ export interface NFSeCorpo {
 // (ver docs/pendencias-e-futuro.md). Os números seguem o exemplo oficial (código
 // IBGE e opções como número; CNPJ, CPF e CEP como texto de dígitos).
 export interface NFSeNacionalCorpo {
+  // Versão do leiaute da DPS Nacional. A Focus gera `1.01` por padrão (XSD
+  // `DPS_v1.01.xsd`), mas o datatype `TVerNFSe` só aceita `1.00` e a
+  // homologação recusa com E1235 ("The value '1.01' is invalid ...").
+  // Enviamos `1.00` explícito pra forçar a versão válida.
+  versao: "1.00";
   data_emissao: string;
   data_competencia: string;
   serie_dps: number;
