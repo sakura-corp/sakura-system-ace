@@ -633,7 +633,9 @@ begin
   -- ===================================================================
   perform set_config('request.jwt.claim.sub', o_os::text, true);
   -- criar: o número sai do gatilho, com a RLS de quem grava (loja A tinha 1, 2 e 3)
-  insert into ordens_servico (loja_id, cliente_id) values (loja_a, cliente)
+  -- Com veículo: o F6 encerra com km, e desde a 0096 (#1108) OS sem veículo
+  -- não encerra sem liberação.
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id) values (loja_a, cliente, veiculo)
     returning id, numero into nova_os, numero_1;
   if numero_1 is distinct from 4 then
     raise exception 'FALHOU (F1): a OS nova da loja A ganhou o número %, esperado 4', numero_1;

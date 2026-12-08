@@ -61,3 +61,32 @@ export function temPermissao(
   if (operador.admin) return true;
   return operador.permissoes.includes(modulo);
 }
+
+/**
+ * Permissões que NÃO são módulo do menu (#1108): moram na mesma lista
+ * `operadores.permissoes` do banco, mas ficam fora de `MODULOS`, que é o menu
+ * (e a página inicial, e o formulário de operador). O banco lê cada uma com
+ * `operador_tem_permissao('<chave>')` (migration 0054), e o admin sempre passa.
+ *
+ * `liberar_conferencia`: liberar uma conferência que bloqueia o encerramento
+ * da OS ("Liberar mesmo assim", migration 0096). Por padrão, só o admin.
+ */
+export const PERMISSOES_EXTRAS = [
+  { chave: "liberar_conferencia", label: "Liberar conferência da OS" },
+] as const;
+
+export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
+
+/**
+ * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na
+ * lista. Quem não pode vê "Pedir liberação". A mesma regra da policy de
+ * `liberacoes` no banco (0096), que é quem decide de verdade.
+ */
+export function podeLiberarConferencia(
+  operador: Pick<Operador, "admin" | "permissoes"> | null,
+): boolean {
+  if (!operador) return false;
+  if (operador.admin) return true;
+  // `permissoes` é tipada só com os módulos, mas vem do banco como texto livre.
+  return (operador.permissoes as readonly string[]).includes("liberar_conferencia");
+}

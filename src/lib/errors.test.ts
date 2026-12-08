@@ -7,6 +7,7 @@ import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/functions-js";
 import { StorageApiError, StorageUnknownError } from "@supabase/storage-js";
 import { afterEach, describe, expect, it } from "vitest";
+import { BLOQUEIOS_DO_BANCO } from "@/schemas/conferencia";
 import { situacaoDoEsquema } from "@/schemas/versaoEsquema";
 import {
   MENSAGEM_BANCO_DESATUALIZADO,
@@ -14,7 +15,9 @@ import {
   MENSAGEM_SEM_CONEXAO,
   MENSAGEM_SEM_PERMISSAO,
   MENSAGEM_TRAVAMENTO_MUTUO,
+  bloqueiosDaRecusa,
   ehErroDeRede,
+  fraseDaTravaDeConferencia,
   guardarSituacaoDoEsquema,
   mensagemDeErro,
   traduzirTrava,
@@ -67,6 +70,58 @@ describe("mensagemDeErro", () => {
     expect(mensagemDeErro({ message: "falhou a rede" })).toBe("falhou a rede");
     expect(mensagemDeErro(new Error("x"))).toBe("x");
     expect(mensagemDeErro(null)).toMatch(/Erro desconhecido/);
+  });
+});
+
+// A recusa do gatilho da 0096 ao encerrar a OS sem a liberação (#1108): o
+// banco manda os ids das regras; a tela tem de dizer o que falta e o que fazer.
+describe("trava das conferências da OS (#1108)", () => {
+  const LIBERAR = 'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").';
+
+  it("uma regra: diz o que falta e o caminho", () => {
+    const erro = {
+      code: "SK108",
+      message: "trava_conferencia:km_faltando",
+      details: "Esta OS não pode ser encerrada sem a liberação...",
+      hint: null,
+    };
+    expect(mensagemDeErro(erro)).toBe(`Esta OS não pode ser encerrada: falta a quilometragem. ${LIBERAR}`);
+  });
+
+  it("duas e três regras, juntas em português, na ordem do banco", () => {
+    expect(traduzirTrava("trava_conferencia:os_sem_veiculo,item_zerado")).toBe(
+      `Esta OS não pode ser encerrada: está sem veículo e tem item de R$ 0,00. ${LIBERAR}`,
+    );
+    expect(traduzirTrava("trava_conferencia:km_faltando,os_sem_veiculo,item_zerado")).toBe(
+      `Esta OS não pode ser encerrada: falta a quilometragem, está sem veículo e tem item de R$ 0,00. ${LIBERAR}`,
+    );
+  });
+
+  it("embrulhada por quem relançou só a mensagem também vira frase", () => {
+    expect(mensagemDeErro(new Error("Não deu: trava_conferencia:item_zerado"))).toBe(
+      `Esta OS não pode ser encerrada: tem item de R$ 0,00. ${LIBERAR}`,
+    );
+  });
+
+  it("id que este programa não conhece (banco mais novo) não some com a recusa", () => {
+    expect(bloqueiosDaRecusa({ message: "trava_conferencia:regra_nova,km_faltando" })).toEqual(["km_faltando"]);
+    expect(bloqueiosDaRecusa("trava_conferencia:regra_nova")).toEqual([]);
+    expect(bloqueiosDaRecusa("trava_conferencia:constructor")).toEqual([]);
+    expect(traduzirTrava("trava_conferencia:regra_nova")).toBe(
+      `Esta OS não pode ser encerrada: falta conferir um item. ${LIBERAR}`,
+    );
+  });
+
+  it("o que não é a recusa devolve null", () => {
+    expect(bloqueiosDaRecusa(null)).toBeNull();
+    expect(bloqueiosDaRecusa({ code: "SK803", message: "Esta OS mudou em outro computador." })).toBeNull();
+    expect(bloqueiosDaRecusa(new Error("km_faltando"))).toBeNull();
+  });
+
+  it("toda regra que o banco trava tem frase", () => {
+    for (const id of BLOQUEIOS_DO_BANCO) {
+      expect(fraseDaTravaDeConferencia([id])).not.toMatch(/undefined|falta conferir um item/);
+    }
   });
 });
 

@@ -1,0 +1,60 @@
+/**
+ * O banco e a tela travam as MESMAS regras (#1108).
+ *
+ * As regras que bloqueiam o encerramento estão escritas duas vezes: aqui
+ * (`BLOQUEIOS_DO_BANCO`, que a tela usa) e na migration 0096 (o check da
+ * tabela `liberacoes` e o gatilho que recusa o encerramento). Se uma delas
+ * ganhar ou perder uma regra sem a outra, a tela mostra um bloqueio que o
+ * banco não conhece (e "Liberar mesmo assim" esbarra no check) ou o banco
+ * recusa uma regra que a tela nem mostra (e ninguém sabe o que liberar).
+ * Este teste lê o texto da migration e exige o mesmo conjunto nos dois
+ * lugares (item 40 de docs/licoes.md: a mesma regra escrita duas vezes).
+ */
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { BLOQUEIOS_DO_BANCO, REGRAS } from "./conferencia";
+
+const MIGRATION = "supabase/migrations/0096_liberacoes_da_conferencia.sql";
+
+/** Tira os comentários `-- ...`: um id citado num comentário não é regra. */
+function semComentarios(sql: string): string {
+  return sql.replace(/--[^\n]*/g, "");
+}
+
+const sql = semComentarios(readFileSync(MIGRATION, "utf8"));
+
+/** Os ids do `check (regra in (...))` da trava `ck_liberacoes_regra`. */
+function idsDoCheck(): string[] {
+  const casou = /add constraint ck_liberacoes_regra\s+check\s*\(\s*regra\s+in\s*\(([^)]*)\)\s*\)/i.exec(sql);
+  if (!casou) throw new Error(`Não achei o check ck_liberacoes_regra em ${MIGRATION}`);
+  return [...casou[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+}
+
+/** Os ids que o gatilho põe na lista (um `array_append(v_falta, '<id>')` por regra). */
+function idsDoGatilho(): string[] {
+  const corpo = /create or replace function trava_conferencia_ao_encerrar\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/i.exec(sql);
+  if (!corpo) throw new Error(`Não achei a função trava_conferencia_ao_encerrar em ${MIGRATION}`);
+  return [...corpo[1].matchAll(/array_append\(\s*v_falta\s*,\s*'([a-z_]+)'\s*\)/g)].map((m) => m[1]);
+}
+
+describe("a migration 0096 trava as mesmas regras de BLOQUEIOS_DO_BANCO", () => {
+  it("o check da tabela de liberações", () => {
+    expect([...idsDoCheck()].sort()).toEqual([...BLOQUEIOS_DO_BANCO].sort());
+  });
+
+  it("o gatilho que recusa o encerramento, uma vez cada, na ordem da tabela de regras", () => {
+    const doGatilho = idsDoGatilho();
+    expect(doGatilho).toEqual([...BLOQUEIOS_DO_BANCO]);
+    // A ordem da recusa é a da tela (a lista "Precisa" segue REGRAS).
+    const ordemDaTela = REGRAS.map((r) => r.id).filter((id) =>
+      (BLOQUEIOS_DO_BANCO as readonly string[]).includes(id),
+    );
+    expect(doGatilho).toEqual(ordemDaTela);
+  });
+
+  it("toda regra do banco é 'bloqueia' na tabela da tela", () => {
+    for (const id of BLOQUEIOS_DO_BANCO) {
+      expect(REGRAS.find((r) => r.id === id)?.nivel).toBe("bloqueia");
+    }
+  });
+});

@@ -144,6 +144,16 @@ ordens_servico_trocas,select,2,1,0,0,0,histórico da troca em OS faturada: lê q
 ordens_servico_trocas,insert,1,1,0,0,0,só admin da loja (o gerente); desde a 0091 também a linha tipo reabertura de quem tem o módulo OS na loja só de dentro de reabrir_orcamento (nenhum papel daqui tem OS sem ser admin; provado em testar-reabrir-orcamento.sql)
 ordens_servico_trocas,update,0,0,0,0,0,o histórico não se altera
 ordens_servico_trocas,delete,0,0,0,0,0,o histórico não se apaga (sai junto com a OS)
+# As liberações das conferências que bloqueiam o encerramento (0096, #1108):
+# lê quem tem o módulo OS ou a permissão liberar_conferencia, na loja; grava
+# só quem tem a permissão (o admin sempre), em nome próprio; ninguém altera
+# nem apaga. Nenhum papel daqui tem OS ou a permissão sem ser admin: quem só
+# tem OS (lê, não grava) e quem só tem a permissão (grava em outra loja não)
+# estão provados em testar-liberacoes-da-conferencia.sql.
+liberacoes,select,2,1,0,0,0,lê quem tem OS ou liberar_conferencia na loja
+liberacoes,insert,1,1,0,0,0,só liberar_conferencia (o admin sempre) e em nome próprio
+liberacoes,update,0,0,0,0,0,a liberação é registro: não se altera
+liberacoes,delete,0,0,0,0,0,a liberação não se apaga (sai junto com a OS)
 #
 # As cinco janelas da 0075, uma por tela. Rodam com os direitos do dono: o
 # filtro de loja e o de módulo estão escritos DENTRO de cada uma. Por isso o

@@ -3,7 +3,7 @@ import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import { criarMovimentoCaixa } from "./caixa";
 import { criarContaReceber } from "./contasReceber";
 import { buscarDepositoPadraoId } from "./depositos";
-import { ehErroDeRede, mensagemDeErro } from "./errors";
+import { ehErroDeRede, ehObjetoQueFaltaNoBanco, mensagemDeErro } from "./errors";
 import { diaLocal, hojeLocal } from "./datas";
 import { listarTaxasMaquininha, registrarTaxaDoCartao } from "./taxasMaquininha";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
@@ -21,10 +21,12 @@ import {
 } from "@/schemas/orcamento";
 import type { MotivoRecusa } from "@/schemas/orcamento";
 import type { OrigemCliente } from "@/schemas/origemCliente";
+import { ehBloqueioDoBanco, problemaDoMotivoDaLiberacao, type IdBloqueio } from "@/schemas/conferencia";
 import { FORMA_PAGAMENTO_LABEL, nomeDocumento, totalOrdem } from "@/types/os";
 import type {
   ItemOS,
   ItemParaComissao,
+  LiberacaoDaOrdem,
   OrdemParaComissao,
   StatusOS,
   TipoOrdem,
@@ -969,9 +971,129 @@ export async function registrarVendaBalcao(
 }
 
 // Marca a OS como "concluída" — usado pelo botão "Encerrar OS", que já leva
-// direto pra tela de faturamento em seguida.
+// direto pra tela de faturamento em seguida. Desde a 0096 (#1108) o banco
+// recusa sem a liberação (SK108, "trava_conferencia:<ids>"): o erro sobe cru,
+// e `bloqueiosDaRecusa` (errors.ts) diz quais regras faltam.
 export async function concluirOrdem(id: string, operadorId: string): Promise<void> {
   await atualizarOrdem(id, { status: "concluida" }, operadorId);
+}
+
+// ---------------------------------------------------------------------------
+// As liberações das conferências (#1108, migration 0096)
+// ---------------------------------------------------------------------------
+// A 0096 sobe DEPOIS da versão do programa que tem estas funções (ela declara
+// versao-minima-do-programa): durante a espera, a tabela e as colunas ainda
+// não existem, e o banco também não trava nada. Por isso as três, ao achar o
+// objeto faltando, NÃO dão erro: a lista volta vazia, e liberar/pedir devolve
+// "banco_sem_trava" — a tela segue como antes da #1108 (encerra sem liberação,
+// que é o que o banco desse momento aceita). Nunca trancar quem está no
+// balcão por um recurso que o banco ainda não tem (docs/licoes.md, item 33).
+
+/** O resultado de liberar ou pedir: gravou, ou o banco desta empresa ainda não tem a trava (0096). */
+export type ResultadoDaLiberacao = "gravada" | "banco_sem_trava";
+
+/**
+ * "Liberar mesmo assim": grava uma liberação por regra, com o motivo, em nome
+ * de quem está logado (o banco põe o operador e a loja da OS). Só quem tem
+ * `liberar_conferencia` (ou é admin) consegue; os outros recebem a frase de
+ * permissão. Liberar de novo a mesma regra não duplica nem dá erro.
+ */
+export async function liberarConferencia(
+  ordemId: string,
+  regras: readonly IdBloqueio[],
+  motivo: string,
+): Promise<ResultadoDaLiberacao> {
+  const problema = problemaDoMotivoDaLiberacao(motivo);
+  if (problema) throw new Error(problema);
+  const unicas = [...new Set(regras)];
+  if (unicas.length === 0) return "gravada";
+
+  const { error } = await supabase
+    .from("liberacoes")
+    .upsert(
+      unicas.map((regra) => ({ ordem_id: ordemId, regra, motivo: motivo.trim() })),
+      { onConflict: "ordem_id,regra", ignoreDuplicates: true },
+    );
+  if (error) {
+    if (ehObjetoQueFaltaNoBanco(error)) return "banco_sem_trava";
+    throw new Error(mensagemDeErro(error));
+  }
+  return "gravada";
+}
+
+/**
+ * "Pedir liberação": quem não tem a permissão marca a OS (o selo "esperando
+ * liberação" na lista), pra quem tem liberar de outro computador. O horário
+ * é o deste computador.
+ */
+export async function pedirLiberacao(ordemId: string, operadorId: string): Promise<ResultadoDaLiberacao> {
+  const { error } = await supabase
+    .from("ordens_servico")
+    .update({ liberacao_pedida_em: new Date().toISOString(), liberacao_pedida_por: operadorId })
+    .eq("id", ordemId);
+  if (error) {
+    if (ehObjetoQueFaltaNoBanco(error)) return "banco_sem_trava";
+    throw new Error(mensagemDeErro(error));
+  }
+  return "gravada";
+}
+
+interface LinhaDaLiberacao {
+  id: string;
+  ordem_id: string;
+  regra: string;
+  motivo: string;
+  operador_id: string;
+  criado_em: string;
+  operador: { nome: string } | null;
+}
+
+/**
+ * As liberações de cada OS (pro selo "liberada" na lista e pra tela da OS
+ * saber o que já foi liberado), por id da ordem. Ordem sem liberação não
+ * aparece no mapa. Uma consulta à parte, e não dentro do select da lista: a
+ * lista não pode quebrar num banco que ainda não tem a 0096. Quem não tem o
+ * módulo OS nem a permissão recebe o mapa vazio (a RLS esconde).
+ */
+export async function listarLiberacoes(
+  ordemIds: readonly string[],
+): Promise<Map<string, LiberacaoDaOrdem[]>> {
+  const porOrdem = new Map<string, LiberacaoDaOrdem[]>();
+  if (ordemIds.length === 0) return porOrdem;
+
+  let linhas: LinhaDaLiberacao[];
+  try {
+    linhas = await buscarPorIdsEmBlocos(ordemIds, (bloco, de, ate) =>
+      supabase
+        .from("liberacoes")
+        .select("id, ordem_id, regra, motivo, operador_id, criado_em, operador:operadores(nome)")
+        .in("ordem_id", bloco)
+        .order("id")
+        .range(de, ate),
+    ) as unknown as LinhaDaLiberacao[];
+  } catch (erro) {
+    if (ehObjetoQueFaltaNoBanco(erro)) return porOrdem;
+    throw new Error(mensagemDeErro(erro));
+  }
+
+  // Na ordem em que foram liberadas; uma regra que este programa não conhece
+  // (banco mais novo) fica de fora.
+  linhas.sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.id.localeCompare(b.id));
+  for (const linha of linhas) {
+    if (!ehBloqueioDoBanco(linha.regra)) continue;
+    const lista = porOrdem.get(linha.ordem_id) ?? [];
+    lista.push({
+      id: linha.id,
+      ordem_id: linha.ordem_id,
+      regra: linha.regra,
+      motivo: linha.motivo,
+      operador_id: linha.operador_id,
+      operador_nome: linha.operador?.nome ?? null,
+      criado_em: linha.criado_em,
+    });
+    porOrdem.set(linha.ordem_id, lista);
+  }
+  return porOrdem;
 }
 
 export async function faturarOrdem(

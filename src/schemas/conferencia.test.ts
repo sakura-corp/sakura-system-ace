@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   BLOQUEIOS_DO_BANCO,
+  MOTIVOS_PRONTOS_DA_LIBERACAO,
   REGRAS,
   conferir,
+  ehBloqueioDoBanco,
   lerKm,
   ocorrenciasDaRegra,
+  problemaDoMotivoDaLiberacao,
+  seloDaLiberacao,
   type IdRegra,
   type ItemParaConferir,
   type OsParaConferir,
@@ -427,5 +431,56 @@ describe("a tabela", () => {
       expect(regra, id).toBeDefined();
       expect(regra?.nivel, id).toBe("bloqueia");
     }
+  });
+});
+
+describe("o \"Liberar mesmo assim\" (#1108)", () => {
+  it("ehBloqueioDoBanco: só as três que o banco trava", () => {
+    expect(BLOQUEIOS_DO_BANCO.every((id) => ehBloqueioDoBanco(id))).toBe(true);
+    expect(ehBloqueioDoBanco("garantia_sem_prazo")).toBe(false);
+    expect(ehBloqueioDoBanco("constructor")).toBe(false);
+  });
+
+  it("os três motivos prontos, e todos cabem no tamanho que o banco aceita", () => {
+    expect([...MOTIVOS_PRONTOS_DA_LIBERACAO]).toEqual(["odômetro quebrado", "carro guinchado", "cortesia"]);
+    for (const motivo of MOTIVOS_PRONTOS_DA_LIBERACAO) expect(problemaDoMotivoDaLiberacao(motivo)).toBeNull();
+  });
+
+  it("o motivo: de 3 a 200 letras, sem contar os espaços das pontas (ck_liberacoes_motivo)", () => {
+    expect(problemaDoMotivoDaLiberacao("")).toMatch(/pelo menos 3/);
+    expect(problemaDoMotivoDaLiberacao("  ok  ")).toMatch(/pelo menos 3/);
+    expect(problemaDoMotivoDaLiberacao("abc")).toBeNull();
+    expect(problemaDoMotivoDaLiberacao("a".repeat(200))).toBeNull();
+    expect(problemaDoMotivoDaLiberacao("a".repeat(201))).toMatch(/no máximo 200/);
+  });
+});
+
+describe("seloDaLiberacao (#1108)", () => {
+  const ontem = "2026-12-07T15:00:00.000Z";
+  const hoje = "2026-12-08T15:00:00.000+00:00";
+
+  it("pediu e ninguém liberou: esperando", () => {
+    expect(seloDaLiberacao({ status: "em_andamento", liberacao_pedida_em: ontem }, [])).toBe("esperando_liberacao");
+  });
+
+  it("liberou depois do pedido: liberada", () => {
+    expect(seloDaLiberacao({ status: "em_andamento", liberacao_pedida_em: ontem }, [{ criado_em: hoje }])).toBe(
+      "liberada",
+    );
+  });
+
+  it("pediu de novo depois de uma liberação (outra regra): esperando outra vez", () => {
+    expect(seloDaLiberacao({ status: "em_andamento", liberacao_pedida_em: hoje }, [{ criado_em: ontem }])).toBe(
+      "esperando_liberacao",
+    );
+  });
+
+  it("OS encerrada nunca fica esperando; com liberação, mostra liberada", () => {
+    expect(seloDaLiberacao({ status: "concluida", liberacao_pedida_em: ontem }, [])).toBeNull();
+    expect(seloDaLiberacao({ status: "faturada", liberacao_pedida_em: null }, [{ criado_em: ontem }])).toBe("liberada");
+  });
+
+  it("sem pedido e sem liberação (ou banco antes da 0096, sem a coluna): nada", () => {
+    expect(seloDaLiberacao({ status: "em_andamento" }, [])).toBeNull();
   });
 });

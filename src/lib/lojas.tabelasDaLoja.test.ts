@@ -38,6 +38,7 @@ const TRAVAM_DE_PROPOSITO: Record<string, string> = {
   ordens_servico_trocas: "histórico das trocas em OS faturada (0087, #1145)",
   caixa_taxas_cartao: "taxa de cada venda no cartão (0089); sai junto com o lançamento",
   caixa_cartao_a_receber: "datas do cartão a receber (0089); saem junto com o lançamento",
+  liberacoes: "quem liberou uma conferência da OS e por quê (0096, #1108); sai junto com a OS",
 };
 
 /** Tira os comentários `/* ... *\/` e `-- ...` (podem citar `references lojas` ou ter `;`). */
