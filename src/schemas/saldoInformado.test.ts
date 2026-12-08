@@ -34,6 +34,10 @@ describe("lerValorInformado", () => {
     // Ponto com 1 ou 2 dígitos depois continua decimal.
     ["1500.5", 1500.5],
     ["0.75", 0.75],
+    // Grupo que começa em 0 não é milhar: "0.500" é meio real (revisão da Bibi).
+    ["0.500", 0.5],
+    ["0.125", 0.125],
+    ["-0.250", -0.25],
   ])("%s → %s", (texto, esperado) => {
     expect(lerValorInformado(texto)).toBe(esperado);
   });
