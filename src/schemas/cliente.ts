@@ -5,6 +5,7 @@ import type {
   TipoVeiculo,
   VeiculoFormulario,
 } from "@/types/cliente";
+import { erroDocumentoNoCadastro } from "./documentoCliente";
 import { origemParaGravar } from "./origemCliente";
 
 // Mesma ideia do schema de funcionário: formulário trabalha só com strings
@@ -42,7 +43,13 @@ export const clienteFormSchema = z.object({
   origem: z.string().catch(""),
   origem_detalhe: z.string().catch(""),
   veiculos: z.array(veiculoFormSchema),
-});
+})
+  // O CPF/CNPJ é o que vai na nota (#1296): vazio pode, mas o que for
+  // digitado precisa ter o tamanho e o dígito certos e bater com o tipo.
+  .superRefine((valores, ctx) => {
+    const erro = erroDocumentoNoCadastro(valores.cpf_cnpj, valores.tipo_pessoa);
+    if (erro) ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: erro });
+  });
 
 export type ClienteFormValues = z.infer<typeof clienteFormSchema>;
 export type VeiculoFormValues = ClienteFormValues["veiculos"][number];

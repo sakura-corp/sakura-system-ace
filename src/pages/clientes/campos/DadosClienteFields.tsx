@@ -48,8 +48,13 @@ export function DadosClienteFields({
             className={inputClasse}
           />
         </Campo>
-        <Campo label={tipoPessoa === "juridica" ? "CNPJ" : "CPF"}>
-          <input type="text" {...register("cpf_cnpj")} className={inputClasse} />
+        <Campo label={tipoPessoa === "juridica" ? "CNPJ" : "CPF"} erro={errors.cpf_cnpj?.message}>
+          <input
+            type="text"
+            {...register("cpf_cnpj")}
+            aria-invalid={errors.cpf_cnpj ? "true" : undefined}
+            className={inputClasse}
+          />
         </Campo>
         <Campo label="Telefone">
           <input type="text" {...register("telefone")} className={inputClasse} />
