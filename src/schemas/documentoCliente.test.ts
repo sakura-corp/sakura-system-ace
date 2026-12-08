@@ -19,6 +19,9 @@ describe("lerDocumentoCliente (#1296)", () => {
     [CNPJ, { tipo: "cnpj", numero: "66217744000170" }],
     ["66217744000170", { tipo: "cnpj", numero: "66217744000170" }],
     ["66 217 744 / 0001 - 70", { tipo: "cnpj", numero: "66217744000170" }],
+    // Traço comprido (copiado de PDF), vírgula e sublinhado: máscara, como no banco (0060).
+    ["123.456.789–09", { tipo: "cpf", numero: "12345678909" }],
+    ["123,456,789_09", { tipo: "cpf", numero: "12345678909" }],
   ])("%s é válido", (texto, esperado) => {
     expect(lerDocumentoCliente(texto)).toEqual(esperado);
   });
@@ -47,7 +50,7 @@ describe("lerDocumentoCliente (#1296)", () => {
     ["66.217.744/0001-71", "digito", 14],
     ["00.000.000/0000-00", "digito", 14],
     ["123.456.789-0X", "caractere", 10],
-    ["CPF: 123.456.789-09", "caractere", 11],
+    ["CPF 123.456.789-0", "caractere", 10],
     ["12ABC34501DE36", "digito", 14],
     ["12ABC34501DEXY", "caractere", 7],
   ] as const)("%s é inválido (%s)", (texto, motivo, numeros) => {
@@ -139,6 +142,18 @@ describe("cliente antigo com documento errado (#1296)", () => {
     expect(
       criarClienteFormSchema(salvoCnpj).safeParse(valores({ cpf_cnpj: CNPJ, tipo_pessoa: "fisica" })).success,
     ).toBe(false);
+  });
+
+  it("tipo trocado com documento válido avisa sem dizer que a nota para (a NFS-e vai pelo tamanho)", () => {
+    const trocado = { cpf_cnpj: CNPJ, tipo_pessoa: "fisica" as const };
+    const aviso = avisoDocumentoSalvo(valores(trocado), trocado);
+    expect(aviso).toMatch(/é um CNPJ/);
+    expect(aviso).not.toMatch(/não sai/);
+  });
+
+  it("CNPJ com letras já salvo avisa que a NFS-e ainda não sai", () => {
+    const letras = { cpf_cnpj: "12.ABC.345/01DE-35", tipo_pessoa: "juridica" as const };
+    expect(avisoDocumentoSalvo(valores(letras), letras)).toMatch(/com letras.*ainda não sai/);
   });
 
   it("documento certo não avisa nada", () => {

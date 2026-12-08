@@ -661,7 +661,8 @@ function documentoDoTomadorNFSe(
   if (documento.tipo === "invalido") {
     throw new FocusNfeError(
       `O CPF/CNPJ do cliente ${motivoDocumentoInvalido(documento)}. A nota não foi enviada: ` +
-        "corrija o documento no cadastro do cliente (tela Clientes) e emita de novo.",
+        "corrija o documento no cadastro do cliente (tela Clientes, ou peça a quem cuida dos " +
+        "clientes) e emita de novo.",
     );
   }
   // O formato novo, com letras: a Focus aceita (#513), mas o resto do caminho

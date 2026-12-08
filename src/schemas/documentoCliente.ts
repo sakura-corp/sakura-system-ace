@@ -10,8 +10,8 @@ import type { TipoPessoa } from "@/types/cliente";
  * cadastrado como pessoa física com 23 números no campo fez a NFS-e Nacional
  * mandar os 23 no `toma/CPF`, e a Focus recusou com o texto cru do XSD.
  *
- * O campo aceita números e a máscara de sempre (ponto, traço, barra,
- * espaço). Letra só no CNPJ do formato novo da Receita (desde 07/2026: 12
+ * A máscara (ponto, traço, barra, espaço ou qualquer outro símbolo) não
+ * conta. Letra só no CNPJ do formato novo da Receita (desde 07/2026: 12
  * letras ou números e 2 dígitos no fim, com o dígito verificador próprio),
  * que o cadastro já aceita desde a trava da 0060 (`docs/banco.md`, item d).
  * Ele volta como `cnpj_alfanumerico`, porque a nota ainda não sabe mandá-lo
@@ -25,7 +25,9 @@ export type DocumentoCliente =
   | { tipo: "invalido"; motivo: "tamanho" | "digito" | "caractere"; numeros: number };
 
 export function lerDocumentoCliente(texto: string | null | undefined): DocumentoCliente {
-  const limpo = (texto ?? "").replace(/[.\-/\s]/g, "").toUpperCase();
+  // Tira todo símbolo, como a trava 0060 do banco faz (traço comprido de PDF,
+  // vírgula e sublinhado também são máscara); letra fica.
+  const limpo = (texto ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
   if (limpo === "") return { tipo: "vazio" };
 
   if (!/^\d+$/.test(limpo)) {
@@ -74,7 +76,7 @@ export function motivoDocumentoInvalido(
 ): string {
   switch (documento.motivo) {
     case "caractere":
-      return "tem letras ou símbolos fora do lugar (CPF é só número; CNPJ com letras tem 14 caracteres, os 2 últimos números)";
+      return "tem letras fora do lugar (CPF é só número; CNPJ com letras tem 14 caracteres, os 2 últimos números)";
     case "digito":
       return `não confere: o dígito verificador do ${documento.numeros === 11 ? "CPF" : "CNPJ"} não bate (algum número foi digitado errado)`;
     case "tamanho":

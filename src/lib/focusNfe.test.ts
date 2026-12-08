@@ -1143,7 +1143,7 @@ describe("documento do tomador na NFS-e (#1296)", () => {
     ["12 números", "juridica", "662177440001", /tamanho errado: tem 12 números/],
     ["CPF com dígito errado", "fisica", "123.456.789-00", /dígito verificador do CPF não bate/],
     ["CNPJ com dígito errado", "juridica", "66.217.744/0001-71", /dígito verificador do CNPJ não bate/],
-    ["letra no meio", "fisica", "123.456.789-0X", /letras ou símbolos/],
+    ["letra no meio", "fisica", "123.456.789-0X", /letras fora do lugar/],
   ] as const)("%s: não monta a nota e explica em português", (_nome, tipo_pessoa, cpf_cnpj, mensagem) => {
     for (const montar of [nacional, municipal]) {
       let erro: unknown;

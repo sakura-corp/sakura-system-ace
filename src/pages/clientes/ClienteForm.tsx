@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
@@ -31,6 +31,10 @@ export function ClienteForm({
   onCancelar,
 }: ClienteFormProps) {
   const [erro, setErro] = useState<string | null>(null);
+  const resolver = useMemo(
+    () => zodResolver(criarClienteFormSchema(clienteExistente)),
+    [clienteExistente],
+  );
 
   const {
     register,
@@ -44,7 +48,7 @@ export function ClienteForm({
   } = useForm<ClienteFormValues>({
     // Cliente antigo com documento errado não trava o salvar se o documento
     // não for mexido (#1296); o aviso aparece no campo.
-    resolver: zodResolver(criarClienteFormSchema(clienteExistente)),
+    resolver,
     defaultValues: paraValoresFormulario(clienteExistente),
   });
 

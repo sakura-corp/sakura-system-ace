@@ -5,7 +5,7 @@ import type {
   TipoVeiculo,
   VeiculoFormulario,
 } from "@/types/cliente";
-import { erroDocumentoNoCadastro } from "./documentoCliente";
+import { erroDocumentoNoCadastro, lerDocumentoCliente } from "./documentoCliente";
 import { origemParaGravar } from "./origemCliente";
 
 // Mesma ideia do schema de funcionário: formulário trabalha só com strings
@@ -72,16 +72,24 @@ function documentoNaoMudou(
 }
 
 /**
- * O aviso (sem travar) do documento que já veio errado do banco e não foi
- * mexido: `null` quando não há o que avisar.
+ * O aviso (sem travar) do documento que já veio do banco e não foi mexido:
+ * `null` quando não há o que avisar. Diz que a nota não sai só quando a NFS-e
+ * de fato para (`documentoDoTomadorNFSe`, em `src/lib/focusNfe.ts`).
  */
 export function avisoDocumentoSalvo(
   valores: Pick<ClienteFormValues, "cpf_cnpj" | "tipo_pessoa">,
   salvo: Pick<Cliente, "cpf_cnpj" | "tipo_pessoa"> | undefined,
 ): string | null {
   if (!salvo || !documentoNaoMudou(valores, salvo)) return null;
+  const documento = lerDocumentoCliente(valores.cpf_cnpj);
+  if (documento.tipo === "cnpj_alfanumerico") {
+    return "CNPJ do formato novo, com letras: a NFS-e com ele ainda não sai pelo programa.";
+  }
   const erro = erroDocumentoNoCadastro(valores.cpf_cnpj, valores.tipo_pessoa);
-  return erro && `${erro} A nota fiscal deste cliente não sai enquanto não corrigir.`;
+  if (!erro) return null;
+  return documento.tipo === "invalido"
+    ? `${erro} A nota fiscal deste cliente não sai enquanto não corrigir.`
+    : erro;
 }
 
 /** O esquema do cliente novo (nada gravado ainda). */
