@@ -173,6 +173,9 @@ export interface NFSeNacionalCorpo {
   bairro_tomador?: string;
   codigo_municipio_tomador?: number;
   cep_tomador?: string;
+  // indDest (#1299): obrigatório no infDPS desde a NT 009 (vem logo depois do
+  // tomador e antes do serviço). 0 = o destinatário é o próprio tomador.
+  indicador_destinatario: 0 | 1;
   codigo_municipio_prestacao: number;
   codigo_tributacao_nacional_iss: string;
   descricao_servico: string;

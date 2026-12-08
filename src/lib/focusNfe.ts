@@ -816,6 +816,17 @@ export function montarCorpoNFSeNacional(
           cep_tomador: (cliente.cep ?? "").replace(/\D/g, ""),
         }
       : {}),
+    // O indDest é obrigatório desde a NT 009 da NFS-e Nacional (reforma
+    // tributária): saiu do grupo IBSCBS e foi pro infDPS, logo depois do
+    // tomador e antes do serviço (DPS_v1.01.xsd da produção restrita, de
+    // 24/11/2026). Sem ele o Ambiente Nacional recusa a DPS ("Element serv:
+    // This element is not expected. Expected is (indDest)": as 3 emissões do
+    // teste do #1297, #1299). Vai sempre 0, "o destinatário é o próprio
+    // tomador/adquirente identificado na NFS-e": o serviço é feito no carro de
+    // quem paga. Sem tomador também vai 0 (o elemento não é opcional, e quem
+    // recebe o serviço é quem compra; o 1 pede outro destinatário, que o
+    // programa não tem). Na Focus o campo é `indicador_destinatario`.
+    indicador_destinatario: 0,
     // O serviço é feito na loja.
     codigo_municipio_prestacao: municipio,
     codigo_tributacao_nacional_iss: codigoTributacaoNacional(configuracaoFiscal.item_lista_servico || "14.01"),
