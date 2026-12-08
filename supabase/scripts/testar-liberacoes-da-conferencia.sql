@@ -92,8 +92,8 @@ begin
 
   -- A OS "de antes da migration": faturada, sem veículo, sem km, com item de
   -- R$ 0,00. Nasce faturada (insert não passa pela trava), como as antigas.
-  insert into ordens_servico (id, loja_id, cliente_id, status, forma_pagamento, data_fechamento)
-    values (os_velha, loja_a, cliente, 'faturada', 'Dinheiro', now() - interval '30 days');
+  insert into ordens_servico (id, loja_id, cliente_id, status, forma_pagamento, data_abertura, data_fechamento)
+    values (os_velha, loja_a, cliente, 'faturada', 'Dinheiro', now() - interval '31 days', now() - interval '30 days');
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os_velha, 'servico', 'Calibragem (cortesia antiga)', 1, 0);
 end $$;

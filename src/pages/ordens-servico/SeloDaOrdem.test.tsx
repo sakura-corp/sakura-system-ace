@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { renderizar, screen } from "@/testes/tela";
 import { SeloDaOrdem } from "./SeloDaOrdem";
-import type { OrdemServico } from "@/types/os";
+import type { LiberacaoDaOrdem, OrdemServico } from "@/types/os";
 
 // Os casos do orçamento que moravam no teste do `StatusOrdemBadge` (apagado
 // na #1091, sem uso desde o #1038), agora no selo do visual novo, com as
@@ -32,5 +32,65 @@ describe("SeloDaOrdem — orçamento (#379, #1091)", () => {
     renderizar(<SeloDaOrdem ordem={ordem({ status: "recusado", validade: "2020-01-01" })} notas={[]} />);
     expect(corDo("Recusado")).toContain("text-perigo");
     expect(screen.queryByText("Vencido")).not.toBeInTheDocument();
+  });
+});
+
+// O selo de baixo (#1108): "esperando liberação" e "liberada".
+function liberacao(regra: LiberacaoDaOrdem["regra"], motivo: string, quando = "2026-12-02T10:00:00.000Z"): LiberacaoDaOrdem {
+  return {
+    id: `l-${regra}`,
+    ordem_id: "o",
+    regra,
+    motivo,
+    operador_id: "op",
+    operador_nome: "Ana",
+    criado_em: quando,
+  };
+}
+
+describe("SeloDaOrdem — liberação da conferência (#1108)", () => {
+  it("OS aberta com pedido e sem liberação: 'esperando liberação' em amarelo, embaixo do status", () => {
+    renderizar(
+      <SeloDaOrdem
+        ordem={ordem({ status: "em_andamento", liberacao_pedida_em: "2026-12-01T10:00:00.000Z" })}
+        notas={[]}
+      />,
+    );
+    expect(screen.getByText("Em andamento")).toBeInTheDocument();
+    expect(corDo("esperando liberação")).toContain("text-atencao");
+  });
+
+  it("sem pedido e sem liberação: nenhum dos dois selos", () => {
+    renderizar(<SeloDaOrdem ordem={ordem({ status: "em_andamento", liberacao_pedida_em: null })} notas={[]} />);
+    expect(screen.queryByText("esperando liberação")).not.toBeInTheDocument();
+    expect(screen.queryByText("liberada")).not.toBeInTheDocument();
+  });
+
+  it("liberada: o selo cinza, e o motivo e quem liberou no texto (leitor de tela) e na dica (mouse e Tab)", async () => {
+    const { user } = renderizar(
+      <SeloDaOrdem
+        ordem={ordem({ status: "em_andamento" })}
+        notas={[]}
+        liberacoes={[liberacao("km_faltando", "odômetro quebrado"), liberacao("item_zerado", "cortesia")]}
+      />,
+    );
+    expect(corDo("liberada")).toContain("text-texto-2");
+    expect(screen.getByText(/KM de entrada: odômetro quebrado \(por Ana\); Item por R\$ 0,00: cortesia \(por Ana\)/)).toBeInTheDocument();
+    expect(screen.queryByText("esperando liberação")).not.toBeInTheDocument();
+    // Pelo teclado: chegar com o Tab acende a dica com o motivo.
+    await user.tab();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Liberada: KM de entrada: odômetro quebrado (por Ana)");
+  });
+
+  it("pedido mais novo que a liberação volta a 'esperando liberação'", () => {
+    renderizar(
+      <SeloDaOrdem
+        ordem={ordem({ status: "em_andamento", liberacao_pedida_em: "2026-12-03T10:00:00.000Z" })}
+        notas={[]}
+        liberacoes={[liberacao("km_faltando", "cortesia")]}
+      />,
+    );
+    expect(screen.getByText("esperando liberação")).toBeInTheDocument();
+    expect(screen.queryByText("liberada")).not.toBeInTheDocument();
   });
 });

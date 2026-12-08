@@ -1,8 +1,17 @@
-import { ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
-import type { IdRegra, Ocorrencia, ResultadoConferencia } from "@/schemas/conferencia";
+import { Check, ChevronRight, CircleAlert, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { mensagemDeErro } from "@/lib/errors";
+import {
+  ehBloqueioDoBanco,
+  type IdBloqueio,
+  type IdRegra,
+  type Ocorrencia,
+  type ResultadoConferencia,
+} from "@/schemas/conferencia";
+import type { LiberacaoDaOrdem } from "@/types/os";
 import { AvisoDeErro } from "./Aviso";
 import { Botao } from "./Botao";
+import { LiberarMesmoAssim } from "./LiberarMesmoAssim";
 import { Modal } from "./Modal";
 
 /**
@@ -16,7 +25,9 @@ import { Modal } from "./Modal";
  * senão a linha inteira é um botão que leva ao campo (`onIrAte`).
  *
  * Nada aqui grava nem apaga: "Voltar" (e o Esc) só fecha a janela, e quem
- * grava é o "Salvar e continuar" de quem chamou.
+ * grava é o "Salvar e continuar" de quem chamou. A exceção é o que vem de
+ * `liberacao` (#1108): o "Liberar mesmo assim" e o "Pedir liberação" gravam
+ * pelas funções que quem chamou manda.
  */
 
 /** A linha forte de cada regra: o que é, curto. O porquê é a frase da regra. */
@@ -33,14 +44,34 @@ const O_QUE_E: Record<IdRegra, string> = {
   estoque_negativo: "Estoque fica negativo",
 };
 
-/** "2 precisam, 1 vale conferir"; sem nada, "Tudo certo ✓". */
-function resumoDaConferencia(resultado: ResultadoConferencia): string {
-  const precisa = resultado.precisa.length;
+/** "2 precisam, 1 vale conferir, 1 liberado"; sem nada, "Tudo certo ✓". */
+function resumoDaConferencia(precisa: number, resultado: ResultadoConferencia, liberadas: number): string {
   const vale = resultado.valeConferir.length + resultado.maisValeConferir;
   const partes: string[] = [];
   if (precisa > 0) partes.push(`${precisa} ${precisa === 1 ? "precisa" : "precisam"}`);
   if (vale > 0) partes.push(`${vale} ${vale === 1 ? "vale" : "valem"} conferir`);
+  if (liberadas > 0) partes.push(`${liberadas} ${liberadas === 1 ? "liberado" : "liberados"}`);
   return partes.length > 0 ? partes.join(", ") : "Tudo certo ✓";
+}
+
+/**
+ * O "liberar mesmo assim" da lista (#1108). Sem isto, a lista é a de antes:
+ * quem trava (ou não) é o `travarComPrecisa`.
+ *
+ * Com isto, só trava o que o banco também trava (`BLOQUEIOS_DO_BANCO`) e
+ * ainda não foi liberado nesta OS; o resto de "Precisa" avisa e deixa seguir
+ * (item 33 de `docs/licoes.md`: validação sem saída é tranca). O que já foi
+ * liberado sai de "Precisa" e vai pra "Liberado", com o motivo.
+ */
+export interface LiberacaoDaConferencia {
+  /** O que já foi liberado nesta OS. */
+  liberadas: readonly LiberacaoDaOrdem[];
+  /** Quem está logado tem `liberar_conferencia`: vê o link; senão, o "Pedir liberação". */
+  podeLiberar: boolean;
+  /** Grava a liberação (com o motivo) e recarrega o que já foi liberado. Lança com a frase do erro. */
+  aoLiberar: (regras: IdBloqueio[], motivo: string) => Promise<void>;
+  /** Marca a OS como "esperando liberação". Lança com a frase do erro. */
+  aoPedir: () => Promise<void>;
 }
 
 function chaveDa(oc: Ocorrencia): string {
@@ -52,10 +83,12 @@ interface ConferenciaProps {
   titulo?: string;
   /**
    * "Precisa" desliga o "Salvar e continuar" até resolver. Desligada, a lista
-   * mostra o "Precisa" do mesmo jeito, mas deixa seguir (enquanto não existe
-   * o "liberar mesmo assim", #1108: validação sem saída é tranca, item 33).
+   * mostra o "Precisa" do mesmo jeito, mas deixa seguir (é o caso do banco que
+   * ainda não tem a trava da #1108: validação sem saída é tranca, item 33).
+   * Ignorada quando vem `liberacao`: aí só trava o bloqueio do banco.
    */
   travarComPrecisa?: boolean;
+  liberacao?: LiberacaoDaConferencia;
   /** Gravando e encerrando: o botão fica ocupado e a janela não fecha. */
   continuando?: boolean;
   erro?: string | null;
@@ -70,6 +103,7 @@ export function Conferencia({
   resultado,
   titulo = "Conferir antes de encerrar",
   travarComPrecisa = true,
+  liberacao,
   continuando = false,
   erro = null,
   consertoNaLinha,
@@ -78,17 +112,49 @@ export function Conferencia({
   onContinuar,
 }: ConferenciaProps) {
   const listaRef = useRef<HTMLDivElement>(null);
-  const resumo = resumoDaConferencia(resultado);
-  const temPrecisa = resultado.precisa.length > 0;
-  const tudoCerto = !temPrecisa && resultado.valeConferir.length === 0 && resultado.maisValeConferir === 0;
-  const travado = travarComPrecisa && temPrecisa;
+  const [pedido, setPedido] = useState<"nao" | "enviando" | "feito">("nao");
+  const [erroDoPedido, setErroDoPedido] = useState<string | null>(null);
+
+  // O que já foi liberado sai de "Precisa" (a regra é da OS inteira: liberar
+  // "item por R$ 0,00" vale pra todos os itens zerados dela).
+  const liberadaPorRegra = new Map(liberacao?.liberadas.map((l) => [l.regra as string, l]));
+  const estaLiberada = (oc: Ocorrencia) => ehBloqueioDoBanco(oc.regra) && liberadaPorRegra.has(oc.regra);
+  const precisaAberta = liberacao ? resultado.precisa.filter((oc) => !estaLiberada(oc)) : resultado.precisa;
+  const regrasLiberadas = [
+    ...new Set(resultado.precisa.filter(estaLiberada).map((oc) => oc.regra as IdBloqueio)),
+  ];
+  const bloqueiosAbertos = [
+    ...new Set(precisaAberta.filter((oc) => ehBloqueioDoBanco(oc.regra)).map((oc) => oc.regra as IdBloqueio)),
+  ];
+
+  const resumo = resumoDaConferencia(precisaAberta.length, resultado, regrasLiberadas.length);
+  const temPrecisa = precisaAberta.length > 0;
+  const tudoCerto =
+    !temPrecisa &&
+    regrasLiberadas.length === 0 &&
+    resultado.valeConferir.length === 0 &&
+    resultado.maisValeConferir === 0;
+  const travado = liberacao ? bloqueiosAbertos.length > 0 : travarComPrecisa && temPrecisa;
+
+  async function pedirLiberacao() {
+    if (!liberacao) return;
+    setErroDoPedido(null);
+    setPedido("enviando");
+    try {
+      await liberacao.aoPedir();
+      setPedido("feito");
+    } catch (err) {
+      setErroDoPedido(mensagemDeErro(err));
+      setPedido("nao");
+    }
+  }
 
   // O foco: no primeiro item de "Precisa" (ou do "Vale conferir"; sem nada, no
   // "Salvar e continuar"). Ao abrir, e de novo quando um conserto na linha tira
   // o item em que se estava (o foco iria parar no fundo da página). O
   // `setTimeout` é porque o Modal, que roda o efeito dele DEPOIS deste (é o
   // pai), põe o foco no ✕ ao abrir.
-  const chaves = [...resultado.precisa, ...resultado.valeConferir].map(chaveDa).join("|");
+  const chaves = [...precisaAberta, ...resultado.valeConferir].map(chaveDa).join("|");
   useEffect(() => {
     const timer = setTimeout(() => {
       const raiz = listaRef.current?.closest('[role="dialog"]');
@@ -115,7 +181,13 @@ export function Conferencia({
       onFechar={() => {
         if (!continuando) onVoltar();
       }}
-      notaDoRodape={travado ? 'Resolva o que está em "Precisa" pra continuar.' : undefined}
+      notaDoRodape={
+        travado
+          ? liberacao
+            ? 'Resolva ou libere o que está em "Precisa" pra continuar.'
+            : 'Resolva o que está em "Precisa" pra continuar.'
+          : undefined
+      }
       rodape={
         <>
           <Botao variante="secundario" onClick={onVoltar} disabled={continuando}>
@@ -148,16 +220,65 @@ export function Conferencia({
         ) : (
           <>
             {temPrecisa && (
-              <Grupo titulo={`Precisa (${resultado.precisa.length})`} tom="perigo">
-                {!travarComPrecisa && (
+              <Grupo titulo={`Precisa (${precisaAberta.length})`} tom="perigo">
+                {!travado && (
                   <p className="text-rotulo text-texto-2">
-                    Por enquanto dá pra seguir mesmo assim, mas confira antes.
+                    {liberacao
+                      ? "Dá pra seguir mesmo assim, mas confira antes."
+                      : "Por enquanto dá pra seguir mesmo assim, mas confira antes."}
                   </p>
                 )}
                 <ul className="space-y-2">
-                  {resultado.precisa.map((oc) => (
+                  {precisaAberta.map((oc) => (
                     <ItemDaLista key={chaveDa(oc)} oc={oc} conserto={consertoNaLinha?.(oc)} onIrAte={onIrAte} />
                   ))}
+                </ul>
+                {liberacao && bloqueiosAbertos.length > 0 && (
+                  <div className="space-y-2">
+                    {liberacao.podeLiberar ? (
+                      <LiberarMesmoAssim
+                        itens={[...new Set(bloqueiosAbertos.map((regra) => O_QUE_E[regra]))]}
+                        aoLiberar={(motivo) => liberacao.aoLiberar(bloqueiosAbertos, motivo)}
+                      />
+                    ) : pedido === "feito" ? (
+                      <p role="status" className="text-rotulo text-texto-2">
+                        Pedido enviado. Quem tem a permissão libera desta OS, de outro computador.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-rotulo text-texto-2">
+                          Você não tem a permissão de liberar. Peça a quem tem.
+                        </p>
+                        <Botao
+                          variante="secundario"
+                          tamanho="pequeno"
+                          onClick={() => void pedirLiberacao()}
+                          ocupado={pedido === "enviando"}
+                        >
+                          Pedir liberação
+                        </Botao>
+                        {erroDoPedido && <AvisoDeErro className="text-rotulo">{erroDoPedido}</AvisoDeErro>}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Grupo>
+            )}
+            {regrasLiberadas.length > 0 && (
+              <Grupo titulo={`Liberado (${regrasLiberadas.length})`} tom="ok">
+                <ul className="space-y-2">
+                  {regrasLiberadas.map((regra) => {
+                    const lib = liberadaPorRegra.get(regra);
+                    return (
+                      <li key={regra} className="rounded-xl border border-linha px-3 py-2">
+                        <span className="block text-corpo font-semibold text-texto">{O_QUE_E[regra]}</span>
+                        <span className="block break-words text-rotulo text-texto-2">
+                          Liberado: {lib?.motivo}
+                          {lib?.operador_nome ? `, por ${lib.operador_nome}` : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </Grupo>
             )}
@@ -189,18 +310,19 @@ function Grupo({
   children,
 }: {
   titulo: string;
-  tom: "perigo" | "atencao";
+  tom: "perigo" | "atencao" | "ok";
   children: ReactNode;
 }) {
   const id = useId();
   // Ícone e palavra junto da cor (regra 4 do visual novo, #990): a forma também
-  // separa os dois, como no `Aviso` (triângulo é perigo, círculo é atenção).
-  const Icone = tom === "perigo" ? TriangleAlert : CircleAlert;
+  // separa os três, como no `Aviso` (triângulo é perigo, círculo é atenção, visto é certo).
+  const Icone = tom === "perigo" ? TriangleAlert : tom === "ok" ? Check : CircleAlert;
+  const cor = tom === "perigo" ? "text-perigo" : tom === "ok" ? "text-ok" : "text-atencao";
   return (
     <section aria-labelledby={id} className="space-y-2">
       <h3
         id={id}
-        className={`flex items-center gap-1.5 text-corpo font-semibold ${tom === "perigo" ? "text-perigo" : "text-atencao"}`}
+        className={`flex items-center gap-1.5 text-corpo font-semibold ${cor}`}
       >
         <Icone aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
         {titulo}

@@ -110,6 +110,13 @@ export const CENAS = [
   { arquivo: "07b-ordens-escolher-datas", modulo: "Ordens de Serviço", titulo: "Lista de OS: escolher o período",
     rota: "/ordens-servico", semRolarAPartirDe: 1024, passos: [{ clicar: "Escolher datas" }],
     descricao: "Os chips do período: um só escolhido por vez, marcado também pelo visto (✓) e pela palavra em negrito, não só pela cor. \"Escolher datas\" abre os dois campos de data ao lado, sem janela." },
+  // O pedido de liberação (#1108): a OS 148 em andamento, com o pedido feito (a coluna da 0096).
+  // O selo "liberada" (com o motivo ao passar o mouse) precisa de linhas na tabela `liberacoes`,
+  // que o banco de mentira (src/demo) ainda não tem; fica sem cena até ela existir.
+  { arquivo: "07d-ordens-esperando-liberacao", modulo: "Ordens de Serviço", titulo: "Lista de OS: esperando liberação",
+    rota: "/ordens-servico", semRolarAPartirDe: 1024,
+    alterarLinhas: { ordens_servico: { os148: { liberacao_pedida_em: "2026-12-01T10:00:00.000Z" } } },
+    descricao: "Quando quem está no balcão não tem a permissão de liberar uma conferência (km, veículo ou item de R$ 0,00) e clica 'Pedir liberação', a OS ganha, embaixo do status, o selo amarelo 'esperando liberação'. Quem tem a permissão abre a OS de outro computador e libera; aí o selo vira 'liberada', com o motivo e quem liberou ao passar o mouse (ou chegar com o Tab)." },
   { arquivo: "07c-ordens-loja-nova", modulo: "Ordens de Serviço", titulo: "Lista de OS de uma loja que ainda não atendeu ninguém",
     rota: "/ordens-servico", semRolarAPartirDe: 1024,
     // Só as OS saem (orçamento e recusado ficam, como numa loja que só orçou).
@@ -157,7 +164,10 @@ export const CENAS = [
   { arquivo: "08d-os-conferir", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: o que falta conferir",
     rota: "/ordens-servico",
     // A OS 148 sem a quilometragem ("Precisa") e com o pneu abaixo do custo ("Vale conferir").
-    alterarLinhas: { ordens_servico: { os148: { km_entrada: null, itens: [
+    // `liberacao_pedida_em: null` é a coluna da migration 0096 (#1108): com ela a tela sabe que
+    // o banco tem a trava, então o "Salvar e continuar" fica desligado e o "Liberar mesmo assim"
+    // aparece. (Sem a coluna, a tela trata o banco como antigo e não tranca ninguém.)
+    alterarLinhas: { ordens_servico: { os148: { km_entrada: null, liberacao_pedida_em: null, itens: [
       { id: "cena-08d-pneu", ordem_servico_id: "os148", tipo: "peca", peca_id: "p1", servico_id: null,
         descricao: "Pneu 175/70 R14", quantidade: 2, preco_unitario: 199.9, desconto: 0,
         tecnico_id: "f1", tecnico: { nome: "Anderson Lima" } },
@@ -167,7 +177,18 @@ export const CENAS = [
       { clicar: "Abrir a OS" },
       { clicar: "Encerrar e receber" },
     ],
-    descricao: "Antes de encerrar, tudo o que falta de uma vez, em dois grupos com a contagem: 'Precisa' (o que precisa ser resolvido, como a quilometragem, que vale na garantia) e 'Vale conferir' (no máximo 3; o resto vira '+N'). A km dá pra digitar ali mesmo; nos outros, clicar na linha leva ao campo, com o cursor nele. Um botão laranja só, 'Salvar e continuar'; 'Voltar' (ou Esc) volta pra OS sem mexer em nada." },
+    descricao: "Antes de encerrar, tudo o que falta de uma vez, em dois grupos com a contagem: 'Precisa' (o que precisa ser resolvido, como a quilometragem, que vale na garantia) e 'Vale conferir' (no máximo 3; o resto vira '+N'). A km dá pra digitar ali mesmo; nos outros, clicar na linha leva ao campo, com o cursor nele. Um botão laranja só, 'Salvar e continuar', que fica desligado enquanto faltar km, veículo ou item de R$ 0,00 (o banco também confere). Pra quem tem a permissão, o link discreto 'Liberar mesmo assim' abre a janela do motivo (3 prontos pra clicar, ou escrever); quem não tem vê o 'Pedir liberação'. 'Voltar' (ou Esc) volta pra OS sem mexer em nada." },
+  { arquivo: "08d2-os-conferir-liberar", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: liberar mesmo assim",
+    rota: "/ordens-servico",
+    // A mesma OS 148 sem km, com a coluna da 0096 pra a trava valer.
+    alterarLinhas: { ordens_servico: { os148: { km_entrada: null, liberacao_pedida_em: null } } },
+    passos: [
+      { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },
+      { clicar: "Abrir a OS" },
+      { clicar: "Encerrar e receber" },
+      { clicar: "Liberar mesmo assim" },
+    ],
+    descricao: "A janela do 'Liberar mesmo assim', por cima da conferência: o que está sendo liberado, os três motivos prontos ('odômetro quebrado', 'carro guinchado', 'cortesia') pra clicar, e o campo do motivo, que é obrigatório e fica gravado na OS com o nome de quem liberou. Depois de liberar, o item sai de 'Precisa' e aparece em 'Liberado' com o motivo, e o 'Salvar e continuar' liga." },
   { arquivo: "08e-os-conferir-tudo-certo", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: tudo certo",
     rota: "/ordens-servico",
     passos: [

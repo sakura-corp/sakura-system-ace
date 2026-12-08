@@ -65,23 +65,33 @@ import { Modal } from "@/components/Modal";
 import { motivoParaNaoTrocar, resumoDaTroca } from "@/schemas/trocaFaturada";
 import type { SituacaoDaCorrecao } from "@/lib/ordensServico";
 import type { NotaFiscalArquivo } from "@/types/notaFiscal";
-import type { TrocaDeOsFaturada } from "@/types/os";
+import type { LiberacaoDaOrdem, TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
 import { TrocarItensFaturadaModal, type ConfirmacaoDaCorrecao } from "./TrocarItensFaturadaModal";
-import { Conferencia } from "@/components/Conferencia";
-import { conferir, lerKm, type Ocorrencia } from "@/schemas/conferencia";
+import { Conferencia, type LiberacaoDaConferencia } from "@/components/Conferencia";
+import { conferir, lerKm, type IdBloqueio, type Ocorrencia } from "@/schemas/conferencia";
+import type { ResultadoDaLiberacao } from "@/lib/ordensServico";
+import { bloqueiosDaRecusa } from "@/lib/errors";
+import { podeLiberarConferencia } from "@/types/operador";
 import { osParaConferir } from "./conferenciaDaOrdem";
 import { irAteOCampo } from "./irAteOCampo";
 
 /**
- * "Precisa" desliga o "Salvar e continuar" da lista de conferências (#1107)?
+ * O que a página manda pra lista de conferências travar o que o banco trava e
+ * oferecer a saída (#1108: "Liberar mesmo assim" e "Pedir liberação").
  *
- * Ainda não: a saída ("liberar mesmo assim", com motivo, e o "pedir
- * liberação") é a #1108. Sem ela, uma OS sem km por odômetro quebrado não
- * fecharia nunca, e validação sem saída é tranca (item 33 de
- * `docs/licoes.md`). A #1108 liga isto junto com o liberar.
+ * Sem esta prop (Orçamentos, ou uma tela que não carrega as liberações), a
+ * lista segue como na #1107: "Precisa" avisa e deixa seguir. Validação sem
+ * saída é tranca (item 33 de `docs/licoes.md`).
  */
-const PRECISA_TRAVA_O_ENCERRAR = false;
+export interface LiberacaoDaConferenciaDaOrdem {
+  /** As conferências já liberadas nesta OS. */
+  liberadas: readonly LiberacaoDaOrdem[];
+  aoLiberar: (ordem: OrdemServico, regras: IdBloqueio[], motivo: string) => Promise<ResultadoDaLiberacao>;
+  aoPedir: (ordem: OrdemServico) => Promise<ResultadoDaLiberacao>;
+  /** Busca as liberações de novo (o encerrar foi recusado: outro computador mudou algo). */
+  recarregar: () => Promise<void>;
+}
 
 /** As duas janelas do orçamento aberto (#1091): aprovar e recusar. */
 export type JanelaDoOrcamento = "aprovar" | "recusar";
@@ -120,6 +130,8 @@ interface OrdemServicoFormProps {
    * (#1107), logo antes do encerrar. Sem ela, a km vai pelo `onSalvarEdicao`.
    */
   onSalvarKm?: (ordem: OrdemServico, km: number) => Promise<void>;
+  /** Liga a trava da lista de conferências e o "liberar mesmo assim" (#1108). Sem ela, a lista só avisa. */
+  liberacaoDaConferencia?: LiberacaoDaConferenciaDaOrdem;
   /**
    * Cadastro rápido feito de dentro da OS. As duas devolvem o id do registro
    * criado pra que o formulário já deixe ele escolhido — sair da OS pra
@@ -289,6 +301,7 @@ export function OrdemServicoForm({
   onReceber,
   avisoCarroPronto,
   onSalvarKm,
+  liberacaoDaConferencia,
 }: OrdemServicoFormProps) {
   const [janelaTroca, setJanelaTroca] = useState(false);
   const [cancelandoNota, setCancelandoNota] = useState(false);
@@ -300,6 +313,9 @@ export function OrdemServicoForm({
   const [conferindo, setConferindo] = useState(false);
   const [kmDaConferencia, setKmDaConferencia] = useState<string | null>(null);
   const [erroDaConferencia, setErroDaConferencia] = useState<string | null>(null);
+  // O banco respondeu "ainda sem a trava" (migration 0096 não aplicada) ao
+  // liberar ou pedir: daqui pra frente a lista não tranca ninguém.
+  const [bancoSemTrava, setBancoSemTrava] = useState(false);
   const cartaoRef = useRef<HTMLDivElement>(null);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
   // quando o orçamento ainda pode ser aprovado (ou recusado).
@@ -523,6 +539,29 @@ export function OrdemServicoForm({
     }
   }
 
+  // A trava da lista (#1108). Só liga quando a página mandou as liberações E o
+  // banco desta empresa tem a 0096. Como a tela sabe: `ordens_servico.*` traz a
+  // coluna `liberacao_pedida_em` (nula quando ninguém pediu) só depois da
+  // migration, então a ordem carregada SEM a chave é de um banco sem a trava, e
+  // a lista fica como antes (avisa e deixa seguir). A versão nova do programa
+  // sai antes da migration, e nesse intervalo ninguém pode ficar trancado. O
+  // `bancoSemTrava` é a segunda via: liberar ou pedir voltaram "banco_sem_trava".
+  const liberacaoDaLista: LiberacaoDaConferencia | undefined =
+    liberacaoDaConferencia && ordemExistente && "liberacao_pedida_em" in ordemExistente && !bancoSemTrava
+      ? {
+          liberadas: liberacaoDaConferencia.liberadas,
+          podeLiberar: podeLiberarConferencia(operador),
+          aoLiberar: async (regras, motivo) => {
+            const resultado = await liberacaoDaConferencia.aoLiberar(ordemExistente, regras, motivo);
+            if (resultado === "banco_sem_trava") setBancoSemTrava(true);
+          },
+          aoPedir: async () => {
+            const resultado = await liberacaoDaConferencia.aoPedir(ordemExistente);
+            if (resultado === "banco_sem_trava") setBancoSemTrava(true);
+          },
+        }
+      : undefined;
+
   function abrirConferencia() {
     setErro(null);
     setErroDaConferencia(null);
@@ -570,6 +609,14 @@ export function OrdemServicoForm({
     } catch (err) {
       console.error("Erro ao encerrar ordem de serviço:", err);
       setErroDaConferencia(mensagemDeErro(err));
+      // O banco recusou por uma conferência sem liberação (#1108): outro
+      // computador mudou algo (tirou a liberação, ou a OS ganhou o problema).
+      // Recarrega as liberações pra lista mostrar o que vale agora.
+      if (bloqueiosDaRecusa(err) && liberacaoDaConferencia) {
+        void liberacaoDaConferencia.recarregar().catch((falha) => {
+          console.error("Erro ao recarregar as liberações:", falha);
+        });
+      }
     } finally {
       setEncerrando(false);
     }
@@ -1226,7 +1273,8 @@ export function OrdemServicoForm({
           }),
           "encerrar",
         )}
-        travarComPrecisa={PRECISA_TRAVA_O_ENCERRAR}
+        travarComPrecisa={false}
+        liberacao={liberacaoDaLista}
         continuando={encerrando}
         erro={erroDaConferencia}
         consertoNaLinha={(oc) =>

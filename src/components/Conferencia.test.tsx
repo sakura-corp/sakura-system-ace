@@ -17,7 +17,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import type { Ocorrencia, ResultadoConferencia } from "@/schemas/conferencia";
-import { Conferencia } from "./Conferencia";
+import type { LiberacaoDaOrdem } from "@/types/os";
+import { Conferencia, type LiberacaoDaConferencia } from "./Conferencia";
 
 const kmFaltando: Ocorrencia = {
   regra: "km_faltando",
@@ -174,5 +175,129 @@ describe("Conferencia (#1107)", () => {
   it("o erro de continuar aparece dentro da janela", () => {
     montar(resultado(), { erro: "Sem conexão com o banco." });
     expect(within(janela()).getByRole("alert")).toHaveTextContent("Sem conexão com o banco.");
+  });
+});
+
+// O "liberar mesmo assim" (#1108).
+const fiscal: Ocorrencia = {
+  regra: "dado_fiscal_nota",
+  nivel: "bloqueia",
+  frase: "Falta o NCM de um item pra nota fiscal.",
+  campo: "itens.ncm",
+  conserto: false,
+};
+function liberada(regra: LiberacaoDaOrdem["regra"], motivo: string, por: string | null = "Ana"): LiberacaoDaOrdem {
+  return {
+    id: `l-${regra}`,
+    ordem_id: "os-1",
+    regra,
+    motivo,
+    operador_id: "op-1",
+    operador_nome: por,
+    criado_em: "2026-12-01T10:00:00.000Z",
+  };
+}
+function liberacao(parcial: Partial<LiberacaoDaConferencia> = {}): LiberacaoDaConferencia {
+  return {
+    liberadas: [],
+    podeLiberar: true,
+    aoLiberar: vi.fn().mockResolvedValue(undefined),
+    aoPedir: vi.fn().mockResolvedValue(undefined),
+    ...parcial,
+  };
+}
+
+describe("Conferencia — a trava e o liberar (#1108)", () => {
+  it("bloqueio do banco sem liberação desliga o 'Salvar e continuar', mesmo com travarComPrecisa desligada", () => {
+    montar(resultado({ precisa: [kmFaltando] }), { travarComPrecisa: false, liberacao: liberacao() });
+    expect(screen.getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+    expect(within(janela()).getByText(/Resolva ou libere o que está em "Precisa"/)).toBeInTheDocument();
+  });
+
+  it("quem pode liberar vê o link; o 'Pedir liberação' não aparece", () => {
+    montar(resultado({ precisa: [kmFaltando] }), { liberacao: liberacao({ podeLiberar: true }) });
+    expect(screen.getByRole("button", { name: "Liberar mesmo assim" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pedir liberação" })).toBeNull();
+  });
+
+  it("quem não pode vê o 'Pedir liberação'; o link de liberar não aparece", () => {
+    montar(resultado({ precisa: [kmFaltando] }), { liberacao: liberacao({ podeLiberar: false }) });
+    expect(screen.getByRole("button", { name: "Pedir liberação" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Liberar mesmo assim" })).toBeNull();
+  });
+
+  it("pedir: chama o pedido uma vez e troca o botão pela mensagem", async () => {
+    const aoPedir = vi.fn().mockResolvedValue(undefined);
+    const { user } = montar(resultado({ precisa: [kmFaltando] }), {
+      liberacao: liberacao({ podeLiberar: false, aoPedir }),
+    });
+    await user.click(screen.getByRole("button", { name: "Pedir liberação" }));
+    expect(aoPedir).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText("Pedido enviado. Quem tem a permissão libera desta OS, de outro computador."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pedir liberação" })).toBeNull();
+    // Pedir não destrava: quem libera é outra pessoa.
+    expect(screen.getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+  });
+
+  it("pedir que falha mostra a frase e deixa tentar de novo", async () => {
+    const { user } = montar(resultado({ precisa: [kmFaltando] }), {
+      liberacao: liberacao({ podeLiberar: false, aoPedir: vi.fn().mockRejectedValue(new Error("Sem conexão.")) }),
+    });
+    await user.click(screen.getByRole("button", { name: "Pedir liberação" }));
+    expect(await screen.findByText("Sem conexão.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pedir liberação" })).toBeEnabled();
+  });
+
+  it("liberar manda só as regras do banco que faltam, com o motivo", async () => {
+    const aoLiberar = vi.fn().mockResolvedValue(undefined);
+    const { user } = montar(resultado({ precisa: [kmFaltando, zerado, fiscal] }), {
+      liberacao: liberacao({ aoLiberar }),
+    });
+    await user.click(screen.getByRole("button", { name: "Liberar mesmo assim" }));
+    const janelaDeLiberar = await screen.findByRole("dialog", { name: "Liberar mesmo assim?" });
+    await user.click(within(janelaDeLiberar).getByRole("button", { name: "odômetro quebrado" }));
+    await user.click(within(janelaDeLiberar).getByRole("button", { name: "Liberar" }));
+    await waitFor(() =>
+      expect(aoLiberar).toHaveBeenCalledWith(["km_faltando", "item_zerado"], "odômetro quebrado"),
+    );
+  });
+
+  it("o já liberado vira 'Liberado: motivo, por quem' e não trava: o botão liga", async () => {
+    const { user, onContinuar } = montar(resultado({ precisa: [kmFaltando] }), {
+      liberacao: liberacao({ liberadas: [liberada("km_faltando", "odômetro quebrado")] }),
+    });
+    expect(screen.queryByRole("region", { name: /Precisa/ })).toBeNull();
+    const grupo = screen.getByRole("region", { name: "Liberado (1)" });
+    expect(grupo).toHaveTextContent("KM de entrada");
+    expect(grupo).toHaveTextContent("Liberado: odômetro quebrado, por Ana");
+    expect(screen.queryByRole("button", { name: "Liberar mesmo assim" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));
+    expect(onContinuar).toHaveBeenCalledTimes(1);
+  });
+
+  it("liberar uma regra e faltar outra: a que falta ainda trava", () => {
+    montar(resultado({ precisa: [kmFaltando, zerado] }), {
+      liberacao: liberacao({ liberadas: [liberada("km_faltando", "cortesia")] }),
+    });
+    expect(screen.getByRole("region", { name: "Precisa (1)" })).toHaveTextContent("Item por R$ 0,00");
+    expect(screen.getByRole("region", { name: "Liberado (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+  });
+
+  it("'Precisa' que não é bloqueio do banco avisa e deixa seguir (item 33: aviso nunca tranca)", async () => {
+    const { user, onContinuar } = montar(resultado({ precisa: [fiscal] }), { liberacao: liberacao() });
+    expect(screen.getByText(/Dá pra seguir mesmo assim/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Liberar mesmo assim" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));
+    expect(onContinuar).toHaveBeenCalledTimes(1);
+  });
+
+  it("sem a prop de liberação (banco sem a trava): como antes, deixa seguir e não oferece liberar", async () => {
+    const { user, onContinuar } = montar(resultado({ precisa: [kmFaltando] }), { travarComPrecisa: false });
+    expect(screen.queryByRole("button", { name: /Liberar mesmo assim|Pedir liberação/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Salvar e continuar" }));
+    expect(onContinuar).toHaveBeenCalledTimes(1);
   });
 });

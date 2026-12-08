@@ -50,7 +50,10 @@ import {
   buscarSituacaoDaCorrecao,
   corrigirOrdemFaturada,
   OrdemMudouError,
+  liberarConferencia,
+  listarLiberacoes,
   listarOrdens,
+  pedirLiberacao,
   listarTrocasDaOrdem,
   registrarVendaBalcao,
   VendaSemFaturamentoError,
@@ -59,7 +62,9 @@ import type {
   DadosVendaBalcao,
   PagamentoDaVenda,
   PagamentoOrdem,
+  ResultadoDaLiberacao,
 } from "@/lib/ordensServico";
+import type { IdBloqueio } from "@/schemas/conferencia";
 import { listarArquivosDasOrdens } from "@/lib/notasFiscais";
 import { listarPecasJanela } from "@/lib/pecas";
 import { listarServicos } from "@/lib/servicos";
@@ -70,6 +75,7 @@ import type { FuncionarioPublico } from "@/types/funcionario";
 import type {
   ItemOS,
   NovaOrdemServico,
+  LiberacaoDaOrdem,
   NovoItemOS,
   OrdemServico,
   PatchItemOS,
@@ -198,6 +204,11 @@ export function OrdensServicoPage() {
   const [notasPorOrdem, setNotasPorOrdem] = useState<Map<string, NotaFiscalArquivo[]>>(
     () => new Map(),
   );
+  // As conferências liberadas de cada OS da lista (#1108): o selo "liberada" e
+  // a janela de conferência da OS aberta leem daqui. Vazio num banco sem a 0096.
+  const [liberacoesPorOrdem, setLiberacoesPorOrdem] = useState<Map<string, LiberacaoDaOrdem[]>>(
+    () => new Map(),
+  );
   // Saldo de estoque: só é buscado quando o formulário da OS abre, e não
   // junto com a lista. É a mesma ideia já usada na aba Comissões — quem veio
   // só olhar a lista de OS não paga por uma consulta que ela não usa. `null`
@@ -278,7 +289,11 @@ export function OrdensServicoPage() {
     return (
       <div className="flex items-center gap-4">
         <div className="w-36">
-          <SeloDaOrdem ordem={ordem} notas={notasPorOrdem.get(ordem.id) ?? []} />
+          <SeloDaOrdem
+            ordem={ordem}
+            notas={notasPorOrdem.get(ordem.id) ?? []}
+            liberacoes={liberacoesPorOrdem.get(ordem.id)}
+          />
         </div>
         {/* Na opção 1, em 1600 a coluna cresce pra "peças · serv." caber numa
             linha só; na 2, cada um vai numa linha, pra coluna continuar
@@ -457,11 +472,14 @@ export function OrdensServicoPage() {
       // custo, a coluna Lucro mostra "custo não informado"; sem notas, a OS só
       // aparece como "Faturada", que é o comportamento de antes.
       const ids = ordensCarregadas.map((o) => o.id);
-      const [custo, notas, link] = await Promise.allSettled([
+      const [custo, notas, link, liberacoes] = await Promise.allSettled([
         buscarCustoDasOrdens(ids),
         listarArquivosDasOrdens(ids),
         // async: um erro ao CHAMAR (e não só ao esperar) também cai no allSettled.
         (async () => buscarLinkAvaliacao(lojaId))(),
+        // Uma consulta só pras liberações (#1108). Falhar não derruba a lista:
+        // sem ela, a OS só não mostra o selo "liberada".
+        (async () => listarLiberacoes(ids))(),
       ]);
       if (!aindaEhAtual()) return descartada(ordensCarregadas);
 
@@ -491,6 +509,13 @@ export function OrdensServicoPage() {
         setNotasPorOrdem(agruparNotasPorOrdem(notas.value));
       } else {
         console.error("Erro ao carregar as notas fiscais das ordens:", notas.reason);
+      }
+
+      if (liberacoes.status === "fulfilled") {
+        setLiberacoesPorOrdem(liberacoes.value);
+      } else {
+        console.error("Erro ao carregar as liberações das conferências:", liberacoes.reason);
+        setLiberacoesPorOrdem(new Map());
       }
 
       setCargaFalhou(false);
@@ -829,6 +854,31 @@ export function OrdensServicoPage() {
     await atualizarOrdem(ordem.id, { km_entrada: km }, operador.id);
   }
 
+  // As liberações das conferências (#1108). Quem chama é a lista de conferências
+  // da OS aberta (via `liberacaoDaConferencia` do formulário).
+  async function recarregarLiberacoes() {
+    const mapa = await listarLiberacoes(ordens.map((o) => o.id));
+    setLiberacoesPorOrdem(mapa);
+  }
+
+  async function handleLiberarConferencia(
+    ordem: OrdemServico,
+    regras: IdBloqueio[],
+    motivo: string,
+  ): Promise<ResultadoDaLiberacao> {
+    const resultado = await liberarConferencia(ordem.id, regras, motivo);
+    if (resultado === "gravada") await recarregarLiberacoes();
+    return resultado;
+  }
+
+  async function handlePedirLiberacao(ordem: OrdemServico): Promise<ResultadoDaLiberacao> {
+    if (!operador) throw new Error("Entre no sistema de novo pra pedir a liberação.");
+    const resultado = await pedirLiberacao(ordem.id, operador.id);
+    // O selo "esperando liberação" vem da própria OS: recarrega a lista.
+    if (resultado === "gravada") await carregar();
+    return resultado;
+  }
+
   async function handleEncerrar(ordem: OrdemServico) {
     if (!operador) return;
     await concluirOrdem(ordem.id, operador.id);
@@ -1159,6 +1209,12 @@ export function OrdensServicoPage() {
           notaParaCancelar={notaVigenteDaOrdem(notasPorOrdem.get(ordemEmEdicao.id) ?? [])}
           onNotaCancelada={recarregarNotas}
           trocas={trocasDaOrdem}
+          liberacaoDaConferencia={{
+            liberadas: liberacoesPorOrdem.get(ordemEmEdicao.id) ?? [],
+            aoLiberar: handleLiberarConferencia,
+            aoPedir: handlePedirLiberacao,
+            recarregar: recarregarLiberacoes,
+          }}
           onSalvarNova={handleSalvarNova}
           onSalvarEdicao={handleSalvarEdicao}
           onEditarItem={handleEditarItem}
