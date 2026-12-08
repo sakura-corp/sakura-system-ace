@@ -822,6 +822,13 @@ export function OrdensServicoPage() {
     setVendaAberta(null);
   }
 
+  // A km digitada na lista de conferências (#1107): grava só ela, sem fechar
+  // a OS (o `handleSalvarEdicao` fecha), porque logo depois vem o encerrar.
+  async function handleSalvarKm(ordem: OrdemServico, km: number) {
+    if (!operador) return;
+    await atualizarOrdem(ordem.id, { km_entrada: km }, operador.id);
+  }
+
   async function handleEncerrar(ordem: OrdemServico) {
     if (!operador) return;
     await concluirOrdem(ordem.id, operador.id);
@@ -1123,6 +1130,7 @@ export function OrdensServicoPage() {
           onSalvarEdicao={handleSalvarEdicao}
           onEditarItem={handleEditarItem}
           onEncerrar={handleEncerrar}
+          onSalvarKm={handleSalvarKm}
           onCadastrarCliente={handleCadastrarCliente}
           onCadastrarVeiculo={handleCadastrarVeiculo}
           onCancelar={() => setMostrarFormulario(false)}
@@ -1155,6 +1163,7 @@ export function OrdensServicoPage() {
           onSalvarEdicao={handleSalvarEdicao}
           onEditarItem={handleEditarItem}
           onEncerrar={handleEncerrar}
+          onSalvarKm={handleSalvarKm}
           onCadastrarCliente={handleCadastrarCliente}
           onCadastrarVeiculo={handleCadastrarVeiculo}
           onCancelar={() => {

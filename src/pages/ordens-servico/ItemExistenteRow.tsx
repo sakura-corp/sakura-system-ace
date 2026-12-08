@@ -133,6 +133,7 @@ export function ItemExistenteRow({
   if (!editando) {
     return (
       <LinhaDeItem
+        itemId={item.id}
         comTecnico
         tipo={item.tipo}
         descricaoParaLeitor={item.descricao}
@@ -168,7 +169,7 @@ export function ItemExistenteRow({
   }
 
   return (
-    <div role="row" className="p-2">
+    <div role="row" data-item-id={item.id} className="p-2">
     <div role="cell" className="space-y-2 rounded-xl border border-linha-forte bg-poco p-3">
       <div className="flex gap-2">
         <div className="w-28 shrink-0">
