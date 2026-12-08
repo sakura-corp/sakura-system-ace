@@ -18,7 +18,7 @@
 -- (a margem da loja inteira), alterava preço, apagava peça e lançava
 -- movimento de estoque à vontade.
 --
--- O QUE NÃO PODE QUEBRAR JUNTO (decisões da Sofia na issue #366):
+-- O QUE NÃO PODE QUEBRAR JUNTO (decisões da dona na issue #366):
 --
 --   • VENDER, ORÇAR E EMITIR NOTA SEM O MÓDULO. Quem tem OS (ou Fornecedores,
 --     ou Notas) escolhe a peça pela janela `pecas_janela`: código, descrição,
