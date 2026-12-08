@@ -316,6 +316,7 @@ export function OrdemServicoForm({
   // O banco respondeu "ainda sem a trava" (migration 0096 não aplicada) ao
   // liberar ou pedir: daqui pra frente a lista não tranca ninguém.
   const [bancoSemTrava, setBancoSemTrava] = useState(false);
+  const [bancoComTrava, setBancoComTrava] = useState(false);
   const cartaoRef = useRef<HTMLDivElement>(null);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
   // quando o orçamento ainda pode ser aprovado (ou recusado).
@@ -546,11 +547,19 @@ export function OrdemServicoForm({
   // a lista fica como antes (avisa e deixa seguir). A versão nova do programa
   // sai antes da migration, e nesse intervalo ninguém pode ficar trancado. O
   // `bancoSemTrava` é a segunda via: liberar ou pedir voltaram "banco_sem_trava".
+  // `bancoComTrava` é o caminho contrário (revisão da #1108): o programa abriu a
+  // lista de OS antes de a migration subir (a OS veio sem a coluna), mas o banco
+  // já recusou o encerrar com a trava; então ele tem a trava, e a lista precisa
+  // do liberar/pedir.
+  const bancoTemTrava =
+    !!ordemExistente && ("liberacao_pedida_em" in ordemExistente || bancoComTrava) && !bancoSemTrava;
   const liberacaoDaLista: LiberacaoDaConferencia | undefined =
-    liberacaoDaConferencia && ordemExistente && "liberacao_pedida_em" in ordemExistente && !bancoSemTrava
+    liberacaoDaConferencia && ordemExistente && bancoTemTrava
       ? {
           liberadas: liberacaoDaConferencia.liberadas,
           podeLiberar: podeLiberarConferencia(operador),
+          jaPedida: ordemExistente.liberacao_pedida_em != null,
+          aoConferirDeNovo: () => liberacaoDaConferencia.recarregar(),
           aoLiberar: async (regras, motivo) => {
             const resultado = await liberacaoDaConferencia.aoLiberar(ordemExistente, regras, motivo);
             if (resultado === "banco_sem_trava") setBancoSemTrava(true);
@@ -567,6 +576,13 @@ export function OrdemServicoForm({
     setErroDaConferencia(null);
     setKmDaConferencia(null);
     setConferindo(true);
+    // O que foi liberado pode ter mudado noutro computador desde a carga da
+    // lista (quem pediu reabre a conferência esperando a liberação, #1108).
+    if (liberacaoDaConferencia) {
+      void liberacaoDaConferencia.recarregar().catch((falha) => {
+        console.error("Erro ao recarregar as liberações:", falha);
+      });
+    }
   }
 
   function voltarDaConferencia() {
@@ -613,6 +629,7 @@ export function OrdemServicoForm({
       // computador mudou algo (tirou a liberação, ou a OS ganhou o problema).
       // Recarrega as liberações pra lista mostrar o que vale agora.
       if (bloqueiosDaRecusa(err) && liberacaoDaConferencia) {
+        setBancoComTrava(true);
         void liberacaoDaConferencia.recarregar().catch((falha) => {
           console.error("Erro ao recarregar as liberações:", falha);
         });

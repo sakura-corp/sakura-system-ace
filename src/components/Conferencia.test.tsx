@@ -203,6 +203,7 @@ function liberacao(parcial: Partial<LiberacaoDaConferencia> = {}): LiberacaoDaCo
     podeLiberar: true,
     aoLiberar: vi.fn().mockResolvedValue(undefined),
     aoPedir: vi.fn().mockResolvedValue(undefined),
+    aoConferirDeNovo: vi.fn().mockResolvedValue(undefined),
     ...parcial,
   };
 }

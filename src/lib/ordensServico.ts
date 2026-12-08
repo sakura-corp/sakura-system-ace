@@ -1023,8 +1023,10 @@ export async function liberarConferencia(
 
 /**
  * "Pedir liberação": quem não tem a permissão marca a OS (o selo "esperando
- * liberação" na lista), pra quem tem liberar de outro computador. O horário
- * é o deste computador.
+ * liberação" na lista), pra quem tem liberar de outro computador. A hora
+ * mandada daqui só marca que houve pedido: o banco troca pela hora dele
+ * (gatilho da 0096), porque o selo compara com a hora da liberação, que
+ * também é a do banco, e o relógio do balcão pode estar adiantado.
  */
 export async function pedirLiberacao(ordemId: string, operadorId: string): Promise<ResultadoDaLiberacao> {
   const { error } = await supabase

@@ -72,6 +72,13 @@ export interface LiberacaoDaConferencia {
   aoLiberar: (regras: IdBloqueio[], motivo: string) => Promise<void>;
   /** Marca a OS como "esperando liberação". Lança com a frase do erro. */
   aoPedir: () => Promise<void>;
+  /**
+   * Busca de novo o que foi liberado (revisão da #1108): quem pediu espera a
+   * liberação chegar de OUTRO computador, e sem isto só saindo da tela.
+   */
+  aoConferirDeNovo: () => Promise<void>;
+  /** A OS já tinha o pedido (feito antes, nesta ou noutra tela): abre como "Pedido enviado". */
+  jaPedida?: boolean;
 }
 
 function chaveDa(oc: Ocorrencia): string {
@@ -112,8 +119,22 @@ export function Conferencia({
   onContinuar,
 }: ConferenciaProps) {
   const listaRef = useRef<HTMLDivElement>(null);
-  const [pedido, setPedido] = useState<"nao" | "enviando" | "feito">("nao");
+  const [pedido, setPedido] = useState<"nao" | "enviando" | "feito">(liberacao?.jaPedida ? "feito" : "nao");
   const [erroDoPedido, setErroDoPedido] = useState<string | null>(null);
+  const [conferindoDeNovo, setConferindoDeNovo] = useState(false);
+
+  async function conferirDeNovo() {
+    if (!liberacao) return;
+    setErroDoPedido(null);
+    setConferindoDeNovo(true);
+    try {
+      await liberacao.aoConferirDeNovo();
+    } catch (err) {
+      setErroDoPedido(mensagemDeErro(err));
+    } finally {
+      setConferindoDeNovo(false);
+    }
+  }
 
   // O que já foi liberado sai de "Precisa" (a regra é da OS inteira: liberar
   // "item por R$ 0,00" vale pra todos os itens zerados dela).
@@ -241,9 +262,20 @@ export function Conferencia({
                         aoLiberar={(motivo) => liberacao.aoLiberar(bloqueiosAbertos, motivo)}
                       />
                     ) : pedido === "feito" ? (
-                      <p role="status" className="text-rotulo text-texto-2">
-                        Pedido enviado. Quem tem a permissão libera desta OS, de outro computador.
-                      </p>
+                      <div className="space-y-2">
+                        <p role="status" className="text-rotulo text-texto-2">
+                          Pedido enviado. Quem tem a permissão libera desta OS, de outro computador.
+                        </p>
+                        <Botao
+                          variante="secundario"
+                          tamanho="pequeno"
+                          onClick={() => void conferirDeNovo()}
+                          ocupado={conferindoDeNovo}
+                        >
+                          Conferir de novo
+                        </Botao>
+                        {erroDoPedido && <AvisoDeErro className="text-rotulo">{erroDoPedido}</AvisoDeErro>}
+                      </div>
                     ) : (
                       <div className="space-y-2">
                         <p className="text-rotulo text-texto-2">

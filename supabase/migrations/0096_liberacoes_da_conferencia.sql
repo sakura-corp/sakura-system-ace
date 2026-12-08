@@ -213,6 +213,36 @@ comment on column ordens_servico.liberacao_pedida_em is
 comment on column ordens_servico.liberacao_pedida_por is
   '#1108 (0096). Quem pediu a liberação.';
 
+-- A hora do pedido é a do BANCO, nunca a do computador (revisão da #1108): o
+-- selo compara o pedido com `liberacoes.criado_em`, que é o now() daqui, e um
+-- computador de balcão com o relógio adiantado deixaria a OS "esperando
+-- liberação" mesmo depois de liberada. Quem pede manda qualquer hora (ou
+-- nenhuma); vale a do banco.
+create or replace function pedido_de_liberacao_no_relogio_do_banco()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.liberacao_pedida_em is not null
+     and new.liberacao_pedida_em is distinct from old.liberacao_pedida_em then
+    new.liberacao_pedida_em := now();
+  end if;
+  return new;
+end;
+$$;
+
+comment on function pedido_de_liberacao_no_relogio_do_banco() is
+  '#1108 (0096). Gatilho de ordens_servico: quando o pedido de liberação é gravado, '
+  'a hora vira o now() do banco (o selo compara com liberacoes.criado_em).';
+
+revoke all on function pedido_de_liberacao_no_relogio_do_banco() from public, anon, authenticated;
+
+drop trigger if exists trigger_pedido_de_liberacao_no_relogio_do_banco on ordens_servico;
+create trigger trigger_pedido_de_liberacao_no_relogio_do_banco
+  before update of liberacao_pedida_em on ordens_servico
+  for each row execute function pedido_de_liberacao_no_relogio_do_banco();
+
 -- ===================================================================
 -- 5. A trava ao encerrar
 -- ===================================================================

@@ -12,6 +12,7 @@
  * - OS completa: só "Tudo certo ✓", e o botão encerra (leva ao receber).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useState } from "react";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import type { Cliente } from "@/types/cliente";
 import type { Funcionario } from "@/types/funcionario";
@@ -335,7 +336,101 @@ describe("OrdemServicoForm — trava da conferência e liberação (#1108)", () 
     expect(await within(janela).findByRole("alert")).toHaveTextContent(
       "Esta OS não pode ser encerrada: falta a quilometragem.",
     );
-    await waitFor(() => expect(liberacaoDaConferencia.recarregar).toHaveBeenCalledTimes(1));
+    // Uma vez ao abrir a lista, e outra depois da recusa.
+    await waitFor(() => expect(liberacaoDaConferencia.recarregar).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("dialog", { name: "Conferir antes de encerrar" })).toBeInTheDocument();
+  });
+
+  /**
+   * A página de verdade: as liberações moram nela, e `recarregar` busca no
+   * "banco" (`noBanco`), onde outro computador pode ter gravado uma.
+   */
+  function montarComPagina(os: OrdemServico, noBanco: { liberadas: (typeof liberadaKm)[] }) {
+    const recarregar = vi.fn();
+    const onEncerrar = vi.fn().mockResolvedValue(undefined);
+    function Pagina() {
+      const [liberadas, setLiberadas] = useState<(typeof liberadaKm)[]>([]);
+      recarregar.mockImplementation(async () => setLiberadas([...noBanco.liberadas]));
+      return (
+        <OrdemServicoForm
+          ordemExistente={os}
+          clientes={clientes}
+          pecas={pecas}
+          servicos={[]}
+          funcionarios={funcionarios}
+          funcionarioAtualId="func-1"
+          ordens={[]}
+          saldoPorPeca={new Map()}
+          saldoCarregado
+          onSalvarNova={vi.fn()}
+          onCadastrarCliente={vi.fn()}
+          onCadastrarVeiculo={vi.fn()}
+          onEncerrar={onEncerrar}
+          onSalvarEdicao={vi.fn().mockResolvedValue(undefined)}
+          onEditarItem={vi.fn().mockResolvedValue(undefined)}
+          onCancelar={vi.fn()}
+          liberacaoDaConferencia={{
+            liberadas,
+            aoLiberar: vi.fn().mockResolvedValue("gravada"),
+            aoPedir: vi.fn().mockResolvedValue("gravada"),
+            recarregar,
+          }}
+        />
+      );
+    }
+    return { ...renderizar(<Pagina />), onEncerrar, recarregar };
+  }
+
+  it("pediu, outro computador liberou: o 'Conferir de novo' busca, o botão liga e encerra", async () => {
+    quemEstaLogado.operador = { id: "op-3", admin: false, permissoes: ["ordens_servico"] };
+    const noBanco = { liberadas: [] as (typeof liberadaKm)[] };
+    const { user, onEncerrar } = montarComPagina(comTrava(ordem({ km: null, precoPneu: 400 })), noBanco);
+    const janela = await abrirLista(user);
+    await user.click(within(janela).getByRole("button", { name: "Pedir liberação" }));
+    await within(janela).findByText(/Pedido enviado/);
+    expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+
+    noBanco.liberadas = [liberadaKm]; // o admin liberou, de outro computador
+    await user.click(within(janela).getByRole("button", { name: "Conferir de novo" }));
+    const continuar = within(janela).getByRole("button", { name: "Salvar e continuar" });
+    await waitFor(() => expect(continuar).toBeEnabled());
+    await user.click(continuar);
+    await waitFor(() => expect(onEncerrar).toHaveBeenCalledTimes(1));
+  });
+
+  it("reabrir a lista busca as liberações de novo (a liberada noutro computador já aparece)", async () => {
+    const noBanco = { liberadas: [] as (typeof liberadaKm)[] };
+    const { user } = montarComPagina(comTrava(ordem({ km: null, precoPneu: 400 })), noBanco);
+    let janela = await abrirLista(user);
+    expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+    await user.click(within(janela).getByRole("button", { name: "Voltar" }));
+
+    noBanco.liberadas = [liberadaKm];
+    janela = await abrirLista(user);
+    await waitFor(() =>
+      expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeEnabled(),
+    );
+  });
+
+  it("OS que já tinha o pedido: abre mostrando 'Pedido enviado' e o 'Conferir de novo'", async () => {
+    quemEstaLogado.operador = { id: "op-3", admin: false, permissoes: ["ordens_servico"] };
+    const pedida = { ...ordem({ km: null, precoPneu: 400 }), liberacao_pedida_em: "2026-12-08T10:00:00Z" } as OrdemServico;
+    const { user } = montar(pedida, { liberacaoDaConferencia: liberacaoDaPagina() });
+    const janela = await abrirLista(user);
+    expect(within(janela).getByText(/Pedido enviado/)).toBeInTheDocument();
+    expect(within(janela).getByRole("button", { name: "Conferir de novo" })).toBeInTheDocument();
+  });
+
+  it("programa aberto de antes da migration (OS sem a coluna) e o banco recusa: passa a mostrar o liberar", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user, onEncerrar } = montar(ordem({ km: null, precoPneu: 400 }), {
+      liberacaoDaConferencia: liberacaoDaPagina(),
+    });
+    onEncerrar.mockRejectedValue({ code: "SK108", message: "trava_conferencia:km_faltando" });
+    const janela = await abrirLista(user);
+    expect(within(janela).queryByRole("button", { name: "Liberar mesmo assim" })).toBeNull();
+    await user.click(within(janela).getByRole("button", { name: "Salvar e continuar" }));
+    expect(await within(janela).findByRole("button", { name: "Liberar mesmo assim" })).toBeInTheDocument();
+    expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
   });
 });

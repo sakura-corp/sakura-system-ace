@@ -137,10 +137,10 @@ begin
   end if;
   select count(*) into n from pg_trigger
    where tgname in ('trigger_trava_conferencia_ao_encerrar', 'trigger_km_do_veiculo_ao_encerrar',
-                    'trigger_liberacoes_loja_da_ordem')
+                    'trigger_liberacoes_loja_da_ordem', 'trigger_pedido_de_liberacao_no_relogio_do_banco')
      and not tgisinternal;
-  if n <> 3 then
-    raise exception 'FALHOU (0b): esperava os 3 gatilhos da 0096 uma vez cada, achei %', n;
+  if n <> 4 then
+    raise exception 'FALHOU (0b): esperava os 4 gatilhos da 0096 uma vez cada, achei %', n;
   end if;
   if not (select relrowsecurity from pg_class where oid = 'public.liberacoes'::regclass) then
     raise exception 'FALHOU (0c): liberacoes está sem RLS';  -- [tirar o enable row level security]
@@ -156,7 +156,8 @@ begin
      or has_function_privilege('authenticated', 'km_do_veiculo_ao_encerrar()', 'EXECUTE')
      or has_function_privilege('anon', 'km_do_veiculo_ao_encerrar()', 'EXECUTE')
      or has_function_privilege('authenticated', 'liberacoes_loja_da_ordem()', 'EXECUTE')
-     or has_function_privilege('anon', 'liberacoes_loja_da_ordem()', 'EXECUTE') then
+     or has_function_privilege('anon', 'liberacoes_loja_da_ordem()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'pedido_de_liberacao_no_relogio_do_banco()', 'EXECUTE') then
     raise exception 'FALHOU (0e): uma função de gatilho da 0096 ficou com EXECUTE pra anon/authenticated';
   end if;
 
@@ -236,10 +237,16 @@ begin
   end if;
 
   -- O pedido: o update normal da OS. Sem `returning` (item 74).
-  update ordens_servico set liberacao_pedida_em = now(), liberacao_pedida_por = o_os where id = os_km;
+  -- O computador manda a hora com o relógio 10 minutos adiantado.
+  update ordens_servico set liberacao_pedida_em = now() + interval '10 minutes', liberacao_pedida_por = o_os
+   where id = os_km;
   get diagnostics n = row_count;
   if n <> 1 then
     raise exception 'FALHOU (B2): quem só tem OS não conseguiu pedir a liberação (% linhas)', n;
+  end if;
+  -- Vale a hora do banco. [tirar o trigger_pedido_de_liberacao_no_relogio_do_banco]
+  if (select liberacao_pedida_em from ordens_servico where id = os_km) is distinct from now() then
+    raise exception 'FALHOU (B2b): o pedido ficou com a hora do computador, não a do banco';
   end if;
 
   -- Quem só tem Caixa: nem grava, nem lê. [trocar a leitura por "true"]
