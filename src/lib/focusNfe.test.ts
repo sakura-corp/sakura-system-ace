@@ -370,12 +370,12 @@ describe("montarCorpoNFSe", () => {
       ordem: { numero: 1 } as never,
       discriminacao: "Serviço",
       valorServicos: 100,
-      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-90" }),
+      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "11.222.333/0001-81" }),
       codigoMunicipioCliente: "3503208",
       configuracaoFiscal: configuracaoFiscal(),
     });
 
-    expect(corpo.tomador.cnpj).toBe("12345678000190");
+    expect(corpo.tomador.cnpj).toBe("11222333000181");
     expect(corpo.tomador.cpf).toBeUndefined();
   });
 });
@@ -476,10 +476,10 @@ describe("montarCorpoNFSeNacional", () => {
 
   it("tomador pessoa jurídica vai pelo CNPJ, sem CPF", () => {
     const corpo = montarCorpoNFSeNacional(
-      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-90" }) }),
+      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "11.222.333/0001-81" }) }),
       { agora, numeroDps: 1 },
     );
-    expect(corpo.cnpj_tomador).toBe("12345678000190");
+    expect(corpo.cnpj_tomador).toBe("11222333000181");
     expect(corpo).not.toHaveProperty("cpf_tomador");
   });
 
