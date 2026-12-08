@@ -289,7 +289,7 @@ describe("OrdemServicoForm — a trilha do fechamento (#1088)", () => {
     expect(await within(trilha()).findByText(/Passo 4 de 4/)).toBeInTheDocument();
   });
 
-  // #1203 (teste da Sofia, 25/11): a NFS-e recusada pela prefeitura deixava a
+  // #1203 (teste da dona, 25/11): a NFS-e recusada pela prefeitura deixava a
   // OS parada no passo da nota, sem a garantia nem o "Avisar o cliente".
   it("nota pendente não trava: dá pra ir pra garantia e avisar, e a nota continua faltando", async () => {
     const aoAbrir = vi.fn();

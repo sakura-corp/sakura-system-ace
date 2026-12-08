@@ -141,7 +141,7 @@ describe("acharPecasParecidas", () => {
     expect(r).toEqual([]);
   });
 
-  // #708 (Sofia, 23/10): lado diferente é peça diferente, como R13 × R14.
+  // #708 (a dona, 23/10): lado diferente é peça diferente, como R13 × R14.
   it("amortecedor LE x LD NÃO é parecido: lado diferente é peça diferente", () => {
     const r = acharPecasParecidas(peca({ descricao: "Amortecedor dianteiro LE" }), [
       peca({ id: "ld", descricao: "Amortecedor dianteiro LD" }),
@@ -212,7 +212,7 @@ describe("acharPecasParecidas", () => {
     expect(r[0]?.motivo).toBe("codigo_interno");
   });
 
-  // #708 (Sofia, 23/10): o índice de carga e velocidade do pneu não conta como medida.
+  // #708 (a dona, 23/10): o índice de carga e velocidade do pneu não conta como medida.
   it("pneu com e sem o índice de carga (82T) é parecido", () => {
     const r = acharPecasParecidas(peca({ descricao: "Pneu 175/70 R14 82T" }), [
       peca({ id: "p", descricao: "Pneu 175/70 R14" }),
@@ -221,7 +221,7 @@ describe("acharPecasParecidas", () => {
     expect(r[0].motivo).toBe("nome");
   });
 
-  // Sofia, 07/11: carga diferente é pneu diferente; só "com × sem índice" avisa.
+  // A dona, 07/11: carga diferente é pneu diferente; só "com × sem índice" avisa.
   it("pneu 82T x 86T NÃO é parecido: índice de carga diferente é pneu diferente", () => {
     const r = acharPecasParecidas(peca({ descricao: "Pneu 175/70 R14 82T" }), [
       peca({ id: "p", descricao: "Pneu 175/70 R14 86T" }),

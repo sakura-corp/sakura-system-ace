@@ -12,7 +12,7 @@ import { valorLiquidoDoItem } from "./valorItem";
  * de clientes novos, de vendas e de dinheiro no período. É o que mostra se a
  * divulgação se paga.
  *
- * As regras (decisões da Sofia na issue):
+ * As regras (decisões da dona na issue):
  *   • conta pela origem DA OS (de onde veio daquela vez), não pela do cliente;
  *     os clientes novos, sim, pela origem do cliente;
  *   • venda é a mesma do Vendido de Relações (`resumoDoPeriodo`): toda ordem

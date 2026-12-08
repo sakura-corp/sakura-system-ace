@@ -3,7 +3,7 @@
  * Teste de TELA: o aviso do estoque inicial que não entrou (#909) com a tela
  * de Estoque de verdade em volta da seção de Produtos.
  *
- * Achado da revisão da Sofia (11/11): depois de salvar, a seção chama o
+ * Achado da revisão da dona (11/11): depois de salvar, a seção chama o
  * `carregar` do `EstoquePage`, que mostra "Carregando..." no lugar dela. A
  * seção sai da tela e volta zerada, e um aviso guardado nela some antes de
  * alguém ver. O teste do `ProdutosSection` sozinho não pegava isso, porque o

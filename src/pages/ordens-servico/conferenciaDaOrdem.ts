@@ -19,7 +19,7 @@ import type { PecaJanela } from "@/types/peca";
  *   regra lê como "escolheram sem garantia" e cala. Serviço também cala: o
  *   prazo dele é um só pra loja toda (Configurações), e quase nenhuma loja
  *   preencheu; acusaria todo serviço de toda OS, sem conserto na OS (#1107,
- *   achado da revisão; a Sofia decide se volta).
+ *   achado da revisão; a dona decide se volta).
  * - nota fiscal: o passo ainda não sabe se vai sair NFC-e (isso é do passo da
  *   nota), então `emitir_nfce` fica de fora e a regra fiscal cala.
  */

@@ -421,7 +421,7 @@ describe("recibo — achados da revisão final", () => {
     expect(texto).not.toContain("Fulano Cadastro");
   });
 
-  it("NFC-e sem cliente no XML: também não mostra o telefone do cadastro (pedido da Sofia, 18/11)", () => {
+  it("NFC-e sem cliente no XML: também não mostra o telefone do cadastro (pedido da dona, 18/11)", () => {
     const xml = xmlNfce().replace(/<dest>.*<\/dest>/, "");
     const texto = textoVisivel(
       montarHtmlVisualNotaFiscal(interpretarXmlNotaFiscal(xml, "nfe"), contexto({ os: os() })),

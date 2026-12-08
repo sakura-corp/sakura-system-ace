@@ -21,13 +21,13 @@ import { nomeDocumento, totalOrdem, type OrdemServico } from "@/types/os";
  * testada, e a tela (`components/CentralDoDia.tsx`) só desenha. É também o
  * esqueleto em que o assistente vai trabalhar depois (#458).
  *
- * Decisões da Sofia em 22/10/2026 (texto da #454): a ordem abaixo; OS parada
+ * Decisões da dona em 22/10/2026 (texto da #454): a ordem abaixo; OS parada
  * = 3 dias; conta a pagar vencendo = próximos 3 dias (o cartão do Início
  * continua com os 15 dele); o pacote da contabilidade do dia 1 ao 10. Nada
  * aqui trava ou manda nada sozinho: é aviso.
  */
 
-/** A ordem da lista. Mudar a ordem é decisão da Sofia. */
+/** A ordem da lista. Mudar a ordem é decisão da dona. */
 export const ORDEM_DAS_PENDENCIAS = [
   "nota_com_erro",
   "caixa_sem_fechar",
