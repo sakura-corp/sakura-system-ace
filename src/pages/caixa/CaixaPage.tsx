@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
@@ -6,7 +6,7 @@ import { mensagemDeErro } from "@/lib/errors";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
 import { buscarCustoDasOrdens, criarMovimentoCaixa, listarMovimentosCaixa } from "@/lib/caixa";
 import { listarCategoriasCaixa } from "@/lib/categoriasCaixa";
-import { hojeLocal } from "@/lib/datas";
+import { diaAteHoje, diaComSentido, hojeLocal } from "@/lib/datas";
 import { listarFechamentosCaixa } from "@/lib/fechamentoCaixa";
 import type { CategoriaCaixa } from "@/types/categoriaCaixa";
 import type { MovimentoCaixa, NovoMovimentoCaixa } from "@/types/caixa";
@@ -18,6 +18,11 @@ import { Aviso } from "@/components/Aviso";
 export function CaixaPage() {
   const { lojaAtual, operador } = useAuth();
   const [dia, setDia] = useState(() => hojeLocal());
+  // O que está no campo "Dia" enquanto a pessoa digita um ano (#1287): o
+  // Chromium solta o ano pela metade ("0002", "0020", "0202"); o Caixa só
+  // segue um dia com sentido, e o campo volta pro dia do Caixa ao sair dele.
+  const [diaDigitando, setDiaDigitando] = useState<string | null>(null);
+  const ultimaTecla = useRef("");
   const [movimentos, setMovimentos] = useState<MovimentoCaixa[]>([]);
   // Custo de cada OS que aparece nos lançamentos, calculado pelo banco
   // (`custo_das_ordens`): o Caixa não lê o cadastro de peças (#366).
@@ -101,18 +106,28 @@ export function CaixaPage() {
         <label className="sakura-rotulo w-44">
           Dia
           {/* Não passa de hoje (#1258): um lançamento feito olhando um dia futuro
-              entraria no caixa de hoje. O `max` segura a seta e o calendário; o
-              dia digitado ou colado depois de hoje fica em hoje. */}
+              entraria no caixa de hoje. O `max` segura o calendário, mas não a
+              seta, que dá a volta pro ano 0001 (#1287). Dia futuro ou sem
+              sentido vira hoje; só um ano sendo digitado espera terminar. */}
           <input
             type="date"
-            value={dia}
+            value={diaDigitando ?? dia}
             max={hojeLocal()}
+            onKeyDown={(e) => {
+              ultimaTecla.current = e.key;
+            }}
             onChange={(e) => {
               const escolhido = e.target.value;
               if (!escolhido) return;
               const hoje = hojeLocal();
-              setDia(escolhido > hoje ? hoje : escolhido);
+              if (!diaComSentido(escolhido, hoje) && /^\d$/.test(ultimaTecla.current)) {
+                setDiaDigitando(escolhido);
+                return;
+              }
+              setDiaDigitando(null);
+              setDia(diaAteHoje(escolhido, hoje));
             }}
+            onBlur={() => setDiaDigitando(null)}
             className="sakura-campo sakura-campo-filtro"
           />
         </label>
