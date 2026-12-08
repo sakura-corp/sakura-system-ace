@@ -49,7 +49,7 @@ import { ImportarClientesModal } from "./ImportarClientesModal";
 import { RetornosLista } from "./RetornosLista";
 import { VeiculosDoClienteModal } from "./VeiculosDoClienteModal";
 
-/** Padrão do filtro "sumiram" — decisão da Sofia, 17/10/2026 (tarefa #455). */
+/** Padrão do filtro "sumiram" — decisão da dona, 17/10/2026 (tarefa #455). */
 const MESES_PADRAO = 6;
 
 const ORDEM_PADRAO = { coluna: "nome" as const, crescente: true };

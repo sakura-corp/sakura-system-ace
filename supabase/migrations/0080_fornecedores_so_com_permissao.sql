@@ -10,7 +10,7 @@
 -- do custo da peça, que o lote 5 (0074) escondeu: este lote fecha de vez
 -- (docs/licoes.md, item 1).
 --
--- QUEM FICA COM O QUÊ (o mesmo padrão dos lotes 4 a 6, Sofia, #782):
+-- QUEM FICA COM O QUÊ (o mesmo padrão dos lotes 4 a 6, a dona, #782):
 --   • `fornecedores` e `cotacoes_pecas` (catálogo da empresa toda): ler e
 --     gravar só com Fornecedores (ou admin).
 --   • `pedidos_compra` e `pedidos_compra_itens`: só com Fornecedores (ou

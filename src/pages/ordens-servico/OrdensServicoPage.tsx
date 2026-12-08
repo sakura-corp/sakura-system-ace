@@ -111,7 +111,7 @@ import { VendaBalcaoForm } from "./VendaBalcaoForm";
 
 /**
  * Como a linha da OS cabe numa janela de 1024 com o menu aberto (#1091; #1079,
- * item 24). As duas opções estão prontas, e a Sofia escolhe pela foto no PR:
+ * item 24). As duas opções estão prontas, e a dona escolhe pela foto no PR:
  *
  * - `"esconder-lucro"` (opção 1): abaixo de 1280 de janela, a linha mostra só
  *   o total; o lucro aparece de 1280 em diante (e "Peças · Serviços", embaixo
@@ -939,7 +939,7 @@ export function OrdensServicoPage() {
   //   • faturada que ainda falta nota → "Emitir nota" (abre o Fechamento,
   //     onde a nota é emitida); "Avisar o cliente" vai pro menu;
   //   • finalizada (todas as notas saíram) → "Nota do cliente" (o pedido da
-  //     Sofia de 15/11: a nota à mão depois de faturar), e o "Avisar o
+  //     dona de 15/11: a nota à mão depois de faturar), e o "Avisar o
   //     cliente" vai pro menu (antes os dois ficavam lado a lado; o molde
   //     deixa um só na linha). Sem nota pra mostrar, o "Avisar" volta pra linha;
   //   • "Fechamento", "Avaliação", a ficha do veículo (antes, a placa na

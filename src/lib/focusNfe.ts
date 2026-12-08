@@ -739,7 +739,7 @@ export function montarCorpoNFSe({
 // ---------------------------------------------------------------------------
 // NFS-e pelo Padrão Nacional (#837)
 //
-// Desde 01/11/2026 a empresa do Simples Nacional em Araraquara só emite NFS-e
+// Desde 01/11/2026 a empresa do Simples Nacional da cidade da loja piloto só emite NFS-e
 // pelo Padrão Nacional (comunicado da prefeitura de 19/10/2026, Resolução
 // CGSN nº 191/2026): o portal municipal (Giap) não emite mais pra ela. Na
 // Focus NFe isso é outro endereço (`/v2/nfsen`) e outro corpo. Sem coluna
@@ -791,7 +791,7 @@ export function montarCorpoNFSeNacional(
     cnpj_prestador: (configuracaoFiscal.cnpj ?? "").replace(/\D/g, ""),
     // A IM do prestador não vai (#948): é opcional no leiaute, e o Ambiente
     // Nacional recusa a DPS que traz a IM quando o município não registra as
-    // informações complementares no CNC NFS-e (Araraquara; a Focus confirmou
+    // informações complementares no CNC NFS-e (o caso do portal da prefeitura; a Focus confirmou
     // em 09/11). O campo da loja segue valendo pro caminho municipal.
     // 3 = optante ME/EPP; 1 = não optante. O cadastro não separa MEI (2).
     codigo_opcao_simples_nacional: simples ? 3 : 1,

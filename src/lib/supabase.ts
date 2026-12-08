@@ -90,7 +90,7 @@ async function lerComTempoLimite(
   const repassar = () => controle.abort(deQuemChamou?.reason);
   // Fica ligado depois da resposta: quem chamou cancelando durante a leitura
   // do corpo (o `.text()` do postgrest-js, o `.blob()` do Storage) ainda corta
-  // o download, como fazia antes do tempo limite (revisão da Sofia, 11/11).
+  // o download, como fazia antes do tempo limite (revisão da dona, 11/11).
   // Sai só no erro, quando não há mais corpo pra cortar.
   deQuemChamou?.addEventListener("abort", repassar, { once: true });
   let estourou = false;

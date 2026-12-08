@@ -79,7 +79,7 @@ const MAIORES_CATEGORIAS = 5;
  * A chave do cartão "Do mês" (#1197): o mesmo cartão mostra as saídas ou as
  * entradas manuais do mês, por categoria. Começa nas saídas (o uso de todo
  * dia); as entradas são de uso raro, por isso ficam atrás da chave, sem cartão
- * novo na lateral (Sofia, 25/11).
+ * novo na lateral (a dona, 25/11).
  */
 const LADOS_DO_MES = [
   { valor: "saida", nome: "Saídas" },
