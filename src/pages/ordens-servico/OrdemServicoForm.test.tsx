@@ -233,7 +233,7 @@ describe("OrdemServicoForm — a trava de item depois de faturada", () => {
         {
           id: "t1",
           tipo: "troca",
-          operador_nome: "Sofia",
+          operador_nome: "Operadora Exemplo",
           motivo: "medida errada",
           total: 800,
           criado_em: "2026-11-20T15:00:00.000Z",
@@ -251,7 +251,7 @@ describe("OrdemServicoForm — a trava de item depois de faturada", () => {
 
     expect(screen.getByText("Histórico da OS")).toBeInTheDocument();
     expect(
-      screen.getByText(/Troca · Sofia · saiu PNEU 175\/70 R13, entrou PNEU 175\/70 R14 · motivo: medida errada/),
+      screen.getByText(/Troca · Operadora Exemplo · saiu PNEU 175\/70 R13, entrou PNEU 175\/70 R14 · motivo: medida errada/),
     ).toBeInTheDocument();
   });
 
@@ -264,7 +264,7 @@ describe("OrdemServicoForm — a trava de item depois de faturada", () => {
         {
           id: "t2",
           tipo: "correcao_valor",
-          operador_nome: "Sofia",
+          operador_nome: "Operadora Exemplo",
           motivo: "serviço a mais",
           total: 900,
           total_antes: 800,
@@ -280,7 +280,7 @@ describe("OrdemServicoForm — a trava de item depois de faturada", () => {
       ],
     });
 
-    const linha = screen.getByText(/Sofia · saiu nada, entrou Alinhamento/);
+    const linha = screen.getByText(/Operadora Exemplo · saiu nada, entrou Alinhamento/);
     expect(linha).toHaveTextContent(/total R\$\s800,00 → R\$\s900,00/);
     expect(linha).toHaveTextContent(/cliente pagou a diferença/);
     expect(linha).toHaveTextContent(/motivo: serviço a mais/);
@@ -356,6 +356,8 @@ describe("OrdemServicoForm — os avisos avisam, e não trancam", () => {
     const quantidade = screen.getByLabelText(/Quantidade de PNEU/);
     await user.clear(quantidade);
     await user.type(quantidade, "4"); // saldo é 2
+    // O aviso aparece ao sair do campo, não enquanto digita (#1106).
+    await user.tab();
 
     // Diz o saldo, quanto está sendo lançado e quanto vai faltar — um
     // "estoque insuficiente" genérico não ajudaria a decidir nada no balcão.

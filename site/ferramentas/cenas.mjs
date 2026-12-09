@@ -26,6 +26,11 @@ export const CENAS = [
   // ------------------------------------------------------------------ início
   { arquivo: "04-inicio", modulo: "Início", titulo: "Painel de início",
     rota: "/",
+    // Com os mínimos acima do saldo, o cartão "O que comprar esta semana" da Central do dia mostra peças.
+    alterarLinhas: { pecas: {
+      p1: { estoque_minimo: 20 }, p2: { estoque_minimo: 14 }, p3: { estoque_minimo: 8 },
+      p4: { estoque_minimo: 10 }, p5: { estoque_minimo: 9 },
+    } },
     descricao: "A tela que abre depois do login. Em destaque, o \"Hoje até agora\": quanto a loja já vendeu hoje, comparado com um dia comum da mesma semana até este mesmo horário. Ao lado, os cartões escolhidos pelo dono (vendas, lucro e ticket médio do mês), a Central do dia com o que pede atenção, o \"No pátio agora\" (os carros em serviço e os prontos pra retirar, cada um com o desenho do veículo) e o calendário do mês, que não muda de altura, com feriados, aniversários de clientes e contas a vencer." },
 
   // ---------------------------------------------------------------- clientes
@@ -116,6 +121,20 @@ export const CENAS = [
     // no mesmo lugar pelo "Voltar"), com uma busca só pra peça e serviço.
     semRolarAPartirDe: 1024,
     descricao: "Escolhe cliente e veículo, quilometragem de entrada e vendedor, e lança os itens por uma busca só: o mesmo campo acha peça e serviço (pelo nome, código, medida, ou passando o leitor de código de barras). A OS abre numa página só dela; o 'Voltar' devolve a lista no mesmo lugar. Peça lançada aqui já dá baixa no estoque sozinha." },
+  { arquivo: "08d-os-km-aviso", modulo: "Ordens de Serviço", titulo: "OS nova: o aviso da quilometragem que falta",
+    rota: "/ordens-servico",
+    passos: [
+      { clicar: "Nova ordem de serviço" },
+      { digitar: "Ricardo", em: 'label:has-text("Cliente") input[role="combobox"]' },
+      { clicar: "Ricardo Menezes" },
+      { digitar: "RTA", em: 'label:has-text("Veículo") input[role="combobox"]' },
+      { clicar: "RTA-4B71 — Volkswagen Gol 1.6" },
+      // Entra no campo da km e sai sem escrever nada: é isso que acende o aviso (#1106).
+      { seletor: 'label:has-text("KM de entrada") input' },
+      { seletor: 'label:has-text("Observação") textarea' },
+    ],
+    semRolarAPartirDe: 1024,
+    descricao: "Com o veículo escolhido, a quilometragem de entrada fica logo abaixo dele. O sistema mostra a última passagem do carro e oferece o botão 'usar a última', que só põe o número se a pessoa clicar (a km de entrada é a do painel de hoje). Se a pessoa sai do campo sem escrever nada, aparece embaixo um aviso amarelo, com ícone: 'Confira: Falta a quilometragem. É ela que vale na garantia.' O aviso só aparece ao sair do campo, nunca enquanto se digita, e não impede de salvar." },
   { arquivo: "08b-os-itens", modulo: "Ordens de Serviço", titulo: "Itens da OS: busca única e tabela",
     rota: "/ordens-servico",
     passos: [
@@ -135,9 +154,34 @@ export const CENAS = [
     ],
     semRolarAPartirDe: 1024,
     descricao: "A OS já gravada, na página dela. Em cima, a trilha do fechamento: conferir peças e serviços → receber → nota fiscal → garantia e avisar, no passo 1 de 4. Os itens lançados aparecem na mesma tabela (cada um com 'Editar', que salva na hora), a busca fica pronta pra pôr mais, e o rodapé mostra o total, o lucro previsto e um botão laranja só: o do próximo passo, 'Encerrar e receber' (com alteração sem salvar, o laranja passa pro 'Salvar')." },
+  { arquivo: "08d-os-conferir", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: o que falta conferir",
+    rota: "/ordens-servico",
+    // A OS 148 sem a quilometragem ("Precisa") e com o pneu abaixo do custo ("Vale conferir").
+    alterarLinhas: { ordens_servico: { os148: { km_entrada: null, itens: [
+      { id: "cena-08d-pneu", ordem_servico_id: "os148", tipo: "peca", peca_id: "p1", servico_id: null,
+        descricao: "Pneu 175/70 R14", quantidade: 2, preco_unitario: 199.9, desconto: 0,
+        tecnico_id: "f1", tecnico: { nome: "Anderson Lima" } },
+    ] } } },
+    passos: [
+      { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },
+      { clicar: "Abrir a OS" },
+      { clicar: "Encerrar e receber" },
+    ],
+    descricao: "Antes de encerrar, tudo o que falta de uma vez, em dois grupos com a contagem: 'Precisa' (o que precisa ser resolvido, como a quilometragem, que vale na garantia) e 'Vale conferir' (no máximo 3; o resto vira '+N'). A km dá pra digitar ali mesmo; nos outros, clicar na linha leva ao campo, com o cursor nele. Um botão laranja só, 'Salvar e continuar'; 'Voltar' (ou Esc) volta pra OS sem mexer em nada." },
+  { arquivo: "08e-os-conferir-tudo-certo", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: tudo certo",
+    rota: "/ordens-servico",
+    passos: [
+      { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },
+      { clicar: "Abrir a OS" },
+      { clicar: "Encerrar e receber" },
+    ],
+    descricao: "Sem nada pendente, a conferência só diz 'Tudo certo ✓', e o botão laranja leva direto ao receber." },
   { arquivo: "09-os-faturamento", modulo: "Ordens de Serviço", titulo: "Faturamento da ordem",
     rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
     descricao: "Fecha a conta com o cliente. Dá pra dividir o pagamento em mais de uma forma (metade Pix, metade cartão), parcelar só a parte do cartão com os juros configurados, e escolher entre receber na hora — que lança a entrada no caixa — ou deixar como conta a receber." },
+  { arquivo: "09b-os-faturar-sugestao", modulo: "Ordens de Serviço", titulo: "Faturar: a forma de pagamento começa vazia",
+    rota: "/ordens-servico", passos: [{ clicar: "Faturar" }],
+    descricao: "A janela de faturar não escolhe a forma de pagamento por conta própria: o campo começa em 'Escolha a forma', pra um recebimento em dinheiro não entrar no caixa como Pix sem ninguém ver. Se o cliente já pagou antes, aparece embaixo do campo 'Da última vez pagou com ...' e um botão pra usar essa forma num clique. Sem escolher a forma, o botão de confirmar avisa o que falta." },
   { arquivo: "10-os-fechamento", modulo: "Ordens de Serviço", titulo: "Fechar a OS: receber (passo 2 de 4)",
     // O "Fechamento" do "Mais ações" abre a OS no passo em que ela parou (#1088).
     // Desde a #1091 a lista é o molde de lista: cada OS é um <li>.
@@ -171,7 +215,9 @@ export const CENAS = [
     descricao: "O fim claro: os 4 passos com ✓ e o resumo do que foi feito (faturado, notas emitidas, cliente avisado e quando), com o DANFE e a garantia à mão. O botão laranja é o 'Pronto', que volta pra lista." },
   { arquivo: "10i-os-faturar-confirmar", modulo: "Ordens de Serviço", titulo: "Faturar: a pergunta antes de lançar",
     rota: "/ordens-servico",
-    passos: [{ clicar: "Faturar" }, { clicar: "Confirmar faturamento" }],
+    // A forma começa vazia (#1106): sem escolher, o botão não abre a pergunta. O cliente
+    // desta OS já pagou em Dinheiro, então "Usar Dinheiro" escolhe a forma num clique.
+    passos: [{ clicar: "Faturar" }, { clicar: "Usar Dinheiro" }, { clicar: "Confirmar faturamento" }],
     descricao: "Faturar não tem volta (depois não se acrescenta peça nem serviço), então o programa pergunta antes, numa janela dele e não mais na caixinha cinza do Windows: diz a OS e o valor, explica o que muda, e o foco começa no 'Cancelar', pra um Enter no automático não faturar." },
 
   // A recusa da SEFAZ por causa do CNPJ do cliente (#1112). O banco de mentira
@@ -258,11 +304,12 @@ export const CENAS = [
     descricao: "Recusar fica longe do Aprovar, no fim do menu de três pontos, e abre a sua própria janela: só ali aparece o motivo (opcional, um clique). O orçamento recusado vai pra aba Recusados e fica como histórico." },
 
   // ----------------------------------------------------------------- estoque
-  // Os dados de mentira não têm peça abaixo do mínimo: a cena sobe o mínimo de
-  // duas, pra foto mostrar o "falta" com o "Comprar" e o "perto" (#1093).
+  // Nos dados de mentira só a Bateria está em falta (zerada, #1103): a cena
+  // sobe o mínimo de mais duas, pra foto mostrar o "falta" com o "Comprar" e o
+  // "perto" (#1093).
   { arquivo: "11-estoque-produtos", modulo: "Estoque", titulo: "Produtos",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
-    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que leva à Sugestão de compra. Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
+    descricao: "O catálogo de peças no molde de lista: em cima, quantas peças estão no mínimo ou abaixo dele; em cada linha, a barra do estoque contra o mínimo (vermelho quando falta, amarelo perto, verde ok, sempre com o número e a palavra), a última saída e, quando falta, o botão 'Comprar', que abre a tela Comprar (a sugestão de compra). Busca (que também aceita o leitor de código de barras) e filtros em botões. Compartilhado entre as lojas da mesma empresa — o saldo é que fica separado por loja." },
   { arquivo: "11b-estoque-perfil-peca", modulo: "Estoque", titulo: "Perfil da peça",
     rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 } } },
     passos: [{ seletor: 'ul[aria-label="Produtos"] li button:has-text("Pneu 175/70 R14")' }],
@@ -288,6 +335,53 @@ export const CENAS = [
   { arquivo: "17-estoque-relatorios", modulo: "Estoque", titulo: "Relatórios de estoque",
     rota: "/estoque", passos: [{ clicar: "Relatórios" }],
     descricao: "Quanto dinheiro está parado em peça, o que está com saldo negativo (sinal de erro de lançamento) e o que não tem movimentação há tempo demais." },
+  // A tela Comprar (#1104): a Sugestão de compra, que saiu de Fornecedores. O
+  // mesmo mínimo alto da cena 11, pra ter peça faltando nos blocos.
+  { arquivo: "17b-estoque-comprar", modulo: "Estoque", titulo: "Comprar: a sugestão de compra",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [{ seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' }],
+    descricao: "Uma pergunta: quanto comprar e de quem? Em cima, a data da conta, o total a comprar e quantas peças zeradas ainda vendem. Os botões filtram (Pedir agora, Vai acabar, Zerados, Pouco histórico, Todos). As peças vêm em blocos por fornecedor, cada um com o prazo de entrega, o total e um botão 'Gerar pedido', que confirma antes. A quantidade de cada peça pode ser mudada (a tela marca 'você mudou de 7 pra 10'), e a zerada que vende aparece em cima, com a marca. Quem decide é você." },
+  { arquivo: "17c-estoque-comprar-por-que", modulo: "Estoque", titulo: "Comprar: o \"Por quê?\" de uma peça",
+    rota: "/estoque", alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[aria-label^="Por quê?"] >> nth=0' },
+    ],
+    descricao: "O 'Por quê?' abre embaixo da peça a conta em uma frase (quanto vende, em quanto tempo chega, quanto ter), o preço do fornecedor, o mês passado e a média por semana, e um gráfico pequeno dos últimos 3 meses com os dias em que ela ficou zerada marcados embaixo." },
+  // A aba Preços e o chip "Pneus por medida" (#1110). Os dados de mentira são
+  // mexidos só enquanto a cena dura: duas cotações viram "subiu" (o mesmo
+  // fornecedor, o preço antigo mais baixo), duas peças ficam com margem baixa
+  // (uma negativa) e a Rovelo e a Pirelli passam a ter a mesma medida.
+  { arquivo: "17d-estoque-comprar-precos", modulo: "Estoque", titulo: "Comprar: a aba Preços",
+    rota: "/estoque",
+    alterarLinhas: {
+      pecas: { p3: { preco_venda: 280 }, p4: { preco_venda: 125 } },
+      cotacoes_pecas: {
+        ct2: { fornecedor_id: "fo1", preco: 190, fornecedor: { nome: "Distribuidora Central de Pneus Ltda" } },
+        ct5: { fornecedor_id: "fo3", preco: 240, fornecedor: { nome: "Suspensão & Cia Comércio" } },
+      },
+    },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: '[role="tab"]:has-text("Preços")' },
+    ],
+    descricao: "A segunda aba do Comprar. 'Subiu de preço' lista a peça cuja última cotação veio 10% ou mais acima da anterior do mesmo fornecedor (antes, agora e a diferença; quando outro fornecedor cobra menos, uma linha pequena diz quanto). 'Margem baixa' lista a peça cujo preço de venda de hoje deixa menos de 10% sobre o custo da última compra; a que vende abaixo do custo leva o selo 'Negativa'. É só aviso: nenhum preço muda sozinho, e por isso não há botão de pedido aqui." },
+  { arquivo: "17e-estoque-comprar-por-medida", modulo: "Estoque", titulo: "Comprar: pneus por medida",
+    rota: "/estoque",
+    alterarLinhas: { pecas: { p1: { estoque_minimo: 20 }, p2: { descricao: "Pneu Pirelli 175/70 R14", medida: "175/70 R14", estoque_minimo: 12 }, p4: { estoque_minimo: 6 } } },
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button:has-text("Pneus por medida")' },
+    ],
+    descricao: "O botão 'Pneus por medida' troca os blocos por fornecedor por um bloco por medida: todas as marcas da mesma medida juntas, com quanto a loja tem, quanto vende por semana e quanto está pra comprar (a quantidade que ficou na Sugestão). É só leitura: o 'Gerar pedido' continua nos blocos por fornecedor." },
+  // A aba "Dinheiro parado" do Comprar (#1109).
+  { arquivo: "17d-estoque-comprar-dinheiro-parado", modulo: "Estoque", titulo: "Comprar: o dinheiro parado",
+    rota: "/estoque",
+    passos: [
+      { seletor: 'nav[aria-label="Partes do estoque"] button:has-text("Comprar")' },
+      { seletor: 'button[role="tab"]:has-text("Dinheiro parado")' },
+    ],
+    descricao: "Quanto dinheiro está preso em peça que não gira: o total em cima (só das peças com custo) e dois grupos, as sem venda há mais de 90 dias e as com estoque pra mais de 6 meses pelo ritmo de venda, cada um com o maior valor primeiro. Peça sem custo aparece com 'sem custo' e não soma. Em cima, quando há, 'N peças com cadastro a arrumar' abre a lista do saldo negativo, sem custo e sem cotação, com o link pra cada peça." },
 
   // ------------------------------------------------------------ fornecedores
   { arquivo: "18-fornecedores", modulo: "Fornecedores", titulo: "Cadastro de fornecedores",
@@ -334,7 +428,7 @@ export const CENAS = [
   // ------------------------------------------------------------------- caixa
   { arquivo: "26-caixa-diario", modulo: "Caixa Diário", titulo: "Caixa do dia",
     rota: "/caixa",
-    descricao: "Uma página só: o saldo do dia em destaque (com o de ontem pra comparar) e o botão de fechar o caixa, logo abaixo o dinheiro na gaveta, o Pix e cartão e o lucro do dia, e a lista dos lançamentos do dia escolhido. Do lado: as formas de pagamento do dia, as saídas do mês e os últimos fechamentos." },
+    descricao: "Uma página só: o saldo do dia em destaque (com o de ontem pra comparar) e o botão de fechar o caixa, logo abaixo o dinheiro na gaveta, o Pix e cartão e o lucro do dia, e a lista dos lançamentos do dia escolhido. Do lado: as formas de pagamento do dia, o cartão do mês (saídas ou entradas por categoria, numa chave) e os últimos fechamentos." },
   { arquivo: "27-caixa-form", modulo: "Caixa Diário", titulo: "Lançamento manual no caixa",
     rota: "/caixa", passos: [{ clicar: "Novo lançamento" }],
     descricao: "Dinheiro que entrou ou saiu sem passar por uma ordem de serviço — venda de sucata, pagamento de fornecedor, troco. Na ordem do balcão: entrada ou saída, o valor, a forma de pagamento escolhida na lista e a categoria, que é o que faz esses valores aparecerem organizados nos relatórios." },
@@ -449,6 +543,10 @@ export const CENAS = [
     // O botão da linha leva o sinal "(−)" junto do rótulo: não casa por texto exato.
     rota: "/relatorios", passos: [{ clicar: "DRE" }, { seletor: 'button[aria-expanded]:has-text("Despesas operacionais")' }],
     descricao: "Clicando numa linha com seta, o detalhe abre: as despesas operacionais mostram cada grupo e, dentro dele, as categorias do Caixa. Dentro das despesas, cada valor traz também quanto é do resultado bruto, pra ver o peso de cada gasto no que sobrou das vendas." },
+  { arquivo: "36e-relacoes-de-onde-vieram", modulo: "Relações", titulo: "Relações: de onde vieram os clientes",
+    // O detalhe do Google aberto: a cena mede também as linhas de dentro.
+    rota: "/relatorios", passos: [{ clicar: "De onde vieram" }, { seletor: 'button[aria-expanded]:has-text("Google")' }],
+    descricao: "A aba De onde vieram mostra, no período lá de cima, quanto cada origem (Google, indicação, anúncio no Instagram...) trouxe de clientes novos, de vendas e de dinheiro, com o ticket médio e a parte de cada uma no total. Clicando numa origem, abre o detalhe por anúncio ou por quem indicou. A linha Não informado sempre aparece, pra loja ver quanto ainda falta marcar. Embaixo, os orçamentos de cada origem e quantos viraram OS." },
 
   // --------------------------------------------------------------- garantias
   { arquivo: "38-garantias", modulo: "Garantias", titulo: "Garantias em vigor",
@@ -499,41 +597,55 @@ export const CENAS = [
   // ------------------------------------------------------------ funcionários
   { arquivo: "43-funcionarios", modulo: "Funcionários", titulo: "Lista de funcionários",
     rota: "/funcionarios",
-    descricao: "Quem trabalha na loja. Serve pra escolher o vendedor da ordem e o técnico de cada item — inclusive quem não usa o sistema. Todo operador criado nas Configurações ganha uma ficha aqui automaticamente." },
+    descricao: "Quem trabalha na loja, no molde de lista: busca em cima (nome, cargo, login ou telefone), o nome em cima e o cargo embaixo, e editar os dados e inativar no '⋯'. Clicar no nome abre o perfil do funcionário. Serve pra escolher o vendedor da ordem e o técnico de cada item, inclusive quem não usa o sistema; todo operador criado nas Configurações ganha uma ficha aqui automaticamente." },
+  // O perfil (#1099): a Bruna vende as OS pares, então tem comissão no mês.
+  { arquivo: "43b-funcionario-perfil", modulo: "Funcionários", titulo: "Perfil do funcionário",
+    rota: "/funcionarios",
+    passos: [{ seletor: 'ul[aria-label="Funcionários"] li button:has-text("Bruna Tavares")' }],
+    descricao: "Clicar no nome de um funcionário abre o perfil: nome, cargo e contato no cabeçalho, e a comissão como uma conta de 3 linhas (lucro gerado × a % dele = comissão, menos o já pago, igual ao que falta pagar). Cada aviso é uma frase do lado da linha de que fala. Embaixo, as OS que vendeu, os itens que executou e os pagamentos de comissão. \"Pagar comissão\" pede confirmação com o nome e o valor." },
   { arquivo: "44-funcionario-form", modulo: "Funcionários", titulo: "Ficha do funcionário",
-    rota: "/funcionarios", passos: [{ clicar: "+ Novo funcionário" }],
-    descricao: "Ficha de RH completa: documentos, endereço, cargo, admissão, salário e a porcentagem de comissão que alimenta o cálculo de comissões. Dados de saúde ficaram de fora de propósito, por serem informação sensível." },
+    rota: "/funcionarios", passos: [{ clicar: "Novo funcionário" }],
+    descricao: "Ficha de RH completa numa janela, em duas partes (Dados gerais e Família), sem abas: documentos, endereço, cargo, admissão, salário e a porcentagem de comissão que alimenta o cálculo de comissões. Dados de saúde ficaram de fora de propósito, por serem informação sensível." },
   { arquivo: "45-funcionario-familia", modulo: "Funcionários", titulo: "Ficha do funcionário — Família",
-    rota: "/funcionarios", passos: [{ clicar: "+ Novo funcionário" }, { clicar: "Família" }],
-    descricao: "A segunda aba da ficha: filiação, naturalidade, cônjuge e a lista de filhos — o que costuma ser exigido em documento de admissão." },
+    rota: "/funcionarios", passos: [{ clicar: "Novo funcionário" }, { rolar: 2400 }],
+    descricao: "A segunda parte da ficha, logo abaixo dos dados gerais na mesma janela: filiação, naturalidade, cônjuge e a lista de filhos — o que costuma ser exigido em documento de admissão." },
   { arquivo: "46-comissoes", modulo: "Funcionários", titulo: "Comissões",
     rota: "/funcionarios", passos: [{ aba: "Comissões" }],
-    descricao: "Quanto cada um vendeu, quanto de lucro gerou e quanto tem de comissão a receber, separando quem vendeu de quem executou. A tela avisa quando o número merece desconfiança — peça sem custo cadastrado, OS ainda não recebida, funcionário sem porcentagem." },
+    descricao: "Quanto cada um vendeu, quanto de lucro gerou e quanto tem de comissão, separando quem vendeu de quem executou. Quando o número merece desconfiança (peça sem custo, OS ainda não recebida, funcionário sem porcentagem), uma frase curta aparece na linha da pessoa, no lugar das faixas de aviso empilhadas de antes." },
 
   // ---------------------------------------------------------- configurações
-  { arquivo: "47-configuracoes", modulo: "Configurações", titulo: "Operadores e lojas",
+  { arquivo: "47-configuracoes", modulo: "Configurações", titulo: "Operadores",
     rota: "/configuracoes",
-    descricao: "Só o administrador entra aqui. Cria os operadores e marca no detalhe a que módulo cada um tem acesso, redefine senha esquecida e cadastra as lojas da empresa — é o que permite uma empresa com mais de uma loja usar o mesmo sistema." },
+    descricao: "Só o administrador entra aqui. Cria os operadores e marca no detalhe a que módulo cada um tem acesso, redefine senha esquecida. Cada seção abre sozinha: abrir uma fecha a outra." },
   { arquivo: "48-operador-form", modulo: "Configurações", titulo: "Cadastro de operador",
     rota: "/configuracoes", passos: [{ clicar: "+ Novo operador" }],
     descricao: "Usuário, senha e as permissões marcadas uma a uma. Quem tem acesso a mais de uma loja também escolhe aqui quais." },
   { arquivo: "49-config-fiscal", modulo: "Configurações", titulo: "Dados fiscais da loja",
-    rota: "/configuracoes", passos: [{ secao: "Dados fiscais da loja" }, { rolar: 900 }],
+    rota: "/configuracoes", passos: [{ secao: "Dados fiscais da loja" }],
     descricao: "CNPJ, regime tributário, inscrições e o token do serviço de emissão de nota. É o que o sistema usa pra emitir NFC-e e NFS-e, e também o cabeçalho do documento de garantia." },
   { arquivo: "50-config-juros", modulo: "Configurações", titulo: "Juros de parcelamento",
-    rota: "/configuracoes", passos: [{ secao: "Juros de parcelamento" }, { rolar: 500 }],
+    rota: "/configuracoes", passos: [{ secao: "Juros de parcelamento" }],
     descricao: "O percentual cobrado em cada número de parcelas no cartão. É o que o faturamento da OS usa pra calcular o valor da parcela na frente do cliente." },
   { arquivo: "50b-config-taxas-maquininha", modulo: "Configurações", titulo: "Taxas da maquininha",
-    rota: "/configuracoes", passos: [{ secao: "Taxas da maquininha" }, { rolar: 500 }],
+    rota: "/configuracoes", passos: [{ secao: "Taxas da maquininha" }],
     descricao: "O que a maquininha cobra da loja em cada venda no cartão e em quantos dias o dinheiro cai. Linha em branco, o programa não calcula. Não muda o que o cliente paga nem o Caixa." },
-  { arquivo: "51-config-categorias", modulo: "Configurações", titulo: "Categorias e depósitos",
-    rota: "/configuracoes", passos: [{ secao: "Depósitos" }, { secao: "Categorias de produto" }, { rolar: 700 }],
-    descricao: "Depósitos são os lugares físicos onde a peça fica guardada dentro da loja. As categorias organizam produtos, serviços e lançamentos de caixa — e são o que deixa os relatórios agrupados de um jeito que faz sentido pra loja." },
+  { arquivo: "47b-config-lojas", modulo: "Configurações", titulo: "Lojas",
+    rota: "/configuracoes", passos: [{ secao: "Lojas" }],
+    descricao: "As lojas da empresa. Cada uma tem seu estoque, caixa, ordens de serviço e configurações; clientes, peças, serviços e categorias são de todas. É o que permite uma empresa com mais de uma loja usar o mesmo sistema." },
+  { arquivo: "51-config-categorias", modulo: "Configurações", titulo: "Categorias de produto",
+    rota: "/configuracoes", passos: [{ secao: "Categorias de produto" }],
+    descricao: "As categorias organizam produtos, serviços e lançamentos de caixa, e são o que deixa os relatórios agrupados de um jeito que faz sentido pra loja. Excluir uma pergunta antes, na janela do programa, com o nome dela." },
+  { arquivo: "51b-config-depositos", modulo: "Configurações", titulo: "Depósitos",
+    rota: "/configuracoes", passos: [{ secao: "Depósitos" }],
+    descricao: "Depósitos são os lugares físicos onde a peça fica guardada dentro da loja. Toda loja já nasce com um; só cria mais quem guarda peça em mais de um lugar." },
+  { arquivo: "52b-config-whatsapp", modulo: "Configurações", titulo: "Mensagens de WhatsApp",
+    rota: "/configuracoes", passos: [{ secao: "Mensagens de WhatsApp" }],
+    descricao: "O link de avaliação no Google, o contato da contabilidade e os textos que o sistema abre no WhatsApp (cobrança, carro pronto, pedido ao fornecedor e os outros). Um Salvar só, grudado no pé da seção, grava tudo o que mudou de uma vez." },
   { arquivo: "52-config-garantia", modulo: "Configurações", titulo: "Texto de garantia",
-    rota: "/configuracoes", passos: [{ secao: "Texto de garantia" }, { rolar: 800 }],
+    rota: "/configuracoes", passos: [{ secao: "Texto de garantia" }],
     descricao: "O texto que sai no documento de garantia entregue ao cliente. Os trechos entre chaves são trocados na hora pelos dados reais da ordem." },
   { arquivo: "55-config-computadores", modulo: "Configurações", titulo: "Computadores desta empresa",
-    rota: "/configuracoes", passos: [{ secao: "Computadores desta empresa" }, { rolar: 1400 }],
+    rota: "/configuracoes", passos: [{ secao: "Computadores desta empresa" }],
     descricao: "Em que versão está cada computador que abre o sistema, e quando foi usado pela última vez. Cada um aparece sozinho no primeiro login; o administrador só dá um apelido e esquece o que não existe mais. É o que mostra quem ficou pra trás numa atualização." },
 
   // -------------------------------------------------------------- auditoria

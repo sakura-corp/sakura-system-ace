@@ -39,7 +39,7 @@ describe("Link de avaliação no Google", () => {
     salvarLinkAvaliacao.mockReset();
     const { user } = montar();
     await user.type(screen.getByLabelText("Link de avaliação no Google"), "http://x");
-    await user.click(screen.getByRole("button", { name: "Salvar link" }));
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
     expect(await screen.findByText("O link precisa começar com https://")).toBeInTheDocument();
     expect(salvarLinkAvaliacao).not.toHaveBeenCalled();
   });
@@ -49,11 +49,11 @@ describe("Link de avaliação no Google", () => {
     salvarLinkAvaliacao.mockResolvedValue(undefined);
     const { user, onSalvo } = montar();
     await user.type(screen.getByLabelText("Link de avaliação no Google"), "https://g.page/r/x/review");
-    await user.click(screen.getByRole("button", { name: "Salvar link" }));
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
     await waitFor(() =>
       expect(salvarLinkAvaliacao).toHaveBeenCalledWith("loja-a", "https://g.page/r/x/review"),
     );
-    expect(await screen.findByText("Link salvo.")).toBeInTheDocument();
+    expect(await screen.findByText("Mensagens salvas.")).toBeInTheDocument();
     expect(onSalvo).toHaveBeenCalled();
   });
 
@@ -65,11 +65,11 @@ describe("Link de avaliação no Google", () => {
     const { user } = montar();
     const campo = screen.getByLabelText("Link de avaliação no Google");
     await user.type(campo, "https://g.page/r/x/review");
-    await user.click(screen.getByRole("button", { name: "Salvar link" }));
-    expect(await screen.findByText("Link salvo.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
+    expect(await screen.findByText("Mensagens salvas.")).toBeInTheDocument();
 
     await user.type(campo, "a");
-    expect(screen.queryByText("Link salvo.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mensagens salvas.")).not.toBeInTheDocument();
   });
 
   it("vazio apaga o link (salva null)", async () => {
@@ -77,7 +77,7 @@ describe("Link de avaliação no Google", () => {
     salvarLinkAvaliacao.mockResolvedValue(undefined);
     const { user } = montar("https://g.page/r/x/review");
     await user.clear(screen.getByLabelText("Link de avaliação no Google"));
-    await user.click(screen.getByRole("button", { name: "Salvar link" }));
+    await user.click(screen.getByRole("button", { name: "Salvar mensagens" }));
     await waitFor(() => expect(salvarLinkAvaliacao).toHaveBeenCalledWith("loja-a", null));
   });
 

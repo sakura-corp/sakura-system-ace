@@ -23,6 +23,7 @@ import { buscarLinkAvaliacao, listarJurosParcelas } from "@/lib/configuracoes";
 import { dataCurta, diaLocal, hojeLocal, primeiroDiaDoMesLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
+import { ultimaFormaDoCliente } from "@/schemas/faturamento";
 import type { CustoDoBanco } from "@/schemas/metricasCaixa";
 import { buscarCustoDasOrdens } from "@/lib/caixa";
 import {
@@ -117,7 +118,7 @@ import { VendaBalcaoForm } from "./VendaBalcaoForm";
 
 /**
  * Como a linha da OS cabe numa janela de 1024 com o menu aberto (#1091; #1079,
- * item 24). As duas opções estão prontas, e a Sofia escolhe pela foto no PR:
+ * item 24). As duas opções estão prontas, e a dona escolhe pela foto no PR:
  *
  * - `"esconder-lucro"` (opção 1): abaixo de 1280 de janela, a linha mostra só
  *   o total; o lucro aparece de 1280 em diante (e "Peças · Serviços", embaixo
@@ -838,6 +839,13 @@ export function OrdensServicoPage() {
     setVendaAberta(null);
   }
 
+  // A km digitada na lista de conferências (#1107): grava só ela, sem fechar
+  // a OS (o `handleSalvarEdicao` fecha), porque logo depois vem o encerrar.
+  async function handleSalvarKm(ordem: OrdemServico, km: number) {
+    if (!operador) return;
+    await atualizarOrdem(ordem.id, { km_entrada: km }, operador.id);
+  }
+
   async function handleEncerrar(ordem: OrdemServico) {
     if (!operador) return;
     await concluirOrdem(ordem.id, operador.id);
@@ -948,7 +956,7 @@ export function OrdensServicoPage() {
   //   • faturada que ainda falta nota → "Emitir nota" (abre o Fechamento,
   //     onde a nota é emitida); "Avisar o cliente" vai pro menu;
   //   • finalizada (todas as notas saíram) → "Nota do cliente" (o pedido da
-  //     Sofia de 15/11: a nota à mão depois de faturar), e o "Avisar o
+  //     dona de 15/11: a nota à mão depois de faturar), e o "Avisar o
   //     cliente" vai pro menu (antes os dois ficavam lado a lado; o molde
   //     deixa um só na linha). Sem nota pra mostrar, o "Avisar" volta pra linha;
   //   • "Fechamento", "Avaliação", a ficha do veículo (antes, a placa na
@@ -1139,6 +1147,7 @@ export function OrdensServicoPage() {
           onSalvarEdicao={handleSalvarEdicao}
           onEditarItem={handleEditarItem}
           onEncerrar={handleEncerrar}
+          onSalvarKm={handleSalvarKm}
           onCadastrarCliente={handleCadastrarCliente}
           onCadastrarVeiculo={handleCadastrarVeiculo}
           onCancelar={() => setMostrarFormulario(false)}
@@ -1171,6 +1180,7 @@ export function OrdensServicoPage() {
           onSalvarEdicao={handleSalvarEdicao}
           onEditarItem={handleEditarItem}
           onEncerrar={handleEncerrar}
+          onSalvarKm={handleSalvarKm}
           onCadastrarCliente={handleCadastrarCliente}
           onCadastrarVeiculo={handleCadastrarVeiculo}
           onCancelar={() => {
@@ -1195,6 +1205,7 @@ export function OrdensServicoPage() {
           onRegistrar={handleRegistrarVenda}
           onSalvarOrcamento={handleSalvarOrcamentoDaVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
+          formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}
           podeVerCadastro={podeVerCadastro}
           onCancelar={() => setMostrarVenda(false)}
         />
@@ -1233,6 +1244,7 @@ export function OrdensServicoPage() {
       {ordemFaturando && (
         <FaturamentoCard
           ordem={ordemFaturando}
+          formaSugerida={ultimaFormaDoCliente(ordens, ordemFaturando.cliente_id)}
           jurosParcelas={jurosParcelas}
           onConfirmar={confirmarFaturamento}
           onCancelar={() => setOrdemFaturando(null)}

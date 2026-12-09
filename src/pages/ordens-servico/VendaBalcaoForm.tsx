@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, type UseFormRegister } from "react-hook-form";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { CampoOrigem } from "@/components/CampoOrigem";
 import { Combobox } from "@/components/Combobox";
@@ -10,6 +10,7 @@ import type { DadosVendaBalcao, PagamentoDaVenda } from "@/lib/ordensServico";
 import { avisoPecaSemCusto, avisoSaldoInsuficiente } from "@/schemas/avisosOrdemServico";
 import type { ResultadoDaBusca } from "@/schemas/buscaDeItens";
 import { mensagemDeErro } from "@/lib/errors";
+import type { MapaCusto } from "@/schemas/metricasCaixa";
 import { origemParaGravar, origemSugerida } from "@/schemas/origemCliente";
 import {
   comoItensDaOrdem,
@@ -21,6 +22,7 @@ import {
   totalDoItem,
   vendaBalcaoFormSchema,
   vendaVazia,
+  type ItemVendaValues,
   type VendaBalcaoFormValues,
 } from "@/schemas/vendaBalcao";
 import { CLIENTE_CONSUMIDOR_ID, ehConsumidor } from "@/types/cliente";
@@ -32,10 +34,10 @@ import type { PecaJanela } from "@/types/peca";
 import { Botao } from "@/components/Botao";
 import { NovoClienteVendaModal } from "./CadastroRapidoModais";
 import { FaturamentoCard } from "./FaturamentoCard";
+import { useAvisosDaLinha } from "./ItemOSRow";
 import { BuscaDeItens } from "./campos/BuscaDeItens";
 import { Campo } from "./campos/FormCompartilhado";
 import {
-  AvisoDaLinha,
   CLASSE_CAMPO_DA_LINHA,
   LinhaDeItem,
   TabelaDeItens,
@@ -89,6 +91,8 @@ interface VendaBalcaoFormProps {
    * orçamento); cliente, vendedor e origem continuam editáveis.
    */
   orcamento?: OrdemServico;
+  /** A última forma de pagamento do cliente (#1106), pra sugerir no pagamento. */
+  formaSugeridaDoCliente?: (clienteId: string) => string | null;
   /** Cadastra o cliente e devolve o id dele, já pra ficar escolhido. */
   onCadastrarCliente: (cliente: NovoCliente) => Promise<string>;
   onCancelar: () => void;
@@ -109,6 +113,7 @@ export function VendaBalcaoForm({
   onSalvarOrcamento,
   orcamento,
   onCadastrarCliente,
+  formaSugeridaDoCliente,
   onCancelar,
 }: VendaBalcaoFormProps) {
   const pecasAtivas = useMemo(() => pecas.filter((peca) => peca.ativo), [pecas]);
@@ -298,79 +303,22 @@ export function VendaBalcaoForm({
             >
               {fields.map((campo, indice) => {
                 const item = itens[indice];
-                const peca = pecasAtivas.find((p) => p.id === item?.peca_id);
-                const nome = item?.descricao ?? "peça";
-                const avisos = [
-                  saldoCarregado && item
-                    ? avisoSaldoInsuficiente(item.quantidade, saldoPorPeca.get(item.peca_id))
-                    : null,
-                  avisoPecaSemCusto(peca),
-                ].filter((aviso): aviso is string => aviso !== null);
                 const erroItem =
                   errors.itens?.[indice]?.quantidade?.message ??
                   errors.itens?.[indice]?.desconto?.message;
                 return (
-                  <LinhaDeItem
+                  <LinhaDaVenda
                     key={campo.id}
-                    comTecnico={false}
-                    tipo="peca"
-                    descricaoParaLeitor={nome}
-                    descricao={item?.descricao}
-                    avisos={
-                      <>
-                        {avisos.map((aviso) => (
-                          <AvisoDaLinha key={aviso}>{aviso}</AvisoDaLinha>
-                        ))}
-                        {erroItem && <p className="text-rotulo text-perigo">{erroItem}</p>}
-                      </>
-                    }
-                    quantidade={
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        aria-label={`Quantidade de ${nome}`}
-                        {...register(`itens.${indice}.quantidade`)}
-                        readOnly={pecasTravadas}
-                        className={CLASSE_CAMPO_DA_LINHA}
-                      />
-                    }
-                    preco={
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        aria-label={`Preço de ${nome}`}
-                        {...register(`itens.${indice}.preco_unitario`)}
-                        readOnly={pecasTravadas}
-                        className={CLASSE_CAMPO_DA_LINHA}
-                      />
-                    }
-                    desconto={
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        aria-label={`Desconto de ${nome}`}
-                        {...register(`itens.${indice}.desconto`)}
-                        readOnly={pecasTravadas}
-                        className={CLASSE_CAMPO_DA_LINHA}
-                      />
-                    }
-                    total={item ? totalDoItem(item) : null}
-                    acao={
-                      pecasTravadas ? null : (
-                        <Dica texto="Tirar da venda">
-                          <Botao
-                            soIcone
-                            variante="fantasma"
-                            icone={<Trash2 />}
-                            aria-label={`Tirar ${nome} da venda`}
-                            onClick={() => remove(indice)}
-                          />
-                        </Dica>
-                      )
-                    }
+                    indice={indice}
+                    item={item}
+                    peca={pecasAtivas.find((p) => p.id === item?.peca_id)}
+                    register={register}
+                    saldo={saldoCarregado && item ? saldoPorPeca.get(item.peca_id) : undefined}
+                    saldoCarregado={saldoCarregado}
+                    custoPeca={custoPeca}
+                    erroItem={erroItem}
+                    travada={pecasTravadas}
+                    onRemover={() => remove(indice)}
                   />
                 );
               })}
@@ -435,6 +383,7 @@ export function VendaBalcaoForm({
           descricao={nomeDoCliente}
           rotuloConfirmar="Confirmar venda"
           rotuloCancelar="Mudar as peças"
+          formaSugerida={formaSugeridaDoCliente?.(clienteId) ?? null}
           jurosParcelas={jurosParcelas}
           onConfirmar={(pagamentos, parcelas, previsaoRecebimento) =>
             onRegistrar(
@@ -454,5 +403,108 @@ export function VendaBalcaoForm({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Uma linha da venda (#1106): componente à parte pra cada linha ter os seus
+ * avisos no campo (`useAvisosDaLinha`, o mesmo da OS), que saem da frente
+ * enquanto a pessoa digita e voltam ao sair do campo.
+ */
+function LinhaDaVenda({
+  indice,
+  item,
+  peca,
+  register,
+  saldo,
+  saldoCarregado,
+  custoPeca,
+  erroItem,
+  travada,
+  onRemover,
+}: {
+  indice: number;
+  item: ItemVendaValues | undefined;
+  peca: PecaJanela | undefined;
+  register: UseFormRegister<VendaBalcaoFormValues>;
+  saldo: number | undefined;
+  saldoCarregado: boolean;
+  custoPeca: MapaCusto | null;
+  erroItem: string | undefined;
+  /** Linha vinda do orçamento no "Virar venda" (#888): quantidade, preço e desconto travados. */
+  travada: boolean;
+  onRemover: () => void;
+}) {
+  const nome = item?.descricao ?? "peça";
+  const avisosDaLinha = useAvisosDaLinha({
+    pecaId: item?.peca_id || null,
+    descricao: item?.descricao ?? "",
+    quantidade: item?.quantidade ?? "",
+    preco: item?.preco_unitario ?? "",
+    desconto: item?.desconto ?? "",
+    custo: item?.peca_id ? (custoPeca?.get(item.peca_id) ?? null) : null,
+    avisoEstoque: saldoCarregado && item ? avisoSaldoInsuficiente(item.quantidade, saldo) : null,
+    avisoSemCusto: avisoPecaSemCusto(peca),
+  });
+  return (
+    <LinhaDeItem
+      comTecnico={false}
+      tipo="peca"
+      descricaoParaLeitor={nome}
+      descricao={item?.descricao}
+      avisos={
+        <>
+          {avisosDaLinha.avisos}
+          {erroItem && <p className="text-rotulo text-perigo">{erroItem}</p>}
+        </>
+      }
+      quantidade={
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          aria-label={`Quantidade de ${nome}`}
+          {...avisosDaLinha.campoQuantidade(register(`itens.${indice}.quantidade`))}
+          readOnly={travada}
+          className={CLASSE_CAMPO_DA_LINHA}
+        />
+      }
+      preco={
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          aria-label={`Preço de ${nome}`}
+          {...avisosDaLinha.campoPreco(register(`itens.${indice}.preco_unitario`))}
+          readOnly={travada}
+          className={CLASSE_CAMPO_DA_LINHA}
+        />
+      }
+      desconto={
+        <input
+          type="number"
+          step="0.01"
+          min="0"
+          aria-label={`Desconto de ${nome}`}
+          {...avisosDaLinha.campoDesconto(register(`itens.${indice}.desconto`))}
+          readOnly={travada}
+          className={CLASSE_CAMPO_DA_LINHA}
+        />
+      }
+      total={item ? totalDoItem(item) : null}
+      acao={
+        travada ? null : (
+          <Dica texto="Tirar da venda">
+            <Botao
+              soIcone
+              variante="fantasma"
+              icone={<Trash2 />}
+              aria-label={`Tirar ${nome} da venda`}
+              onClick={onRemover}
+            />
+          </Dica>
+        )
+      }
+    />
   );
 }

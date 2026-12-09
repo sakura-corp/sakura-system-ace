@@ -52,6 +52,11 @@ interface FechamentoSectionProps {
    * valor, o Esc e o ✕ perguntam antes de jogar a contagem fora.
    */
   aoMudarRascunho?: (temValorDigitado: boolean) => void;
+  /**
+   * O dia em que a janela abre ("AAAA-MM-DD"). Sem ele, hoje. O "Fechar o
+   * caixa" da Central do dia manda o dia que ficou aberto (#856).
+   */
+  diaInicial?: string;
 }
 
 // Schema pequeno, de um formulário que não é cadastro de entidade — mesmo
@@ -114,9 +119,10 @@ export function FechamentoSection({
   podeDesfazer,
   onAtualizado,
   aoMudarRascunho,
+  diaInicial,
 }: FechamentoSectionProps) {
   const hoje = hojeLocal();
-  const [dia, setDia] = useState(hoje);
+  const [dia, setDia] = useState(diaInicial ?? hoje);
 
   const movimentosDoDia = useMemo(
     () => movimentos.filter((m) => diaLocal(m.data) === dia),

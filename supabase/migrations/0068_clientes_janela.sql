@@ -16,7 +16,7 @@
 -- TODAS as lojas da empresa, porque `clientes` e `veiculos` são
 -- compartilhados (0032).
 --
--- O QUE NÃO PODE QUEBRAR JUNTO (decisões da Sofia, 22/10/2026, na issue):
+-- O QUE NÃO PODE QUEBRAR JUNTO (decisões da dona, 22/10/2026, na issue):
 --
 --   • A JANELA ESTREITA. Sem Clientes, a pessoa vê só o NOME do cliente e
 --     PLACA, MARCA, MODELO, COR e TIPO do veículo — o que a lista de OS, o

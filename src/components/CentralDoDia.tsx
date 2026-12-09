@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FileText, Package } from "lucide-react";
+import { FileText } from "lucide-react";
 import { AreaRolavel } from "@/components/AreaRolavel";
 import { Botao } from "@/components/Botao";
 import { BotaoWhatsapp } from "@/components/BotaoWhatsapp";
@@ -11,22 +11,39 @@ import { useAuth } from "@/contexts/AuthContext";
 import { hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { listarContasReceber } from "@/lib/contasReceber";
-import { listarSaldos } from "@/lib/estoque";
 import { listarFechamentosCaixa } from "@/lib/fechamentoCaixa";
 import { listarModelosWhatsapp, registrarMensagemAberta, textoDoModelo } from "@/lib/modelosWhatsapp";
 import { buscarContatoContabilidade, type ContatoContabilidade } from "@/lib/contabilidade";
 import { gerarPacoteContabilidade, listarNotasComErro, listarNotasDoMesParaPacote } from "@/lib/notasFiscais";
-import { listarPecas } from "@/lib/pecas";
+import { carregarDadosDaSugestao } from "@/lib/sugestaoCompra";
+import { ErroDeCarga } from "@/components/ErroDeCarga";
 import {
+  TEXTO_COMPRA_POUCO_HISTORICO,
   alcanceDaCentral,
+  contaComoPendencia,
   limitarPorTipo,
   marcadoresDaCobranca,
   marcadoresDaContabilidade,
   marcadoresDoCarroPronto,
   mensagemDaListaVazia,
   mesDoPacote,
+  MAXIMO_DE_ITENS_DO_CARTAO_DE_COMPRA,
+  montarCartaoDeCompra,
   montarCentralDoDia,
+  podarVistos,
+  quantidadeComUnidade,
+  textoDoItemDeCompra,
+  textoDoTotalEstimado,
+  type CartaoDeCompra,
+  type DadosDaCompra,
+  type EstadoDaCompra,
+  type EstadoDoCartaoDeCompra,
+  type ItemDoCartaoDeCompra,
   type Pendencia,
+  type PedidoFecharCaixa,
+  type PedidoPagarConta,
+  type PedidoReceberConta,
+  type PedidoVerNota,
   type TipoPendencia,
 } from "@/schemas/centralDoDia";
 import { preencherModelo } from "@/schemas/whatsapp";
@@ -38,7 +55,6 @@ import type { FechamentoCaixa } from "@/types/fechamentoCaixa";
 import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import { temPermissao, type ModuloChave } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
-import type { Peca } from "@/types/peca";
 
 /**
  * A Central do dia (#454): o que precisa de atenção hoje, no Início.
@@ -62,12 +78,13 @@ const SELO_DO_TIPO: Record<TipoPendencia, { tipo: TipoDeSelo; palavra: string; i
   carro_pronto: { tipo: "ok", palavra: "Pronto" },
   conta_pagar_vencendo: { tipo: "atencao", palavra: "A pagar" },
   os_parada: { tipo: "atencao", palavra: "Parada" },
-  estoque_baixo: { tipo: "atencao", palavra: "Baixo", icone: Package },
+  // O cartão de compra se desenha por conta própria (CartaoDeCompra); o selo é só da marca "Zerado".
+  o_que_comprar: { tipo: "perigo", palavra: "Zerado" },
   contabilidade_notas: { tipo: "neutro", palavra: "Contador", icone: FileText },
   contabilidade_extrato: { tipo: "neutro", palavra: "Contador", icone: FileText },
 };
 
-/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da Sofia, 14/11). */
+/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da dona, 14/11). */
 const ALTURA_DA_LINHA_PX = 56;
 const LINHAS_A_VISTA = 4;
 const ALTURA_DO_CARTAO_PX = ALTURA_DA_LINHA_PX * LINHAS_A_VISTA;
@@ -80,7 +97,7 @@ const TELA_DO_TIPO: Record<TipoPendencia, string> = {
   carro_pronto: "/ordens-servico",
   conta_pagar_vencendo: "/contas-pagar",
   os_parada: "/ordens-servico",
-  estoque_baixo: "/estoque",
+  o_que_comprar: "/estoque",
   contabilidade_notas: "/notas-fiscais",
   contabilidade_extrato: "/caixa",
 };
@@ -88,9 +105,173 @@ const TELA_DO_TIPO: Record<TipoPendencia, string> = {
 const EXPLICACAO =
   "O que precisa de atenção hoje, do mais urgente pro menos: nota com problema, caixa sem " +
   "fechar, conta a receber vencida, carro pronto esperando o cliente, conta a pagar dos " +
-  "próximos 3 dias, OS em andamento há 3 dias ou mais, peça no estoque mínimo e, do dia 1 ao " +
+  "próximos 3 dias, OS em andamento há 3 dias ou mais, o que comprar esta semana (as peças da Sugestão de compra) e, do dia 1 ao " +
   "10, o pacote da contabilidade. Cada linha só aparece pra quem tem o módulo dela. Os botões " +
-  "só abrem a tela certa; nada é feito sozinho.";
+  "abrem a tela certa (a conta, o dia do caixa ou a nota já abertos); nada é feito sozinho.";
+
+const ALTURA_DO_ITEM_DE_COMPRA_PX = 52;
+
+/**
+ * O "Visto" do cartão de compra fica só neste computador (sem banco): os ids
+ * das peças da lista no momento do clique. Ler ou gravar pode falhar (janela
+ * privada, armazenamento bloqueado): leitura que falha = `null`, o cartão aparece.
+ */
+const chaveDoVisto = (lojaId: string) => `ssace:central:compra-vista:${lojaId}`;
+
+function lerVistosDaCompra(lojaId: string): readonly string[] | null {
+  try {
+    const bruto = localStorage.getItem(chaveDoVisto(lojaId));
+    if (bruto === null) return null;
+    const lista: unknown = JSON.parse(bruto);
+    return Array.isArray(lista) && lista.every((id) => typeof id === "string") ? lista : null;
+  } catch {
+    return null;
+  }
+}
+
+function gravarVistosDaCompra(lojaId: string | undefined, ids: readonly string[] | null) {
+  if (!lojaId) return;
+  try {
+    if (ids === null) localStorage.removeItem(chaveDoVisto(lojaId));
+    else localStorage.setItem(chaveDoVisto(lojaId), JSON.stringify(ids));
+  } catch {
+    // Não guardou: o cartão some nesta sessão e volta quando a tela abrir de novo.
+  }
+}
+
+/** O espaço do cartão enquanto carrega: do tamanho do cartão cheio, pra nada pular. */
+function EsqueletoDoCartaoDeCompra() {
+  const bloco = "rounded bg-texto/[0.08] animate-pulse motion-reduce:animate-none";
+  return (
+    <div data-cartao-de-compra-carregando aria-busy="true" className="px-5 py-3">
+      <span className="sr-only">Carregando o que comprar esta semana…</span>
+      <div aria-hidden="true">
+        <div className={`${bloco} mb-2 h-6 w-48`} />
+        {Array.from({ length: MAXIMO_DE_ITENS_DO_CARTAO_DE_COMPRA }, (_, i) => (
+          <div
+            key={i}
+            data-esqueleto-do-item
+            className="flex items-center gap-3"
+            style={{ height: ALTURA_DO_ITEM_DE_COMPRA_PX }}
+          >
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className={`${bloco} h-4 w-2/5`} />
+              <div className={`${bloco} h-3 w-1/4`} />
+            </div>
+            <div className={`${bloco} h-5 w-20 shrink-0`} />
+          </div>
+        ))}
+        <div className={`${bloco} mt-2 h-8 w-full`} />
+      </div>
+    </div>
+  );
+}
+
+function ItemDeCompra({ item }: { item: ItemDoCartaoDeCompra }) {
+  return (
+    <li
+      data-item-de-compra
+      className="flex items-center gap-3"
+      style={{ height: ALTURA_DO_ITEM_DE_COMPRA_PX }}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="min-w-0 truncate text-corpo font-semibold text-texto" title={item.descricao}>
+            {item.descricao}
+          </p>
+          {item.zeradoEVendendo && (
+            <span className="shrink-0">
+              <Selo tipo="perigo" palavra="Zerado" />
+            </span>
+          )}
+        </div>
+        {/* Pro leitor de tela o número leva a unidade ("tem 6 unidades"). */}
+        <p className="truncate text-rotulo text-texto-2">
+          <span aria-hidden="true">{textoDoItemDeCompra(item)}</span>
+          <span className="sr-only">{textoDoItemDeCompra(item, item.unidade)}</span>
+        </p>
+      </div>
+      <p className="shrink-0 text-corpo font-bold text-texto">
+        <span aria-hidden="true">comprar {item.comprar.toLocaleString("pt-BR")}</span>
+        <span className="sr-only">comprar {quantidadeComUnidade(item.comprar, item.unidade)}</span>
+      </p>
+    </li>
+  );
+}
+
+/**
+ * O cartão "O que comprar esta semana" (#1103): as primeiras peças da Sugestão
+ * de compra, com o total e um botão pra lista inteira. Os estados: carregando
+ * (esqueleto), erro (só o erro), vazio e pouco histórico (o texto da issue).
+ */
+function CartaoDeCompra({
+  compra,
+  detalhe,
+  aoVisto,
+  aoTentarDeNovo,
+  aoVerALista,
+}: {
+  compra: EstadoDoCartaoDeCompra;
+  /** O texto de vazio ou de pouco histórico, já escolhido pela regra. */
+  detalhe: string;
+  aoVisto: (ids: readonly string[]) => void;
+  aoTentarDeNovo: () => void;
+  aoVerALista: () => void;
+}) {
+  if (compra.estado === "carregando") return <EsqueletoDoCartaoDeCompra />;
+  if (compra.estado === "erro") {
+    return (
+      <div className="px-5 py-3">
+        <ErroDeCarga mensagem={compra.mensagem} tentarDeNovo={aoTentarDeNovo} />
+      </div>
+    );
+  }
+  const cartao: CartaoDeCompra = compra.cartao;
+  const comItens = cartao.itens.length > 0;
+  return (
+    <div role="group" aria-labelledby="central-compra-titulo" className="px-5 py-3">
+      <div className="flex min-w-0 items-center justify-between gap-3">
+        <h3 id="central-compra-titulo" className="min-w-0 text-corpo font-bold text-texto">
+          O que comprar esta semana
+        </h3>
+        {comItens && (
+          <Botao
+            variante="secundario"
+            tamanho="pequeno"
+            title="Esconde este cartão até entrar peça nova na lista"
+            onClick={() => aoVisto(cartao.idsDaLista)}
+          >
+            Visto
+          </Botao>
+        )}
+      </div>
+      {!comItens ? (
+        <p className="mt-1 text-corpo text-texto-2">{detalhe}</p>
+      ) : (
+        <>
+          <ul className="mt-1">
+            {cartao.itens.map((item) => (
+              <ItemDeCompra key={item.peca_id} item={item} />
+            ))}
+          </ul>
+          {cartao.poucoHistorico && (
+            <p className="mt-1 text-rotulo text-texto-2">{TEXTO_COMPRA_POUCO_HISTORICO}</p>
+          )}
+          <div className="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="min-w-0 text-rotulo text-texto-2">
+              {cartao.maisN > 0 && <span className="font-semibold text-texto">e mais {cartao.maisN}</span>}
+              {cartao.maisN > 0 && " · "}
+              {textoDoTotalEstimado(cartao)}
+            </p>
+            <Botao tamanho="pequeno" onClick={aoVerALista}>
+              Ver a lista
+            </Botao>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function CentralDoDia({
   ordens,
@@ -125,8 +306,13 @@ export function CentralDoDia({
   const [notas, setNotas] = useState<NotaFiscalArquivo[]>([]);
   const [fechamentos, setFechamentos] = useState<FechamentoCaixa[]>([]);
   const [contasReceber, setContasReceber] = useState<ContaReceber[]>([]);
-  const [pecas, setPecas] = useState<Peca[]>([]);
-  const [saldos, setSaldos] = useState<Map<string, number>>(() => new Map());
+  // O que comprar anda por conta própria: lê 12 semanas de movimento e o resto da
+  // central não espera por ele.
+  const [leituraDaCompra, setLeituraDaCompra] = useState<
+    { estado: "carregando" } | { estado: "erro"; mensagem: string } | { estado: "pronto"; dados: DadosDaCompra }
+  >({ estado: "carregando" });
+  const [vistos, setVistos] = useState<readonly string[] | null>(null);
+  const [recargaDaCompra, setRecargaDaCompra] = useState(0);
   const [modelos, setModelos] = useState<Record<string, string>>({});
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
@@ -156,12 +342,10 @@ export function CentralDoDia({
       setCarregando(true);
       try {
         const lojaId = lojaAtual.id;
-        const [n, f, cr, p, s, m] = await Promise.all([
+        const [n, f, cr, m] = await Promise.all([
           podeNotas ? listarNotasComErro(lojaId) : Promise.resolve([]),
           podeCaixa ? listarFechamentosCaixa(lojaId, 10) : Promise.resolve([]),
           podeReceber ? listarContasReceber(lojaId) : Promise.resolve([]),
-          podeEstoque ? listarPecas() : Promise.resolve([]),
-          podeEstoque ? listarSaldos(lojaId) : Promise.resolve(new Map<string, number>()),
           (podeClientes && (podeReceber || podeOS)) || podeNotas
             ? // Sem os modelos da loja, vale o texto padrão: não derruba a lista.
               listarModelosWhatsapp(lojaId).catch((err) => {
@@ -174,8 +358,6 @@ export function CentralDoDia({
         setNotas(n);
         setFechamentos(f);
         setContasReceber(cr);
-        setPecas(p);
-        setSaldos(s);
         setModelos(m);
       } catch (err) {
         if (cancelado) return;
@@ -189,9 +371,46 @@ export function CentralDoDia({
     return () => {
       cancelado = true;
     };
-  }, [lojaAtual, alcance.mostra, podeNotas, podeCaixa, podeReceber, podeEstoque, podeClientes, podeOS]);
+  }, [lojaAtual, alcance.mostra, podeNotas, podeCaixa, podeReceber, podeClientes, podeOS]);
+
+  // O que comprar esta semana: só com o módulo Estoque (sem ele a pessoa nem
+  // chega a perguntar ao banco). Troca de loja no meio: a resposta atrasada
+  // da loja anterior não pode aparecer na desta.
+  const lojaDaCompraId = lojaAtual?.id;
+  useEffect(() => {
+    if (!lojaDaCompraId || !podeEstoque) return;
+    let cancelado = false;
+    setLeituraDaCompra({ estado: "carregando" });
+    setVistos(lerVistosDaCompra(lojaDaCompraId));
+    carregarDadosDaSugestao(lojaDaCompraId, hojeLocal())
+      .then((dados) => {
+        if (cancelado) return;
+        // O "Visto" esquece as peças que saíram da lista (foram compradas):
+        // se uma delas voltar depois, é peça nova e o cartão reaparece.
+        const ids = montarCartaoDeCompra(dados, hojeLocal()).idsDaLista;
+        const guardados = lerVistosDaCompra(lojaDaCompraId);
+        const podados = podarVistos(guardados, ids);
+        if (guardados !== null && (podados?.length ?? 0) !== guardados.length) {
+          gravarVistosDaCompra(lojaDaCompraId, podados);
+        }
+        setVistos(podados);
+        setLeituraDaCompra({ estado: "pronto", dados });
+      })
+      .catch((err) => {
+        if (cancelado) return;
+        console.error("Erro ao carregar o que comprar esta semana:", err);
+        setLeituraDaCompra({ estado: "erro", mensagem: mensagemDeErro(err) });
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [lojaDaCompraId, podeEstoque, recargaDaCompra]);
 
   const hoje = hojeLocal();
+  const compra: EstadoDaCompra = useMemo(
+    () => (leituraDaCompra.estado === "pronto" ? { ...leituraDaCompra, vistos } : leituraDaCompra),
+    [leituraDaCompra, vistos],
+  );
   const pendencias = useMemo(
     () =>
       montarCentralDoDia(
@@ -203,12 +422,11 @@ export function CentralDoDia({
           contasReceber,
           ordens,
           contasPagar,
-          pecas,
-          saldos,
+          compra,
         },
         (m) => temPermissao(operador, m),
       ),
-    [hoje, notas, movimentos, podeCaixa, fechamentos, contasReceber, ordens, contasPagar, pecas, saldos, operador],
+    [hoje, notas, movimentos, podeCaixa, fechamentos, contasReceber, ordens, contasPagar, compra, operador],
   );
 
   // O contato da contabilidade só é buscado quando a linha do pacote está na
@@ -285,9 +503,12 @@ export function CentralDoDia({
   function acoes(p: Pendencia) {
     switch (p.tipo) {
       case "nota_com_erro":
-        return ir("/notas-fiscais", "Ver a nota");
+        return ir("/notas-fiscais", "Ver a nota", {
+          verNotaId: p.nota.id,
+          tipoDaNota: p.nota.tipo,
+        } satisfies PedidoVerNota);
       case "caixa_sem_fechar":
-        return ir("/caixa", "Fechar o caixa");
+        return ir("/caixa", "Fechar o caixa", { fecharCaixaDia: p.dia } satisfies PedidoFecharCaixa);
       case "conta_receber_vencida":
         return (
           <>
@@ -315,7 +536,7 @@ export function CentralDoDia({
                 }}
               />
             )}
-            {ir("/contas-receber", "Receber")}
+            {ir("/contas-receber", "Receber", { receberContaId: p.conta.id } satisfies PedidoReceberConta)}
           </>
         );
       case "carro_pronto":
@@ -348,21 +569,16 @@ export function CentralDoDia({
           </>
         );
       case "conta_pagar_vencendo":
-        return ir("/contas-pagar", "Pagar");
+        return ir("/contas-pagar", "Pagar", { pagarContaId: p.conta.id } satisfies PedidoPagarConta);
       case "os_parada":
         return (
           <Botao tamanho="pequeno" onClick={() => abrirOS(p.ordem)}>
             Abrir a OS
           </Botao>
         );
-      case "estoque_baixo":
-        // A linha só aparece pra quem tem Estoque; com Fornecedores também, vai
-        // direto à Sugestão de compra (a aba só existe pra quem tem os dois).
-        return podeFornecedores ? (
-          ir("/fornecedores", "Sugestão de compra", { aba: "sugestao" })
-        ) : (
-          ir("/estoque", "Ver no estoque")
-        );
+      case "o_que_comprar":
+        // O cartão se desenha sozinho (CartaoDeCompra), com o "Ver a lista" dele.
+        return null;
       case "contabilidade_notas":
         // Com a coluna estreita (a janela de 1024, #1250), os dois botões não
         // cabem lado a lado com o texto: o do WhatsApp fica só com o ícone e o
@@ -424,7 +640,9 @@ export function CentralDoDia({
     }
   }
 
-  function ir(para: string, rotulo: string, state?: { aba: string }) {
+  // `state`: o pedido pra a tela de destino abrir o item exato (#856); o
+  // formato de cada um mora em schemas/centralDoDia.ts.
+  function ir(para: string, rotulo: string, state?: object) {
     return (
       <Botao tamanho="pequeno" onClick={() => navigate(para, { state })}>
         {rotulo}
@@ -432,8 +650,13 @@ export function CentralDoDia({
     );
   }
 
-  const total = pendencias.length;
+  // A capa conta o que pede atenção: o cartão de compra só entra quando há o que comprar.
+  const total = pendencias.filter(contaComoPendencia).length;
+  const estadoDoCartao = pendencias.find((p) => p.tipo === "o_que_comprar")?.compra.estado;
+  const compraCarregando = estadoDoCartao === "carregando";
+  const compraComErro = estadoDoCartao === "erro";
   const semNada = !erro && !carregando && visiveis.length === 0 && !dadosIncompletos;
+  const capaEmDia = !erro && !carregando && total === 0 && !dadosIncompletos && !compraCarregando && !compraComErro;
 
   return (
     <>
@@ -451,6 +674,7 @@ export function CentralDoDia({
           <div className="relative z-[2] flex items-center justify-between gap-2">
             <h2
               id="central-do-dia-titulo"
+              tabIndex={-1}
               className="text-meta font-bold uppercase tracking-[0.2em] text-texto"
             >
               Central do dia
@@ -458,11 +682,13 @@ export function CentralDoDia({
             <Explicacao titulo="Central do dia" texto={EXPLICACAO} />
           </div>
           <div className="relative z-[2]">
-            {erro || carregando || (visiveis.length === 0 && dadosIncompletos) ? (
+            {erro ||
+            carregando ||
+            (total === 0 && (dadosIncompletos || compraCarregando || compraComErro)) ? (
               <p className="font-titulo text-capa font-extrabold">
-                {carregando ? "…" : "—"}
+                {carregando || (compraCarregando && !erro && !dadosIncompletos) ? "…" : "—"}
               </p>
-            ) : semNada ? (
+            ) : capaEmDia ? (
               // Com só parte dos módulos a pessoa não sabe da loja inteira: a capa não afirma
               // "Tudo em dia" (a lista ao lado já diz "nas áreas que você pode ver").
               <p className="font-titulo text-capa-curto font-extrabold">
@@ -499,6 +725,32 @@ export function CentralDoDia({
                   const ultimoDoTipo = visiveis[i + 1]?.tipo !== p.tipo;
                   const sobra = ultimoDoTipo ? escondidas.get(p.tipo) : undefined;
                   const selo = SELO_DO_TIPO[p.tipo];
+                  if (p.tipo === "o_que_comprar") {
+                    return (
+                      <li key={p.chave} className="border-b border-linha last:border-b-0">
+                        <CartaoDeCompra
+                          compra={p.compra}
+                          detalhe={p.detalhe}
+                          aoVisto={(ids) => {
+                            gravarVistosDaCompra(lojaAtual?.id, ids);
+                            setVistos(ids);
+                            // O botão some junto com o cartão: o foco vai pro
+                            // título da Central, e não pro começo da página.
+                            requestAnimationFrame(() =>
+                              document.getElementById("central-do-dia-titulo")?.focus(),
+                            );
+                          }}
+                          aoTentarDeNovo={() => setRecargaDaCompra((n) => n + 1)}
+                          aoVerALista={() =>
+                            // Direto pra Estoque > Comprar (#1104); sem Fornecedores, só o Estoque.
+                            podeFornecedores
+                              ? navigate("/estoque", { state: { vista: "comprar" } })
+                              : navigate("/estoque")
+                          }
+                        />
+                      </li>
+                    );
+                  }
                   return (
                     <li key={p.chave} className="border-b border-linha last:border-b-0">
                       <div

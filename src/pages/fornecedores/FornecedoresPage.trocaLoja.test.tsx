@@ -23,11 +23,10 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/lib/fornecedores", () => ({ listarFornecedores: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/depositos", () => ({ listarDepositos: vi.fn().mockResolvedValue([]) }));
-vi.mock("@/lib/contasPagar", () => ({ listarContasPagar: vi.fn().mockResolvedValue([]) }));
+vi.mock("@/lib/contasPagar", () => ({ listarContasPagarPendentes: vi.fn().mockResolvedValue([]) }));
 const listarPedidos = vi.fn();
 vi.mock("@/lib/pedidosCompra", () => ({ listarPedidos: (...a: unknown[]) => listarPedidos(...a) }));
 vi.mock("./FornecedoresSection", () => ({ FornecedoresSection: () => null }));
-vi.mock("./SugestaoCompraSection", () => ({ SugestaoCompraSection: () => null }));
 vi.mock("./PedidosCompraSection", () => ({
   PedidosCompraSection: ({ pedidos }: { pedidos: PedidoCompra[] }) => (
     <ul>

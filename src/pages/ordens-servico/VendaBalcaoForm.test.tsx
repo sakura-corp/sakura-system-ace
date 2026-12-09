@@ -199,6 +199,8 @@ describe("VendaBalcaoForm", () => {
     expect(screen.queryByText("A receber depois")).not.toBeInTheDocument();
     expect(screen.getByText(/Venda no Consumidor é recebida na hora/)).toBeInTheDocument();
 
+    // A forma começa vazia (#1106): quem recebe escolhe.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
     await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
     // A pergunta de antes de fechar é a janela do programa, não mais o confirm() (#1088).
     await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
@@ -369,6 +371,8 @@ describe("VendaBalcaoForm", () => {
     it("o pagamento sai com o cliente e as peças do orçamento", async () => {
       const { user, onRegistrar } = montar({ orcamento });
       await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+      // A forma começa vazia (#1106): quem recebe escolhe.
+      await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
       await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
       await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
 

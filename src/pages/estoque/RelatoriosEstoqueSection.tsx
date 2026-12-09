@@ -11,6 +11,8 @@ interface RelatoriosEstoqueSectionProps {
   pecas: Peca[];
   movimentos: MovimentoEstoque[];
   saldos: Map<string, number>;
+  /** Abre o Comprar na aba "Dinheiro parado" (#1109). Sem ela (sem acesso), o link não aparece. */
+  onVerDinheiroParado?: () => void;
 }
 
 type FiltroSaldo = "todos" | "positivo" | "negativo" | "zerado";
@@ -23,6 +25,7 @@ export function RelatoriosEstoqueSection({
   pecas,
   movimentos,
   saldos,
+  onVerDinheiroParado,
 }: RelatoriosEstoqueSectionProps) {
   const [filtroSaldo, setFiltroSaldo] = useState<FiltroSaldo>("todos");
 
@@ -133,6 +136,15 @@ export function RelatoriosEstoqueSection({
         <p className="mt-1 text-rotulo text-texto-2">
           Produtos ativos que nunca tiveram entrada ou saída registrada.
         </p>
+        {onVerDinheiroParado && (
+          <button
+            type="button"
+            onClick={onVerDinheiroParado}
+            className="mt-2 min-h-6 rounded text-rotulo font-medium text-texto underline underline-offset-2 hover:text-texto-2"
+          >
+            Ver o dinheiro parado no Comprar
+          </button>
+        )}
         {pecasSemMovimento.length === 0 ? (
           <p className="mt-4 text-corpo text-texto-2">
             Todos os produtos ativos já tiveram alguma movimentação.

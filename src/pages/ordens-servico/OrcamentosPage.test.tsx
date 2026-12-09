@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Teste de TELA da lista de orçamentos (#379): o que a Sofia decidiu aparece
+ * Teste de TELA da lista de orçamentos (#379): o que a dona decidiu aparece
  * na tela e as ações chamam a lib certa.
  */
 import { render } from "@testing-library/react";
@@ -637,6 +637,8 @@ describe("OrcamentosPage: orçamento de balcão (#888)", () => {
 
   async function pagarOVirarVenda(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole("button", { name: "Ir para o pagamento" }));
+    // A forma começa vazia (#1106): quem recebe escolhe.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
     await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
     await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
   }

@@ -312,7 +312,7 @@ begin
              null::uuid
         from pecas p
        -- Só a peça em uso: a desativada continua achável na tela do Estoque
-       -- (pedido da Sofia no PR #857).
+       -- (pedido da dona no PR #857).
        where p.ativo
          and (sem_acento(p.descricao) like '%' || v_like || '%'
               or lower(p.codigo_interno) like v_like || '%'

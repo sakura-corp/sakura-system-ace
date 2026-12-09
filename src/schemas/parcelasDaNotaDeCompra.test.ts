@@ -144,7 +144,12 @@ describe("contasPagarDaNota", () => {
         { numero: "001", vencimento: "2026-12-01", valor: 500 },
         { numero: "002", vencimento: "2026-12-31", valor: 500.004 },
       ],
-      { numeroNota: "1234", fornecedorNome: "Fornecedor Exemplo LTDA", categoriaId: "cat-1" },
+      {
+        numeroNota: "1234",
+        fornecedorNome: "Fornecedor Exemplo LTDA",
+        fornecedorId: "forn-1",
+        categoriaId: "cat-1",
+      },
     );
     expect(contas).toEqual([
       {
@@ -154,6 +159,7 @@ describe("contasPagarDaNota", () => {
         categoria_id: "cat-1",
         recorrente: false,
         recorrente_ate: null,
+        fornecedor_id: "forn-1",
       },
       {
         descricao: "NF 1234 — Fornecedor Exemplo LTDA (2/2)",
@@ -162,6 +168,7 @@ describe("contasPagarDaNota", () => {
         categoria_id: "cat-1",
         recorrente: false,
         recorrente_ate: null,
+        fornecedor_id: "forn-1",
       },
     ]);
   });
@@ -170,8 +177,22 @@ describe("contasPagarDaNota", () => {
     const [conta] = contasPagarDaNota([{ numero: null, vencimento: "2026-12-01", valor: 10 }], {
       numeroNota: "1",
       fornecedorNome: "F",
+      fornecedorId: "forn-1",
       categoriaId: "",
     });
     expect(conta.categoria_id).toBeNull();
+  });
+
+  // #1229: cada parcela já nasce ligada ao fornecedor da nota (o perfil acha pelo id).
+  it("grava o fornecedor_id em cada parcela", () => {
+    const contas = contasPagarDaNota(
+      [
+        { numero: "1", vencimento: "2026-12-01", valor: 10 },
+        { numero: "2", vencimento: "2027-01-01", valor: 10 },
+        { numero: "3", vencimento: "2027-02-01", valor: 10 },
+      ],
+      { numeroNota: "7", fornecedorNome: "Outro nome", fornecedorId: "forn-9", categoriaId: "" },
+    );
+    expect(contas.map((c) => c.fornecedor_id)).toEqual(["forn-9", "forn-9", "forn-9"]);
   });
 });

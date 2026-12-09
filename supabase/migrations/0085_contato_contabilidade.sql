@@ -5,7 +5,7 @@
 -- pacote do mês). Hoje quem manda precisa procurar o WhatsApp ou o e-mail do
 -- escritório em outro lugar, toda vez.
 --
--- A DECISÃO (Sofia, 10/11/2026). O contato da contabilidade fica guardado no
+-- A DECISÃO (a dona, 10/11/2026). O contato da contabilidade fica guardado no
 -- programa, um por loja (cada loja pode ter o próprio escritório):
 --   • nome do escritório (ou da pessoa), obrigatório;
 --   • WhatsApp e e-mail, cada um opcional, mas pelo menos UM dos dois: um

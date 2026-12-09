@@ -14,6 +14,7 @@ import {
   paraNovoMovimentoCaixa,
   resumirDiaDoCaixa,
   resumirSemCategoria,
+  entradasDoMes,
   saidasDoMes,
   totaisPorCategoria,
 } from "./caixa";
@@ -436,5 +437,45 @@ describe("saidasDoMes (as despesas do mês do dia escolhido)", () => {
 
   it("mês sem saída dá zero e lista vazia", () => {
     expect(saidasDoMes([], "2026-11-25")).toEqual({ total: 0, porCategoria: [] });
+  });
+});
+
+describe("entradasDoMes (o cartão \"Do mês\" na chave Entradas, #1197)", () => {
+  it("a entrada lançada às 22h do dia 31 conta no mês que acabou, não no seguinte", () => {
+    const movimentos = [
+      movimento({ id: "1", tipo: "entrada", valor: 250, data: noDia(2026, 10, 31, 22), categoria: { nome: "Aporte" } }),
+      movimento({ id: "2", tipo: "entrada", valor: 40, data: noDia(2026, 11, 1, 0, 30), categoria: { nome: "Outros" } }),
+    ];
+
+    expect(entradasDoMes(movimentos, "2026-10-15")).toEqual({
+      total: 250,
+      porCategoria: [["Aporte", 250]],
+    });
+    expect(entradasDoMes(movimentos, "2026-11-15")).toEqual({
+      total: 40,
+      porCategoria: [["Outros", 40]],
+    });
+  });
+
+  it("soma as entradas manuais por categoria; saída e o faturamento de OS ficam de fora", () => {
+    const movimentos = [
+      movimento({ id: "a", tipo: "entrada", valor: 100, data: noDia(2026, 11, 3), categoria: { nome: "Aporte" } }),
+      movimento({ id: "b", tipo: "entrada", valor: 20.1, data: noDia(2026, 11, 4), categoria: { nome: "Outros" } }),
+      movimento({ id: "c", tipo: "entrada", valor: 0.2, data: noDia(2026, 11, 5), categoria: { nome: "Outros" } }),
+      movimento({ id: "os", tipo: "entrada", valor: 900, ordem_servico_id: "os-1", data: noDia(2026, 11, 5) }),
+      movimento({ id: "s", tipo: "saida", valor: 70, data: noDia(2026, 11, 5), categoria: { nome: "Luz" } }),
+    ];
+
+    expect(entradasDoMes(movimentos, "2026-11-25")).toEqual({
+      total: 120.3,
+      porCategoria: [
+        ["Aporte", 100],
+        ["Outros", 20.3],
+      ],
+    });
+  });
+
+  it("mês sem entrada dá zero e lista vazia", () => {
+    expect(entradasDoMes([], "2026-11-25")).toEqual({ total: 0, porCategoria: [] });
   });
 });
