@@ -40,6 +40,21 @@ contextBridge.exposeInMainWorld("sakuraApp", {
   // numa janela escondida, sem script e sem rede — ver "gerar-pdf-da-nota".
   gerarPdfDaNota: (html: string): Promise<Uint8Array> =>
     ipcRenderer.invoke("gerar-pdf-da-nota", html),
+  // O POST mTLS do emissor próprio (09/12/2026): a tela já recebeu do
+  // porteiro (`preparar`) o pacote pronto — URL, corpo, contentType e o
+  // certificado/chave em PEM — e o processo principal faz o envio com o
+  // `https` do Node.js, que é quem aceita certificado de cliente. O
+  // processo principal confere que o host é de homologação da SEFAZ e
+  // devolve o status e o corpo cru da resposta. O certificado e a chave
+  // vivem só na memória desta chamada, nunca vão pra disco ou log.
+  emissorMtlsEnviar: (pedido: {
+    url: string;
+    corpo: string;
+    contentType: string;
+    certificadoPem: string;
+    chavePem: string;
+  }): Promise<{ status: number; corpoTexto: string }> =>
+    ipcRenderer.invoke("emissor:mtls-enviar", pedido),
   // Manda um erro da tela pro processo principal gravar em "erros.log" (na
   // pasta de dados do app). É de mão única (`send`, não `invoke`): quem
   // reporta erro não precisa de resposta, e se o log falhar não faz sentido

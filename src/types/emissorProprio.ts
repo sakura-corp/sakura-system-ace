@@ -21,7 +21,27 @@ export type AmbienteEmissorProprio = "homologacao";
  * - a `ref` carrega o sufixo "-proprio", para uma nota de teste nunca ser
  *   confundida com uma nota Focus — nem na tela, nem no cancelamento.
  */
-export type AcaoEmissorProprio = "emitir" | "consultar" | "cancelar" | "baixar";
+export type AcaoEmissorProprio = "emitir" | "preparar" | "consultar" | "cancelar" | "baixar";
+
+/**
+ * O pacote pronto para o envio mTLS — o que o `preparar` devolve para
+ * quem chama enviar (o app, em Node.js). Espelha `PacoteDeEnvio` do
+ * porteiro (supabase/functions/emissor-proprio/): o XML já assinado, o
+ * certificado e a chave em PEM (o que o `https` do Node.js aceita em
+ * `cert`/`key`), o endereço de homologação da SEFAZ, o corpo pronto e o
+ * Content-Type do POST. O certificado e a chave vivem só em memória —
+ * nunca vão para disco, log ou repositório.
+ */
+export interface PacoteDeEnvioEmissorProprio {
+  xmlAssinado: string;
+  certificadoPem: string;
+  chavePem: string;
+  url: string;
+  corpo: string;
+  contentType: string;
+  tipo: "nfce" | "nfsen";
+  ref: string;
+}
 
 export interface PedidoEmissorProprio {
   loja_id: string;

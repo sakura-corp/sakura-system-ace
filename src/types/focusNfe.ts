@@ -26,6 +26,12 @@ export interface RespostaFocusNfe {
   numero?: string;
   serie?: string;
   chave_nfe?: string;
+  // Só no emissor próprio: a chave de acesso da NFS-e Nacional (o
+  // `chaveAcesso` que a SEFIN devolve no 201) e o protocolo de
+  // autorização da NFC-e (o `nProt` do retEnviNFe). A Focus não devolve
+  // nenhum dos dois — por isso são opcionais.
+  chaveAcesso?: string;
+  protocolo?: string;
   caminho_xml_nota_fiscal?: string;
   caminho_danfe?: string;
   caminho_xml_cancelamento?: string;

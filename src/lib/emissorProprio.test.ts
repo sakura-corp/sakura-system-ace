@@ -3,11 +3,12 @@
 // promete, com dados fictícios. O porteiro é de mentira (mesmo padrão do
 // teste do Focus: vi.mock de ./supabase).
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EMISSOR_PADRAO,
   EmissorProprioError,
   VERSAO_DPS,
+  aguardarAutorizacaoPropria,
   assinarXml,
   chaveNfce,
   consultarPeloProprio,
@@ -16,6 +17,8 @@ import {
   emitirNFCePeloProprio,
   emitirNFSePeloProprio,
   idDoInfDps,
+  interpretarRespostaNfcePropria,
+  interpretarRespostaNfsePropria,
   montarDpsXml,
   montarNfceXml,
   montarRefPropria,
@@ -33,6 +36,30 @@ import type { Peca } from "@/types/peca";
 // que a nota em produção nem chega a ser pedida.
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("./supabase", () => ({ supabase: { functions: { invoke } } }));
+
+// A ponte IPC do processo principal (electron/preload.ts) também é de
+// mentira: o POST mTLS de verdade só acontece no programa instalado.
+// O arquivo roda no ambiente node do Vitest (sem `window` de verdade),
+// então a janela é um stub no `globalThis` — o mesmo padrão de
+// computadores.test.ts.
+const emissorMtlsEnviar = vi.hoisted(() => vi.fn());
+function definirJanelaComPonte() {
+  (globalThis as { window?: unknown }).window = {
+    sakuraApp: {
+      version: "0.0.0",
+      salvarConexao: vi.fn(),
+      emissorMtlsEnviar,
+    },
+  };
+}
+beforeEach(() => {
+  invoke.mockReset();
+  emissorMtlsEnviar.mockReset();
+  definirJanelaComPonte();
+});
+afterEach(() => {
+  delete (globalThis as { window?: unknown }).window;
+});
 
 // Valores FICTÍCIOS, só para o teste. Não são CNPJ, cliente ou OS de verdade.
 // CNPJ fictício válido 12.345.678/0001-95 e CPF fictício válido 123.456.789-09
@@ -352,45 +379,205 @@ describe("assinatura — não está pronta, e recusa dizendo isso", () => {
   });
 });
 
-describe("emitir pelo próprio — homologação aceita (porteiro de mentira)", () => {
-  it("repasse ao porteiro com a ref própria e devolve a resposta com a ref", async () => {
-    invoke.mockReset();
-    invoke
-      .mockResolvedValueOnce({
-        data: { ok: true, status: 200, dados: { status: "processando_autorizacao" } },
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        data: { ok: true, status: 200, dados: { status: "autorizado", numero: "1" } },
-        error: null,
-      });
-    const resposta = await emitirNFSePeloProprio(
-      {
-        ordem: { numero: 18 } as never,
-        discriminacao: "Serviço de exemplo",
-        valorServicos: 150,
-        cliente: clientePessoaFisica(),
-        codigoMunicipioCliente: "3503208",
-        configuracaoFiscal: configuracaoFiscal(),
-      },
-      CONDICOES_DE_TESTE,
+describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
+  // O pacote que o `preparar` devolve. Certificado e chave são FICTÍCIOS
+  // (texto de mentira, não PEM de verdade): o POST de verdade só acontece
+  // no programa instalado, e aqui a ponte IPC é mockada.
+  const pacoteNfsen = {
+    xmlAssinado: "<DPS>assinado</DPS>",
+    certificadoPem: "-----BEGIN CERTIFICATE-----\nfictício\n-----END CERTIFICATE-----",
+    chavePem: "-----BEGIN PRIVATE KEY-----\nfictícia\n-----END PRIVATE KEY-----",
+    url: "https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse",
+    corpo: JSON.stringify({ dpsXmlGZipB64: "fictício" }),
+    contentType: "application/json",
+    tipo: "nfsen",
+    ref: "os18-nfsen-proprio-1700000000000",
+  };
+  const pacoteNfce = {
+    ...pacoteNfsen,
+    xmlAssinado: "<NFe>assinado</NFe>",
+    url: "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
+    corpo: "<soap> envelope fictício </soap>",
+    contentType: "application/soap+xml; charset=utf-8",
+    tipo: "nfce",
+    ref: "os18-nfce-proprio-1700000000000",
+  };
+  const CHAVE_ACESSO_NFSE = "35261212345678000195650000000001230000000123456789";
+  const CHAVE_NFCE =
+    "35" + "2612" + CNPJ_FICTICIO + "65" + "001" + "000000123" + "1" + "00000001" + "5";
+
+  function dadosNfse() {
+    return {
+      ordem: { numero: 18 } as never,
+      discriminacao: "Serviço de exemplo",
+      valorServicos: 150,
+      cliente: clientePessoaFisica(),
+      codigoMunicipioCliente: "3503208",
+      configuracaoFiscal: configuracaoFiscal(),
+    };
+  }
+
+  function dadosNfce() {
+    return {
+      ordem: { numero: 18 } as never,
+      itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+      cliente: clientePessoaFisica(),
+      pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+      configuracaoFiscal: configuracaoFiscal(),
+    };
+  }
+
+  function soapAutorizado() {
+    return (
+      `<soap:Envelope><retEnviNFe><cStat>100</cStat>` +
+      `<xMotivo>Autorizado o uso da NF-e</xMotivo>` +
+      `<protNFe><infProt><nProt>135260000000001</nProt>` +
+      `<chNFe>${CHAVE_NFCE}</chNFe></infProt></protNFe>` +
+      `</retEnviNFe></soap:Envelope>`
     );
+  }
+
+  it("NFS-e: preparar devolve o pacote, o POST mTLS é chamado com os dados certos e o 201 vira autorizado", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfsen },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 201,
+      corpoTexto: JSON.stringify({ chaveAcesso: CHAVE_ACESSO_NFSE }),
+    });
+    const resposta = await emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE);
+    expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith(
       "emissor-proprio",
       expect.objectContaining({
-        body: expect.objectContaining({ acao: "emitir", tipo: "nfsen" }),
+        body: expect.objectContaining({ acao: "preparar", tipo: "nfsen" }),
       }),
     );
     const primeiraChamada = invoke.mock.calls[0][1] as { body: { ref: string; xml: string } };
     expect(primeiraChamada.body.ref).toMatch(/^os18-nfsen-proprio-\d+$/);
     expect(primeiraChamada.body.xml).toContain('versao="1.00"');
     expect(primeiraChamada.body.xml).toContain("<indDest>0</indDest>");
+    // O POST mTLS recebe exatamente o pacote do porteiro — e nada além.
+    expect(emissorMtlsEnviar).toHaveBeenCalledTimes(1);
+    expect(emissorMtlsEnviar).toHaveBeenCalledWith({
+      url: pacoteNfsen.url,
+      corpo: pacoteNfsen.corpo,
+      contentType: pacoteNfsen.contentType,
+      certificadoPem: pacoteNfsen.certificadoPem,
+      chavePem: pacoteNfsen.chavePem,
+    });
     expect(resposta.status).toBe("autorizado");
     expect(resposta.ref).toBe(primeiraChamada.body.ref);
+    expect(resposta.chave_nfe).toBe(CHAVE_ACESSO_NFSE);
+    expect(resposta.chaveAcesso).toBe(CHAVE_ACESSO_NFSE);
+  });
+
+  it("NFC-e: SOAP com cStat 100 vira autorizado, com a chave e o protocolo", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfce },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({ status: 200, corpoTexto: soapAutorizado() });
+    const resposta = await emitirNFCePeloProprio(dadosNfce(), CONDICOES_DE_TESTE);
+    expect(invoke).toHaveBeenCalledWith(
+      "emissor-proprio",
+      expect.objectContaining({
+        body: expect.objectContaining({ acao: "preparar", tipo: "nfce" }),
+      }),
+    );
+    expect(emissorMtlsEnviar).toHaveBeenCalledWith(
+      expect.objectContaining({ url: pacoteNfce.url }),
+    );
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFCE);
+    expect(resposta.protocolo).toBe("135260000000001");
+    expect(resposta.status_sefaz).toBe("100");
+  });
+
+  it("NFS-e: recusa da SEFAZ vira EmissorProprioError com a mensagem dela", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfsen },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 400,
+      corpoTexto: JSON.stringify({ message: "DPS inválida: município sem convênio." }),
+    });
+    await expect(emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /DPS inválida: município sem convênio/,
+    );
+    expect(emissorMtlsEnviar).toHaveBeenCalledTimes(1);
+  });
+
+  it("NFC-e: outro cStat vira EmissorProprioError com o xMotivo", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfce },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto:
+        `<retEnviNFe><cStat>225</cStat>` +
+        `<xMotivo>Rejeição: Falha no Schema XML da NFe</xMotivo></retEnviNFe>`,
+    });
+    await expect(emitirNFCePeloProprio(dadosNfce(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /A SEFAZ recusou a NFC-e \(225\): Rejeição: Falha no Schema XML da NFe/,
+    );
+  });
+
+  it("NFC-e: cStat 103 (assíncrono) vira erro, não autorizado", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfce },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto: `<retEnviNFe><cStat>103</cStat><xMotivo>Lote recebido com sucesso</xMotivo></retEnviNFe>`,
+    });
+    await expect(emitirNFCePeloProprio(dadosNfce(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /assíncrono/,
+    );
+  });
+
+  it("sem a ponte IPC (fora do Electron) a emissão para antes do POST, sem chamar o mTLS", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfsen },
+      error: null,
+    });
+    (globalThis as { window?: unknown }).window = {
+      sakuraApp: { version: "0.0.0", salvarConexao: vi.fn() },
+    };
+    await expect(emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /só funciona no programa instalado/,
+    );
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(emissorMtlsEnviar).not.toHaveBeenCalled();
+  });
+
+  it("pacote incompleto do porteiro para antes do POST mTLS", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: { ...pacoteNfsen, chavePem: "" } },
+      error: null,
+    });
+    await expect(emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /pacote de envio incompleto/,
+    );
+    expect(emissorMtlsEnviar).not.toHaveBeenCalled();
+  });
+
+  it("recusa do porteiro no preparar não chega ao POST mTLS", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: false, status: 400, dados: { mensagem: "Sem CSC cadastrado." } },
+      error: null,
+    });
+    await expect(emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE)).rejects.toThrow(
+      /Sem CSC cadastrado/,
+    );
+    expect(emissorMtlsEnviar).not.toHaveBeenCalled();
   });
 
   it("orçamento não emite pelo próprio, com a mesma mensagem do Focus", async () => {
-    invoke.mockReset();
     await expect(
       emitirNFSePeloProprio(
         {
@@ -408,7 +595,6 @@ describe("emitir pelo próprio — homologação aceita (porteiro de mentira)", 
   });
 
   it("peça sem NCM não emite NFC-e pelo próprio", async () => {
-    invoke.mockReset();
     await expect(
       emitirNFCePeloProprio(
         {
@@ -425,10 +611,58 @@ describe("emitir pelo próprio — homologação aceita (porteiro de mentira)", 
   });
 
   it("consultar com ref da Focus recusa antes de chamar o porteiro", async () => {
-    invoke.mockReset();
     await expect(consultarPeloProprio("os18-nfce-1700000000000", LOJA_ID)).rejects.toThrow(
       /Referência da nota de teste inválida/,
     );
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("interpretar a resposta da SEFAZ — espelho do porteiro", () => {
+  it("NFS-e: 201 sem chaveAcesso é erro, não autorizado", () => {
+    expect(() => interpretarRespostaNfsePropria(201, JSON.stringify({}))).toThrow(
+      /sem a chave de acesso/,
+    );
+  });
+
+  it("NFS-e: recusa lê a mensagem dos campos que a SEFAZ usa", () => {
+    expect(() =>
+      interpretarRespostaNfsePropria(400, JSON.stringify({ erro: "DPS duplicada." })),
+    ).toThrow(/DPS duplicada/);
+    expect(() =>
+      interpretarRespostaNfsePropria(400, JSON.stringify({ descricao: "Falha interna." })),
+    ).toThrow(/Falha interna/);
+  });
+
+  it("NFS-e: recusa sem JSON vira a mensagem genérica com o HTTP", () => {
+    expect(() => interpretarRespostaNfsePropria(502, "não é json")).toThrow(
+      /A SEFAZ recusou a nota \(HTTP 502\)/,
+    );
+  });
+
+  it("NFC-e: cStat 100 sem protocolo é erro, não autorizado", () => {
+    expect(() =>
+      interpretarRespostaNfcePropria(
+        `<retEnviNFe><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></retEnviNFe>`,
+        200,
+      ),
+    ).toThrow(/sem o protocolo/);
+  });
+
+  it("NFC-e: sem cStat nenhum é erro com o HTTP", () => {
+    expect(() => interpretarRespostaNfcePropria(`<retEnviNFe></retEnviNFe>`, 200)).toThrow(
+      /sem o esperado \(HTTP 200\)/,
+    );
+  });
+});
+
+describe("aguardar autorização — mantida para a conferência manual", () => {
+  it("devolve na hora quando a consulta já traz autorizado", async () => {
+    const resposta = await aguardarAutorizacaoPropria(
+      async () => ({ status: "autorizado", ref: "os18-nfsen-proprio-1700000000000" }),
+      "os18-nfsen-proprio-1700000000000",
+      3,
+    );
+    expect(resposta.status).toBe("autorizado");
   });
 });

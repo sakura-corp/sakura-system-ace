@@ -1,10 +1,15 @@
 // Cliente do emissor próprio de nota fiscal (frente C, só teste).
 //
 // Espelha src/lib/focusNfe.ts: o app monta a nota do mesmo jeito e o
-// porteiro novo (supabase/functions/emissor-proprio/) é quem assina e envia.
-// O que é NOVO aqui: a trava de ambiente, o montador de DPS/XML e o desvio
-// pelo toggle. O envio e a assinatura recusam com "não implementado" — são
-// os itens que faltam (ver desenho-toggle-emissor.md, "O que NÃO está pronto").
+// porteiro novo (supabase/functions/emissor-proprio/) é quem assina e
+// devolve o pacote pronto. O que é NOVO aqui: a trava de ambiente, o
+// montador de DPS/XML e o desvio pelo toggle. O envio é em duas partes
+// (09/12/2026): o app pede ao porteiro a ação `preparar` (que valida,
+// assina e devolve o pacote pronto) e faz o POST mTLS pelo processo
+// principal do Electron (`emissor:mtls-enviar`), que é quem tem o
+// `https` do Node.js — o Edge Runtime não oferece mTLS que funcione.
+// A resposta da SEFAZ já traz o resultado: não há polling de `consultar`
+// no caminho novo (o porteiro nem implementa `consultar`).
 //
 // Só SP no protótipo. NFC-e (modelo 65) + NFS-e Nacional (DPS). NF-e modelo
 // 55 (#409) continua fora do escopo.
@@ -21,10 +26,11 @@ import {
   type OpcoesEmissaoNFCe,
 } from "./focusNfe";
 import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
-import type { NFCeCorpo, NFSeNacionalCorpo, RespostaFocusNfe } from "@/types/focusNfe";
+import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
 import type {
   EmissorNota,
   EnvelopeEmissorProprio,
+  PacoteDeEnvioEmissorProprio,
   PedidoEmissorProprio,
   RespostaEmissorProprio,
 } from "@/types/emissorProprio";
@@ -581,11 +587,177 @@ function aguardar(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ---------------------------------------------------------------------------
+// ENVIO mTLS — o transporte do emissor próprio (09/12/2026).
+//
+// O porteiro (`preparar`) valida, assina e devolve o pacote pronto; quem
+// faz o POST mTLS é o processo principal do Electron, pela ponte
+// `emissorMtlsEnviar` (ver electron/main.ts e electron/preload.ts), que é
+// quem tem o `https` do Node.js. O certificado e a chave vivem só em
+// memória — nunca vão para disco, log ou repositório — e o processo
+// principal só aceita os dois hosts de homologação da SEFAZ.
+//
+// A interpretação da resposta é ESPELHO do porteiro (e do script de
+// homologação): duplicação pequena, documentada nos três lugares — o
+// porteiro continua sendo a referência do leiaute. Se a SEFAZ mudar o
+// formato, os três mudam juntos.
+// ---------------------------------------------------------------------------
+
+/** O que a ponte IPC devolve: o status e o corpo cru da SEFAZ, como texto. */
+export interface RespostaMtlsEmissor {
+  status: number;
+  corpoTexto: string;
+}
+
+function textoEntreXml(xml: string, tag: string): string {
+  return xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1] ?? "";
+}
+
+/** A mensagem de erro da SEFAZ, lida dos campos que ela costuma usar. */
+export function mensagemDeErroSefaz(dados: unknown, status: number): string {
+  if (dados && typeof dados === "object") {
+    const d = dados as Record<string, unknown>;
+    for (const campo of ["message", "mensagem", "erro", "error", "descricao", "detail"]) {
+      if (typeof d[campo] === "string" && (d[campo] as string).trim()) return d[campo] as string;
+    }
+  }
+  return `A SEFAZ recusou a nota (HTTP ${status}).`;
+}
+
+/**
+ * Interpreta a resposta da SEFIN Nacional ao POST /SefinNacional/nfse.
+ * 201 + chaveAcesso → autorizado; outro status → EmissorProprioError com
+ * a mensagem da SEFAZ. Espelho do porteiro.
+ */
+export function interpretarRespostaNfsePropria(
+  status: number,
+  corpoTexto: string,
+): RespostaEmissorProprio {
+  let dados: unknown = null;
+  try {
+    dados = JSON.parse(corpoTexto) as unknown;
+  } catch {
+    // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+  }
+  if (status === 201) {
+    const chaveAcesso =
+      dados && typeof dados === "object" && typeof (dados as Record<string, unknown>).chaveAcesso === "string"
+        ? ((dados as Record<string, unknown>).chaveAcesso as string)
+        : null;
+    if (!chaveAcesso) {
+      throw new EmissorProprioError(
+        "A SEFAZ autorizou, mas a resposta veio sem a chave de acesso. Nada foi registrado.",
+        status,
+        dados,
+      );
+    }
+    return { status: "autorizado", chave_nfe: chaveAcesso, chaveAcesso };
+  }
+  throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+}
+
+/**
+ * Interpreta o retEnviNFe (SOAP) da SEFAZ-SP. 100/150 com protocolo e
+ * chave → autorizado; outro cStat → EmissorProprioError com o xMotivo;
+ * 103 (assíncrono) ou sem protocolo → erro. Espelho de
+ * interpretarRespostaAutorizacaoNfce() do porteiro.
+ */
+export function interpretarRespostaNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "150") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!nProt || !chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ autorizou, mas a resposta veio sem o protocolo. Nada foi registrado.",
+        statusHttp,
+      );
+    }
+    return {
+      status: "autorizado",
+      chave_nfe: chNFe,
+      protocolo: nProt,
+      status_sefaz: cStat,
+      mensagem_sefaz: xMotivo,
+    };
+  }
+  if (cStat === "103") {
+    throw new EmissorProprioError(
+      "A SEFAZ respondeu com recibo (modo assíncrono) — o emissor próprio só aceita a " +
+        "resposta síncrona. Nada foi registrado.",
+      statusHttp,
+    );
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou a NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+function pacoteDeEnvioValido(pacote: unknown): pacote is PacoteDeEnvioEmissorProprio {
+  if (typeof pacote !== "object" || pacote === null) return false;
+  const p = pacote as Record<string, unknown>;
+  return ["xmlAssinado", "certificadoPem", "chavePem", "url", "corpo", "contentType"].every(
+    (campo) => typeof p[campo] === "string" && (p[campo] as string).length > 0,
+  );
+}
+
+/** Pede o pacote pronto ao porteiro (`preparar`) e confere se veio inteiro. */
+async function prepararEnvio(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<PacoteDeEnvioEmissorProprio> {
+  const pacote = await chamarEmissorProprio<PacoteDeEnvioEmissorProprio>(lojaId, pedido);
+  if (!pacoteDeEnvioValido(pacote)) {
+    throw new EmissorProprioError(
+      "O porteiro devolveu um pacote de envio incompleto — a nota não foi enviada. Tente de novo.",
+    );
+  }
+  return pacote;
+}
+
+/** Manda o pacote pronto pelo POST mTLS, na ponte do processo principal. */
+async function enviarPacotePorMtls(
+  pacote: PacoteDeEnvioEmissorProprio,
+): Promise<RespostaMtlsEmissor> {
+  const ponte = typeof window !== "undefined" ? window.sakuraApp?.emissorMtlsEnviar : undefined;
+  if (!ponte) {
+    throw new EmissorProprioError(
+      "O envio pelo emissor próprio só funciona no programa instalado — o navegador não faz " +
+        "mTLS. Abra o SSACE no computador da loja para emitir a nota de teste.",
+    );
+  }
+  return ponte({
+    url: pacote.url,
+    corpo: pacote.corpo,
+    contentType: pacote.contentType,
+    certificadoPem: pacote.certificadoPem,
+    chavePem: pacote.chavePem,
+  });
+}
+
 // O mesmo padrão do `aguardarAutorizacao()` de focusNfe.ts: a emissão é
 // assíncrona do lado da SEFAZ — consulta até sair de "processando", e se a
 // espera vencer sai com a `ref` (EsperaVencidaError), nunca com erro comum,
 // para ninguém emitir de novo e duplicar a nota.
-async function aguardarAutorizacaoPropria(
+//
+// O caminho novo de emissão NÃO usa esta espera: o POST mTLS é síncrono e
+// a resposta da SEFAZ já traz o resultado. Ela continua exportada para o
+// fluxo de conferência manual ("Conferir de novo"), que pode voltar a
+// consultar em loop — e para não perder o padrão Focus de espera.
+export async function aguardarAutorizacaoPropria(
   consultar: () => Promise<RespostaEmissorProprio>,
   ref: string,
   tentativas: number,
@@ -638,11 +810,12 @@ function numeroParaNotaPropria(ordem: { numero: number | null; status?: string }
 // ---------------------------------------------------------------------------
 // EMITIR / CONSULTAR / CANCELAR
 //
-// O fluxo é o mesmo do caminho Focus (emitir → aguardar autorização com a
-// `ref` junto, para nunca duplicar a nota). O que falta para funcionar de
-// verdade: a assinatura (acima) e a Edge Function publicada com o certificado
-// A1 de teste — sem ela, o porteiro para no 501 sem_assinatura e nada é
-// enviado à SEFAZ.
+// O fluxo novo é síncrono (09/12/2026): `preparar` no porteiro → POST
+// mTLS pelo processo principal → a resposta da SEFAZ já traz o resultado,
+// interpretada aqui. Nada de polling de `consultar` no caminho de emissão
+// (o porteiro nem implementa `consultar`). O que falta para funcionar de
+// verdade: o certificado A1 de teste no cofre e a Edge Function publicada
+// — sem eles, o porteiro para na recusa e nada é enviado à SEFAZ.
 // ---------------------------------------------------------------------------
 
 const MENSAGEM_SEM_TOKEN =
@@ -679,14 +852,10 @@ export async function emitirNFCePeloProprio(
   const numeroNota = Number(String(Date.now()).slice(-9));
   const xml = montarNfceXml(corpo, configuracaoFiscal, { serie: 1, numero: numeroNota });
 
-  await chamarEmissorProprio<RespostaFocusNfe>(lojaId, { acao: "emitir", tipo: "nfce", ref, xml });
-
-  const resposta = await aguardarAutorizacaoPropria(
-    () => consultarPeloProprio(ref, lojaId),
-    ref,
-    10,
-  );
-  return { ...resposta, ref: resposta.ref ?? ref };
+  const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfce", ref, xml });
+  const envio = await enviarPacotePorMtls(pacote);
+  const resposta = interpretarRespostaNfcePropria(envio.corpoTexto, envio.status);
+  return { ...resposta, ref, numero: String(numeroNota), serie: "1" };
 }
 
 export async function emitirNFSePeloProprio(
@@ -726,19 +895,16 @@ export async function emitirNFSePeloProprio(
   // Número da DPS: os milissegundos desde 1970 (13 dígitos; o campo aceita
   // 15). Não se repete na mesma loja, que é o que o Ambiente Nacional confere
   // (série + número + município + CNPJ) — mesma regra do caminho Focus.
-  const corpo = montarCorpoNFSeNacional(dados, { agora, numeroDps: agora.getTime() });
+  const numeroDps = agora.getTime();
+  const corpo = montarCorpoNFSeNacional(dados, { agora, numeroDps });
   // O montador garante versao="1.00" e indDest presente por conta própria:
   // o protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main).
   const xml = montarDpsXml(corpo);
 
-  await chamarEmissorProprio<RespostaFocusNfe>(lojaId, { acao: "emitir", tipo: "nfsen", ref, xml });
-
-  const resposta = await aguardarAutorizacaoPropria(
-    () => consultarPeloProprio(ref, lojaId),
-    ref,
-    20,
-  );
-  return { ...resposta, ref: resposta.ref ?? ref };
+  const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfsen", ref, xml });
+  const envio = await enviarPacotePorMtls(pacote);
+  const resposta = interpretarRespostaNfsePropria(envio.status, envio.corpoTexto);
+  return { ...resposta, ref, numero: String(numeroDps) };
 }
 
 export async function consultarPeloProprio(
