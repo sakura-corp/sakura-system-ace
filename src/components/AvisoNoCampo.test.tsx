@@ -6,13 +6,21 @@
  * campo por `aria-describedby` pro leitor de tela ler junto.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { renderizar, screen } from "@/testes/tela";
 import { AvisoNoCampo, avisoDispensado, dispensarAviso, useAvisoAoSair } from "./AvisoNoCampo";
 
 /** Um campo de km de mentira: avisa quando fica vazio. */
-function CampoDeTeste({ aoConsertar }: { aoConsertar?: () => void }) {
+function CampoDeTeste({
+  aoConsertar,
+  consertoPreenche = false,
+}: {
+  aoConsertar?: () => void;
+  /** O conserto preenche o campo: o aviso (e o botão) somem no clique. */
+  consertoPreenche?: boolean;
+}) {
   const [valor, setValor] = useState("");
+  const campoRef = useRef<HTMLInputElement>(null);
   const aviso = useAvisoAoSair();
   const idDoAviso = useId();
   const frase = valor.trim() === "" ? "Falta a quilometragem. É ela que vale na garantia." : null;
@@ -22,6 +30,7 @@ function CampoDeTeste({ aoConsertar }: { aoConsertar?: () => void }) {
       <label htmlFor="km">KM de entrada</label>
       <input
         id="km"
+        ref={campoRef}
         value={valor}
         aria-describedby={visivel ? idDoAviso : undefined}
         onChange={(e) => {
@@ -34,7 +43,18 @@ function CampoDeTeste({ aoConsertar }: { aoConsertar?: () => void }) {
         <AvisoNoCampo
           id={idDoAviso}
           frase={frase}
-          acao={aoConsertar ? { rotulo: "usar a última (84.200)", aoClicar: aoConsertar } : undefined}
+          acao={
+            aoConsertar
+              ? {
+                  rotulo: "usar a última (84.200)",
+                  aoClicar: () => {
+                    aoConsertar();
+                    if (consertoPreenche) setValor("84200");
+                  },
+                  focoVoltaPara: campoRef,
+                }
+              : undefined
+          }
         />
       )}
       <button type="button">Outro campo</button>
@@ -108,6 +128,48 @@ describe("AvisoNoCampo", () => {
     botao.focus();
     await user.keyboard("{Enter}");
     expect(aoConsertar).toHaveBeenCalledTimes(1);
+  });
+
+  it("é anunciado pelo leitor de tela quando aparece (role=status)", async () => {
+    const { user } = renderizar(<CampoDeTeste />);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("textbox", { name: "KM de entrada" }));
+    await user.tab();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Confira: Falta a quilometragem. É ela que vale na garantia.",
+    );
+  });
+
+  it("com botão, a frase diz o atalho pra voltar até ele (Shift+Tab)", async () => {
+    const { user } = renderizar(<CampoDeTeste aoConsertar={vi.fn()} />);
+    const campo = screen.getByRole("textbox", { name: "KM de entrada" });
+    await user.click(campo);
+    // O Tab que faz o aviso aparecer já passou do lugar do botão.
+    await user.tab();
+    const botao = screen.getByRole("button", { name: "usar a última (84.200)" });
+    expect(botao).not.toHaveFocus();
+    expect(screen.getByRole("status")).toHaveTextContent(/Shift\+Tab volta pro botão/);
+    // E o atalho funciona: Shift+Tab chega no botão.
+    await user.tab({ shift: true });
+    expect(botao).toHaveFocus();
+  });
+
+  it("sem botão, não fala de atalho nenhum", async () => {
+    const { user } = renderizar(<CampoDeTeste />);
+    await user.click(screen.getByRole("textbox", { name: "KM de entrada" }));
+    await user.tab();
+    expect(screen.getByRole("status")).not.toHaveTextContent(/Shift\+Tab/);
+  });
+
+  it("o botão que some devolve o foco pro campo, e não pro topo da página", async () => {
+    const { user } = renderizar(<CampoDeTeste aoConsertar={vi.fn()} consertoPreenche />);
+    const campo = screen.getByRole("textbox", { name: "KM de entrada" });
+    await user.click(campo);
+    await user.tab();
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "usar a última (84.200)" })).not.toBeInTheDocument();
+    expect(campo).toHaveFocus();
   });
 
   it("o 'não avisar de novo' fica guardado neste computador, por chave", () => {
