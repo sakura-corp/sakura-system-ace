@@ -92,7 +92,7 @@
 - **Sofia**:
   - aplicar a migration **`0095`** (sem `versao-minima-do-programa`; aplicar **antes** da versão do
     programa);
-  - a `0095` também está nos PRs #1265 e #1272 (e a `0096`/`0097` nos #1268/#1279): quem entrar
+  - a `0095` também está nos PRs #1265 e #1272 (e a `0098`/`0097` nos #1268/#1279): quem entrar
     depois renumera, e a ordem é dela;
   - decidir o achado 1 (mostrar o aviso da taxa: uma linha fora da lista);
   - rodar a `0095` de novo depois que todas as lojas atualizarem (achado 4).
