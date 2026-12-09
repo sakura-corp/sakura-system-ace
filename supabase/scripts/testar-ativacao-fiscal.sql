@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0096 (a ativação fiscal da loja, #376). NÃO é
+-- TESTE da migration 0098 (a ativação fiscal da loja, #376). NÃO é
 -- migration, e NUNCA deve ser rodado no Supabase de verdade — grava dado de
 -- teste (e apaga o que gravou no fim). Só dado inventado: nenhum segredo,
 -- nenhum CNPJ de verdade.
@@ -29,9 +29,9 @@
 -- Como rodar: `npm run test:sql -- testar-ativacao-fiscal`. Terminou
 -- imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
 
--- A instalação completa JÁ rodou a 0096; esta segunda rodada é a de
+-- A instalação completa JÁ rodou a 0098; esta segunda rodada é a de
 -- "rodar de novo" (idempotente).
-\ir ../migrations/0096_ativacao_fiscal.sql
+\ir ../migrations/0098_ativacao_fiscal.sql
 
 do $$
 declare
@@ -60,7 +60,7 @@ begin
   -- ===================================================================
   -- 1. a migration grava a versão
   if not exists (select 1 from schema_versao where versao = 96) then
-    raise exception 'FALHOU 1: a 0096 não gravou a versão 96';
+    raise exception 'FALHOU 1: a 0098 não gravou a versão 98';
   end if;
 
   -- 2. as sete colunas, com o tipo e o "pode ficar vazio" certos, e nenhuma

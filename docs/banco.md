@@ -748,7 +748,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
   **antes** da versão (o programa novo grava a coluna). Teste em
   `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
-- `0096`: **a ativação fiscal da loja nova: a lista dos passos dentro do programa** (tarefa #376,
+- `0098`: **a ativação fiscal da loja nova: a lista dos passos dentro do programa** (tarefa #376,
   TR-11.6). Tabela nova `ativacao_fiscal_passos` (ver a seção das tabelas). Tabela nova e opcional:
   sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
   o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
@@ -1084,7 +1084,7 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
-- **`ativacao_fiscal_passos`** (migration `0096`, #376): loja_id + passo (PK), situacao
+- **`ativacao_fiscal_passos`** (migration `0098`, #376): loja_id + passo (PK), situacao
   (`nao_comecado`, `em_andamento`, `feito`, `nao_se_aplica`), responsavel (`loja`, `contabilidade`,
   `sakura`, opcional), observacao (até 500, opcional), mudado_em e mudado_por (carimbados pelo
   gatilho `ativacao_fiscal_passos_carimbo`, nunca pelo programa). **A lista dos passos é do código**

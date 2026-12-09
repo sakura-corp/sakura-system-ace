@@ -29,7 +29,7 @@ const PERMITIDOS = new Set([
   "src/pages/configuracoes/AtivacaoFiscalSection.test.tsx",
   "src/pages/configuracoes/ConfiguracoesPage.tsx",
   "src/pages/configuracoes/ConfiguracoesPage.trocaLoja.test.tsx",
-  "supabase/migrations/0096_ativacao_fiscal.sql",
+  "supabase/migrations/0098_ativacao_fiscal.sql",
 ]);
 
 // O que denuncia uso: o nome da tabela, ou importar a lib/o schema.
