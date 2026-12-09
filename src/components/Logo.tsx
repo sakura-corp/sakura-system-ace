@@ -8,10 +8,10 @@ interface LogoProps {
 
 /**
  * A logo de dentro do programa (visual novo, #990, tarefa 6): a flor da logo B
- * (escolhida pela Sofia em 14/11) em cima, e o nome em letra de verdade
+ * (escolhida pela dona em 14/11) em cima, e o nome em letra de verdade
  * (Plus Jakarta Sans), não mais uma imagem do nome desenhada à mão.
  *
- * Ela muda junto com o tema (pedido da Sofia): a flor é a mesma nos dois (o
+ * Ela muda junto com o tema (pedido da dona): a flor é a mesma nos dois (o
  * degradê vai do claro ao carmesim e se lê nos dois fundos), mas no escuro ela
  * ganha um brilho laranja e, no claro, uma sombra fina que a descola do creme.
  * O nome usa as cores de papel (`texto`, `texto-2`), que já trocam sozinhas.
@@ -45,7 +45,7 @@ export function Logo({ className = "", tamanho = 88 }: LogoProps) {
 /**
  * A marca no alto do menu (visual novo, #990, tarefa 3): a flor e, com o menu
  * aberto, o nome em letra de verdade. A flor é a logo B, a escolhida pela
- * Sofia (14/11); ela é a mesma nos dois temas, e o nome usa a cor do texto.
+ * dona (14/11); ela é a mesma nos dois temas, e o nome usa a cor do texto.
  */
 export function MarcaDoMenu({ encolhido }: { encolhido: boolean }) {
   return (

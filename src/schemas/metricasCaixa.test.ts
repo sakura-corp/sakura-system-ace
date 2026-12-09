@@ -229,7 +229,7 @@ describe("custo pelo mapa do banco = custo pelos mapas", () => {
   });
 });
 
-// #1182, decisão da Sofia (24/11): o lucro e o custo da OS ficam só no dia
+// #1182, decisão da dona (24/11): o lucro e o custo da OS ficam só no dia
 // da fatura. A Entrada da diferença de uma correção e a "Devolução ao
 // cliente" entram no dinheiro do dia com lucro e custo ZERO.
 describe("diferença de correção de OS faturada (#1182)", () => {

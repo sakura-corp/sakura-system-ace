@@ -32,7 +32,7 @@ function clienteComUmVeiculo(): Cliente {
     id: "cliente-1",
     nome: "Maria da Silva",
     tipo_pessoa: "fisica",
-    cpf_cnpj: "123.456.789-00",
+    cpf_cnpj: "123.456.789-09",
     telefone: "16 99999-0000",
     email: null,
     cep: null,

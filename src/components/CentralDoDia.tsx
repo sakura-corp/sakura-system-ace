@@ -84,7 +84,7 @@ const SELO_DO_TIPO: Record<TipoPendencia, { tipo: TipoDeSelo; palavra: string; i
   contabilidade_extrato: { tipo: "neutro", palavra: "Contador", icone: FileText },
 };
 
-/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da Sofia, 14/11). */
+/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da dona, 14/11). */
 const ALTURA_DA_LINHA_PX = 56;
 const LINHAS_A_VISTA = 4;
 const ALTURA_DO_CARTAO_PX = ALTURA_DA_LINHA_PX * LINHAS_A_VISTA;

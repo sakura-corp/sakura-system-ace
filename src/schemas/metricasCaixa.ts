@@ -98,7 +98,7 @@ export function custoDaOrdemPeloBanco(custos: CustoDoBanco): CustoDaOrdem {
 
 /**
  * O lançamento é o acerto de uma correção de OS faturada (#1182)? Decisão da
- * Sofia (24/11/2026): o lucro e o custo da OS ficam só no dia da fatura (já
+ * dona (24/11/2026): o lucro e o custo da OS ficam só no dia da fatura (já
  * com os itens novos); a Entrada da diferença e a "Devolução ao cliente"
  * entram no dinheiro do dia com lucro e custo ZERO. Saída ligada a uma OS só
  * existe na devolução da correção (ver `src/schemas/caixa.ts`).

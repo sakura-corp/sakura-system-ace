@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
@@ -7,7 +7,8 @@ import { useRascunho } from "@/hooks/useRascunhoFormulario";
 import { ehErroDeRede, mensagemDeErro } from "@/lib/errors";
 import {
   type ClienteFormValues,
-  clienteFormSchema,
+  avisoDocumentoSalvo,
+  criarClienteFormSchema,
   paraNovoCliente,
   paraValoresFormulario,
   paraVeiculosPreenchidos,
@@ -30,6 +31,10 @@ export function ClienteForm({
   onCancelar,
 }: ClienteFormProps) {
   const [erro, setErro] = useState<string | null>(null);
+  const resolver = useMemo(
+    () => zodResolver(criarClienteFormSchema(clienteExistente)),
+    [clienteExistente],
+  );
 
   const {
     register,
@@ -41,7 +46,9 @@ export function ClienteForm({
     setFocus,
     formState: { errors },
   } = useForm<ClienteFormValues>({
-    resolver: zodResolver(clienteFormSchema),
+    // Cliente antigo com documento errado não trava o salvar se o documento
+    // não for mexido (#1296); o aviso aparece no campo.
+    resolver,
     defaultValues: paraValoresFormulario(clienteExistente),
   });
 
@@ -97,6 +104,10 @@ export function ClienteForm({
               register={register}
               errors={errors}
               tipoPessoa={watch("tipo_pessoa")}
+              avisoDocumento={avisoDocumentoSalvo(
+                { cpf_cnpj: watch("cpf_cnpj"), tipo_pessoa: watch("tipo_pessoa") },
+                clienteExistente,
+              )}
             />
           </div>
         </SecaoDoFormulario>
