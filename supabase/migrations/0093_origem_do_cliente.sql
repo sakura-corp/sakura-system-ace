@@ -6,7 +6,7 @@
 -- divulgação volta. O relatório que usa este dado é outra tarefa; aqui nasce
 -- só o campo.
 --
--- AS DECISÕES (Sofia, na issue #1021):
+-- AS DECISÕES (a dona, na issue #1021):
 --   • LISTA FIXA, igual pra toda loja: anuncio_redes (Instagram/Facebook),
 --     google, indicacao, passou_na_frente, parceiro, ja_era_cliente, outro.
 --     Os rótulos moram num lugar só no programa (src/schemas/origemCliente.ts);

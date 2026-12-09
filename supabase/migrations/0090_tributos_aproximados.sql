@@ -31,7 +31,7 @@
 -- ORDEM DE SUBIR. Colunas novas e opcionais: esta migration sobe ANTES da
 -- versão do programa, como as outras (o programa antigo nem sabe que elas
 -- existem). Por isso não declara versão mínima do programa. Número 0090
--- (Sofia, 20/11): #1146 é a 0087, #1120 a 0088 e #1121 a 0089. Aplicar DEPOIS
+-- (a dona, 20/11): #1146 é a 0087, #1120 a 0088 e #1121 a 0089. Aplicar DEPOIS
 -- delas (o botão de atualizar só roda as de número maior que o do banco).
 --
 -- As travas têm nome `ck_<tabela>_<regra>` porque a tela traduz cada uma numa

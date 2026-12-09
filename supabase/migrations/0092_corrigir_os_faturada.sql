@@ -1,7 +1,7 @@
 -- Sakura System — AutoCenter Edition
 -- Migration 0092: corrigir peça, serviço E VALOR de uma OS (ou venda de
 -- balcão) JÁ FATURADA, com a diferença no Caixa de HOJE (tarefa #1182;
--- decisões da Sofia em 24/11/2026).
+-- decisões da dona em 24/11/2026).
 --
 -- O PROBLEMA. A troca da 0087 só aceita o mesmo total ("mudar o valor vem
 -- numa próxima etapa"). Na loja, a OS já faturada e paga às vezes precisa de
@@ -41,7 +41,7 @@
 --          ('conta_aberta'), nada sai do Caixa;
 --        • senão, desceu → 'devolvido' (Saída "Devolução ao cliente" no Caixa
 --          de hoje). Se ainda faltava receber de correção anterior, mas menos
---          que a diferença, é numa correção só (Sofia, 24/11/2026): abate tudo
+--          que a diferença, é numa correção só (a dona, 24/11/2026): abate tudo
 --          o que falta e devolve só o EXCESSO. Ex.: OS de 100 paga, +50 a
 --          receber; corrigir pra 80 → a conta de 50 zera e devolve 20.
 --          A conta que zera NÃO é apagada: fica "recebido" com valor zero
@@ -403,7 +403,7 @@ begin
   else
     -- Desce mais do que falta receber (ou não falta nada): devolve. O que
     -- ainda faltava receber das correções é abatido antes, no passo 12, e só
-    -- o excesso sai do Caixa (Sofia, 24/11/2026: numa correção só).
+    -- o excesso sai do Caixa (a dona, 24/11/2026: numa correção só).
     v_acerto_vale := p_acerto = 'devolvido';
   end if;
   if not coalesce(v_acerto_vale, false) then
@@ -477,7 +477,7 @@ begin
   -- `p_hoje`: a diferença cai no Caixa de hoje, nunca no dia da fatura.
   -- Desceu sem a conta do faturamento em aberto: primeiro abate o que falta
   -- receber das correções anteriores, da mais nova pra mais velha. A conta
-  -- que zera NÃO é apagada (Sofia, 24/11/2026): fica encerrada ("recebido",
+  -- que zera NÃO é apagada (a dona, 24/11/2026): fica encerrada ("recebido",
   -- valor zero, sem lançamento no Caixa), e o histórico guarda a ligação. O
   -- que passar do abatido (v_resto) é devolvido no 'devolvido', abaixo.
   v_resto := 0;
@@ -562,7 +562,7 @@ begin
          where nome = 'Devolução ao cliente' and tipo = 'saida';
       end if;
     end if;
-    -- LIGADA à OS (Sofia, 24/11/2026): é "recebido a menos" daquela OS. O
+    -- LIGADA à OS (a dona, 24/11/2026): é "recebido a menos" daquela OS. O
     -- programa trata a saída ligada a uma OS assim: desconta do recebido nas
     -- Relações (não é despesa), aparece nas Saídas do Caixa (é dinheiro que
     -- saiu da gaveta) e fica fora dos pagamentos da OS (NFC-e, garantia).

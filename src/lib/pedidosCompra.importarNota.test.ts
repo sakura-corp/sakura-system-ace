@@ -72,9 +72,9 @@ const { importarNotaFiscalCompra, NotaJaImportadaError, buscarPedidoDaNota, obse
 const CHAVE = "35261112345678000199550010000012341000012345";
 
 const CONTAS: NovaContaPagar[] = [
-  { descricao: "NF 1234 — Fornecedor Exemplo (1/3)", valor: 333.34, vencimento: "2026-12-01", categoria_id: "cat-1", recorrente: false, recorrente_ate: null },
-  { descricao: "NF 1234 — Fornecedor Exemplo (2/3)", valor: 333.33, vencimento: "2026-12-31", categoria_id: "cat-1", recorrente: false, recorrente_ate: null },
-  { descricao: "NF 1234 — Fornecedor Exemplo (3/3)", valor: 333.33, vencimento: "2027-01-30", categoria_id: "cat-1", recorrente: false, recorrente_ate: null },
+  { descricao: "NF 1234 — Fornecedor Exemplo (1/3)", valor: 333.34, vencimento: "2026-12-01", categoria_id: "cat-1", recorrente: false, recorrente_ate: null, fornecedor_id: null },
+  { descricao: "NF 1234 — Fornecedor Exemplo (2/3)", valor: 333.33, vencimento: "2026-12-31", categoria_id: "cat-1", recorrente: false, recorrente_ate: null, fornecedor_id: null },
+  { descricao: "NF 1234 — Fornecedor Exemplo (3/3)", valor: 333.33, vencimento: "2027-01-30", categoria_id: "cat-1", recorrente: false, recorrente_ate: null, fornecedor_id: null },
 ];
 
 function importar(

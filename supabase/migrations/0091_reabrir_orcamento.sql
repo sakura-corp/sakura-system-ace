@@ -1,6 +1,6 @@
 -- Sakura System — AutoCenter Edition
 -- Migration 0091: reabrir um orçamento recusado, com motivo e histórico
--- (tarefa #1181; decisões da Sofia em 24/11/2026).
+-- (tarefa #1181; decisões da dona em 24/11/2026).
 --
 -- O PROBLEMA. Desde a 0065, "recusado" é o fim da linha: o gatilho
 -- `definir_numero_ordem_servico` recusa qualquer saída de recusado. Na loja,

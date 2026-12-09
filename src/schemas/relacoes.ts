@@ -168,7 +168,7 @@ function ordensDoPeriodo<O extends OrdemDasRelacoes>(ordens: readonly O[], perio
 
 /**
  * Saída ligada a uma OS é a devolução de uma correção de OS faturada (#1182):
- * "recebido a menos" daquela OS, nunca despesa (Sofia, 24/11/2026).
+ * "recebido a menos" daquela OS, nunca despesa (a dona, 24/11/2026).
  */
 function ehDevolucaoDeOS(m: MovimentoDasRelacoes): boolean {
   return m.tipo === "saida" && !!m.ordem_servico_id;
@@ -679,6 +679,8 @@ export interface LinhaDoRankingDaSobra {
   tipo: "peca" | "servico";
   custoNaoInformado: boolean;
   pecaId: string | null;
+  /** A OS que o link "cadastre o custo da peça" abre (#1176); `null` com custo. */
+  ordemSemCustoId: string | null;
 }
 
 /** As linhas da Lucratividade (já do maior pro menor) no formato do ranking. */
@@ -691,6 +693,7 @@ export function linhasDoRanking(linhas: readonly LinhaLucro[]): LinhaDoRankingDa
     tipo: l.tipo,
     custoNaoInformado: l.custoNaoInformado,
     pecaId: l.pecaId,
+    ordemSemCustoId: l.ordemSemCustoId,
   }));
 }
 

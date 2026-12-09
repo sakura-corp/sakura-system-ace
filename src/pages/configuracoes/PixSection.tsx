@@ -1,4 +1,5 @@
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -31,6 +32,7 @@ export function PixSection({ configuracao, lojaId, podeEditar, sugestao, onMudou
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [tirando, setTirando] = useState(false);
+  const { confirmar, janela } = useConfirmar();
 
   const {
     register,
@@ -63,7 +65,14 @@ export function PixSection({ configuracao, lojaId, podeEditar, sugestao, onMudou
 
   async function aoTirar() {
     if (tirando) return;
-    if (!confirm("Tirar o Pix desta loja? A cobrança e o faturamento deixam de mostrar o Pix.")) return;
+    const confirmado = await confirmar({
+      // O nome do que vai sumir (#1100): a chave gravada, não a que está no campo.
+      acao: "Tirar a chave Pix",
+      item: configuracao?.chave || undefined,
+      explicacao: "A cobrança e o faturamento desta loja deixam de mostrar o Pix.",
+      botao: "Tirar o Pix",
+    });
+    if (!confirmado) return;
     setTirando(true);
     setErro(null);
     setAviso(null);
@@ -166,6 +175,7 @@ export function PixSection({ configuracao, lojaId, podeEditar, sugestao, onMudou
           </div>
         )}
       </form>
+      {janela}
     </>
   );
 }

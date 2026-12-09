@@ -416,7 +416,7 @@ describe("OrdemServicoForm — trocar cliente, veículo ou KM conta como altera�
   it("o \"usar\" do KM mostra o Salvar alterações", async () => {
     const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
     expect(salvarAlteracoes()).toBeNull();
-    await user.click(screen.getByRole("button", { name: "usar" }));
+    await user.click(screen.getByRole("button", { name: "usar a última (50.000)" }));
     expect(salvarAlteracoes()).toBeInTheDocument();
   });
 });

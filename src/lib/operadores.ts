@@ -4,6 +4,7 @@ import { fetchDemo } from "@/demo/fetchDemo";
 import { conexaoAtual, modoDemonstracao } from "./conexao";
 import { definirLojasDoOperador } from "./lojas";
 import { supabase } from "./supabase";
+import { MENSAGEM_OPERADOR_SEM_LOJA } from "@/schemas/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 
 export async function listarOperadores(): Promise<Operador[]> {
@@ -42,6 +43,9 @@ export async function criarOperador(
   senha: string,
   lojaIds: string[],
 ): Promise<void> {
+  // Sem loja o operador fica trancado fora (#1244); e, depois do login criado,
+  // cadastrar de novo já não dá ("o usuário já existe"). Por isso a trava vem antes.
+  if (lojaIds.length === 0) throw new Error(MENSAGEM_OPERADOR_SEM_LOJA);
   const clienteTemporario = criarClienteTemporario();
 
   const { data, error } = await clienteTemporario.auth.signUp({
@@ -61,18 +65,16 @@ export async function criarOperador(
   });
   if (erroPerfil) throw erroPerfil;
 
-  if (lojaIds.length > 0) {
-    await definirLojasDoOperador(data.user.id, lojaIds);
+  await definirLojasDoOperador(data.user.id, lojaIds);
 
-    // O gatilho que espelha o operador em `funcionarios` (migration 0019)
-    // roda no INSERT acima, antes de operador_lojas existir — por isso ainda
-    // não sabe a loja. Preenche agora que já temos o vínculo.
-    const { error: erroFuncionario } = await supabase
-      .from("funcionarios")
-      .update({ loja_id: lojaIds[0] })
-      .eq("operador_id", data.user.id);
-    if (erroFuncionario) throw erroFuncionario;
-  }
+  // O gatilho que espelha o operador em `funcionarios` (migration 0019)
+  // roda no INSERT acima, antes de operador_lojas existir — por isso ainda
+  // não sabe a loja. Preenche agora que já temos o vínculo.
+  const { error: erroFuncionario } = await supabase
+    .from("funcionarios")
+    .update({ loja_id: lojaIds[0] })
+    .eq("operador_id", data.user.id);
+  if (erroFuncionario) throw erroFuncionario;
 }
 
 export async function atualizarOperador(

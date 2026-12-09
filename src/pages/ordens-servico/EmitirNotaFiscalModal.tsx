@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { valoresParaGuardar, type ValoresGuardadosDaNota } from "@/schemas/reciboNotaFiscal";
 import { useConexao } from "@/hooks/useConexao";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { useAuth } from "@/contexts/AuthContext";
 import { buscarClienteEVeiculoDaOrdem } from "@/lib/clientes";
 import { buscarConfiguracaoFiscal, confirmarAliquotaCompetencia } from "@/lib/configuracoes";
@@ -922,7 +923,9 @@ export function EmitirNotaFiscalModal({
             </div>
           )}
 
-          <div className="flex justify-end gap-3">
+          {/* No rodapé fixo da janela (#1125): em zoom 125% a janela fica
+              mais alta que a tela, e o "Emitir" só aparecia rolando. */}
+          <RodapeDaJanela>
             <button
               type="button"
               onClick={onFechar}
@@ -959,7 +962,7 @@ export function EmitirNotaFiscalModal({
                 {emitindo ? "Emitindo..." : "Confirmar emissão"}
               </button>
             )}
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
 
@@ -999,7 +1002,7 @@ export function EmitirNotaFiscalModal({
             />
           )}
 
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <button
               type="button"
               onClick={onFechar}
@@ -1025,7 +1028,7 @@ export function EmitirNotaFiscalModal({
                 </button>
               </>
             )}
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
     </Modal>

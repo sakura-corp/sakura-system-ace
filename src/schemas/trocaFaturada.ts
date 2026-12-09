@@ -78,7 +78,7 @@ export function resumoDaTroca(
 
 /**
  * Por que a lista não pode ser confirmada (ou `null`). O total diferente
- * explica que mudar valor vem depois (decisão da Sofia, 20/11/2026).
+ * explica que mudar valor vem depois (decisão da dona, 20/11/2026).
  */
 export function problemaDaTroca(
   antes: readonly ItemDaTroca[],
@@ -206,7 +206,7 @@ export function diferencaDaCorrecao(
 export type AcertoDaCorrecao = "conta_aberta" | "pago_agora" | "a_receber" | "devolvido";
 
 /**
- * Quais acertos a janela oferece, e qual já vem marcado (decisão da Sofia,
+ * Quais acertos a janela oferece, e qual já vem marcado (decisão da dona,
  * 24/11/2026). Total igual não tem acerto. "Paga" é tudo que não é a conta do
  * faturamento ainda em aberto: recebido na hora, ou a conta já recebida.
  */
@@ -227,7 +227,7 @@ export function acertosDaCorrecao(situacao: {
   if (aReceber > 0 && aReceber >= -situacao.diferenca) return { opcoes: ["conta_aberta"], padrao: "conta_aberta" };
   // Desce mais do que falta receber (ou não falta nada): devolve. O que falta
   // receber é abatido antes, e só o excesso sai do Caixa, numa correção só
-  // (Sofia, 24/11/2026).
+  // (a dona, 24/11/2026).
   return { opcoes: ["devolvido"], padrao: "devolvido" };
 }
 

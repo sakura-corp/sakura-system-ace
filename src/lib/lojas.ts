@@ -1,6 +1,7 @@
 import { criarDeposito } from "./depositos";
 import { supabase } from "./supabase";
 import type { Loja, NovaLoja } from "@/types/loja";
+import { MENSAGEM_OPERADOR_SEM_LOJA } from "@/schemas/operador";
 
 export async function listarLojas(): Promise<Loja[]> {
   const { data, error } = await supabase
@@ -122,20 +123,39 @@ export async function atualizarLoja(
   if (error) throw error;
 }
 
+// Operador sem loja fica trancado fora: some a lista de operadores e não
+// cadastra cliente (#1244). Por isso a lista vazia é recusada, e a troca grava
+// as lojas novas ANTES de tirar as que saíram: se a gravação falha no meio, o
+// operador continua com as que tinha (são chamadas separadas, sem transação).
 export async function definirLojasDoOperador(
   operadorId: string,
   lojaIds: string[],
 ): Promise<void> {
-  const { error: erroExclusao } = await supabase
+  const novas = [...new Set(lojaIds)];
+  if (novas.length === 0) throw new Error(MENSAGEM_OPERADOR_SEM_LOJA);
+
+  const { data: atuais, error: erroLeitura } = await supabase
     .from("operador_lojas")
-    .delete()
+    .select("loja_id")
     .eq("operador_id", operadorId);
-  if (erroExclusao) throw erroExclusao;
+  if (erroLeitura) throw erroLeitura;
+  const lojasAtuais = (atuais ?? []).map((v: { loja_id: string }) => v.loja_id);
 
-  if (lojaIds.length === 0) return;
+  const faltam = novas.filter((lojaId) => !lojasAtuais.includes(lojaId));
+  if (faltam.length > 0) {
+    const { error: erroInsercao } = await supabase
+      .from("operador_lojas")
+      .insert(faltam.map((lojaId) => ({ operador_id: operadorId, loja_id: lojaId })));
+    if (erroInsercao) throw erroInsercao;
+  }
 
-  const { error: erroInsercao } = await supabase
-    .from("operador_lojas")
-    .insert(lojaIds.map((lojaId) => ({ operador_id: operadorId, loja_id: lojaId })));
-  if (erroInsercao) throw erroInsercao;
+  const sairam = lojasAtuais.filter((lojaId) => !novas.includes(lojaId));
+  if (sairam.length > 0) {
+    const { error: erroExclusao } = await supabase
+      .from("operador_lojas")
+      .delete()
+      .eq("operador_id", operadorId)
+      .in("loja_id", sairam);
+    if (erroExclusao) throw erroExclusao;
+  }
 }

@@ -3,6 +3,7 @@ import { Pencil, Power, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { Selo } from "@/components/Selo";
 import { atualizarLoja, atualizarStatusLoja, criarLoja, excluirLoja } from "@/lib/lojas";
 import { mensagemDeErro } from "@/lib/errors";
@@ -26,6 +27,7 @@ interface LojasSectionProps {
 
 export function LojasSection({ lojas, operadorCriadorId, onSalvo }: LojasSectionProps) {
   const [erro, setErro] = useState<string | null>(null);
+  const { confirmar, janela } = useConfirmar();
   const [editandoId, setEditandoId] = useState<string | null>(null);
 
   const {
@@ -62,7 +64,13 @@ export function LojasSection({ lojas, operadorCriadorId, onSalvo }: LojasSection
   }
 
   async function handleExcluir(loja: Loja) {
-    if (!confirm(`Excluir a loja "${loja.nome}"? Isso não pode ser desfeito.`)) return;
+    const confirmado = await confirmar({
+      acao: "Excluir a loja",
+      item: loja.nome,
+      explicacao: "Isso não pode ser desfeito.",
+      botao: "Excluir loja",
+    });
+    if (!confirmado) return;
     setErro(null);
     try {
       await excluirLoja(loja.id);
@@ -174,6 +182,7 @@ export function LojasSection({ lojas, operadorCriadorId, onSalvo }: LojasSection
           ))}
         </ul>
       )}
+      {janela}
     </>
   );
 }

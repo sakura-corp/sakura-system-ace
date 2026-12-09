@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Plus, Repeat } from "lucide-react";
 import { AvisoDeErro } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
@@ -20,6 +21,7 @@ import {
 } from "@/lib/contasPagar";
 import { hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
+import { contaDoPedido, lerPedidoPagarConta, type PedidoPagarConta } from "@/schemas/centralDoDia";
 import {
   casaComABusca,
   contasDoMes,
@@ -71,6 +73,10 @@ export function ContasPagarPage() {
   const { confirmar, janela: janelaDeConfirmar } = useConfirmar();
   // Só a carga mais nova mexe na tela (#927).
   const { comecar, dadosSaoDaLoja } = useCargaMaisNova(lojaAtual?.id);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // O "Pagar" da Central do dia (#856) pede pra abrir a janela de uma conta.
+  const [pedido, setPedido] = useState<PedidoPagarConta | null>(null);
 
   async function carregar() {
     const carga = comecar(lojaAtual?.id);
@@ -104,6 +110,34 @@ export function ContasPagarPage() {
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lojaAtual?.id]);
+
+  // Guarda o pedido e limpa o `state` na hora (mesmo jeito da OS): voltar pra
+  // esta tela depois não abre a janela de novo.
+  useEffect(() => {
+    const novo = lerPedidoPagarConta(location.state);
+    if (!novo) return;
+    setPedido(novo);
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
+  // Com a lista carregada, abre a janela da conta DESTA carga (o valor e a
+  // situação de agora, não os que a Central tinha). Já paga ou sumida: fica a
+  // lista normal e um aviso, nunca tranca.
+  useEffect(() => {
+    if (!pedido || carregando) return;
+    // A carga falhou: o pedido é esquecido (o "Tentar de novo" não abre a
+    // janela de surpresa bem depois).
+    if (erroDaCarga) {
+      setPedido(null);
+      return;
+    }
+    if (!dadosSaoDaLoja) return;
+    setPedido(null);
+    const destino = contaDoPedido(contas, pedido.pagarContaId, "paga");
+    if ("abrir" in destino) setContaPagando(destino.abrir);
+    else avisar(destino.aviso);
+  }, [pedido, carregando, dadosSaoDaLoja, contas, erroDaCarga]);
 
   async function handleCadastrar(conta: NovaContaPagar) {
     if (!lojaAtual) return;

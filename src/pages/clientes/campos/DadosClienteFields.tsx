@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import type { FieldErrors, UseFormRegister } from "react-hook-form";
 import type { ClienteFormValues } from "@/schemas/cliente";
 import type { TipoPessoa } from "@/types/cliente";
@@ -8,10 +9,13 @@ export function DadosClienteFields({
   register,
   errors,
   tipoPessoa,
+  avisoDocumento,
 }: {
   register: UseFormRegister<ClienteFormValues>;
   errors: FieldErrors<ClienteFormValues>;
   tipoPessoa: TipoPessoa;
+  /** Documento errado que já veio do banco: avisa, sem travar o salvar (#1296). */
+  avisoDocumento?: string | null;
 }) {
   return (
     <Secao>
@@ -48,8 +52,19 @@ export function DadosClienteFields({
             className={inputClasse}
           />
         </Campo>
-        <Campo label={tipoPessoa === "juridica" ? "CNPJ" : "CPF"}>
-          <input type="text" {...register("cpf_cnpj")} className={inputClasse} />
+        <Campo label={tipoPessoa === "juridica" ? "CNPJ" : "CPF"} erro={errors.cpf_cnpj?.message}>
+          <input
+            type="text"
+            {...register("cpf_cnpj")}
+            aria-invalid={errors.cpf_cnpj ? "true" : undefined}
+            className={inputClasse}
+          />
+          {!errors.cpf_cnpj && avisoDocumento && (
+            <span role="status" className="flex items-center gap-1.5 text-rotulo text-atencao">
+              <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+              {avisoDocumento}
+            </span>
+          )}
         </Campo>
         <Campo label="Telefone">
           <input type="text" {...register("telefone")} className={inputClasse} />
