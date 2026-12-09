@@ -19,6 +19,25 @@ export async function listarContasPagar(lojaId: string): Promise<ContaPagar[]> {
   return data as unknown as ContaPagar[];
 }
 
+/**
+ * Só as contas ainda abertas da loja, com o filtro no banco (#1229): é o que o
+ * perfil do fornecedor precisa ("quanto a loja deve"). Usa o índice
+ * (loja_id, fornecedor_id) das pendentes da migration 0095.
+ */
+export async function listarContasPagarPendentes(lojaId: string): Promise<ContaPagar[]> {
+  const data = await buscarTudoEmPaginas((de, ate) =>
+    supabase
+      .from("contas_pagar")
+      .select(SELECT_CONTA)
+      .eq("loja_id", lojaId)
+      .eq("status", "pendente")
+      .order("vencimento", { ascending: true })
+      .order("id", { ascending: true })
+      .range(de, ate),
+  );
+  return data as unknown as ContaPagar[];
+}
+
 export async function criarContaPagar(
   conta: NovaContaPagar,
   lojaId: string,
@@ -122,6 +141,8 @@ export async function pagarConta({
       categoria_id: conta.categoria_id,
       recorrente: true,
       recorrente_ate: conta.recorrente_ate,
+      // A próxima do mesmo boleto continua sendo do mesmo fornecedor (#1229).
+      fornecedor_id: conta.fornecedor_id ?? null,
       loja_id: conta.loja_id,
     });
     if (erroProxima) throw erroProxima;

@@ -9,7 +9,7 @@
  * também foi conferido fora deste código, com o `binascii.crc_hqx` do Python
  * (init 0xFFFF), antes de escrever a função.
  *
- * A conferência com o app do banco da Sofia (ler o código gerado pelo
+ * A conferência num app de banco de verdade (ler o código gerado pelo
  * programa e ver que o banco mostra o mesmo recebedor e valor) fica pra
  * depois de publicar.
  *

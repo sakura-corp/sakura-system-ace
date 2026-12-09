@@ -18,7 +18,7 @@ import { formatarMoeda } from "@/schemas/dinheiro";
 /**
  * A mostra das peças do visual novo (#990, tarefa 2): cada peça da seção 6 das
  * regras, desenhada com o componente DE VERDADE, e a linha de código de como
- * usar. Serve pra três coisas: a Sofia ver as peças antes de elas chegarem nas
+ * usar. Serve pra três coisas: a dona ver as peças antes de elas chegarem nas
  * telas; quem for levar uma tela pro visual novo copiar daqui; e o tema claro
  * ter um lugar só pra conferir todas as peças de uma vez.
  *

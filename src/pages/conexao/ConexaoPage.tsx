@@ -104,10 +104,10 @@ export function ConexaoPage({ onCancelar }: ConexaoPageProps) {
         <h1 className="text-center font-titulo text-botao-grande font-semibold text-texto">
           Conectar ao banco de dados da loja
         </h1>
+        {/* Curto e sem palavra do painel do Supabase (#1100; #1079, item 8): esse
+            passo é de quem instala, e a loja não precisa ler o caminho de lá. */}
         <p className="mb-6 text-center text-corpo text-texto-2">
-          Só precisa fazer isso uma vez neste computador. Os dois valores abaixo ficam no painel
-          do Supabase da sua empresa, em <strong>Project Settings → API Keys</strong>, aba{" "}
-          <strong>Legacy anon</strong>.
+          Só uma vez neste computador. Use o endereço e a chave que vieram com a instalação.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -158,20 +158,17 @@ export function ConexaoPage({ onCancelar }: ConexaoPageProps) {
 
           {!demonstracao && (
             <label className="sakura-rotulo">
-              Chave pública (anon / publishable)
+              Chave pública
               <textarea
                 value={chave}
                 onChange={(e) => aoEditar(e.target.value, "chave")}
-                placeholder="Cole aqui a chave anon do seu projeto"
+                placeholder="Cole aqui a chave pública"
                 rows={3}
                 className="sakura-campo resize-none font-mono"
                 autoComplete="off"
                 spellCheck={false}
               />
-              <span className="text-texto-2">
-                É a chave <strong>anon</strong> (também chamada de publishable) — não a
-                <em> service role</em>, que é secreta e não deve ser usada aqui.
-              </span>
+              <span className="text-texto-2">Nunca a chave secreta: só a pública vai aqui.</span>
             </label>
           )}
 

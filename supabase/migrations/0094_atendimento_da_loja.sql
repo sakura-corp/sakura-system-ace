@@ -5,7 +5,7 @@
 -- loja, quando ela abre nem quanto tempo vale a garantia do serviço. Quem
 -- quer saber liga, ou fica sem saber.
 --
--- A DECISÃO (Sofia, 13/11/2026). Três informações nas Configurações, uma
+-- A DECISÃO (a dona, 13/11/2026). Três informações nas Configurações, uma
 -- linha por loja (cada loja tem o próprio WhatsApp e o próprio horário):
 --   • o WhatsApp da loja, só os números, com DDD (10 a 13 dígitos: fixo,
 --     celular, e com o 55 do país na frente);

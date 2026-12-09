@@ -132,10 +132,10 @@ describe("PerfilDoFornecedor — quanto a loja deve", () => {
     expect(within(lista).getByText("Vence logo")).toBeInTheDocument();
   });
 
-  it("a explicação do número diz que a ligação é pelo nome na descrição", async () => {
+  it("a explicação do número diz que a ligação é pelo fornecedor, e pelo nome só nas antigas", async () => {
     const { user } = montar(CONTAS);
     await user.click(screen.getByRole("button", { name: /O que é Quanto a loja deve/ }));
-    expect(await screen.findByText(/nome deste fornecedor na descrição/)).toBeInTheDocument();
+    expect(await screen.findByText(/ligadas a ele.*contas antigas sem fornecedor.*nome dele na descrição/)).toBeInTheDocument();
   });
 });
 

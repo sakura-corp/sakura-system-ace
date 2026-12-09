@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { Combobox } from "@/components/Combobox";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { mensagemDeErro } from "@/lib/errors";
 import { AvisoDeErro } from "@/components/Aviso";
 import {
@@ -33,6 +34,7 @@ export function ServicoForm({
   onCancelar,
   emJanela = false,
 }: ServicoFormProps) {
+  const formId = useId();
   const [erro, setErro] = useState<string | null>(null);
 
   const {
@@ -63,6 +65,7 @@ export function ServicoForm({
 
   return (
     <form
+      id={formId}
       onSubmit={handleSubmit(aoSubmeter)}
       className={emJanela ? "space-y-4" : "space-y-4 sakura-card p-6"}
     >
@@ -169,14 +172,16 @@ export function ServicoForm({
         </p>
       </div>
 
-      <div className="flex justify-end gap-3">
+      {/* Na janela, vão pro rodapé fixo dela (#1125); fora do <form> no
+          HTML, por isso o `form` no de salvar. */}
+      <RodapeDaJanela>
         <Botao variante="fantasma" onClick={onCancelar}>
           Cancelar
         </Botao>
-        <Botao type="submit" variante="principal" ocupado={isSubmitting}>
+        <Botao type="submit" form={formId} variante="principal" ocupado={isSubmitting}>
           {isSubmitting ? "Salvando..." : servicoExistente ? "Salvar alterações" : "Salvar serviço"}
         </Botao>
-      </div>
+      </RodapeDaJanela>
     </form>
   );
 }

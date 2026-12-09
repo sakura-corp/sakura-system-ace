@@ -3,6 +3,7 @@ import { dataHoraLocalComFuso, diaLocal, hojeLocal } from "./datas";
 import { supabase } from "./supabase";
 import { arredondarCentavo as arredondar } from "@/schemas/dinheiro";
 import { discriminacaoComTributos } from "@/schemas/discriminacaoNFSe";
+import { lerDocumentoCliente, motivoDocumentoInvalido } from "@/schemas/documentoCliente";
 import { cfopSoNumeros } from "@/schemas/tributacao";
 import {
   textoTributosAproximados,
@@ -638,6 +639,44 @@ function discriminacaoDaNota(
   );
 }
 
+/**
+ * O CPF ou CNPJ do tomador, pras duas NFS-e (#1296). Decide pelo **tamanho**
+ * depois de tirar a máscara (11 = CPF, 14 = CNPJ), com o dígito verificador
+ * conferido, e não pelo "Pessoa física / jurídica" do cadastro: em 12/2026 um
+ * cliente marcado como pessoa física com 23 números no campo fez a NFS-e
+ * Nacional mandar os 23 no `toma/CPF`, e a Focus recusou com o texto do XSD.
+ *
+ * Se o tipo do cadastro diverge do tamanho, vale o tamanho: um CNPJ com o
+ * dígito certo é um CNPJ, e é ele que identifica o tomador na nota (o
+ * cadastro passa a recusar essa divergência ao salvar).
+ *
+ * Documento que não é CPF nem CNPJ válido **para a nota antes de ir pra
+ * Focus**, com o motivo em português: mandar sem tomador esconderia o erro, e
+ * a empresa cliente ficaria sem a nota no nome dela.
+ */
+function documentoDoTomadorNFSe(
+  cliente: Pick<Cliente, "cpf_cnpj">,
+): { tipo: "vazio" } | { tipo: "cpf" | "cnpj"; numero: string } {
+  const documento = lerDocumentoCliente(cliente.cpf_cnpj);
+  if (documento.tipo === "invalido") {
+    throw new FocusNfeError(
+      `O CPF/CNPJ do cliente ${motivoDocumentoInvalido(documento)}. A nota não foi enviada: ` +
+        "corrija o documento no cadastro do cliente (tela Clientes, ou peça a quem cuida dos " +
+        "clientes) e emita de novo.",
+    );
+  }
+  // O formato novo, com letras: a Focus aceita (#513), mas o resto do caminho
+  // da nota ainda tira o que não é número (#962). Parar com o motivo é melhor
+  // do que mandar o CNPJ mutilado.
+  if (documento.tipo === "cnpj_alfanumerico") {
+    throw new FocusNfeError(
+      "O CNPJ do cliente é do formato novo, com letras, e a nota com ele ainda não sai pelo " +
+        "programa. A nota não foi enviada: avise o suporte do Sakura System.",
+    );
+  }
+  return documento;
+}
+
 export function montarCorpoNFSe({
   discriminacao,
   valorServicos,
@@ -645,7 +684,7 @@ export function montarCorpoNFSe({
   codigoMunicipioCliente,
   configuracaoFiscal,
 }: DadosEmissaoNFSe): NFSeCorpo {
-  const cnpjOuCpf = (cliente.cpf_cnpj ?? "").replace(/\D/g, "");
+  const documento = documentoDoTomadorNFSe(cliente);
 
   return {
     // Dia local — com toISOString() a nota emitida à noite sairia com a
@@ -657,7 +696,14 @@ export function montarCorpoNFSe({
       codigo_municipio: configuracaoFiscal.codigo_municipio ?? "",
     },
     tomador: {
-      ...(cliente.tipo_pessoa === "juridica" ? { cnpj: cnpjOuCpf } : { cpf: cnpjOuCpf }),
+      // Sem documento, fica o campo vazio de sempre, pelo tipo do cadastro.
+      ...(documento.tipo === "cnpj"
+        ? { cnpj: documento.numero }
+        : documento.tipo === "cpf"
+          ? { cpf: documento.numero }
+          : cliente.tipo_pessoa === "juridica"
+            ? { cnpj: "" }
+            : { cpf: "" }),
       razao_social: cliente.nome,
       email: cliente.email ?? undefined,
       endereco:
@@ -693,7 +739,7 @@ export function montarCorpoNFSe({
 // ---------------------------------------------------------------------------
 // NFS-e pelo Padrão Nacional (#837)
 //
-// Desde 01/11/2026 a empresa do Simples Nacional em Araraquara só emite NFS-e
+// Desde 01/11/2026 a empresa do Simples Nacional da cidade da loja piloto só emite NFS-e
 // pelo Padrão Nacional (comunicado da prefeitura de 19/10/2026, Resolução
 // CGSN nº 191/2026): o portal municipal (Giap) não emite mais pra ela. Na
 // Focus NFe isso é outro endereço (`/v2/nfsen`) e outro corpo. Sem coluna
@@ -723,13 +769,13 @@ export function montarCorpoNFSeNacional(
   { discriminacao, valorServicos, cliente, codigoMunicipioCliente, configuracaoFiscal }: DadosEmissaoNFSe,
   { agora, numeroDps }: { agora: Date; numeroDps: number },
 ): NFSeNacionalCorpo {
-  const documento = (cliente.cpf_cnpj ?? "").replace(/\D/g, "");
+  const documento = documentoDoTomadorNFSe(cliente);
   const municipio = Number((configuracaoFiscal.codigo_municipio ?? "").replace(/\D/g, ""));
   const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
   // No leiaute da DPS, o tomador exige CPF, CNPJ ou NIF (o nome sozinho é
   // recusado) e o endereço exige bairro. O tomador é opcional: sem documento,
   // a nota sai sem ele (revisão de 06/11).
-  const temTomador = Boolean(documento);
+  const temTomador = documento.tipo !== "vazio";
   const temEndereco = temTomador && Boolean(cliente.rua?.trim() && cliente.cep && cliente.bairro?.trim());
 
   return {
@@ -745,7 +791,7 @@ export function montarCorpoNFSeNacional(
     cnpj_prestador: (configuracaoFiscal.cnpj ?? "").replace(/\D/g, ""),
     // A IM do prestador não vai (#948): é opcional no leiaute, e o Ambiente
     // Nacional recusa a DPS que traz a IM quando o município não registra as
-    // informações complementares no CNC NFS-e (Araraquara; a Focus confirmou
+    // informações complementares no CNC NFS-e (o caso do portal da prefeitura; a Focus confirmou
     // em 09/11). O campo da loja segue valendo pro caminho municipal.
     // 3 = optante ME/EPP; 1 = não optante. O cadastro não separa MEI (2).
     codigo_opcao_simples_nacional: simples ? 3 : 1,
@@ -754,9 +800,9 @@ export function montarCorpoNFSeNacional(
     regime_especial_tributacao: 0, // 0 = nenhum
     ...(temTomador
       ? {
-          ...(cliente.tipo_pessoa === "juridica"
-            ? { cnpj_tomador: documento }
-            : { cpf_tomador: documento }),
+          ...(documento.tipo === "cnpj"
+            ? { cnpj_tomador: documento.numero }
+            : { cpf_tomador: documento.numero }),
           razao_social_tomador: cliente.nome,
           ...(cliente.email ? { email_tomador: cliente.email } : {}),
         }

@@ -7,7 +7,7 @@ import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import { fraseDaEscolha, rotuloDaNota } from "./notaDoCliente";
 
 /**
- * "Nota do cliente" (pedido da Sofia, 15/11; decidido em 16/11): da linha da
+ * "Nota do cliente" (pedido da dona, 15/11; decidido em 16/11): da linha da
  * OS finalizada direto pra nota, sem ir até Notas Fiscais procurar. Abre a
  * janela de nota que já existe (`VerDanfeModal`: ver, imprimir e baixar o PDF
  * pra mandar). Com duas notas (peças e serviço), primeiro a pessoa escolhe

@@ -141,7 +141,7 @@ export function contarPorLetra<T>(curva: CurvaABC<T>): Record<LetraABC, number> 
 
 /**
  * Por venda (o quanto entrou: "o que não pode faltar") ou por lucro (venda
- * menos custo: "o que vale a pena"). Decisão da Sofia na #390: as duas, com
+ * menos custo: "o que vale a pena"). Decisão da dona na #390: as duas, com
  * a tela começando por venda.
  */
 export type CriterioABC = "venda" | "lucro";

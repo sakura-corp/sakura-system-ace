@@ -87,11 +87,14 @@ describe("Caixa: uma página só", () => {
     expect(within(tabela).getByText("Lanche de hoje")).toBeInTheDocument();
     expect(within(tabela).queryByText("Sucata antiga")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Saídas" }));
+    // O filtro da lista ("Mostrar"); o cartão "Do mês" tem outra chave com
+    // "Saídas" (#1197).
+    const filtro = screen.getByRole("group", { name: "Mostrar" });
+    await user.click(within(filtro).getByRole("button", { name: "Saídas" }));
     expect(within(screen.getByRole("table")).getByText("Lanche de hoje")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).queryByText("Sucata de hoje")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Tudo" }));
+    await user.click(within(filtro).getByRole("button", { name: "Tudo" }));
     fireEvent.change(screen.getByLabelText("Dia"), { target: { value: diaDeAntes } });
     expect(within(screen.getByRole("table")).getByText("Sucata antiga")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).queryByText("Sucata de hoje")).not.toBeInTheDocument();
