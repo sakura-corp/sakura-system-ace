@@ -267,20 +267,25 @@ describe("ref própria — formato e validação", () => {
 });
 
 describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
-  it("o montador garante versao 1.00 e indDest por conta própria (não depende do #1300/#1299)", () => {
+  it("o montador garante versao 1.02 e indDest por conta própria (não depende do #1300/#1299)", () => {
     // A main não tem as correções do #1300 (versao) nem do #1299 (indDest):
     // elas estão só na branch claude/nfsen-inddest, não mesclada. O corpo
     // que vem de montarCorpoNFSeNacional não traz os dois campos — e o XML
     // tem que sair certo mesmo assim.
     const xml = montarDpsXml(corpoNfsen());
-    expect(xml).toContain('versao="1.00"');
+    expect(xml).toContain('versao="1.02"');
     expect(xml).toContain("<indDest>0</indDest>");
   });
 
-  it("o XML sai com versao 1.00", () => {
+  it("o XML sai com versao 1.02", () => {
     const xml = montarDpsXml(corpoNfsen());
     expect(xml).toContain(`<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${VERSAO_DPS}">`);
-    expect(xml).not.toContain('versao="1.01"');
+    expect(xml).not.toContain('versao="1.00"');
+  });
+
+  it("o XML sai com a declaração UTF-8 (a SEFIN recusa sem ela — E1229)", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>`)).toBe(true);
   });
 
   it("o XML traz o indDest presente, logo depois do tomador", () => {
@@ -291,9 +296,9 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
     expect(xml.indexOf("<indDest>")).toBeLessThan(xml.indexOf("<serv>"));
   });
 
-  it("versão diferente de 1.00 é recusada pelo montador", () => {
+  it("versão diferente de 1.02 é recusada pelo montador", () => {
     expect(() =>
-      montarDpsXml({ ...corpoNfsen(), versao: "1.01" } as unknown as NFSeNacionalCorpo),
+      montarDpsXml({ ...corpoNfsen(), versao: "1.00" } as unknown as NFSeNacionalCorpo),
     ).toThrow(/Versão da DPS inválida/);
   });
 
@@ -317,7 +322,9 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
 
   it("o CNPJ do prestador é o fictício, e a IM não vai (#948/E0120)", () => {
     const xml = montarDpsXml(corpoNfsen());
-    expect(xml).toContain(`<prest><CNPJ>${CNPJ_FICTICIO}</CNPJ></prest>`);
+    expect(xml).toContain(
+      `<prest><CNPJ>${CNPJ_FICTICIO}</CNPJ><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest>`,
+    );
     expect(xml).not.toContain("<IM>");
   });
 
@@ -330,8 +337,39 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
   it("o CPF do tomador vai no toma, com o endereço aninhado (E1235)", () => {
     const xml = montarDpsXml(corpoNfsen());
     expect(xml).toContain(`<CPF>${CPF_FICTICIO}</CPF>`);
-    expect(xml).toContain("<end><endNac>");
-    expect(xml).toContain("<cMun>3503208</cMun>");
+    // endNac abre com cMun+CEP; logradouro/número/bairro vêm depois, dentro
+    // do end (ordem validada na homologação — xLgr direto no endNac é E1235).
+    expect(xml).toContain(
+      "<end><endNac><cMun>3503208</cMun><CEP>14800000</CEP></endNac><xLgr>Rua Exemplo</xLgr><nro>100</nro><xBairro>Centro</xBairro></end>",
+    );
+  });
+
+  it("a estrutura é a autorizada na homologação (09/12/2026): tpAmb, finNFSe, serv/valores e IBSCBS", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain("<tpAmb>2</tpAmb><dhEmi>");
+    expect(xml).toContain("<verAplic>SSACE</verAplic>");
+    expect(xml).toContain("<finNFSe>0</finNFSe><cLocEmi>");
+    expect(xml).toContain("<locPrest><cLocPrestacao>3503208</cLocPrestacao></locPrest>");
+    expect(xml).toContain("<cTribNac>140101</cTribNac><cNBS>120013110</cNBS>");
+    expect(xml).toContain("<valores><vServPrest><vServ>150.00</vServ></vServPrest><trib>");
+    expect(xml).toContain(
+      "<IBSCBS><valores><trib><CST>410</CST><cClassTrib>410001</cClassTrib></trib></valores></IBSCBS>",
+    );
+    expect(xml).not.toContain("<cIndOp>");
+    expect(xml).not.toContain("<gIBSCBS>");
+  });
+
+  it("não optante sai com indTotTrib 0 e sem regApTribSN", () => {
+    const naoSimples: NFSeNacionalCorpo = {
+      ...corpoNfsen(),
+      codigo_opcao_simples_nacional: 1,
+      regime_tributario_simples_nacional: undefined,
+      percentual_total_tributos_simples_nacional: undefined,
+    };
+    const xml = montarDpsXml(naoSimples);
+    expect(xml).toContain("<totTrib><indTotTrib>0</indTotTrib></totTrib>");
+    expect(xml).not.toContain("<regApTribSN>");
+    expect(xml).not.toContain("<pTotTribSN>");
   });
 });
 
@@ -456,7 +494,7 @@ describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
     );
     const primeiraChamada = invoke.mock.calls[0][1] as { body: { ref: string; xml: string } };
     expect(primeiraChamada.body.ref).toMatch(/^os18-nfsen-proprio-\d+$/);
-    expect(primeiraChamada.body.xml).toContain('versao="1.00"');
+    expect(primeiraChamada.body.xml).toContain('versao="1.02"');
     expect(primeiraChamada.body.xml).toContain("<indDest>0</indDest>");
     // O POST mTLS recebe exatamente o pacote do porteiro — e nada além.
     expect(emissorMtlsEnviar).toHaveBeenCalledTimes(1);

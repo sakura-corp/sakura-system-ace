@@ -7,6 +7,7 @@ import {
   HOSTS_HOMOLOGACAO,
   classificarRecusa,
   hostPermitido,
+  interpretarRespostaNfse,
   montarChaveNfce,
   montarIdInfDps,
   montarRelatorioTexto,
@@ -115,6 +116,18 @@ describe("prepararXml — os marcadores do caso viram valores da rodada", () => 
     expect(xml).toContain("<CNPJ>12345678000195</CNPJ>");
     expect(xml).toContain("DPS350000021234567800019500001");
   });
+
+  it("substitui DHEMI/DCOMPET pelo horário de Brasília e CLOCEMI pelo município informado", () => {
+    const xml = prepararXml(
+      "<infDPS Id=\"{{ID_INFDPS}}\"><dhEmi>{{DHEMI}}</dhEmi><dCompet>{{DCOMPET}}</dCompet><cLocEmi>{{CLOCEMI}}</cLocEmi></infDPS>",
+      { cnpj: "12345678000195", agora: Date.UTC(2026, 11, 9, 13, 0, 0), cLocEmi: "3503208" },
+    );
+    expect(xml).not.toContain("{{");
+    expect(xml).toContain("<dhEmi>2026-12-09T10:00:00-03:00</dhEmi>");
+    expect(xml).toContain("<dCompet>2026-12-09</dCompet>");
+    expect(xml).toContain("<cLocEmi>3503208</cLocEmi>");
+    expect(xml).toContain("DPS35032082");
+  });
 });
 
 describe("classificarRecusa — o relatório distingue os motivos", () => {
@@ -146,6 +159,70 @@ describe("classificarRecusa — o relatório distingue os motivos", () => {
   it("recusa de leiaute: falhou", () => {
     const r = classificarRecusa(casoH2, { ok: false, erro: "E1235: versão da DPS inválida." });
     expect(r.status).toBe("falhou");
+  });
+});
+
+describe("interpretarRespostaNfse — o motivo da recusa não se perde", () => {
+  // Formato real da SEFIN (visto na rodada da Focus): lista de erros.
+  const E0244 = {
+    codigo: "E0244",
+    mensagem:
+      "O código do município informado na DPS para o endereço do tomador do serviço, identificado pelo CNPJ, não corresponde ao município registrado em seus cadastros na data de competência informada na DPS.",
+    correcao: null,
+  };
+
+  it("lista de erros vira 'CÓDIGO: mensagem'", () => {
+    const r = interpretarRespostaNfse(400, JSON.stringify([E0244]));
+    expect(r.ok).toBe(false);
+    expect(r.erro).toBe(`E0244: ${E0244.mensagem}`);
+  });
+
+  it("vários erros na lista são juntados", () => {
+    const r = interpretarRespostaNfse(
+      400,
+      JSON.stringify([E0244, { codigo: "E0001", mensagem: "Outro problema." }]),
+    );
+    expect(r.ok).toBe(false);
+    expect(r.erro).toBe(`E0244: ${E0244.mensagem}; E0001: Outro problema.`);
+  });
+
+  it("lista dentro de 'erros' também é extraída", () => {
+    const r = interpretarRespostaNfse(400, JSON.stringify({ erros: [E0244] }));
+    expect(r.ok).toBe(false);
+    expect(r.erro).toBe(`E0244: ${E0244.mensagem}`);
+  });
+
+  it("objeto com mensagem continua funcionando (comportamento antigo)", () => {
+    const r = interpretarRespostaNfse(400, JSON.stringify({ mensagem: "Recusa qualquer." }));
+    expect(r.ok).toBe(false);
+    expect(r.erro).toBe("Recusa qualquer.");
+  });
+
+  it("corpo não-JSON mostra um trecho do corpo bruto", () => {
+    const r = interpretarRespostaNfse(400, "<erro><codigo>E9999</codigo><mensagem>Falha qualquer.</mensagem></erro>");
+    expect(r.ok).toBe(false);
+    expect(r.erro).toContain("A SEFAZ recusou a nota (HTTP 400). Resposta:");
+    expect(r.erro).toContain("E9999");
+  });
+
+  it("corpo vazio cai no genérico, sem 'Resposta:'", () => {
+    const r = interpretarRespostaNfse(400, "");
+    expect(r.ok).toBe(false);
+    expect(r.erro).toBe("A SEFAZ recusou a nota (HTTP 400).");
+  });
+
+  it("201 + chaveAcesso continua sendo sucesso", () => {
+    const chave = "350000022123456780001950000000000001261200001AB127";
+    expect(interpretarRespostaNfse(201, JSON.stringify({ chaveAcesso: chave }))).toEqual({
+      ok: true,
+      chaveAcesso: chave,
+    });
+  });
+
+  it("201 sem chaveAcesso continua sendo erro", () => {
+    const r = interpretarRespostaNfse(201, JSON.stringify({}));
+    expect(r.ok).toBe(false);
+    expect(r.erro).toMatch(/sem a chave de acesso/);
   });
 });
 

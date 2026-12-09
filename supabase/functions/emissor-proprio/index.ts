@@ -191,7 +191,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_PROPRIA_VALIDA = /^os\d+-(nfce|nfsen)-proprio-\d+$/;
 
 /** A versão do leiaute da DPS que o porteiro aceita (#1300). */
-export const VERSAO_DPS_ACEITA = "1.00";
+export const VERSAO_DPS_ACEITA = "1.02";
 
 function responder(status: number, corpo: unknown): Response {
   return new Response(JSON.stringify(corpo), {
@@ -615,7 +615,12 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
   const fechamento = `</${nomeElemento}>`;
   const idx = xml.lastIndexOf(fechamento);
   if (idx === -1) throw new Error(`Não achei o fechamento de ${nomeElemento} no XML.`);
-  return xml.slice(0, idx) + signature + xml.slice(idx);
+  // A Signature é irmã do infDPS/infNFe (filha da raiz DPS/NFe), não filha
+  // dele: o esquema da SEFAZ recusa Signature dentro do infDPS (E1235 na
+  // homologação de 09/12/2026). O digest é sobre o infDPS sem a assinatura
+  // de qualquer jeito, então a posição não muda a criptografia.
+  const fim = idx + fechamento.length;
+  return xml.slice(0, fim) + signature + xml.slice(fim);
 }
 
 /** Lê o certificado e a chave do cofre (só o service_role lê). Null = sem certificado. */
@@ -950,9 +955,11 @@ async function prepararEmissao(
   }
   if (pedido.tipo === "nfsen") {
     // Lição do #1300, conferida também no servidor: o porteiro não confia
-    // no app. Versão diferente de "1.00" não vai para a SEFAZ.
+    // no app. Versão diferente de "1.02" não vai para a SEFAZ
+    // — desde 07/12/2026 a Produção Restrita só aceita 1.02 (1.00/1.01 = E1235
+    // no padrão TVerNFSe; homologação direta de 09/12/2026).
     if (versaoDoDps(xml) !== VERSAO_DPS_ACEITA) {
-      return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.00 do leiaute.");
+      return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.02 do leiaute.");
     }
     // Lição do #1299, conferida também no servidor.
     if (!temIndDest(xml)) {

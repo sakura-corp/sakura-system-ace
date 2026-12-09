@@ -47,32 +47,30 @@ export class EmissorProprioError extends Error {
 }
 
 /**
- * A versão do leiaute da DPS que o protótipo manda. SEMPRE "1.00" (#1300:
- * a Focus gera "1.01" por padrão e a homologação recusa com E1235, porque o
- * TVerNFSe do XSD v1.01 só aceita "1.00").
+ * A versão do leiaute da DPS que o protótipo manda. "1.02".
  *
- * A CONFIRMAR (pendência 7 da checagem fiscal): com a DPS 1.02 em produção
- * desde 07/12/2026, é preciso ler o XSD de Produção Restrita 20261208 e
- * confirmar qual valor o atributo `versao` deve carregar no schema 1.02 —
- * não assumir "1.00" nem "1.02". Até essa leitura, o protótipo trava em
- * "1.00" (o valor confirmado) e o porteiro recusa qualquer outro.
+ * Histórico: o protótipo travou em "1.00" por causa do #1300 (a Focus gerava
+ * "1.01" e a homologação recusava com E1235, lido então como "o TVerNFSe só
+ * aceita 1.00"). A homologação direta de 09/12/2026 desmentiu as duas
+ * leituras: a SEFIN (SefinNacional_1.8.0) recusou versao="1.00" E
+ * versao="1.01" no padrão TVerNFSe (E1235, "The Pattern constraint failed").
+ * Desde 07/12/2026 a Produção Restrita só aceita a versão 1.02 (NT 009);
+ * 1.00 e 1.01 são rejeitados com E1235. Os campos novos do 1.02 são
+ * opcionais — uma DPS sem eles continua válida.
  */
-export const VERSAO_DPS = "1.00" as const;
+export const VERSAO_DPS = "1.02" as const;
 
 /**
- * O que falta confirmar no XSD de Produção Restrita 20261208 antes do
- * primeiro envio real da DPS (além do `versao`, acima). Nada disto é
- * inventado no montador: o que está aqui fora do corpo é omitido, não
- * chutado.
+ * O que ainda falta parametrizar na DPS depois da autorização na
+ * Produção Restrita (09/12/2026). A estrutura saiu do XSD ao vivo da
+ * SEFAZ; o que está aqui é valor por serviço/regime, não posição de
+ * elemento.
  */
 export const DPS_PENDENCIAS_XSD: readonly string[] = [
-  "versao da DPS no schema 1.02 (pendência 7: ler o XSD de Produção Restrita 20261208)",
-  "namespace http://www.sped.fazenda.gov.br/nfse no elemento DPS",
-  "posição exata de opSimpNac/regApTribSN/regEspTrib dentro do infDPS",
-  "finNFSe (0) e indFinal — obrigatórios na reforma tributária, mas fora do corpo de hoje",
-  "cIndOp (Anexo VII) — fora do corpo de hoje",
-  "tpAmb da DPS (1 produção / 2 produção restrita) — fora do corpo de hoje",
-  "grupo IBSCBS da DPS — fora do corpo de hoje (Simples só a partir de 01/03/2027)",
+  "CST/cClassTrib/cIndOp do IBS/CBS por serviço e regime (Anexos VII/VIII) — o montador usa o padrão autorizado na homologação (CST 410/cClassTrib 410001, sem cIndOp) enquanto não há parametrização",
+  "cNBS por serviço — o montador só conhece a correlação oficial do 14.01 (140101 → 120013110); outros serviços precisam do código no corpo",
+  "IM do prestador condicionada ao CNC do município (E0120) — o montador omite a IM (#948)",
+  "indFinal e demais campos da reforma fora do corpo de hoje",
 ];
 
 /**
@@ -214,26 +212,36 @@ export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
 /**
  * Monta o XML da DPS (NFS-e Nacional) a partir do corpo que já existe.
  *
- * As duas lições estão cravadas no montador, não na memória de quem chama:
- * - versao="1.00" SEMPRE (#1300 — "1.01" é recusado com E1235);
- * - <indDest> SEMPRE presente (#1299, NT 009 — sem ele a DPS é recusada).
+ * As lições estão cravadas no montador, não na memória de quem chama:
+ * - versao="1.02" SEMPRE (Produção Restrita só aceita 1.02 desde 07/12/2026; 1.00/1.01 = E1235);
+ * - <indDest> SEMPRE presente (#1299, NT 009 — sem ele a DPS é recusada);
+ * - a ordem dos elementos é a do leiaute 1.02 restrita, provada na
+ *   homologação em 09/12/2026 (H2/H3 autorizados): tpAmb, verAplic e
+ *   finNFSe (só restrita), regTrib dentro do prestador, serv com
+ *   locPrest/cServ, valores com vServPrest/trib e o grupo IBSCBS.
  *
  * O que NÃO vai, de propósito: a inscrição municipal do prestador (#948 — o
  * Ambiente Nacional recusa a DPS com IM quando o município não tem as
- * informações complementares no CNC; erro E0120). E o que o corpo de hoje
- * não tem (finNFSe, indFinal, cIndOp, tpAmb, IBSCBS) é omitido — ver
- * DPS_PENDENCIAS_XSD — em vez de chutado.
+ * informações complementares no CNC; erro E0120). Os valores de IBS/CBS
+ * por serviço/regime seguem pendência (DPS_PENDENCIAS_XSD): o padrão aqui
+ * é o autorizado na homologação.
  */
 export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // O protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main):
-  // o montador garante versao="1.00" e indDest presente por conta própria.
+  // o montador garante versao="1.02" e indDest presente por conta própria.
   // Na main, o tipo NFSeNacionalCorpo nem tem esses dois campos (eles chegam
   // com o #1300/#1299) — por isso a leitura é tolerante: se o corpo trouxer
-  // outra versão, recusa; se não trouxer nada, vale "1.00" e indDest 0.
+  // outra versão, recusa; se não trouxer nada, vale "1.02" e indDest 0.
   // Quando o #1300/#1299 mesclar, o `??` continua valendo do mesmo jeito.
   const corpoComVersao = corpo as NFSeNacionalCorpo & {
     versao?: string;
     indicador_destinatario?: 0 | 1;
+    tp_ambiente?: 1 | 2;
+    ver_aplicacao?: string;
+    codigo_nbs?: string;
+    codigo_indicador_operacao_ibscbs?: string;
+    situacao_tributaria_ibscbs?: string;
+    classificacao_tributaria_ibscbs?: string;
   };
   const versao = corpoComVersao.versao ?? VERSAO_DPS;
   if (versao !== VERSAO_DPS) {
@@ -242,28 +250,52 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     );
   }
   const indDest = corpoComVersao.indicador_destinatario ?? 0;
+  // Ambiente e aplicação: o protótipo só emite em homologação (trava de
+  // ambiente), então o padrão é a Produção Restrita (tpAmb 2). O corpo pode
+  // trazer os dois quando a parametrização existir.
+  const tpAmb = corpoComVersao.tp_ambiente ?? 2;
+  const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
+  // IBS/CBS: padrão autorizado na Produção Restrita em 09/12/2026 (CST 410,
+  // sem cIndOp). Com CST 000 o endereço do tomador vira obrigatório e
+  // precisa conferir com o cadastro dele (E0239/E0245) — parametrização por
+  // serviço/regime é pendência (DPS_PENDENCIAS_XSD).
+  const cstIbsCbs = corpoComVersao.situacao_tributaria_ibscbs ?? "410";
+  const cClassTribIbsCbs = corpoComVersao.classificacao_tributaria_ibscbs ?? "410001";
+  const cIndOp = corpoComVersao.codigo_indicador_operacao_ibscbs;
+  // NBS: obrigatória quando há IBS/CBS declarado (E0322). A correlação
+  // oficial do 14.01 (veículos) é 1.2001.31.10; outro serviço precisa do
+  // código no corpo.
+  const cNbs =
+    corpoComVersao.codigo_nbs ??
+    (corpo.codigo_tributacao_nacional_iss === "140101" ? "120013110" : undefined);
   const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
   const temEnderecoTomador = Boolean(
-    temTomador && corpo.logradouro_tomador?.trim() && corpo.bairro_tomador?.trim() && corpo.cep_tomador,
+    temTomador &&
+      corpo.logradouro_tomador?.trim() &&
+      corpo.bairro_tomador?.trim() &&
+      corpo.cep_tomador &&
+      corpo.codigo_municipio_tomador,
   );
   const tomador = temTomador
     ? `<toma>${corpo.cnpj_tomador ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>` : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`}` +
       `<xNome>${escaparXml(corpo.razao_social_tomador ?? "")}</xNome>` +
-      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
       (temEnderecoTomador
         ? `<end><endNac>` +
+          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
+          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
+          `</endNac>` +
           `<xLgr>${escaparXml(corpo.logradouro_tomador as string)}</xLgr>` +
           `<nro>${escaparXml(corpo.numero_tomador ?? "S/N")}</nro>` +
           `<xBairro>${escaparXml(corpo.bairro_tomador as string)}</xBairro>` +
-          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
-          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
-          `</endNac></end>`
+          `</end>`
         : "") +
+      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
       `</toma>`
     : "";
   // O grupo trib: tribISSQN + tpRetISSQN sempre; a alíquota só fora do
   // Simples (mandar alíquota no Simples sem retenção é recusado, E0625);
-  // o pTotTribSN só quando a loja informa o percentual do Simples.
+  // o totTrib é obrigatório — pTotTribSN para o optante do Simples com
+  // percentual informado, indTotTrib 0 para o não optante.
   const trib =
     `<trib><tribMun>` +
     `<tribISSQN>${corpo.tributacao_iss}</tribISSQN>` +
@@ -274,32 +306,49 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `</tribMun>` +
     (corpo.percentual_total_tributos_simples_nacional !== undefined
       ? `<totTrib><pTotTribSN>${numeroCom2Casas(corpo.percentual_total_tributos_simples_nacional)}</pTotTribSN></totTrib>`
-      : "") +
+      : `<totTrib><indTotTrib>0</indTotTrib></totTrib>`) +
     `</trib>`;
   return (
+    // A DPS vai sozinha (gzip + base64) para a SEFIN, que exige a declaração
+    // de codificação UTF-8 (erro E1229 sem ela). A declaração fica fora do
+    // infDPS, então não entra na assinatura.
+    // A ordem dos filhos do infDPS é a do leiaute 1.02 restrita, provada na
+    // homologação em 09/12/2026 (H2/H3 autorizados): tpAmb, dhEmi, verAplic,
+    // serie, nDPS, dCompet, tpEmit, finNFSe (só restrita), cLocEmi, prest com
+    // regTrib, toma, indDest, serv, valores e IBSCBS.
+    `<?xml version="1.0" encoding="UTF-8"?>` +
     `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${VERSAO_DPS}">` +
     `<infDPS Id="${idDoInfDps(corpo)}">` +
+    `<tpAmb>${tpAmb}</tpAmb>` +
     `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi>` +
-    `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
+    `<verAplic>${escaparXml(verAplic)}</verAplic>` +
     `<serie>${corpo.serie_dps}</serie>` +
     `<nDPS>${corpo.numero_dps}</nDPS>` +
+    `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
     `<tpEmit>${corpo.emitente_dps}</tpEmit>` +
+    (tpAmb === 2 ? `<finNFSe>0</finNFSe>` : "") +
     `<cLocEmi>${corpo.codigo_municipio_emissora}</cLocEmi>` +
-    `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ></prest>` +
-    `<opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
+    `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ>` +
+    `<regTrib><opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
-    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib></regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
     // serviço (#1299). 0 = o destinatário é o próprio tomador.
     `<indDest>${indDest}</indDest>` +
-    `<serv><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao>` +
-    `<cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
-    `<vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></serv>` +
+    `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
+    `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
+    (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ></cServ></serv>` +
+    `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +
+    `</valores>` +
+    `<IBSCBS>` +
+    (cIndOp ? `<cIndOp>${escaparXml(cIndOp)}</cIndOp>` : "") +
+    `<valores><trib><CST>${escaparXml(cstIbsCbs)}</CST><cClassTrib>${escaparXml(cClassTribIbsCbs)}</cClassTrib></trib></valores>` +
+    `</IBSCBS>` +
     `</infDPS></DPS>`
   );
 }
@@ -897,7 +946,7 @@ export async function emitirNFSePeloProprio(
   // (série + número + município + CNPJ) — mesma regra do caminho Focus.
   const numeroDps = agora.getTime();
   const corpo = montarCorpoNFSeNacional(dados, { agora, numeroDps });
-  // O montador garante versao="1.00" e indDest presente por conta própria:
+  // O montador garante versao="1.02" e indDest presente por conta própria:
   // o protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main).
   const xml = montarDpsXml(corpo);
 

@@ -154,20 +154,49 @@ export function montarIdInfDps({ cnpj, serie, numero, cLocEmi = "3500000" }) {
   );
 }
 
+/** Data e hora locais (America/Sao_Paulo) para {{DHEMI}}/{{DCOMPET}}.
+ *  O fuso é fixo em UTC-3 desde 2019 (sem horário de verão). */
+function partesDataSP(agora) {
+  const partes = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(agora));
+  const v = (tipo) => partes.find((p) => p.type === tipo).value;
+  return {
+    data: `${v("year")}-${v("month")}-${v("day")}`,
+    hora: `${v("hour")}:${v("minute")}:${v("second")}`,
+  };
+}
+
 /**
  * Substitui os marcadores do XML do caso pelos valores da rodada.
  * {{CNPJ_LOJA}} — o CNPJ da loja de teste (do cadastro, não do caso).
  * {{NDPS}} / {{ID_INFDPS}} — número da DPS e Id do infDPS (do relógio).
+ * {{DHEMI}} / {{DCOMPET}} — emissão e competência (relógio, America/Sao_Paulo).
+ * {{CLOCEMI}} — código IBGE do município emissor (do cadastro da loja).
  * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
  */
-export function prepararXml(xml, { cnpj, agora = Date.now() }) {
-  const nDps = String(agora).padStart(15, "0").slice(-15);
+export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000" }) {
+  // O elemento nDPS não aceita zeros à esquerda (TSNumDPS): sai o inteiro
+  // puro. O Id do infDPS é que carrega o número preenchido em 15 posições
+  // (montarIdInfDps já preenche).
+  const nDps = String(agora);
   const nNf = String(agora).slice(-9);
   const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
+  const { data, hora } = partesDataSP(agora);
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
+    .replaceAll("{{CLOCEMI}}", cLocEmi)
+    .replaceAll("{{DHEMI}}", `${data}T${hora}-03:00`)
+    .replaceAll("{{DCOMPET}}", data)
     .replaceAll("{{NDPS}}", nDps)
-    .replaceAll("{{ID_INFDPS}}", montarIdInfDps({ cnpj, serie: 1, numero: nDps }))
+    .replaceAll("{{ID_INFDPS}}", montarIdInfDps({ cnpj, serie: 1, numero: nDps, cLocEmi }))
     .replaceAll("{{NNF}}", nNf)
     .replaceAll(
       "{{CHAVE_NFCE}}",
@@ -366,12 +395,50 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
   });
 }
 
-function mensagemDeErroSefaz(dados, status) {
+// Um item de erro da SEFAZ: { codigo: "E0244", mensagem: "...", correcao: ... }
+// ou, no formato da SEFIN Nacional, { Codigo: "E1235", Descricao: "...",
+// Complemento: "..." } (maiúsculas, com o detalhe no Complemento), ou só
+// uma string. Monta "CÓDIGO: mensagem" (com o complemento quando houver).
+// Devolve null quando não dá para extrair nada do item.
+function textoDeErro(item) {
+  if (typeof item === "string") return item.trim() || null;
+  if (item && typeof item === "object") {
+    const codigoBruto = item.codigo ?? item.Codigo;
+    const codigo = typeof codigoBruto === "string" && codigoBruto.trim() ? codigoBruto.trim() : null;
+    for (const campo of ["mensagem", "message", "descricao", "Descricao", "detail", "erro", "error"]) {
+      if (typeof item[campo] === "string" && item[campo].trim()) {
+        const complBruto = item.Complemento ?? item.complemento;
+        const compl = typeof complBruto === "string" && complBruto.trim() ? complBruto.trim() : null;
+        const base = codigo ? `${codigo}: ${item[campo].trim()}` : item[campo].trim();
+        return compl ? `${base} — ${compl}` : base;
+      }
+    }
+  }
+  return null;
+}
+
+function mensagemDeErroSefaz(dados, status, corpoTexto) {
+  // A SEFIN devolve as recusas como lista [{ codigo, mensagem, correcao }] —
+  // o objeto com "mensagem" sozinho não aparece nesse formato, e sem este
+  // ramo o motivo se perdia no genérico "A SEFAZ recusou a nota (HTTP 400)".
+  if (Array.isArray(dados)) {
+    const partes = dados.map(textoDeErro).filter(Boolean);
+    if (partes.length) return partes.join("; ");
+  }
   if (dados && typeof dados === "object") {
+    for (const campo of ["erros", "errors", "listaErros"]) {
+      if (Array.isArray(dados[campo])) {
+        const partes = dados[campo].map(textoDeErro).filter(Boolean);
+        if (partes.length) return partes.join("; ");
+      }
+    }
     for (const campo of ["message", "mensagem", "erro", "error", "descricao", "detail"]) {
       if (typeof dados[campo] === "string" && dados[campo].trim()) return dados[campo];
     }
   }
+  // Nada extraível: mostra um trecho do corpo bruto para o motivo não se perder.
+  const trecho = typeof corpoTexto === "string" ? corpoTexto.replace(/\s+/g, " ").trim().slice(0, 3000) : "";
+  if (trecho) return `A SEFAZ recusou a nota (HTTP ${status}). Resposta: ${trecho}`;
   return `A SEFAZ recusou a nota (HTTP ${status}).`;
 }
 
@@ -379,7 +446,9 @@ function mensagemDeErroSefaz(dados, status) {
  * Interpreta a resposta da SEFIN Nacional ao POST /SefinNacional/nfse.
  * 201 + chaveAcesso → autorizado. Espelho do que o porteiro fazia quando
  * enviava por conta própria — duplicação pequena, documentada nos dois
- * lugares (o porteiro continua sendo a referência do leiaute).
+ * lugares (o porteiro continua sendo a referência do leiaute). A recusa
+ * vem como lista [{ codigo, mensagem }] e é extraída para "CÓDIGO: mensagem"
+ * (ver mensagemDeErroSefaz); sem isso o motivo se perdia no genérico.
  */
 export function interpretarRespostaNfse(status, corpoTexto) {
   let dados = null;
@@ -395,7 +464,7 @@ export function interpretarRespostaNfse(status, corpoTexto) {
     }
     return { ok: true, chaveAcesso };
   }
-  return { ok: false, erro: mensagemDeErroSefaz(dados, status) };
+  return { ok: false, erro: mensagemDeErroSefaz(dados, status, corpoTexto) };
 }
 
 function textoEntreXml(xml, tag) {
@@ -506,7 +575,7 @@ async function main() {
 
   // Trava 1: o ambiente vem do cadastro da loja, nunca do pedido.
   const fiscais = await chamar(
-    `${supabaseUrl}/rest/v1/configuracoes_fiscais_loja?loja_id=eq.${encodeURIComponent(lojaId)}&select=cnpj,focus_nfe_ambiente`,
+    `${supabaseUrl}/rest/v1/configuracoes_fiscais_loja?loja_id=eq.${encodeURIComponent(lojaId)}&select=cnpj,focus_nfe_ambiente,codigo_municipio`,
     { token, anonKey },
   );
   if (!fiscais.ok || !fiscais.dados?.[0]) {
@@ -518,6 +587,10 @@ async function main() {
   if (cnpjLoja.length !== 14) {
     throw new Error("TRAVADO: o CNPJ da loja de teste não está cadastrado.");
   }
+  // O município emissor vem do cadastro da loja (o mesmo do Id e do
+  // cLocEmi/cLocPrestacao dos casos). Sem cadastro, vale o da loja de teste.
+  const municipioBruto = String(fiscais.dados[0].codigo_municipio ?? "").replace(/\D/g, "");
+  const cLocEmi = municipioBruto ? municipioBruto.padStart(7, "0") : "3503208";
 
   // Trava 3 (best-effort: o RLS pode esconder as notas de outras lojas).
   const fora = await chamar(
@@ -545,7 +618,7 @@ async function main() {
     const ref = `os${osExemplo}-${tipo}-proprio-${agora}`;
     const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
     if (caso.acao === "emitir") {
-      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora });
+      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora, cLocEmi });
     }
     if (caso.acao === "cancelar") {
       pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";

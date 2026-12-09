@@ -32,7 +32,7 @@ const LOJA_ID = "00000000-0000-0000-0000-000000000000";
 // CNPJ FICTÍCIO, só para o teste.
 const CNPJ_LOJA = "12345678000195";
 const DPS_DE_TESTE =
-  `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00"><infDPS Id="DPS350000021234567800019500001000000000000001">` +
+  `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infDPS Id="DPS350000021234567800019500001000000000000001">` +
   `<prest><CNPJ>${CNPJ_LOJA}</CNPJ></prest>` +
   `<toma><CNPJ>${CNPJ_LOJA}</CNPJ><xNome>Cliente Exemplo</xNome></toma>` +
   `<indDest>0</indDest></infDPS></DPS>`;
@@ -269,9 +269,9 @@ describe("DPS/NFC-e — leitura do XML no servidor", () => {
     expect(cnpjDoDps(NFCE_DE_TESTE)).toBe(CNPJ_LOJA);
   });
 
-  it("lê a versão 1.00 e recusa 1.01", () => {
-    expect(versaoDoDps(DPS_DE_TESTE)).toBe("1.00");
-    expect(versaoDoDps(DPS_DE_TESTE.replace('versao="1.00"', 'versao="1.01"'))).toBe("1.01");
+  it("lê a versão 1.02 e detecta a 1.00", () => {
+    expect(versaoDoDps(DPS_DE_TESTE)).toBe("1.02");
+    expect(versaoDoDps(DPS_DE_TESTE.replace('versao="1.02"', 'versao="1.00"'))).toBe("1.00");
   });
 
   it("confere que o indDest está presente", () => {
@@ -339,12 +339,12 @@ describe("atender — produção recusa e a SEFAZ nunca é chamada", () => {
     expect(chamadasSefaz()).toBe(0);
   });
 
-  it("DPS com versão 1.01: 400 versao_dps, sem enviar nada", async () => {
+  it("DPS com versão 1.00: 400 versao_dps, sem enviar nada", async () => {
     const { amb, chamadasSefaz } = ambienteDeMentira({});
     const resposta = await atender(
       pedidoEmitir(
         "os18-nfsen-proprio-1700000000000",
-        DPS_DE_TESTE.replace('versao="1.00"', 'versao="1.01"'),
+        DPS_DE_TESTE.replace('versao="1.02"', 'versao="1.00"'),
       ),
       amb,
     );
@@ -483,10 +483,10 @@ describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
     return null;
   }
 
-  it("assina o DPS: Signature dentro do infDPS, digest e RSA verificam", async () => {
+  it("assina o DPS: Signature irmã do infDPS (filha da raiz), digest e RSA verificam", async () => {
     const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE);
     expect(assinado).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
-    expect(assinado.indexOf("<Signature")).toBeLessThan(assinado.indexOf("</infDPS>"));
+    expect(assinado.indexOf("<Signature")).toBeGreaterThan(assinado.indexOf("</infDPS>"));
     expect(assinado).toContain(`<X509Certificate>${CERT_TESTE_DER_B64}</X509Certificate>`);
 
     // O digest é o SHA-256 da C14N do infDPS sem a assinatura.
@@ -531,7 +531,7 @@ describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
   it("assina a NFC-e (infNFe) do mesmo jeito", async () => {
     const assinado = await assinarXml(NFCE_DE_TESTE, SEGREDO_TESTE);
     expect(assinado).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
-    expect(assinado.indexOf("<Signature")).toBeLessThan(assinado.indexOf("</infNFe>"));
+    expect(assinado.indexOf("<Signature")).toBeGreaterThan(assinado.indexOf("</infNFe>"));
     expect(assinado).toContain("<DigestValue>");
     expect(assinado).toContain("<SignatureValue>");
   });
@@ -762,7 +762,7 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
     const resposta = await atender(
       pedidoPreparar(
         "os18-nfsen-proprio-1700000000000",
-        DPS_DE_TESTE.replace('versao="1.00"', 'versao="1.01"'),
+        DPS_DE_TESTE.replace('versao="1.02"', 'versao="1.00"'),
       ),
       amb,
     );
@@ -861,9 +861,9 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
     expect(xml).toContain(
       "<urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave>",
     );
-    // O infNFeSupl fica depois do </infNFe> e antes do </NFe>; a
-    // assinatura continua dentro do infNFe (o digest não muda).
-    expect(xml.indexOf("<Signature")).toBeLessThan(xml.indexOf("</infNFe>"));
+    // O infNFeSupl fica depois da Signature e antes do </NFe>; a assinatura
+    // é irmã do infNFe (filha da raiz NFe) — o digest não muda.
+    expect(xml.indexOf("<Signature")).toBeGreaterThan(xml.indexOf("</infNFe>"));
     expect(xml.indexOf("<infNFeSupl>")).toBeGreaterThan(xml.indexOf("</infNFe>"));
     expect(xml.indexOf("</infNFeSupl>")).toBeLessThan(xml.indexOf("</NFe>"));
   });
