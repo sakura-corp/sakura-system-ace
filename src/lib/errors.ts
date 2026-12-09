@@ -120,7 +120,7 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_caixa_taxas_cartao_valores: "A taxa do cartão desta venda não fecha (os valores não batem).",
   ck_caixa_cartao_a_receber_numero: "As datas do cartão a receber não fecham (número da parcela).",
   ck_caixa_cartao_a_receber_valor: "As datas do cartão a receber não fecham (valor negativo).",
-  // 0096 (Estoquista 6): a configuração por loja, o fornecedor e o ajuste da peça.
+  // 0100 (Estoquista 6): a configuração por loja, o fornecedor e o ajuste da peça.
   ck_estoque_config_loja_prazo_padrao: "O prazo de entrega padrão vai de 0 a 365 dias.",
   ck_estoque_config_loja_dias_entre_compras: "Os dias entre uma compra e outra vão de 1 a 365.",
   ck_estoque_config_loja_folgas: "A folga de cada letra (A, B e C) vai de 0 a 90 dias.",

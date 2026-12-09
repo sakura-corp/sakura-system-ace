@@ -193,7 +193,7 @@ insert into contagens_estoque (id, loja_id, deposito_id, peca_id, quantidade_con
   ('66666666-1111-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0),
   ('66666666-1111-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', '22222222-0000-0000-0000-0000000000bb', 'eeeeeeee-0000-0000-0000-0000000000bb', 1, 1, 0);
 
--- O ajuste de reposição da peça na loja (0096, #1111): a chave é (peça,
+-- O ajuste de reposição da peça na loja (0100, #1111): a chave é (peça,
 -- loja), então cabe uma linha em cada loja (peça 1 na A, peça 2 na B) e a
 -- sonda de INSERT usa a peça 2 na loja A, que fica livre.
 insert into pecas_reposicao_loja (peca_id, loja_id, multiplo, nao_repor) values
@@ -268,7 +268,7 @@ insert into configuracoes_contabilidade (loja_id, nome, email) values
 insert into configuracoes_atendimento (loja_id, whatsapp, horario_funcionamento, garantia_servico_dias) values
   ('11111111-1111-1111-1111-1111111111bb', '16955500199', 'Seg a sex, 8h às 18h', 90);
 
--- Os números do Estoquista da loja (0096, #1111). Chave = a loja: linha só
+-- Os números do Estoquista da loja (0100, #1111). Chave = a loja: linha só
 -- na loja B, como as configurações acima.
 insert into estoque_config_loja (loja_id, prazo_padrao_dias, dias_entre_compras) values
   ('11111111-1111-1111-1111-1111111111bb', 10, 20);
