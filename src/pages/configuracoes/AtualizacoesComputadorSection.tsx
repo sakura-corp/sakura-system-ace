@@ -1,4 +1,5 @@
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { useEffect, useState } from "react";
 import { useConexao } from "@/hooks/useConexao";
 import { mensagemDeErro } from "@/lib/errors";
@@ -30,6 +31,7 @@ export function AtualizacoesComputadorSection() {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [salvo, setSalvo] = useState(false);
+  const { confirmar, janela } = useConfirmar();
 
   useEffect(() => {
     if (!ponte?.canalAtualizacao) return;
@@ -46,13 +48,15 @@ export function AtualizacoesComputadorSection() {
 
   async function handleSalvar() {
     if (!escolha || !ponte?.definirCanalAtualizacao) return;
-    if (
-      escolha === "teste" &&
-      !confirm(
-        "Este computador vai passar a receber cada versão nova ANTES das outras lojas, pra testar no dia a dia. Continuar?",
-      )
-    ) {
-      return;
+    if (escolha === "teste") {
+      const confirmado = await confirmar({
+        acao: "Usar o canal de teste neste computador",
+        explicacao:
+          "Este computador vai passar a receber cada versão nova ANTES das outras lojas, pra testar no dia a dia.",
+        botao: "Usar o canal de teste",
+        tom: "normal",
+      });
+      if (!confirmado) return;
     }
     setErro(null);
     setSalvo(false);
@@ -146,6 +150,7 @@ export function AtualizacoesComputadorSection() {
           {salvando ? "Salvando..." : "Salvar"}
         </Botao>
       </div>
+      {janela}
     </>
   );
 }

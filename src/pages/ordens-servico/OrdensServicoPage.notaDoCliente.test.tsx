@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A nota do cliente à mão depois de faturar (pedido da Sofia, 15/11; decidido
+ * A nota do cliente à mão depois de faturar (pedido da dona, 15/11; decidido
  * por ela em 16/11; visual novo, tarefa 7):
  *   • OS faturada que ainda falta nota: o próximo passo da linha é "Emitir
  *     nota", e o "Avisar" vai pro "Mais ações";

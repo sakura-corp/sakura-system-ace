@@ -18,12 +18,12 @@
  * nome, por mais parecido que o texto seja. É o que separa R13 de R14 e o
  * filtro PSL55 do PSL56 — pra um autocenter, são peças diferentes.
  *
- * O LADO também manda (#708, Sofia 23/10): "LE" × "LD" (ou esquerdo × direito)
+ * O LADO também manda (#708, a dona, 23/10): "LE" × "LD" (ou esquerdo × direito)
  * é peça diferente, como R13 × R14. Se só uma das duas diz o lado, o nome decide.
  *
  * No pneu, o índice de carga e velocidade ("82T", "91H") NÃO é medida (#708):
  * com ele ou sem ele, é a mesma peça. Mas "82T" × "86T" é pneu diferente
- * (Sofia, 07/11): se as duas dizem o índice, ele tem que ser o mesmo. Só vale quando há uma MEDIDA de pneu
+ * (a dona, 07/11): se as duas dizem o índice, ele tem que ser o mesmo. Só vale quando há uma MEDIDA de pneu
  * (175/70 R13, 90/90-18, aro 14): a palavra "pneu" sozinha não basta, senão o
  * "compressor para pneu 12V" × "220V" virava a mesma peça; e fora de pneu,
  * "55W" × "60W" numa lâmpada é peça diferente.

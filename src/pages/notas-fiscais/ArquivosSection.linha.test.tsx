@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Visual novo, tarefa 12 (#990), pedido da Sofia de 15/11: a nota do cliente
+ * Visual novo, tarefa 12 (#990), pedido da dona de 15/11: a nota do cliente
  * fácil de achar. Na linha fica o botão que abre a nota (era "Ver DANFE"), e
  * nada do que existia some: o resto mora no "Mais ações", cada opção de baixar
  * dizendo o que baixa e pra quem.
@@ -103,7 +103,7 @@ describe("ArquivosSection — a linha da nota (visual novo, #990)", () => {
     expect(botao).toHaveTextContent("Ver a nota");
     fireEvent.click(botao);
     expect(screen.getByText("janela do PDF cancelada")).toBeInTheDocument();
-    // Decisão da Sofia (20/11, revisão do #1126): nota cancelada não tem
+    // Decisão da dona (20/11, revisão do #1126): nota cancelada não tem
     // versão pro cliente; o registro é o XML.
     expect(abrirMaisAcoes("cancelada")).toEqual(["Baixar o XML (pro contador)", "Excluir nota"]);
   });

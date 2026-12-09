@@ -19,7 +19,8 @@
 -- paga, 2 pedidos de compra (um recebido e um aberto) com as cotações, 2
 -- contagens de estoque e 1 computador da loja; mais 5 peças (EX-013 a EX-017) com 4 meses de
 -- saídas e 3 pedidos recebidos de um fornecedor, pra a Sugestão de compra (#1102) ter o que
--- mostrar (seção 9g). As datas são contadas a partir do dia
+-- mostrar, e 2 peças pro "Dinheiro parado" do Comprar (#1109: EX-018 parada e EX-019
+-- sobrando) (seção 9g). As datas são contadas a partir do dia
 -- em que o script roda, então a loja sempre parece "de agora".
 --
 -- TUDO É FICTÍCIO. Nome, CPF, CNPJ, telefone, e-mail e endereço foram
@@ -911,6 +912,11 @@ on conflict do nothing;
 --          Saldo 2.
 --   EX-017 peça nova (cadastrada há 10 dias) com 2 vendas -> "pouco histórico"
 --          pelo cadastro recente; tem mínimo 3 e saldo 1, então usa o mínimo.
+--   EX-018 (#1109) PARADA: cadastro e entrada de 6 há 150 dias (5 meses), nenhuma
+--          saída -> "Sem venda há mais de 90 dias" no Dinheiro parado (6 × R$ 180,00).
+--   EX-019 (#1109) SOBRANDO: vende 1 a cada 14 dias (6 dias com saída nas 12
+--          semanas, ~0,07 por dia) e tem 20 -> dura uns 9 meses: "Estoque pra mais
+--          de 6 meses" (20 × R$ 95,00). As duas têm custo e cotação.
 -- Os pedidos levam 8, 10 e 12 dias do pedido até a entrada "Pedido N" (mediana 10).
 -- O 3º chega no dia 23 do mês passado (conta feita pela data de hoje), por isso a
 -- peça zerada é calculada a partir do calendário e não de "N dias atrás".
@@ -942,7 +948,9 @@ from (values
   ('eeee0006-0000-4000-8000-000000000014', 'EX-014', 'Palheta limpador 24" (exemplo): zerou no mês passado', 12.00, 24.00, '85129000', 4, 'Outras Peças', '0105500', '102', '5102', 130),
   ('eeee0006-0000-4000-8000-000000000015', 'EX-015', 'Fluido de freio DOT 5.1 (exemplo): venda irregular', 10.00,  29.00, '38190000', null, 'Freios',      '2806300', '102', '5102', 130),
   ('eeee0006-0000-4000-8000-000000000016', 'EX-016', 'Coxim do motor (exemplo): venda grande',  55.00, 160.00, '87088000', null, 'Suspensão',    '0107500', '102', '5102', 130),
-  ('eeee0006-0000-4000-8000-000000000017', 'EX-017', 'Válvula de pneu TPMS (exemplo): peça nova', 40.00,  95.00, '84818099', 3,    'Outras Peças', '1007900', '102', '5102', 10)
+  ('eeee0006-0000-4000-8000-000000000017', 'EX-017', 'Válvula de pneu TPMS (exemplo): peça nova', 40.00,  95.00, '84818099', 3,    'Outras Peças', '1007900', '102', '5102', 10),
+  ('eeee0006-0000-4000-8000-000000000018', 'EX-018', 'Barra axial (exemplo): parada',        180.00, 290.00, '87088000', null, 'Suspensão',    '0107500', '102', '5102', 150),
+  ('eeee0006-0000-4000-8000-000000000019', 'EX-019', 'Terminal de direção (exemplo): sobrando', 95.00, 159.00, '87088000', null, 'Suspensão',  '0107500', '102', '5102', 130)
 ) as v(id, codigo, descricao, custo, venda, ncm, minimo, categoria, cest, csosn, cfop, cadastro)
 on conflict do nothing;
 
@@ -964,7 +972,10 @@ union all
 select 16, d, 1 from dias where d % 7 = 3
 union all select 16, 20, 12
 union all select 17, 6, 1
-union all select 17, 3, 1;
+union all select 17, 3, 1
+union all
+-- EX-019 (#1109): 1 a cada 14 dias (6 dias com saída nas 12 semanas). A EX-018 não vende.
+select 19, d, 1 from dias where d % 14 = 4;
 
 -- Os lotes de entrada de cada peça: cada um cobre as saídas até a chegada do
 -- próximo (então o saldo nunca fica negativo), e o último ainda deixa o saldo
@@ -982,7 +993,9 @@ from (
     (14, 120, 1, 0), (14, pg_temp.ex_mes(23), 3, 0),
     (15, 120, 1, 0),
     (16, 120, 1, 0), (16,  60, 2, 2),
-    (17,   9, null::int, 1)
+    (17,   9, null::int, 1),
+    (18, 150, null::int, 6),
+    (19, 120, null::int, 20)
   ) as t(peca_n, chegada, pedido, saldo_hoje)
 ) l;
 
@@ -1028,7 +1041,7 @@ join pedidos_compra p on p.id = ('eeee0012-0000-4000-8000-0000000000' || lpad((2
 where l.pedido is not null
 on conflict do nothing;
 
--- A compra avulsa da peça nova.
+-- A compra avulsa da peça nova (e das duas do Dinheiro parado, #1109).
 insert into estoque_movimentos (id, peca_id, tipo, quantidade, motivo, referencia, loja_id, deposito_id, criado_em)
 select ('eeee0020-0000-4000-8000-04' || lpad(l.peca_n::text, 2, '0') || lpad(l.chegada::text, 3, '0') || '00000')::uuid,
        ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid,
@@ -1052,15 +1065,67 @@ select ('eeee0020-0000-4000-8000-0' || (case when v.dias_atras % 2 = 0 then '1' 
 from ex_vendas v
 on conflict do nothing;
 
--- A cotação do fornecedor pras 5 peças (a Sugestão compra pelo fornecedor da
--- cotação mais barata; é por ela que o prazo medido aparece na frase).
+-- A cotação do fornecedor pras 7 peças (a Sugestão compra pelo fornecedor da
+-- cotação mais barata; é por ela que o prazo medido aparece na frase). A EX-018 e
+-- a EX-019 (#1109) têm cotação pra não contarem no "cadastro a arrumar".
 insert into cotacoes_pecas (id, peca_id, fornecedor_id, preco, criado_em)
 select ('eeee0014-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid,
        ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
        'eeee0007-0000-4000-8000-000000000002', pe.preco_custo, pg_temp.ex_quando(3, '10:00')
-from generate_series(13, 17) as n
+from generate_series(13, 19) as n
 join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid
 on conflict do nothing;
+
+-- ---------------------------------------------------------------------------
+-- 9i. "De onde veio" (#1021, migration 0093) em parte dos clientes e das OS,
+-- pra a aba Relações → De onde vieram (#1022) não ficar vazia. Parte fica
+-- SEM origem de propósito: a linha "Não informado" também tem o que mostrar.
+-- ---------------------------------------------------------------------------
+-- É um `update` (e não as colunas nos inserts lá de cima) porque os inserts
+-- são `on conflict do nothing`: num banco que já tinha os dados de exemplo,
+-- a origem não entraria. Só preenche o que ainda está vazio, então rodar de
+-- novo não muda nada, e o que a equipe mudou à mão fica. Num banco sem a 0093
+-- (sem as colunas), só avisa e segue.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'clientes' and column_name = 'origem')
+     or not exists (select 1 from information_schema.columns
+                    where table_schema = 'public' and table_name = 'ordens_servico' and column_name = 'origem') then
+    raise notice 'Sem as colunas de origem (migration 0093): a origem de exemplo ficou de fora.';
+    return;
+  end if;
+
+  -- Os clientes primeiro (de onde vieram na primeira vez). O 6 e o 8 ficam sem.
+  update clientes c set origem = v.origem, origem_detalhe = v.detalhe
+  from (values
+    ('eeee0004-0000-4000-8000-000000000001', 'google',           'Anúncio pneu aro 13'),
+    ('eeee0004-0000-4000-8000-000000000002', 'indicacao',        'Seu Roberto'),
+    ('eeee0004-0000-4000-8000-000000000003', 'anuncio_redes',    'Post do Instagram'),
+    ('eeee0004-0000-4000-8000-000000000004', 'passou_na_frente', null),
+    ('eeee0004-0000-4000-8000-000000000005', 'google',           'Google Maps'),
+    ('eeee0004-0000-4000-8000-000000000007', 'parceiro',         'Concessionária Exemplo')
+  ) as v(id, origem, detalhe)
+  where c.id = v.id::uuid and c.origem is null;
+
+  -- As OS, vendas e orçamentos (de onde veio DESTA vez). A 6 (balcão, do
+  -- Consumidor) e as que não estão aqui ficam em "Não informado". A 7 escreve
+  -- o anúncio de outro jeito de propósito: a aba junta maiúscula e espaços.
+  update ordens_servico o set origem = v.origem, origem_detalhe = v.detalhe
+  from (values
+    ('eeee0008-0000-4000-8000-000000000001', 'passou_na_frente', null),
+    ('eeee0008-0000-4000-8000-000000000002', 'google',           'Anúncio pneu aro 13'),
+    ('eeee0008-0000-4000-8000-000000000003', 'indicacao',        'Seu Roberto'),
+    ('eeee0008-0000-4000-8000-000000000004', 'ja_era_cliente',   null),
+    ('eeee0008-0000-4000-8000-000000000005', 'parceiro',         'Concessionária Exemplo'),
+    ('eeee0008-0000-4000-8000-000000000007', 'google',           'anúncio  PNEU aro 13'),
+    ('eeee0008-0000-4000-8000-000000000008', 'anuncio_redes',    'Post do Instagram'),
+    ('eeee0008-0000-4000-8000-000000000015', 'indicacao',        'Seu Roberto'),
+    ('eeee0008-0000-4000-8000-000000000016', 'google',           'Google Maps')
+  ) as v(id, origem, detalhe)
+  where o.id = v.id::uuid and o.origem is null;
+end
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 10. Quem já existe no banco e é admin passa a enxergar a loja de exemplo

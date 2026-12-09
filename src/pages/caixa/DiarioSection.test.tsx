@@ -87,6 +87,41 @@ describe("DiarioSection", () => {
     ).toBeTruthy();
   });
 
+  // #1197: o cartão "Do mês" tem a chave Saídas / Entradas; o resumo das
+  // entradas manuais por categoria (da aba Entradas antiga) voltou por ela.
+  it("o cartão 'Do mês' começa nas saídas; a chave Entradas mostra as entradas por categoria e voltar mostra as saídas (#1197)", async () => {
+    const movimentos: MovimentoCaixa[] = [
+      { ...mov("e1", 300, "pix"), categoria_id: "c1", categoria: { nome: "Aporte do sócio" } },
+      { ...mov("e2", 45, "dinheiro"), categoria_id: "c2", categoria: { nome: "Venda de sucata" } },
+      { ...mov("s1", 120, "dinheiro"), tipo: "saida", categoria_id: "c3", categoria: { nome: "Conta de luz" } },
+    ];
+    const { user } = abrir(movimentos);
+    const cartao = screen.getByRole("heading", { name: "Do mês" }).closest("section")!;
+    const chave = within(cartao).getByRole("group", { name: "Mostrar no mês" });
+
+    expect(within(chave).getByRole("button", { name: /Saídas/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(cartao).getByText("Conta de luz")).toBeTruthy();
+    expect(within(cartao).queryByText("Aporte do sócio")).toBeNull();
+
+    await user.click(within(chave).getByRole("button", { name: /Entradas/ }));
+    expect(within(cartao).getByText("Aporte do sócio")).toBeTruthy();
+    expect(within(cartao).getByText("Venda de sucata")).toBeTruthy();
+    expect(within(cartao).getByText(/345,00/)).toBeTruthy();
+    expect(within(cartao).queryByText("Conta de luz")).toBeNull();
+
+    await user.click(within(chave).getByRole("button", { name: /Saídas/ }));
+    expect(within(cartao).getByText("Conta de luz")).toBeTruthy();
+    expect(within(cartao).queryByText("Aporte do sócio")).toBeNull();
+  });
+
+  it("o cartão 'Do mês' sem entrada no mês diz 'Nenhuma entrada neste mês.' (#1197)", async () => {
+    const { user } = abrir([]);
+    const cartao = screen.getByRole("heading", { name: "Do mês" }).closest("section")!;
+    expect(within(cartao).getByText("Nenhuma saída neste mês.")).toBeTruthy();
+    await user.click(within(cartao).getByRole("button", { name: /Entradas/ }));
+    expect(within(cartao).getByText("Nenhuma entrada neste mês.")).toBeTruthy();
+  });
+
   it("lançamento manual com texto livre continua como foi escrito", () => {
     abrir([mov("1", 10, "Vale da loja")]);
     expect(within(screen.getByRole("table")).getByText("Vale da loja")).toBeTruthy();

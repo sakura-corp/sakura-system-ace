@@ -264,7 +264,7 @@ describe("hojeAteAgora", () => {
     };
   }
 
-  describe("até a mesma hora (decisão da Sofia, 01/12, opção A)", () => {
+  describe("até a mesma hora (decisão da dona, 01/12, opção A)", () => {
     it("às 8h, sem venda hoje e com as terças anteriores vendendo só às 9h: nada de −100%", () => {
       const r = hojeAteAgora(
         [osAs("2026-11-17", 9, 200), osAs("2026-11-10", 9, 300)],

@@ -6,7 +6,7 @@
 -- ARQUIVO GERADO AUTOMATICAMENTE — não editar à mão.
 -- Para regerar: npm run gerar-instalacao
 --
--- Contém as 94 migrations de supabase/migrations/, na ordem.
+-- Contém as 95 migrations de supabase/migrations/, na ordem.
 --
 -- Como usar: painel do Supabase → SQL Editor → New query → colar TUDO
 -- deste arquivo → Run. Leva alguns segundos.
@@ -2451,7 +2451,7 @@ alter table notas_fiscais_arquivos
 -- Sakura System — AutoCenter Edition
 -- Migration 0047: coluna codigo_cnae em configuracoes_fiscais_loja — só usada
 -- na emissão de NFS-e. Descoberta testando a emissão de verdade em produção:
--- Araraquara rejeitou a nota com "Preencher a tag cnae e envie novamente" —
+-- O portal da prefeitura rejeitou a nota com "Preencher a tag cnae e envie novamente" —
 -- campo `codigo_cnae` (documentado pela Focus NFe como obrigatório pra NFS-e)
 -- que o Sakura System ainda não pedia nem mandava. Vem do Cartão CNPJ da
 -- empresa ("Atividade econômica principal"). Idempotente: seguro rodar de novo.
@@ -2554,7 +2554,7 @@ end $$;
 --
 --   aliquota_passo_a_passo — o caminho dentro do portal, em texto editável,
 --   porque isso muda de município pra município. Em branco, o app usa o
---   passo a passo de Araraquara (portal Giap) que está no código.
+--   passo a passo do portal da prefeitura (Giap) que está no código.
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -5450,7 +5450,7 @@ insert into schema_versao (versao) values (67) on conflict do nothing;
 -- TODAS as lojas da empresa, porque `clientes` e `veiculos` são
 -- compartilhados (0032).
 --
--- O QUE NÃO PODE QUEBRAR JUNTO (decisões da Sofia, 22/10/2026, na issue):
+-- O QUE NÃO PODE QUEBRAR JUNTO (decisões da dona, 22/10/2026, na issue):
 --
 --   • A JANELA ESTREITA. Sem Clientes, a pessoa vê só o NOME do cliente e
 --     PLACA, MARCA, MODELO, COR e TIPO do veículo — o que a lista de OS, o
@@ -6371,7 +6371,7 @@ insert into schema_versao (versao) values (71) on conflict do nothing;
 -- e 3 categorias de serviço que faltavam: Óleo e Filtros, Elétrica e
 -- Ar-condicionado. O resto encaixa nas 6 categorias da 0030.
 --
--- DECISÕES (Sofia, 23 e 27/10/2026):
+-- DECISÕES (a dona, 23 e 27/10/2026):
 --   • SÓ EMPRESA NOVA. Tudo aqui só entra num banco SEM NENHUMA ordem de
 --     serviço — o banco que acabou de ser instalado. Num banco em uso a
 --     migration não faz nada, então o botão "Atualizar o banco de todas as
@@ -6480,7 +6480,7 @@ insert into schema_versao (versao) values (72) on conflict do nothing;
 -- (a margem da loja inteira), alterava preço, apagava peça e lançava
 -- movimento de estoque à vontade.
 --
--- O QUE NÃO PODE QUEBRAR JUNTO (decisões da Sofia na issue #366):
+-- O QUE NÃO PODE QUEBRAR JUNTO (decisões da dona na issue #366):
 --
 --   • VENDER, ORÇAR E EMITIR NOTA SEM O MÓDULO. Quem tem OS (ou Fornecedores,
 --     ou Notas) escolhe a peça pela janela `pecas_janela`: código, descrição,
@@ -6798,7 +6798,7 @@ insert into schema_versao (versao) values (73) on conflict do nothing;
 -- computador dava pra ler o custo de todas as peças, mudar preço, apagar peça
 -- e lançar movimento de estoque à vontade.
 --
--- QUEM FICA COM O QUÊ (decisões da Sofia, issue #366):
+-- QUEM FICA COM O QUÊ (decisões da dona, issue #366):
 --   • `pecas` inteira, com custo: Estoque, Relações (lucratividade) e
 --     Funcionários (comissão sobre o lucro). Escrever direto: só Estoque. Fora
 --     dele, cadastro de peça só pela `cadastrar_peca_rapida()` (0073).
@@ -6819,7 +6819,7 @@ insert into schema_versao (versao) values (73) on conflict do nothing;
 -- quem não tem Estoque, a lista de peças da OS (lê `pecas` direto), o saldo e
 -- a baixa com `returning`. Por isso a linha abaixo: o botão "Atualizar o banco
 -- de todas as empresas" espera os computadores chegarem na versão que lê pela
--- janela: a 0.9.55, que já sai com este código (Sofia, 28/10, PR #816).
+-- janela: a 0.9.55, que já sai com este código (a dona, 28/10, PR #816).
 -- versao-minima-do-programa: 0.9.55
 --
 -- Os quatro comandos em policies separadas, pelo motivo de sempre (0056):
@@ -7219,7 +7219,7 @@ grant select on ordens_servico_notas to authenticated;
 -- ===================================================================
 
 -- Mostra o que essas duas telas mostram hoje (a issue pede pra confirmar com
--- a Sofia se a ficha precisa de tudo isso; enquanto não, nada some da tela).
+-- a dona se a ficha precisa de tudo isso; enquanto não, nada some da tela).
 -- Entra também quem tem OS, porque a ficha do veículo abre pelas duas
 -- permissões. O prazo de garantia é o da peça cadastrada (nulo na avulsa).
 drop view if exists ordens_servico_clientes;
@@ -7878,7 +7878,7 @@ begin
              null::uuid
         from pecas p
        -- Só a peça em uso: a desativada continua achável na tela do Estoque
-       -- (pedido da Sofia no PR #857).
+       -- (pedido da dona no PR #857).
        where p.ativo
          and (sem_acento(p.descricao) like '%' || v_like || '%'
               or lower(p.codigo_interno) like v_like || '%'
@@ -7937,7 +7937,7 @@ insert into schema_versao (versao) values (77) on conflict do nothing;
 -- empresa (depende da faixa do faturamento) e quem sabe é a contabilidade, não
 -- o sistema. Até aqui o programa mandava 0 fixo, provisório.
 --
--- A DECISÃO (Sofia, 04/11/2026). Uma coluna nos Dados fiscais da loja:
+-- A DECISÃO (a dona, 04/11/2026). Uma coluna nos Dados fiscais da loja:
 --   • `percentual_tributos_simples`, de 0 a 100, com duas casas — a mesma
 --     precisão da `aliquota_iss` (0048);
 --   • opcional: vazio manda 0 na nota, pra não travar a emissão de quem
@@ -8105,7 +8105,7 @@ insert into schema_versao (versao) values (79) on conflict do nothing;
 -- do custo da peça, que o lote 5 (0074) escondeu: este lote fecha de vez
 -- (docs/licoes.md, item 1).
 --
--- QUEM FICA COM O QUÊ (o mesmo padrão dos lotes 4 a 6, Sofia, #782):
+-- QUEM FICA COM O QUÊ (o mesmo padrão dos lotes 4 a 6, a dona, #782):
 --   • `fornecedores` e `cotacoes_pecas` (catálogo da empresa toda): ler e
 --     gravar só com Fornecedores (ou admin).
 --   • `pedidos_compra` e `pedidos_compra_itens`: só com Fornecedores (ou
@@ -8401,7 +8401,7 @@ insert into schema_versao (versao) values (81) on conflict do nothing;
 -- e quem pede é o balcão, na hora em que o cliente está satisfeito. Hoje isso
 -- depende de alguém lembrar de mandar o link, procurando em outro lugar.
 --
--- A DECISÃO (Sofia, 22/10/2026). Um botão "Pedir avaliação" na OS faturada e
+-- A DECISÃO (a dona, 22/10/2026). Um botão "Pedir avaliação" na OS faturada e
 -- na venda de balcão, que abre o WhatsApp com o link da loja:
 --   • o link fica nas Configurações, um por loja (cada loja tem a própria
 --     página no Google);
@@ -8480,10 +8480,10 @@ insert into schema_versao (versao) values (82) on conflict do nothing;
 --     de "veio daquele lote". Cadastro feito à mão fica com ela vazia.
 --   • `desfazer_importacao(lote)` apaga o que veio do lote e DEVOLVE o que não
 --     pôde apagar, com o motivo (seção 4).
---   • "Já existe" só pula (decisão 2 da Sofia, 10/11): o lote nunca altera um
+--   • "Já existe" só pula (decisão 2 da dona, 10/11): o lote nunca altera um
 --     cliente que já estava lá, então desfazer é só apagar o que ele criou.
 --
--- QUEM PODE (decisão 3 da Sofia, 10/11). Importar é gravação em massa de dado
+-- QUEM PODE (decisão 3 da dona, 10/11). Importar é gravação em massa de dado
 -- pessoal: só o ADMINISTRADOR, com o módulo Clientes. Ler, criar e alterar
 -- lote exige as duas coisas; apagar lote, ninguém (o histórico fica, e não há
 -- policy de delete — lacuna declarada em supabase/testes-rls/). Os clientes e
@@ -8594,7 +8594,7 @@ create policy "importacao_lotes_alteracao" on importacao_lotes
 -- ===================================================================
 -- 4. desfazer_importacao: apaga o lote e diz o que ficou
 -- ===================================================================
--- Decisão 4 da Sofia (10/11): desfaz o que der e lista o que ficou, com o
+-- Decisão 4 da dona (10/11): desfaz o que der e lista o que ficou, com o
 -- motivo. Devolve
 --   { "veiculos_apagados": n, "clientes_apagados": n,
 --     "mantidos": [ { "tipo": "cliente"|"veiculo", "id", "nome", "motivo" } ] }
@@ -8830,7 +8830,7 @@ insert into schema_versao (versao) values (83) on conflict do nothing;
 -- KM, mas não usa isso pra chamar o cliente de volta na hora da próxima
 -- revisão (alinhamento a cada 10 mil km ou 6 meses, por exemplo).
 --
--- A DECISÃO (Sofia, 10/11/2026). O "retorno previsto" é CALCULADO NA HORA pelo
+-- A DECISÃO (a dona, 10/11/2026). O "retorno previsto" é CALCULADO NA HORA pelo
 -- programa, a partir das OS faturadas e do intervalo de cada serviço, como os
 -- "clientes que sumiram" (#455): sem tabela nova e sem RLS nova. O banco só
 -- precisa guardar três coisas:
@@ -8965,7 +8965,7 @@ insert into schema_versao (versao) values (84) on conflict do nothing;
 -- pacote do mês). Hoje quem manda precisa procurar o WhatsApp ou o e-mail do
 -- escritório em outro lugar, toda vez.
 --
--- A DECISÃO (Sofia, 10/11/2026). O contato da contabilidade fica guardado no
+-- A DECISÃO (a dona, 10/11/2026). O contato da contabilidade fica guardado no
 -- programa, um por loja (cada loja pode ter o próprio escritório):
 --   • nome do escritório (ou da pessoa), obrigatório;
 --   • WhatsApp e e-mail, cada um opcional, mas pelo menos UM dos dois: um
@@ -9194,7 +9194,7 @@ insert into schema_versao (versao) values (86) on conflict do nothing;
 
 -- Sakura System — AutoCenter Edition
 -- Migration 0087: trocar peça ou serviço de uma OS JÁ FATURADA, com o total
--- igual (tarefa #1145, a "opção A" que a Sofia pediu em 20/11/2026: "As
+-- igual (tarefa #1145, a "opção A" que a dona pediu em 20/11/2026: "As
 -- mudanças mesmo que eu tô tendo que editar é peça e serviço mesmo. O valor é
 -- uma consequência").
 --
@@ -9597,7 +9597,7 @@ insert into schema_versao (versao) values (87) on conflict do nothing;
 -- um GRUPO, que a loja escolhe uma vez, em Configurações → Categorias de
 -- caixa, e o DRE soma por ele.
 --
--- DECISÕES (Sofia, tarefa #386):
+-- DECISÕES (a dona, tarefa #386):
 --   • LISTA FIXA de grupos, guardada como texto (a mesma lista mora em
 --     src/schemas/gruposDre.ts, que traduz cada chave pro nome da tela):
 --       - só de saída: deducoes_venda, custos, despesas_pessoal,
@@ -10114,7 +10114,7 @@ insert into schema_versao (versao) values (89) on conflict do nothing;
 -- ORDEM DE SUBIR. Colunas novas e opcionais: esta migration sobe ANTES da
 -- versão do programa, como as outras (o programa antigo nem sabe que elas
 -- existem). Por isso não declara versão mínima do programa. Número 0090
--- (Sofia, 20/11): #1146 é a 0087, #1120 a 0088 e #1121 a 0089. Aplicar DEPOIS
+-- (a dona, 20/11): #1146 é a 0087, #1120 a 0088 e #1121 a 0089. Aplicar DEPOIS
 -- delas (o botão de atualizar só roda as de número maior que o do banco).
 --
 -- As travas têm nome `ck_<tabela>_<regra>` porque a tela traduz cada uma numa
@@ -10156,7 +10156,7 @@ insert into schema_versao (versao) values (90) on conflict do nothing;
 
 -- Sakura System — AutoCenter Edition
 -- Migration 0091: reabrir um orçamento recusado, com motivo e histórico
--- (tarefa #1181; decisões da Sofia em 24/11/2026).
+-- (tarefa #1181; decisões da dona em 24/11/2026).
 --
 -- O PROBLEMA. Desde a 0065, "recusado" é o fim da linha: o gatilho
 -- `definir_numero_ordem_servico` recusa qualquer saída de recusado. Na loja,
@@ -10428,7 +10428,7 @@ insert into schema_versao (versao) values (91) on conflict do nothing;
 -- Sakura System — AutoCenter Edition
 -- Migration 0092: corrigir peça, serviço E VALOR de uma OS (ou venda de
 -- balcão) JÁ FATURADA, com a diferença no Caixa de HOJE (tarefa #1182;
--- decisões da Sofia em 24/11/2026).
+-- decisões da dona em 24/11/2026).
 --
 -- O PROBLEMA. A troca da 0087 só aceita o mesmo total ("mudar o valor vem
 -- numa próxima etapa"). Na loja, a OS já faturada e paga às vezes precisa de
@@ -10468,7 +10468,7 @@ insert into schema_versao (versao) values (91) on conflict do nothing;
 --          ('conta_aberta'), nada sai do Caixa;
 --        • senão, desceu → 'devolvido' (Saída "Devolução ao cliente" no Caixa
 --          de hoje). Se ainda faltava receber de correção anterior, mas menos
---          que a diferença, é numa correção só (Sofia, 24/11/2026): abate tudo
+--          que a diferença, é numa correção só (a dona, 24/11/2026): abate tudo
 --          o que falta e devolve só o EXCESSO. Ex.: OS de 100 paga, +50 a
 --          receber; corrigir pra 80 → a conta de 50 zera e devolve 20.
 --          A conta que zera NÃO é apagada: fica "recebido" com valor zero
@@ -10830,7 +10830,7 @@ begin
   else
     -- Desce mais do que falta receber (ou não falta nada): devolve. O que
     -- ainda faltava receber das correções é abatido antes, no passo 12, e só
-    -- o excesso sai do Caixa (Sofia, 24/11/2026: numa correção só).
+    -- o excesso sai do Caixa (a dona, 24/11/2026: numa correção só).
     v_acerto_vale := p_acerto = 'devolvido';
   end if;
   if not coalesce(v_acerto_vale, false) then
@@ -10904,7 +10904,7 @@ begin
   -- `p_hoje`: a diferença cai no Caixa de hoje, nunca no dia da fatura.
   -- Desceu sem a conta do faturamento em aberto: primeiro abate o que falta
   -- receber das correções anteriores, da mais nova pra mais velha. A conta
-  -- que zera NÃO é apagada (Sofia, 24/11/2026): fica encerrada ("recebido",
+  -- que zera NÃO é apagada (a dona, 24/11/2026): fica encerrada ("recebido",
   -- valor zero, sem lançamento no Caixa), e o histórico guarda a ligação. O
   -- que passar do abatido (v_resto) é devolvido no 'devolvido', abaixo.
   v_resto := 0;
@@ -10989,7 +10989,7 @@ begin
          where nome = 'Devolução ao cliente' and tipo = 'saida';
       end if;
     end if;
-    -- LIGADA à OS (Sofia, 24/11/2026): é "recebido a menos" daquela OS. O
+    -- LIGADA à OS (a dona, 24/11/2026): é "recebido a menos" daquela OS. O
     -- programa trata a saída ligada a uma OS assim: desconta do recebido nas
     -- Relações (não é despesa), aparece nas Saídas do Caixa (é dinheiro que
     -- saiu da gaveta) e fica fora dos pagamentos da OS (NFC-e, garantia).
@@ -11051,7 +11051,7 @@ insert into schema_versao (versao) values (92) on conflict do nothing;
 -- divulgação volta. O relatório que usa este dado é outra tarefa; aqui nasce
 -- só o campo.
 --
--- AS DECISÕES (Sofia, na issue #1021):
+-- AS DECISÕES (a dona, na issue #1021):
 --   • LISTA FIXA, igual pra toda loja: anuncio_redes (Instagram/Facebook),
 --     google, indicacao, passou_na_frente, parceiro, ja_era_cliente, outro.
 --     Os rótulos moram num lugar só no programa (src/schemas/origemCliente.ts);
@@ -11252,7 +11252,7 @@ insert into schema_versao (versao) values (93) on conflict do nothing;
 -- loja, quando ela abre nem quanto tempo vale a garantia do serviço. Quem
 -- quer saber liga, ou fica sem saber.
 --
--- A DECISÃO (Sofia, 13/11/2026). Três informações nas Configurações, uma
+-- A DECISÃO (a dona, 13/11/2026). Três informações nas Configurações, uma
 -- linha por loja (cada loja tem o próprio WhatsApp e o próprio horário):
 --   • o WhatsApp da loja, só os números, com DDD (10 a 13 dígitos: fixo,
 --     celular, e com o 55 do país na frente);
@@ -11324,3 +11324,77 @@ create policy "configuracoes_atendimento_acesso_por_loja" on configuracoes_atend
   with check (operador_tem_acesso_loja(loja_id));
 
 insert into schema_versao (versao) values (94) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0095_contas_pagar_fornecedor.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0095: a conta a pagar pode dizer de qual fornecedor ela é (#1229).
+--
+-- O PROBLEMA. A conta a pagar só tinha a descrição em texto ("Boleto Pneus
+-- XYZ"). Não dava pra abrir um fornecedor e ver quanto a loja ainda deve a
+-- ele, porque nada ligava a conta ao cadastro do fornecedor.
+--
+-- AS DECISÕES (a dona, na issue #1229):
+--   • `contas_pagar` ganha `fornecedor_id`, OPCIONAL: conta de luz, aluguel e
+--     imposto não têm fornecedor, e continuam salvando sem ele.
+--   • Apagar o fornecedor NÃO apaga a conta: ela fica, só sem o fornecedor
+--     (`on delete set null`). Dinheiro devido não some junto com um cadastro.
+--   • `fornecedores` é da empresa toda (não tem loja_id, 0039); a conta segue
+--     sendo da loja. O perfil do fornecedor busca as contas PENDENTES da loja
+--     aberta, por isso o índice é (loja_id, fornecedor_id) só das pendentes.
+--   • As contas que já existem ficam SEM fornecedor. Nada é preenchido por
+--     SQL: adivinhar o fornecedor pelo texto da descrição erraria, e conta
+--     ligada ao fornecedor errado é pior do que conta sem fornecedor. Quem
+--     quiser, liga à mão, na tela, conta por conta.
+--
+-- O QUE NÃO MUDA.
+--   • Nenhuma policy: a coluna segue as regras da tabela (0061: loja + módulo
+--     Contas a Pagar). Quem tem Contas a Pagar e não tem Fornecedores grava o
+--     fornecedor_id mesmo assim (a conferência da chave estrangeira não passa
+--     pela RLS de `fornecedores`); quem escolhe o fornecedor na tela é o
+--     programa, com o que ele pode ler.
+--   • A auditoria (0053) grava a linha inteira (`to_jsonb`), então a coluna
+--     nova entra no histórico sozinha. As travas da 0060 não citam colunas
+--     de `contas_pagar` além do valor.
+--   • Nenhuma coluna sai nem muda de nome.
+--
+-- ORDEM DE SUBIR. Só acrescenta uma coluna opcional, a chave e um índice; o
+-- programa antigo não pede nada disso e continua igual. A versão nova grava a
+-- coluna ao salvar a conta, então esta migration sobe ANTES da versão, como as
+-- outras, e não declara versão mínima do programa.
+--
+-- Idempotente: seguro rodar de novo.
+
+-- ===================================================================
+-- 1. A coluna
+-- ===================================================================
+
+alter table contas_pagar add column if not exists fornecedor_id uuid;
+
+comment on column contas_pagar.fornecedor_id is
+  '#1229 (0095). De qual fornecedor é a conta (opcional: luz e aluguel não têm). '
+  'Apagar o fornecedor deixa a conta sem ele (on delete set null). As contas '
+  'anteriores à 0095 ficaram sem fornecedor de propósito: nada foi preenchido por SQL.';
+
+-- ===================================================================
+-- 2. A chave estrangeira (nome fixo, recriada a cada rodada)
+-- ===================================================================
+
+alter table contas_pagar drop constraint if exists contas_pagar_fornecedor_id_fkey;
+alter table contas_pagar
+  add constraint contas_pagar_fornecedor_id_fkey
+  foreign key (fornecedor_id) references fornecedores (id) on delete set null;
+
+-- ===================================================================
+-- 3. O índice do perfil do fornecedor: as pendentes da loja
+-- ===================================================================
+
+drop index if exists contas_pagar_fornecedor_pendentes_idx;
+create index contas_pagar_fornecedor_pendentes_idx
+  on contas_pagar (loja_id, fornecedor_id)
+  where status = 'pendente';
+
+insert into schema_versao (versao) values (95) on conflict do nothing;

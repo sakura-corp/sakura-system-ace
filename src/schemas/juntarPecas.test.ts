@@ -391,7 +391,7 @@ describe("previaDaJuntada — a frase", () => {
     }).frase;
   }
 
-  it("é exatamente o exemplo da Sofia", () => {
+  it("é exatamente o exemplo da dona", () => {
     expect(frase({ os: 12, compras: 3, contagens: 1 })).toBe(
       "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam pra Pneu 175/70 R13 Pirelli.",
     );

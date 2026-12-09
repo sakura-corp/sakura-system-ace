@@ -1,6 +1,6 @@
 /**
  * Os grupos do menu (visual novo, #990; regras, seção 7), na ordem em que
- * aparecem. A ordem é provisória: a Sofia avisou que vai repensar.
+ * aparecem. A ordem é provisória: a dona avisou que vai repensar.
  */
 export const GRUPOS_DO_MENU = [
   { chave: "atendimento", label: "Atendimento" },
