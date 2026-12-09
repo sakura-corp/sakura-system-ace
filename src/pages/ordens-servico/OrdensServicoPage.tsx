@@ -205,7 +205,7 @@ export function OrdensServicoPage() {
     () => new Map(),
   );
   // As conferências liberadas de cada OS da lista (#1108): o selo "liberada" e
-  // a janela de conferência da OS aberta leem daqui. Vazio num banco sem a 0096.
+  // a janela de conferência da OS aberta leem daqui. Vazio num banco sem a 0101.
   const [liberacoesPorOrdem, setLiberacoesPorOrdem] = useState<Map<string, LiberacaoDaOrdem[]>>(
     () => new Map(),
   );

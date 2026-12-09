@@ -214,7 +214,7 @@ describe("OrdemServicoForm — a lista do passo 'conferir' (#1107)", () => {
 
 // A trava e o "liberar mesmo assim" (#1108).
 describe("OrdemServicoForm — trava da conferência e liberação (#1108)", () => {
-  /** A OS como o banco COM a 0096 devolve: a coluna do pedido existe (nula = ninguém pediu). */
+  /** A OS como o banco COM a 0101 devolve: a coluna do pedido existe (nula = ninguém pediu). */
   const comTrava = (os: OrdemServico) => ({ ...os, liberacao_pedida_em: null }) as OrdemServico;
 
   function liberacaoDaPagina(parcial: Partial<LiberacaoDaConferenciaDaOrdem> = {}): LiberacaoDaConferenciaDaOrdem {

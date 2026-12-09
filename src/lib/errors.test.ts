@@ -73,7 +73,7 @@ describe("mensagemDeErro", () => {
   });
 });
 
-// A recusa do gatilho da 0096 ao encerrar a OS sem a liberação (#1108): o
+// A recusa do gatilho da 0101 ao encerrar a OS sem a liberação (#1108): o
 // banco manda os ids das regras; a tela tem de dizer o que falta e o que fazer.
 describe("trava das conferências da OS (#1108)", () => {
   const LIBERAR = 'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").';

@@ -30,5 +30,5 @@ caixa_taxas_cartao,UPDATE,a taxa de um lançamento de cartão é a fotografia do
 caixa_taxas_cartao,DELETE,sai junto com o lançamento do Caixa (on delete cascade) — apagar direto deixaria o lançamento sem taxa (0089)
 caixa_cartao_a_receber,UPDATE,as datas do cartão a receber nascem com a taxa e não se reescrevem (0089)
 caixa_cartao_a_receber,DELETE,saem junto com a taxa do lançamento (on delete cascade) (0089)
-liberacoes,UPDATE,a liberação de uma conferência é registro: quem liberou e por quê não se reescreve (0096)
-liberacoes,DELETE,a liberação não se apaga; sai junto com a OS (on delete cascade) (0096)
+liberacoes,UPDATE,a liberação de uma conferência é registro: quem liberou e por quê não se reescreve (0101)
+liberacoes,DELETE,a liberação não se apaga; sai junto com a OS (on delete cascade) (0101)

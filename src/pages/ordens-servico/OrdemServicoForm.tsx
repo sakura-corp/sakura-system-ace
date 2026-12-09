@@ -313,7 +313,7 @@ export function OrdemServicoForm({
   const [conferindo, setConferindo] = useState(false);
   const [kmDaConferencia, setKmDaConferencia] = useState<string | null>(null);
   const [erroDaConferencia, setErroDaConferencia] = useState<string | null>(null);
-  // O banco respondeu "ainda sem a trava" (migration 0096 não aplicada) ao
+  // O banco respondeu "ainda sem a trava" (migration 0101 não aplicada) ao
   // liberar ou pedir: daqui pra frente a lista não tranca ninguém.
   const [bancoSemTrava, setBancoSemTrava] = useState(false);
   const [bancoComTrava, setBancoComTrava] = useState(false);
@@ -541,7 +541,7 @@ export function OrdemServicoForm({
   }
 
   // A trava da lista (#1108). Só liga quando a página mandou as liberações E o
-  // banco desta empresa tem a 0096. Como a tela sabe: `ordens_servico.*` traz a
+  // banco desta empresa tem a 0101. Como a tela sabe: `ordens_servico.*` traz a
   // coluna `liberacao_pedida_em` (nula quando ninguém pediu) só depois da
   // migration, então a ordem carregada SEM a chave é de um banco sem a trava, e
   // a lista fica como antes (avisa e deixa seguir). A versão nova do programa

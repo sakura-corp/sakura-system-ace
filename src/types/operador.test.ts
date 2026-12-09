@@ -30,7 +30,7 @@ describe("PERMISSOES_EXTRAS", () => {
     expect(PERMISSOES_EXTRAS.filter((p) => modulos.has(p.chave))).toEqual([]);
   });
 
-  it("tem a chave que o banco lê na policy de liberacoes (0096)", () => {
+  it("tem a chave que o banco lê na policy de liberacoes (0101)", () => {
     expect(PERMISSOES_EXTRAS.map((p) => p.chave)).toContain("liberar_conferencia");
   });
 });

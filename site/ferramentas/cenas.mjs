@@ -110,7 +110,7 @@ export const CENAS = [
   { arquivo: "07b-ordens-escolher-datas", modulo: "Ordens de Serviço", titulo: "Lista de OS: escolher o período",
     rota: "/ordens-servico", semRolarAPartirDe: 1024, passos: [{ clicar: "Escolher datas" }],
     descricao: "Os chips do período: um só escolhido por vez, marcado também pelo visto (✓) e pela palavra em negrito, não só pela cor. \"Escolher datas\" abre os dois campos de data ao lado, sem janela." },
-  // O pedido de liberação (#1108): a OS 148 em andamento, com o pedido feito (a coluna da 0096).
+  // O pedido de liberação (#1108): a OS 148 em andamento, com o pedido feito (a coluna da 0101).
   // O selo "liberada" (com o motivo ao passar o mouse) precisa de linhas na tabela `liberacoes`,
   // que o banco de mentira (src/demo) ainda não tem; fica sem cena até ela existir.
   { arquivo: "07d-ordens-esperando-liberacao", modulo: "Ordens de Serviço", titulo: "Lista de OS: esperando liberação",
@@ -164,7 +164,7 @@ export const CENAS = [
   { arquivo: "08d-os-conferir", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: o que falta conferir",
     rota: "/ordens-servico",
     // A OS 148 sem a quilometragem ("Precisa") e com o pneu abaixo do custo ("Vale conferir").
-    // `liberacao_pedida_em: null` é a coluna da migration 0096 (#1108): com ela a tela sabe que
+    // `liberacao_pedida_em: null` é a coluna da migration 0101 (#1108): com ela a tela sabe que
     // o banco tem a trava, então o "Salvar e continuar" fica desligado e o "Liberar mesmo assim"
     // aparece. (Sem a coluna, a tela trata o banco como antigo e não tranca ninguém.)
     alterarLinhas: { ordens_servico: { os148: { km_entrada: null, liberacao_pedida_em: null, itens: [
@@ -180,7 +180,7 @@ export const CENAS = [
     descricao: "Antes de encerrar, tudo o que falta de uma vez, em dois grupos com a contagem: 'Precisa' (o que precisa ser resolvido, como a quilometragem, que vale na garantia) e 'Vale conferir' (no máximo 3; o resto vira '+N'). A km dá pra digitar ali mesmo; nos outros, clicar na linha leva ao campo, com o cursor nele. Um botão laranja só, 'Salvar e continuar', que fica desligado enquanto faltar km, veículo ou item de R$ 0,00 (o banco também confere). Pra quem tem a permissão, o link discreto 'Liberar mesmo assim' abre a janela do motivo (3 prontos pra clicar, ou escrever); quem não tem vê o 'Pedir liberação'. 'Voltar' (ou Esc) volta pra OS sem mexer em nada." },
   { arquivo: "08d2-os-conferir-liberar", modulo: "Ordens de Serviço", titulo: "Encerrar a OS: liberar mesmo assim",
     rota: "/ordens-servico",
-    // A mesma OS 148 sem km, com a coluna da 0096 pra a trava valer.
+    // A mesma OS 148 sem km, com a coluna da 0101 pra a trava valer.
     alterarLinhas: { ordens_servico: { os148: { km_entrada: null, liberacao_pedida_em: null } } },
     passos: [
       { seletor: 'li:has-text("OS 148") button[aria-label^="Mais ações"]' },

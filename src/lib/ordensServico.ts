@@ -971,7 +971,7 @@ export async function registrarVendaBalcao(
 }
 
 // Marca a OS como "concluída" — usado pelo botão "Encerrar OS", que já leva
-// direto pra tela de faturamento em seguida. Desde a 0096 (#1108) o banco
+// direto pra tela de faturamento em seguida. Desde a 0101 (#1108) o banco
 // recusa sem a liberação (SK108, "trava_conferencia:<ids>"): o erro sobe cru,
 // e `bloqueiosDaRecusa` (errors.ts) diz quais regras faltam.
 export async function concluirOrdem(id: string, operadorId: string): Promise<void> {
@@ -979,9 +979,9 @@ export async function concluirOrdem(id: string, operadorId: string): Promise<voi
 }
 
 // ---------------------------------------------------------------------------
-// As liberações das conferências (#1108, migration 0096)
+// As liberações das conferências (#1108, migration 0101)
 // ---------------------------------------------------------------------------
-// A 0096 sobe DEPOIS da versão do programa que tem estas funções (ela declara
+// A 0101 sobe DEPOIS da versão do programa que tem estas funções (ela declara
 // versao-minima-do-programa): durante a espera, a tabela e as colunas ainda
 // não existem, e o banco também não trava nada. Por isso as três, ao achar o
 // objeto faltando, NÃO dão erro: a lista volta vazia, e liberar/pedir devolve
@@ -989,7 +989,7 @@ export async function concluirOrdem(id: string, operadorId: string): Promise<voi
 // que é o que o banco desse momento aceita). Nunca trancar quem está no
 // balcão por um recurso que o banco ainda não tem (docs/licoes.md, item 33).
 
-/** O resultado de liberar ou pedir: gravou, ou o banco desta empresa ainda não tem a trava (0096). */
+/** O resultado de liberar ou pedir: gravou, ou o banco desta empresa ainda não tem a trava (0101). */
 export type ResultadoDaLiberacao = "gravada" | "banco_sem_trava";
 
 /**
@@ -1025,7 +1025,7 @@ export async function liberarConferencia(
  * "Pedir liberação": quem não tem a permissão marca a OS (o selo "esperando
  * liberação" na lista), pra quem tem liberar de outro computador. A hora
  * mandada daqui só marca que houve pedido: o banco troca pela hora dele
- * (gatilho da 0096), porque o selo compara com a hora da liberação, que
+ * (gatilho da 0101), porque o selo compara com a hora da liberação, que
  * também é a do banco, e o relógio do balcão pode estar adiantado.
  */
 export async function pedirLiberacao(ordemId: string, operadorId: string): Promise<ResultadoDaLiberacao> {
@@ -1054,7 +1054,7 @@ interface LinhaDaLiberacao {
  * As liberações de cada OS (pro selo "liberada" na lista e pra tela da OS
  * saber o que já foi liberado), por id da ordem. Ordem sem liberação não
  * aparece no mapa. Uma consulta à parte, e não dentro do select da lista: a
- * lista não pode quebrar num banco que ainda não tem a 0096. Quem não tem o
+ * lista não pode quebrar num banco que ainda não tem a 0101. Quem não tem o
  * módulo OS nem a permissão recebe o mapa vazio (a RLS esconde).
  */
 export async function listarLiberacoes(

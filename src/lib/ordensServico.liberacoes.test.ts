@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // As liberações das conferências (#1108): o que a lib manda o banco gravar, e
-// o que ela faz quando o banco desta empresa ainda não tem a 0096 (a migration
+// o que ela faz quando o banco desta empresa ainda não tem a 0101 (a migration
 // sobe DEPOIS da versão do programa): segue sem erro, pra não trancar o balcão.
 const banco = vi.hoisted(() => ({
   chamadas: [] as [string, string, unknown[]][],
@@ -65,7 +65,7 @@ describe("liberarConferencia", () => {
     expect(banco.chamadas).toEqual([]);
   });
 
-  it("banco sem a 0096: não dá erro, diz que o banco ainda não trava", async () => {
+  it("banco sem a 0101: não dá erro, diz que o banco ainda não trava", async () => {
     banco.erro = TABELA_QUE_FALTA;
     await expect(liberarConferencia("os-1", ["km_faltando"], "cortesia")).resolves.toBe("banco_sem_trava");
   });
@@ -87,7 +87,7 @@ describe("pedirLiberacao", () => {
     expect(banco.chamadas).toContainEqual(["ordens_servico", "eq", ["id", "os-1"]]);
   });
 
-  it("banco sem a coluna (antes da 0096): segue sem erro", async () => {
+  it("banco sem a coluna (antes da 0101): segue sem erro", async () => {
     banco.erro = COLUNA_QUE_FALTA;
     await expect(pedirLiberacao("os-1", "op-1")).resolves.toBe("banco_sem_trava");
   });
@@ -115,7 +115,7 @@ describe("listarLiberacoes", () => {
     expect(banco.chamadas).toEqual([]);
   });
 
-  it("banco sem a 0096: lista vazia, sem erro (a lista de OS não pode quebrar)", async () => {
+  it("banco sem a 0101: lista vazia, sem erro (a lista de OS não pode quebrar)", async () => {
     banco.erro = TABELA_QUE_FALTA;
     expect((await listarLiberacoes(["os-1"])).size).toBe(0);
   });

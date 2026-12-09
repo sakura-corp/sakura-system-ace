@@ -7,7 +7,7 @@
 - **Jeito**: com ajudantes (Claude do PC; a pessoa na tela foi o Gustavo)
 
 ## O que cada agente fez
-- **Sessão mãe**: leu a issue, conferiu a dependência (#1107 fechada) e planejou. Renumerou a migration de 0098 pra 0096 (a main ia só até a 0095, e o teste "sem buraco" reprovava). Abriu o PR em rascunho pra o CI rodar o banco cedo. Consertou o teste de banco que caiu na `ck_ordens_servico_datas`. Tirou as fotos e consertou os três achados da revisão (abaixo).
+- **Sessão mãe**: leu a issue, conferiu a dependência (#1107 fechada) e planejou. Renumerou a migration de 0098 pra 0096 (o seguinte da main) e, depois da revisão do painel, pra 0101 (o número que a fila reservou). Abriu o PR em rascunho pra o CI rodar o banco cedo. Consertou o teste de banco que caiu na `ck_ordens_servico_datas`. Tirou as fotos e consertou os três achados da revisão (abaixo).
 - **Ajudante forte (banco)**: escreveu a migration, o `testar-liberacoes-da-conferencia.sql`, a matriz de RLS e a lib (`liberarConferencia`, `pedirLiberacao`, `listarLiberacoes`), além da frase da recusa (`errors.ts`), da permissão `liberar_conferencia` (`operador.ts`) e do teste que confere os ids com `BLOQUEIOS_DO_BANCO`. Ajustou também 4 `testar-*.sql` antigos que encerravam OS sem veículo/km.
 - **Ajudante médio (tela)**: fez a `Conferencia` com a trava e o grupo "Liberado", o `LiberarMesmoAssim` (motivo obrigatório, 3 prontos), o "Pedir liberação", os selos "esperando liberação" e "liberada" (motivo no mouse e no Tab), a carga das liberações na lista e as cenas `08d2` e `07d`.
 - **Ajudante forte (revisão)**: leu o diff do zero. Achou 1 defeito importante e 3 menores:
@@ -60,6 +60,8 @@ Vi cada um destes reprovar e depois restaurei o código:
   - banco que já tem a trava.
 - **Teste de banco**: o CI reprovou o `testar-liberacoes-da-conferencia.sql` na 1ª rodada, por erro de montagem do próprio teste (data de abertura). Isso prova que o script roda de verdade no CI. Mas não é a regra reprovando.
 
+- **Teste ponta a ponta** (`OrdensServicoPage.fluxoLiberacao.test.tsx`, pedido pela revisão do painel): login só com OS pede, o admin libera noutro computador, a OS segue pro receber e a lista mostra "liberada" com o motivo. Reprovou ao trocar o `aoConferirDeNovo` por nada e ao tirar as liberações do selo.
+
 ## O que passou sem eu ter visto reprovar
 - Os checks do `testar-liberacoes-da-conferencia.sql` (a trava, as liberações, a km do veículo, a RLS da gravação e da leitura, a hora do pedido pelo banco). Não tem Postgres no PC, e no CI eles só rodaram passando. Cada checagem traz, entre colchetes, a quebra que deveria deixá-la vermelha.
 - A matriz de RLS com a tabela nova (passou no CI).
@@ -71,12 +73,12 @@ Vi cada um destes reprovar e depois restaurei o código:
 - **Item de R$ 0,00 na venda de balcão**: ela não passa pela trava (nasce concluída), e não tem a lista de conferência.
 
 ## O que depende de alguém
-- **Sofia, a migration 0096**:
-  - Declara `-- versao-minima-do-programa: 0.9.62`. A ordem é **ao contrário do normal**: primeiro publicar e liberar a 0.9.62 (com esta tela), depois rodar a 0096. A versão que levar esta tela tem de ser exatamente a 0.9.62; se não for, mudar a linha e o `96: "0.9.62"` em `versaoEsquema.ts`.
-  - O número 0096 também está em PRs abertos (#1280, #1272, #1268; a #1279 usa 0097). Quem for mesclado depois renumera.
+- **Sofia, a migration 0101**:
+  - Declara `-- versao-minima-do-programa: 0.9.62`. A ordem é **ao contrário do normal**: primeiro publicar e liberar a 0.9.62 (com esta tela), depois rodar a 0101. A versão que levar esta tela tem de ser exatamente a 0.9.62; se não for, mudar a linha e o `101: "0.9.62"` em `versaoEsquema.ts`.
+  - O número é **0101**, o que a fila do painel reservou (09/12). A 0096 a 0100 são de outros PRs abertos e entram antes; até lá o teste "sem buraco na numeração" fica vermelho de propósito.
 - **Sofia, decisão (achado 4 da revisão)**: a trava só olha a passagem pra concluída/faturada, como a issue manda. Uma OS concluída ainda se edita, então dá pra concluir certo, apagar a km no passo "receber" e faturar sem liberação. Fechar essa porta (conferir também concluída → faturada) ou anotar como limite conhecido.
 - **Sofia, CI fora da tarefa**: dois testes do `src/lib/focusNfe.test.ts` estão vermelhos **na própria main**. Os CNPJs de exemplo trocados pela #1298 não passam no dígito conferido pela #1297. Este PR não mexe nesses arquivos.
-- **Gustavo, no PC**: o "Pronto quando no PC", depois que a Sofia aplicar a 0096 no Supabase de teste. Pela regra da equipe, ninguém além dela aplica migration, nem no de teste, ao contrário do que a issue dizia.
+- **Gustavo, no PC**: o "Pronto quando no PC", depois que a Sofia aplicar a 0101 no Supabase de teste. Pela regra da equipe, ninguém além dela aplica migration, nem no de teste, ao contrário do que a issue dizia.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a regra "migration só é escrita, quem aplica é a Sofia" resolveu na hora a contradição da issue ("aplicada no Supabase de teste antes do PR"). E o "teste que não foi visto reprovar não vale" fez cada ajudante quebrar de propósito.

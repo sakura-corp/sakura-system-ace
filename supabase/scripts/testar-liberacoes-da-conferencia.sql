@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0096 (as conferências que bloqueiam o encerramento da
+-- TESTE da migration 0101 (as conferências que bloqueiam o encerramento da
 -- OS, e o "liberar mesmo assim", tarefa #1108). NÃO é migration, e NUNCA deve
 -- ser rodado no Supabase de verdade — grava dado de teste (dentro de uma
 -- transação que é desfeita no fim, então não sobra nada).
@@ -99,7 +99,7 @@ begin
 end $$;
 
 -- A segunda rodada da migration, com dado dentro: idempotente, sem erro.
-\ir ../migrations/0096_liberacoes_da_conferencia.sql
+\ir ../migrations/0101_liberacoes_da_conferencia.sql
 
 do $$
 declare
@@ -132,15 +132,15 @@ begin
   -- -----------------------------------------------------------------
   -- 0. A estrutura
   -- -----------------------------------------------------------------
-  if not exists (select 1 from schema_versao where versao = 96) then
-    raise exception 'FALHOU (0a): a 0096 não gravou a versão 96';
+  if not exists (select 1 from schema_versao where versao = 101) then
+    raise exception 'FALHOU (0a): a 0101 não gravou a versão 101';
   end if;
   select count(*) into n from pg_trigger
    where tgname in ('trigger_trava_conferencia_ao_encerrar', 'trigger_km_do_veiculo_ao_encerrar',
                     'trigger_liberacoes_loja_da_ordem', 'trigger_pedido_de_liberacao_no_relogio_do_banco')
      and not tgisinternal;
   if n <> 4 then
-    raise exception 'FALHOU (0b): esperava os 4 gatilhos da 0096 uma vez cada, achei %', n;
+    raise exception 'FALHOU (0b): esperava os 4 gatilhos da 0101 uma vez cada, achei %', n;
   end if;
   if not (select relrowsecurity from pg_class where oid = 'public.liberacoes'::regclass) then
     raise exception 'FALHOU (0c): liberacoes está sem RLS';  -- [tirar o enable row level security]
@@ -158,7 +158,7 @@ begin
      or has_function_privilege('authenticated', 'liberacoes_loja_da_ordem()', 'EXECUTE')
      or has_function_privilege('anon', 'liberacoes_loja_da_ordem()', 'EXECUTE')
      or has_function_privilege('authenticated', 'pedido_de_liberacao_no_relogio_do_banco()', 'EXECUTE') then
-    raise exception 'FALHOU (0e): uma função de gatilho da 0096 ficou com EXECUTE pra anon/authenticated';
+    raise exception 'FALHOU (0e): uma função de gatilho da 0101 ficou com EXECUTE pra anon/authenticated';
   end if;
 
   -- As ordens. Itens de 100 em todas, menos onde o teste diz.
@@ -543,7 +543,7 @@ begin
   -- K. Orçamento pulando pra concluída: a trava de transição de sempre
   --    (o gatilho do número roda antes deste, pela ordem do nome)
   -- -----------------------------------------------------------------
-  -- [renomear o gatilho da 0096 pra um nome que venha antes de
+  -- [renomear o gatilho da 0101 pra um nome que venha antes de
   -- "trigger_definir_numero_ordem_servico": vem SK108 em vez de 23514]
   t := pg_temp.t1108_tentar(format('update ordens_servico set status = %L where id = %L', 'concluida', orc));
   if t.codigo is distinct from '23514' or t.mensagem not like '%ck_ordens_servico_transicao_orcamento%' then

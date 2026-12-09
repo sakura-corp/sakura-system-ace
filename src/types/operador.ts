@@ -69,7 +69,7 @@ export function temPermissao(
  * `operador_tem_permissao('<chave>')` (migration 0054), e o admin sempre passa.
  *
  * `liberar_conferencia`: liberar uma conferência que bloqueia o encerramento
- * da OS ("Liberar mesmo assim", migration 0096). Por padrão, só o admin.
+ * da OS ("Liberar mesmo assim", migration 0101). Por padrão, só o admin.
  */
 export const PERMISSOES_EXTRAS = [
   { chave: "liberar_conferencia", label: "Liberar conferência da OS" },
@@ -80,7 +80,7 @@ export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na
  * lista. Quem não pode vê "Pedir liberação". A mesma regra da policy de
- * `liberacoes` no banco (0096), que é quem decide de verdade.
+ * `liberacoes` no banco (0101), que é quem decide de verdade.
  */
 export function podeLiberarConferencia(
   operador: Pick<Operador, "admin" | "permissoes"> | null,

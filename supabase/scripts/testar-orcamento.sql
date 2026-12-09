@@ -373,7 +373,7 @@ begin
 
   -- OS comum não ganha orcado_em, nem ao nascer nem ao mudar de status, e a
   -- abertura dela não mexe.
-  -- Com veículo e km: desde a 0096 (#1108), encerrar sem eles pede liberação.
+  -- Com veículo e km: desde a 0101 (#1108), encerrar sem eles pede liberação.
   with v as (
     insert into veiculos (cliente_id, placa) values (cliente, 'TST0O65') returning id
   )

@@ -480,7 +480,7 @@ describe("seloDaLiberacao (#1108)", () => {
     expect(seloDaLiberacao({ status: "faturada", liberacao_pedida_em: null }, [{ criado_em: ontem }])).toBe("liberada");
   });
 
-  it("sem pedido e sem liberação (ou banco antes da 0096, sem a coluna): nada", () => {
+  it("sem pedido e sem liberação (ou banco antes da 0101, sem a coluna): nada", () => {
     expect(seloDaLiberacao({ status: "em_andamento" }, [])).toBeNull();
   });
 });

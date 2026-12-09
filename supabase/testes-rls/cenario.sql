@@ -174,7 +174,7 @@ insert into ordens_servico_trocas (id, ordem_servico_id, loja_id, motivo, total)
   ('44444444-2222-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Troca da loja A', 100.00),
   ('44444444-2222-0000-0000-0000000000bb', '44444444-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 'Troca da loja B', 100.00);
 
--- Uma liberação de conferência (0096, #1108) em cada loja. A regra é
+-- Uma liberação de conferência (0101, #1108) em cada loja. A regra é
 -- km_faltando: a sonda de INSERT usa item_zerado, pra não esbarrar na unique
 -- (ordem, regra).
 insert into liberacoes (id, loja_id, ordem_id, regra, motivo, operador_id) values

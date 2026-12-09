@@ -534,7 +534,7 @@ begin
     item_fat uuid;
     movs int;
   begin
-    -- Nasce faturada: desde a 0096 (#1108), encerrar OS sem veículo/km pede
+    -- Nasce faturada: desde a 0101 (#1108), encerrar OS sem veículo/km pede
     -- liberação, e não é isso que esta parte mede.
     insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'faturada')
       returning id into faturada;

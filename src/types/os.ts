@@ -156,8 +156,8 @@ export interface OrdemServico {
   origem?: OrigemCliente | null;
   origem_detalhe?: string | null;
   /**
-   * O "Pedir liberação" (#1108, migration 0096): quando e quem pediu. Opcionais:
-   * banco anterior à 0096 não tem as colunas. Nulo = ninguém pediu.
+   * O "Pedir liberação" (#1108, migration 0101): quando e quem pediu. Opcionais:
+   * banco anterior à 0101 não tem as colunas. Nulo = ninguém pediu.
    */
   liberacao_pedida_em?: string | null;
   liberacao_pedida_por?: string | null;
@@ -165,7 +165,7 @@ export interface OrdemServico {
 
 /**
  * Uma conferência que bloqueava o encerramento e alguém liberou (#1108,
- * tabela `liberacoes`, migration 0096). Uma por regra em cada OS.
+ * tabela `liberacoes`, migration 0101). Uma por regra em cada OS.
  */
 export interface LiberacaoDaOrdem {
   id: string;

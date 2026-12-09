@@ -121,13 +121,13 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_caixa_taxas_cartao_valores: "A taxa do cartão desta venda não fecha (os valores não batem).",
   ck_caixa_cartao_a_receber_numero: "As datas do cartão a receber não fecham (número da parcela).",
   ck_caixa_cartao_a_receber_valor: "As datas do cartão a receber não fecham (valor negativo).",
-  // Migration 0096 (#1108): o "Liberar mesmo assim".
+  // Migration 0101 (#1108): o "Liberar mesmo assim".
   ck_liberacoes_regra: "Essa conferência não se libera. Atualize a OS e tente de novo.",
   ck_liberacoes_motivo: "Diga o motivo da liberação (de 3 a 200 letras).",
 };
 
 /**
- * O que falta, na frase da recusa ao encerrar a OS (#1108, migration 0096).
+ * O que falta, na frase da recusa ao encerrar a OS (#1108, migration 0101).
  * Um texto por regra que o banco trava; o `Record` reprova no typecheck se
  * `BLOQUEIOS_DO_BANCO` ganhar uma regra sem frase.
  */
@@ -137,7 +137,7 @@ const FALTA_DO_BLOQUEIO: Record<IdBloqueio, string> = {
   item_zerado: "tem item de R$ 0,00",
 };
 
-/** A marca que o gatilho da 0096 põe na mensagem: `trava_conferencia:km_faltando,item_zerado`. */
+/** A marca que o gatilho da 0101 põe na mensagem: `trava_conferencia:km_faltando,item_zerado`. */
 const MARCA_DA_TRAVA_DE_CONFERENCIA = /\btrava_conferencia:([a-z_]+(?:,[a-z_]+)*)/;
 
 /**
@@ -257,7 +257,7 @@ function ehObjetoQueFalta(codigo: unknown, mensagem: string): boolean {
 /**
  * O erro é "o banco desta empresa ainda não tem essa tabela/coluna/função"?
  * Pra quem precisa seguir sem o recurso novo enquanto a migration espera (ex.:
- * as liberações da 0096, que sobe DEPOIS da versão do programa, #1108). Não
+ * as liberações da 0101, que sobe DEPOIS da versão do programa, #1108). Não
  * olha a situação guardada do banco: quem chama decide o que fazer.
  */
 export function ehObjetoQueFaltaNoBanco(erro: unknown): boolean {

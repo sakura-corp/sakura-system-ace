@@ -2,7 +2,7 @@
  * O banco e a tela travam as MESMAS regras (#1108).
  *
  * As regras que bloqueiam o encerramento estão escritas duas vezes: aqui
- * (`BLOQUEIOS_DO_BANCO`, que a tela usa) e na migration 0096 (o check da
+ * (`BLOQUEIOS_DO_BANCO`, que a tela usa) e na migration 0101 (o check da
  * tabela `liberacoes` e o gatilho que recusa o encerramento). Se uma delas
  * ganhar ou perder uma regra sem a outra, a tela mostra um bloqueio que o
  * banco não conhece (e "Liberar mesmo assim" esbarra no check) ou o banco
@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BLOQUEIOS_DO_BANCO, REGRAS } from "./conferencia";
 
-const MIGRATION = "supabase/migrations/0096_liberacoes_da_conferencia.sql";
+const MIGRATION = "supabase/migrations/0101_liberacoes_da_conferencia.sql";
 
 /** Tira os comentários `-- ...`: um id citado num comentário não é regra. */
 function semComentarios(sql: string): string {
@@ -37,7 +37,7 @@ function idsDoGatilho(): string[] {
   return [...corpo[1].matchAll(/array_append\(\s*v_falta\s*,\s*'([a-z_]+)'\s*\)/g)].map((m) => m[1]);
 }
 
-describe("a migration 0096 trava as mesmas regras de BLOQUEIOS_DO_BANCO", () => {
+describe("a migration 0101 trava as mesmas regras de BLOQUEIOS_DO_BANCO", () => {
   it("o check da tabela de liberações", () => {
     expect([...idsDoCheck()].sort()).toEqual([...BLOQUEIOS_DO_BANCO].sort());
   });

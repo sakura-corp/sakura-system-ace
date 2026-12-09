@@ -395,7 +395,7 @@ export const REGRAS: readonly RegraConferencia[] = [
 
 /**
  * As regras `bloqueia` que o banco também confere ao encerrar a OS (#1108,
- * migration 0096: a trava, a tabela `liberacoes` e o check dos ids). Mudou
+ * migration 0101: a trava, a tabela `liberacoes` e o check dos ids). Mudou
  * aqui, muda lá: `conferencia.migration.test.ts` confere que são as mesmas.
  */
 export const BLOQUEIOS_DO_BANCO = ["km_faltando", "os_sem_veiculo", "item_zerado"] as const;
@@ -413,7 +413,7 @@ export function ehBloqueioDoBanco(regra: string): regra is IdBloqueio {
  */
 export const MOTIVOS_PRONTOS_DA_LIBERACAO = ["odômetro quebrado", "carro guinchado", "cortesia"] as const;
 
-/** O tamanho do motivo que o banco aceita (ck_liberacoes_motivo, 0096), já sem os espaços das pontas. */
+/** O tamanho do motivo que o banco aceita (ck_liberacoes_motivo, 0101), já sem os espaços das pontas. */
 export const MOTIVO_DA_LIBERACAO_MINIMO = 3;
 export const MOTIVO_DA_LIBERACAO_MAXIMO = 200;
 

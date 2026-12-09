@@ -46,7 +46,7 @@ declare
   o_b     uuid := '08861111-0000-0000-0000-00000000000b';  -- OS na loja B
   o_r     uuid := '08861111-0000-0000-0000-00000000000c';  -- só Relatórios, loja A
   cliente uuid := '08862222-0000-0000-0000-000000000001';
-  -- O carro das OS que faturam: desde a 0096 (#1108), OS sem veículo ou sem
+  -- O carro das OS que faturam: desde a 0101 (#1108), OS sem veículo ou sem
   -- km não encerra sem liberação, e não é isso que este teste mede.
   veiculo uuid := '08867777-0000-0000-0000-000000000001';
   r       int;
@@ -138,7 +138,7 @@ begin
   end if;
 
   -- As ordens desta parte.
-  -- As que faturam de verdade têm veículo e km (a trava da 0096, #1108).
+  -- As que faturam de verdade têm veículo e km (a trava da 0101, #1108).
   insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, veiculo, 1000, 'em_andamento') returning id into os_and;
   insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'concluida', 'venda_balcao') returning id into venda;
   insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, veiculo, 1000, 'em_andamento') returning id into os_cent;
