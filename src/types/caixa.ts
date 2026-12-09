@@ -19,7 +19,7 @@ export interface MovimentoCaixa<I extends ItemParaVenda = ItemParaVenda> {
   categoria_id: string | null;
   /**
    * A linha do histórico da correção de OS faturada que este lançamento
-   * acerta (#1195, migration 0096). Ausente em banco anterior à 0096.
+   * acerta (#1195, migration 0099). Ausente em banco anterior à 0099.
    */
   correcao_id?: string | null;
   ordem_servico?: {

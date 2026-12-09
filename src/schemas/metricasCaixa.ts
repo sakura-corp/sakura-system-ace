@@ -104,9 +104,9 @@ export function custoDaOrdemPeloBanco(custos: CustoDoBanco): CustoDaOrdem {
  * existe na devolução da correção (ver `src/schemas/caixa.ts`).
  *
  * Reconhece pela LIGAÇÃO com a linha do histórico (`correcao_id`, migration
- * 0096, #1195), nunca pelo começo do texto: a Entrada da diferença, a
+ * 0099, #1195), nunca pelo começo do texto: a Entrada da diferença, a
  * Devolução e a Entrada de quando a diferença que ficou a receber é recebida
- * nascem ligadas, e a 0096 ligou as que a 0092 já tinha gravado.
+ * nascem ligadas, e a 0099 ligou as que a 0092 já tinha gravado.
  */
 export function ehAcertoDeCorrecao(movimento: {
   tipo: string;

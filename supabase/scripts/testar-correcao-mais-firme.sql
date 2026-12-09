@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0096 (correção de valor mais firme, tarefa #1195). NÃO é
+-- TESTE da migration 0099 (correção de valor mais firme, tarefa #1195). NÃO é
 -- migration, e NUNCA deve ser rodado no Supabase de verdade: grava e apaga
 -- dado de teste.
 --
@@ -408,7 +408,7 @@ end $$;
 -- -----------------------------------------------------------------
 -- G. O passo 5: o que a 0092 já gravou ganha as ligações
 -- -----------------------------------------------------------------
--- A instalação já tem a 0096, então aqui o "antigo" é gravado à mão do jeito
+-- A instalação já tem a 0099, então aqui o "antigo" é gravado à mão do jeito
 -- que a 0092 gravava (sem correcao_id e sem contas_receber_ids), e a
 -- migration roda de novo por cima, como na loja. O que A-F ligou é guardado
 -- antes, pra conferir que rodar de novo não muda nada.
@@ -468,7 +468,7 @@ begin
    where id = '1195aaaa-0000-0000-0000-000000000005';
 end $$;
 
-\ir ../migrations/0096_correcao_mais_firme.sql
+\ir ../migrations/0099_correcao_mais_firme.sql
 
 do $$
 declare
