@@ -89,7 +89,7 @@ export function movimentosManuais(
 ): MovimentoCaixa[] {
   // A saída ligada a uma OS (a devolução da correção de OS faturada, #1182)
   // entra: é dinheiro que saiu da gaveta, com categoria, como qualquer saída
-  // (Sofia, 24/11/2026). Só a ENTRADA de OS (o faturamento) fica de fora.
+  // (a dona, 24/11/2026). Só a ENTRADA de OS (o faturamento) fica de fora.
   return movimentos.filter((m) => m.tipo === tipo && (!m.ordem_servico_id || m.tipo === "saida"));
 }
 
@@ -276,24 +276,37 @@ export function resumirDiaDoCaixa(
 }
 
 /**
- * As despesas do MÊS do dia escolhido (o bloco "Saídas do mês" da página do
- * Caixa): o total e quanto cada categoria soma.
+ * Os lançamentos manuais de um tipo no MÊS do dia escolhido (o cartão "Do mês"
+ * da página do Caixa, com a chave Saídas / Entradas, #1197): o total e quanto
+ * cada categoria soma.
  *
- * Usa o mesmo recorte das saídas de sempre (`movimentosManuais`), que já
- * inclui a devolução da correção de OS (#1182). O mês sai do dia local de
- * cada lançamento: a saída lançada às 22h do dia 31 é do mês que acabou, não
- * do seguinte.
+ * Usa o mesmo recorte de sempre (`movimentosManuais`): nas saídas entra a
+ * devolução da correção de OS (#1182); nas entradas, o faturamento da OS fica
+ * de fora (é venda, não lançamento manual). O mês sai do dia local de cada
+ * lançamento: o que foi lançado às 22h do dia 31 é do mês que acabou, não do
+ * seguinte.
  *
  * @param dia "YYYY-MM-DD" de qualquer dia do mês
  */
-export function saidasDoMes(
+export function manuaisDoMes(
   movimentos: readonly MovimentoCaixa[],
   dia: string,
+  tipo: TipoCaixa,
 ): { total: number; porCategoria: [string, number][] } {
   const mes = dia.slice(0, 7);
-  const doMes = movimentosManuais(movimentos, "saida").filter((m) => diaLocal(m.data).slice(0, 7) === mes);
+  const doMes = movimentosManuais(movimentos, tipo).filter((m) => diaLocal(m.data).slice(0, 7) === mes);
   return {
     total: somar(doMes.map((m) => m.valor)),
     porCategoria: totaisPorCategoria(doMes),
   };
+}
+
+/** As despesas do mês do dia escolhido (a chave "Saídas" do cartão "Do mês"). */
+export function saidasDoMes(movimentos: readonly MovimentoCaixa[], dia: string) {
+  return manuaisDoMes(movimentos, dia, "saida");
+}
+
+/** As entradas manuais do mês do dia escolhido (a chave "Entradas" do cartão "Do mês"). */
+export function entradasDoMes(movimentos: readonly MovimentoCaixa[], dia: string) {
+  return manuaisDoMes(movimentos, dia, "entrada");
 }

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 /** Tarefa #1033: a seção "Atendimento e garantia dos serviços" em Configurações. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { guardarSituacaoDoEsquema } from "@/lib/errors";
+import { situacaoDoEsquema } from "@/schemas/versaoEsquema";
 import { renderizar, screen, waitFor } from "@/testes/tela";
 
 const buscarConfiguracaoAtendimento = vi.fn();
@@ -21,6 +23,7 @@ beforeEach(() => {
   salvarConfiguracaoAtendimento.mockReset();
   buscarConfiguracaoAtendimento.mockResolvedValue(null);
   salvarConfiguracaoAtendimento.mockResolvedValue(undefined);
+  guardarSituacaoDoEsquema(situacaoDoEsquema(null));
 });
 
 describe("AtendimentoSection", () => {
@@ -70,7 +73,9 @@ describe("AtendimentoSection", () => {
     expect(screen.queryByRole("button", { name: "Salvar atendimento" })).not.toBeInTheDocument();
   });
 
-  it("tabela que falta no banco mostra o aviso e trava os campos", async () => {
+  it("tabela que falta no banco atrasado (sem a 0094) mostra o aviso e trava os campos", async () => {
+    // Desde a #1000 o aviso é decidido pela versão do banco que o programa leu ao abrir.
+    guardarSituacaoDoEsquema(situacaoDoEsquema(93, 94, {}));
     buscarConfiguracaoAtendimento.mockRejectedValue({
       message: "Could not find the table 'public.configuracoes_atendimento' in the schema cache",
       code: "PGRST205",

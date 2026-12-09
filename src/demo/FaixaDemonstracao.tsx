@@ -37,7 +37,7 @@ export function FaixaDemonstracao() {
         className="faixa-demonstracao fixed inset-x-0 z-[1000] flex items-center justify-center gap-4 bg-acao-clara px-4 text-rotulo font-semibold text-black"
         style={{ height: ALTURA }}
       >
-        <span>MODO DEMONSTRAÇÃO · nada aqui é de verdade</span>
+        <span>MODO DEMONSTRAÇÃO · dados de exemplo, nada aqui é de verdade</span>
         <button
           type="button"
           onClick={sairDaDemonstracao}

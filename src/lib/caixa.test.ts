@@ -110,6 +110,20 @@ describe("pagarConta", () => {
   });
 });
 
+describe("pagarConta, conta recorrente (#1229)", () => {
+  it("a próxima ocorrência continua ligada ao mesmo fornecedor", async () => {
+    await pagarConta({
+      conta: { ...conta, status: "pendente", caixa_movimento_id: null, recorrente: true, fornecedor_id: "forn-1" },
+      valorPago: 120,
+      formaPagamento: "pix",
+      operadorId: "op-1",
+    });
+
+    const proxima = chamadas.find((c) => c.tabela === "contas_pagar" && c.passos[0] === "insert");
+    expect(proxima?.dados).toMatchObject({ vencimento: "2026-10-10", fornecedor_id: "forn-1" });
+  });
+});
+
 describe("desfazerPagamento", () => {
   it("apaga o lançamento ANTES de voltar a conta pra pendente", async () => {
     await desfazerPagamento(conta);

@@ -108,7 +108,7 @@ describe("montarUrlWhatsapp", () => {
 });
 
 describe("modelo cliente_sumido (FN-11)", () => {
-  it("existe, com os três marcadores, e o texto aprovado pela Sofia em 17/10", () => {
+  it("existe, com os três marcadores, e o texto aprovado pela dona em 17/10", () => {
     const modelo = modeloPorChave("cliente_sumido");
     expect(modelo.marcadores).toEqual(["{cliente}", "{loja}", "{veiculo}"]);
     expect(
@@ -126,7 +126,7 @@ describe("modelo cliente_sumido (FN-11)", () => {
 });
 
 describe("modelo retorno (FN-06, #381)", () => {
-  it("existe, com os cinco marcadores, e o texto aprovado pela Sofia", () => {
+  it("existe, com os cinco marcadores, e o texto aprovado pela dona", () => {
     const modelo = modeloPorChave("retorno");
     expect(modelo.marcadores).toEqual(["{cliente}", "{loja}", "{servico}", "{veiculo}", "{placa}"]);
     expect(

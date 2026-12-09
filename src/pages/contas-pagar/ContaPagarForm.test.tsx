@@ -18,8 +18,16 @@ import {
   contaPagarFormSchema,
   contaPagarFormVazio,
 } from "@/schemas/contaPagar";
-import { ContaPagarForm } from "./ContaPagarForm";
 import type { CategoriaCaixa } from "@/types/categoriaCaixa";
+import type { Fornecedor } from "@/types/fornecedor";
+
+// #1229: o formulário busca sozinho os fornecedores pra o campo "Fornecedor".
+let fornecedoresDoBanco: Partial<Fornecedor>[] = [];
+vi.mock("@/lib/fornecedores", () => ({
+  listarFornecedores: () => Promise.resolve(fornecedoresDoBanco),
+}));
+
+const { ContaPagarForm } = await import("./ContaPagarForm");
 
 const categorias: CategoriaCaixa[] = [
   {
@@ -120,10 +128,51 @@ describe("ContaPagarForm — recorrência", () => {
   });
 });
 
+describe("ContaPagarForm — fornecedor (#1229)", () => {
+  const ativo = { id: "f-1", nome: "Pirelli", ativo: true };
+  const inativo = { id: "f-2", nome: "Fornecedor Antigo", ativo: false };
+
+  it("escolher o fornecedor grava o fornecedor_id da conta", async () => {
+    fornecedoresDoBanco = [ativo, inativo];
+    const { user, onSalvar } = montar();
+    await preencherBasico(user);
+
+    await user.click(await screen.findByLabelText(/Fornecedor/));
+    // Só os ativos aparecem pra escolher.
+    expect(screen.queryByRole("button", { name: "Fornecedor Antigo" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Pirelli" }));
+    await user.click(screen.getByRole("button", { name: "Cadastrar conta" }));
+
+    expect(onSalvar).toHaveBeenCalledWith(expect.objectContaining({ fornecedor_id: "f-1" }));
+  });
+
+  it("sem escolher, a conta vai sem fornecedor (null, não texto vazio)", async () => {
+    fornecedoresDoBanco = [ativo];
+    const { user, onSalvar } = montar();
+    await screen.findByLabelText(/Fornecedor/);
+    await preencherBasico(user);
+
+    await user.click(screen.getByRole("button", { name: "Cadastrar conta" }));
+
+    expect(onSalvar).toHaveBeenCalledWith(expect.objectContaining({ fornecedor_id: null }));
+  });
+
+  it("sem fornecedor nenhum pra escolher (ou sem o módulo Fornecedores), o campo nem aparece", async () => {
+    fornecedoresDoBanco = [];
+    const { user, onSalvar } = montar();
+    await preencherBasico(user);
+    await user.click(screen.getByRole("button", { name: "Cadastrar conta" }));
+
+    expect(screen.queryByLabelText(/Fornecedor/)).not.toBeInTheDocument();
+    expect(onSalvar).toHaveBeenCalledWith(expect.objectContaining({ fornecedor_id: null }));
+  });
+});
+
 describe("ContaPagarForm — o resto do formulário", () => {
   it("a categoria só oferece as de SAÍDA", async () => {
     // Conta a pagar é dinheiro saindo; oferecer "Sucata" (entrada) aqui
     // encheria o relatório por categoria de lançamento no balde errado.
+    fornecedoresDoBanco = [];
     const { user } = montar();
 
     await user.click(screen.getByRole("combobox"));

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Botao } from "@/components/Botao";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { diaBrasileiro, diaLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import {
@@ -374,11 +375,11 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
             )}
           </section>
 
-          <div className="flex justify-end">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={onFechar}>
               Cancelar
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
 
@@ -442,14 +443,14 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
               Escolha qual coluna é o <strong>Nome</strong>: sem ela não dá pra importar.
             </AvisoDeAtencao>
           )}
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={() => setPasso("arquivo")}>
               Voltar
             </Botao>
             <Botao variante="principal" onClick={irParaRevisao} disabled={!temNome || ocupado}>
               {ocupado ? "Conferindo..." : "Continuar"}
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
 
@@ -569,7 +570,7 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
             </p>
           )}
 
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={() => setPasso("colunas")}>
               Voltar
             </Botao>
@@ -580,7 +581,7 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
             >
               Continuar
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
 
@@ -616,7 +617,7 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
                 Se precisar voltar atrás, a importação aparece na lista de importações anteriores, com o botão Desfazer.
               </p>
               )}
-              <div className="flex justify-end gap-3">
+              <RodapeDaJanela>
                 {gravacaoParou ? (
                   <Botao variante="principal" onClick={irParaRevisao}>
                     Recomeçar pela revisão
@@ -631,7 +632,7 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
                     </Botao>
                   </>
                 )}
-              </div>
+              </RodapeDaJanela>
             </>
           )}
         </div>
@@ -666,14 +667,14 @@ export function ImportarClientesModal({ onFechar, onConcluido }: ImportarCliente
               </ul>
             </div>
           )}
-          <div className="flex justify-end gap-3">
+          <RodapeDaJanela>
             <Botao variante="fantasma" onClick={copiarRelatorio}>
               {copiado ? "Relatório copiado" : "Copiar relatório"}
             </Botao>
             <Botao variante="principal" onClick={onFechar}>
               Fechar
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       )}
     </Modal>

@@ -12,7 +12,7 @@ import {
 } from "./origemCliente";
 
 describe("a lista de origens", () => {
-  it("é a lista fixa da decisão da Sofia, nessa ordem, com os rótulos dela", () => {
+  it("é a lista fixa da decisão da dona, nessa ordem, com os rótulos dela", () => {
     expect(ORIGENS_CLIENTE.map((o) => ORIGEM_CLIENTE_LABEL[o])).toEqual([
       "Anúncio no Instagram/Facebook",
       "Google",

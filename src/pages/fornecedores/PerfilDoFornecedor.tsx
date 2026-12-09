@@ -47,8 +47,8 @@ import { SELO_DO_PEDIDO } from "./seloDoPedido";
  *     Pedidos      O que comprou      Contas a pagar em aberto
  *
  * O número que decide é o quanto a loja deve: a soma das contas a pagar
- * abertas que têm o nome dele na descrição (a tabela de contas não guarda o
- * fornecedor; o número diz isso no "?"). Sem a permissão de Contas a Pagar
+ * abertas dele: as ligadas a ele (`fornecedor_id`, #1229) e, nas antigas sem
+ * fornecedor, as que têm o nome dele na descrição (o "?" diz isso). Sem a permissão de Contas a Pagar
  * (`contas === null`), as contas nem são buscadas: o número grande vira o
  * total comprado. Nenhuma conta aqui: tudo vem de `schemas/perfilFornecedor`.
  */
@@ -187,7 +187,7 @@ export function PerfilDoFornecedor({
     rotulo: "Quanto a loja deve",
     valor: <Valor valor={deve.total} />,
     explicacao:
-      "Soma das contas a pagar em aberto que têm o nome deste fornecedor na descrição — as que vêm da nota XML já vêm assim.",
+      "Soma das contas a pagar em aberto deste fornecedor: as ligadas a ele (escolhido na conta ou vindo da nota XML) e, nas contas antigas sem fornecedor, as que têm o nome dele na descrição.",
     comparacao:
       deve.abertas === 0 ? (
         <span className="inline-flex items-center gap-1 font-medium text-ok">
@@ -323,7 +323,7 @@ export function PerfilDoFornecedor({
                     itens: contasAbertas,
                     chave: (c: ContaPagar) => c.id,
                     linha: linhaDaConta,
-                    vazio: { frase: "Nenhuma conta em aberto com o nome deste fornecedor." },
+                    vazio: { frase: "Nenhuma conta em aberto deste fornecedor." },
                   },
                 }),
               ]),

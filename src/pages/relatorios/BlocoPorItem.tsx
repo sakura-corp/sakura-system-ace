@@ -14,18 +14,22 @@ import {
 } from "@/schemas/relacoes";
 
 /**
- * O link que resolve o "custo não informado". A tela de editar uma peça só se
- * abre de dentro da lista do Estoque (não há endereço por peça), então o link
- * leva à lista de peças; o serviço leva à lista de serviços.
+ * O que resolve o "custo não informado" (#1176). Só a peça avulsa (digitada na
+ * OS, fora do Estoque) fica sem custo, e é na OS que se corrige: o link abre a
+ * OS mais recente em que ela está, e fechar a OS volta pra cá. Sem OS pra
+ * abrir, fica só o texto, sem link quebrado.
  */
 function AcaoDoCusto({ linha }: { linha: LinhaDoRankingDaSobra }) {
-  const servico = linha.tipo === "servico";
+  if (!linha.ordemSemCustoId) {
+    return <span className="whitespace-nowrap text-rotulo text-texto-2">informe o custo na OS</span>;
+  }
   return (
     <Link
-      to={servico ? "/servicos" : "/estoque"}
+      to="/ordens-servico"
+      state={{ abrirOrdemId: linha.ordemSemCustoId, voltarAoFechar: true }}
       className="whitespace-nowrap text-rotulo font-medium text-acao underline underline-offset-2"
     >
-      {servico ? "cadastre o custo do serviço" : "cadastre o custo da peça"}
+      {linha.tipo === "servico" ? "cadastre o custo do serviço" : "cadastre o custo da peça"}
     </Link>
   );
 }

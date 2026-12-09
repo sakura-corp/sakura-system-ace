@@ -350,7 +350,7 @@ export function ProdutosSection({
           {/* 1 número grande (o que decide) + 2 de apoio. */}
           <div className="min-w-0 flex-[1.6] basis-64">
             <CartaoNumero
-              titulo="Abaixo do mínimo"
+              titulo="No mínimo ou abaixo"
               explicacao="Peças ativas no estoque mínimo ou abaixo dele: é hora de comprar. Peça sem mínimo cadastrado não entra."
               variacao={
                 <span className="text-rotulo text-texto-2">
