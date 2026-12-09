@@ -10,7 +10,7 @@
 - **Explorador** (rápido): achou os moldes (0089 pra "só admin", 0094 pro estilo), a lista do
   "excluir loja" (`TABELAS_CONFIG_POR_LOJA`), o formato da matriz de RLS e as funções que leem os
   dados fiscais e o token.
-- **Escritor de migration** (forte): `0096_ativacao_fiscal.sql`, `testar-ativacao-fiscal.sql`
+- **Escritor de migration** (forte): `0098_ativacao_fiscal.sql`, `testar-ativacao-fiscal.sql`
   (55 checagens), a matriz de RLS (`expectativas.csv`, `sondas.sql`, `cenario.sql`), a tabela no
   `TABELAS_CONFIG_POR_LOJA`, `VERSAO_ESQUEMA_ESPERADA = 96` e a instalação gerada.
 - **Escritor de schema e lib** (médio): `src/schemas/ativacaoFiscal.ts` (os 13 itens dos 11
@@ -81,8 +81,8 @@
   (a cena pra medir a tela) e a foto em `docs/referencia/fotos-tarefas/`.
 
 ## O que depende de alguém
-- **A Sofia aplica a migration `0096`**, sem `versao-minima-do-programa`, **antes** da versão do
-  programa, e **sempre depois da `0095` (#1265)**. Se a 0096 for aplicada antes, o botão "Atualizar
+- **A Sofia aplica a migration `0098`**, sem `versao-minima-do-programa`, **antes** da versão do
+  programa, e **sempre depois da `0095` (#1265)**. Se a 0098 for aplicada antes, o botão "Atualizar
   o banco" nunca mais aplica a 0095.
 - **O CI deste PR fica vermelho num teste** ("sem buraco na numeração", em
   `scripts/atualizar-bancos.test.ts`) **até o #1265 entrar na `main`** e a `main` ser trazida pra

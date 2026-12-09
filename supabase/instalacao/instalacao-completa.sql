@@ -11327,11 +11327,11 @@ insert into schema_versao (versao) values (94) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0096_ativacao_fiscal.sql
+-- 0098_ativacao_fiscal.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0096: a lista da ativação fiscal de cada loja (#376, TR-11.6).
+-- Migration 0098: a lista da ativação fiscal de cada loja (#376, TR-11.6).
 --
 -- O PROBLEMA. Pra uma loja nova emitir nota, são dias ou semanas de passos
 -- com gente de fora (o emissor de notas, o certificado digital, a SEFAZ, a
@@ -11496,10 +11496,10 @@ end;
 $$;
 
 comment on function carimbar_ativacao_fiscal_passo() is
-  '#376 (0096). Gatilho de ativacao_fiscal_passos: carimba mudado_em = now() e mudado_por = auth.uid() a cada insert e update, ignorando o que o programa mandou. A única exceção é a limpeza do mudado_por pela chave estrangeira, quando o operador é apagado.';
+  '#376 (0098). Gatilho de ativacao_fiscal_passos: carimba mudado_em = now() e mudado_por = auth.uid() a cada insert e update, ignorando o que o programa mandou. A única exceção é a limpeza do mudado_por pela chave estrangeira, quando o operador é apagado.';
 
 create trigger ativacao_fiscal_passos_carimbo
   before insert or update on ativacao_fiscal_passos
   for each row execute function carimbar_ativacao_fiscal_passo();
 
-insert into schema_versao (versao) values (96) on conflict do nothing;
+insert into schema_versao (versao) values (98) on conflict do nothing;

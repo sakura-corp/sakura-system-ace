@@ -89,7 +89,7 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_ordens_servico_trocas_acerto: "Esse jeito de acertar a diferença não existe. Atualize a OS e tente de novo.",
   ck_ordens_servico_trocas_correcao:
     "A correção de valor ficou sem o total de antes, o de depois ou o acerto. Atualize a OS e tente de novo.",
-  // Migration 0096 (#376): a ativação fiscal da loja.
+  // Migration 0098 (#376): a ativação fiscal da loja.
   ck_ativacao_fiscal_passos_passo: "Esse passo da ativação fiscal não é válido. Atualize a tela e tente de novo.",
   ck_ativacao_fiscal_passos_situacao: "Essa situação não existe. Escolha uma da lista.",
   ck_ativacao_fiscal_passos_responsavel: "Esse responsável não existe. Escolha um da lista ou deixe em branco.",
