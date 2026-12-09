@@ -142,3 +142,78 @@ describe("Contas a receber: o pedido da Central (#856)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+// #1252: o "Receber em Contas a Receber" da OS faturada manda
+// `{ ordemServicoId, ordemServicoNumero }`: a lista mostra só as contas dessa
+// OS (pendentes e recebidas, de qualquer mês), com o aviso e um jeito de tirar
+// o filtro. O filtro não fica guardado: voltar pra tela mostra a lista normal.
+describe("Contas a receber: as contas de uma OS (#1252)", () => {
+  function daOrdem(
+    id: string,
+    descricao: string,
+    ordem: string | null,
+    extra: Partial<ContaReceber> = {},
+  ): ContaReceber {
+    return { ...conta(id, descricao), ordem_servico_id: ordem, ...extra };
+  }
+
+  beforeEach(() => {
+    listarContasReceber.mockResolvedValue([
+      daOrdem("a", "OS 12 faturamento", "os-1", {
+        status: "recebido", vencimento: "2026-10-10", data_recebimento: "2026-10-10",
+      }),
+      daOrdem("b", "Serviço da frota", null),
+      daOrdem("c", "Correção da OS 12", "os-1", { vencimento: "2026-12-15" }),
+      daOrdem("d", "OS 13 faturamento", "os-2"),
+    ]);
+  });
+
+  it("mostra só as contas da OS, recebidas e a receber, de qualquer mês, com o aviso", async () => {
+    montar({ ordemServicoId: "os-1", ordemServicoNumero: 12 });
+    expect(await screen.findByText("Mostrando as contas da OS nº 12.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receber — a conta Correção da OS 12" })).toBeInTheDocument();
+    expect(screen.getByText(/OS 12 faturamento/)).toBeInTheDocument();
+    expect(screen.queryByText(/Serviço da frota/)).toBeNull();
+    expect(screen.queryByText(/OS 13 faturamento/)).toBeNull();
+  });
+
+  it("tirar o filtro volta a lista de sempre", async () => {
+    montar({ ordemServicoId: "os-1", ordemServicoNumero: 12 });
+    const user = userEvent.setup();
+    await screen.findByText("Mostrando as contas da OS nº 12.");
+    await user.click(screen.getByRole("button", { name: "Limpar os filtros" }));
+    expect(screen.queryByText("Mostrando as contas da OS nº 12.")).toBeNull();
+    // A lista de sempre: o mês de hoje (novembro), todas as situações.
+    expect(await screen.findByRole("button", { name: "Receber — a conta Serviço da frota" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Receber — a conta OS 13 faturamento" })).toBeInTheDocument();
+    expect(screen.queryByText(/OS 12 faturamento/)).toBeNull();
+  });
+
+  it("sem o pedido da OS, a lista é a de sempre e não tem aviso", async () => {
+    montar(null);
+    await screen.findByRole("button", { name: "Receber — a conta Serviço da frota" });
+    expect(screen.queryByText(/Mostrando as contas da OS/)).toBeNull();
+  });
+
+  it("o filtro não fica guardado: sair e voltar pelo menu mostra a lista de sempre", async () => {
+    montar({ ordemServicoId: "os-1", ordemServicoNumero: 12 });
+    const user = userEvent.setup();
+    await screen.findByText("Mostrando as contas da OS nº 12.");
+    await user.click(screen.getByRole("button", { name: "ir pra outra tela" }));
+    await screen.findByText("outra tela");
+    await user.click(screen.getByRole("button", { name: "voltar pelo menu" }));
+    await screen.findByRole("button", { name: "Receber — a conta Serviço da frota" });
+    expect(screen.queryByText(/Mostrando as contas da OS/)).toBeNull();
+  });
+
+  it("a OS sem conta nenhuma: um botão só de \"Limpar os filtros\" (o da lista vazia)", async () => {
+    montar({ ordemServicoId: "os-sem-conta", ordemServicoNumero: 99 });
+    expect(await screen.findByText("Mostrando as contas da OS nº 99.")).toBeInTheDocument();
+    expect(await screen.findAllByRole("button", { name: "Limpar os filtros" })).toHaveLength(1);
+  });
+
+  it("sem o número da OS, o aviso diz \"desta OS\"", async () => {
+    montar({ ordemServicoId: "os-1" });
+    expect(await screen.findByText("Mostrando as contas desta OS.")).toBeInTheDocument();
+  });
+});

@@ -55,7 +55,13 @@ beforeEach(() => {
 
 /** Onde o programa está: pra ver pra onde um link levou. */
 function OndeEstou() {
-  return <p data-testid="onde-estou">{useLocation().pathname}</p>;
+  const local = useLocation();
+  return (
+    <>
+      <p data-testid="onde-estou">{local.pathname}</p>
+      <p data-testid="pedido-da-navegacao">{JSON.stringify(local.state ?? null)}</p>
+    </>
+  );
 }
 
 const funcionarios = [
@@ -386,7 +392,7 @@ describe("OrdemServicoForm — o que falta receber da correção (#1233)", () =>
     return screen.getByRole("region", { name: "Receber" });
   }
 
-  it("com diferença pendente: mostra a linha com o valor e o link leva pra Contas a Receber", async () => {
+  it("com diferença pendente: mostra a linha com o valor e o link leva pra Contas a Receber, filtrada pela OS (#1252)", async () => {
     login.permissoes = ["ordens_servico", "contas_receber"];
     const buscarSituacaoDaCorrecao = vi.fn().mockResolvedValue(situacao(120.5));
     const { user } = montar(ordem("faturada"), { buscarSituacaoDaCorrecao });
@@ -396,6 +402,11 @@ describe("OrdemServicoForm — o que falta receber da correção (#1233)", () =>
     expect(buscarSituacaoDaCorrecao).toHaveBeenCalledWith(expect.objectContaining({ id: "os-1" }));
     await user.click(within(receber).getByRole("button", { name: "Receber em Contas a Receber" }));
     expect(screen.getByTestId("onde-estou")).toHaveTextContent("/contas-receber");
+    // #1252: leva o pedido "só as contas desta OS" (o id e o número, pro aviso).
+    expect(JSON.parse(screen.getByTestId("pedido-da-navegacao").textContent ?? "null")).toEqual({
+      ordemServicoId: "os-1",
+      ordemServicoNumero: 12,
+    });
   });
 
   // Ler as contas a receber pede o módulo Contas a Receber OU Funcionários
