@@ -1,0 +1,434 @@
+// Testes do emissor próprio (Vitest, sem rede, sem SEFAZ).
+// Espelham src/lib/focusNfe.test.ts: provam o comportamento que o desenho
+// promete, com dados fictícios. O porteiro é de mentira (mesmo padrão do
+// teste do Focus: vi.mock de ./supabase).
+
+import { describe, expect, it, vi } from "vitest";
+import {
+  EMISSOR_PADRAO,
+  EmissorProprioError,
+  VERSAO_DPS,
+  assinarXml,
+  chaveNfce,
+  consultarPeloProprio,
+  emissorEfetivo,
+  emissorProprioPermitido,
+  emitirNFCePeloProprio,
+  emitirNFSePeloProprio,
+  idDoInfDps,
+  montarDpsXml,
+  montarNfceXml,
+  montarRefPropria,
+  refPropriaValida,
+  travarSeNaoForTeste,
+  type CondicoesDoTeste,
+} from "./emissorProprio";
+import { montarCorpoNFCe, montarCorpoNFSeNacional } from "./focusNfe";
+import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
+import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
+import type { Cliente } from "@/types/cliente";
+import type { Peca } from "@/types/peca";
+
+// Só a chamada ao porteiro usa o supabase; aqui ele é de mentira, pra provar
+// que a nota em produção nem chega a ser pedida.
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("./supabase", () => ({ supabase: { functions: { invoke } } }));
+
+// Valores FICTÍCIOS, só para o teste. Não são CNPJ, cliente ou OS de verdade.
+// CNPJ fictício válido 12.345.678/0001-95 e CPF fictício válido 123.456.789-09
+// (os mesmos dos roteiros de homologação); loja "Autocenter Exemplo (TESTE)".
+const CNPJ_FICTICIO = "12345678000195";
+const CPF_FICTICIO = "12345678909";
+const LOJA_ID = "00000000-0000-0000-0000-000000000000";
+
+const CONDICOES_DE_TESTE: CondicoesDoTeste = {
+  ambiente: "homologacao",
+  testeLiberado: true,
+};
+
+function configuracaoFiscal(
+  sobrescrever: Partial<ConfiguracaoFiscalLoja> = {},
+): ConfiguracaoFiscalLoja {
+  return {
+    loja_id: LOJA_ID,
+    cnpj: "12.345.678/0001-95",
+    razao_social: "Autocenter Exemplo (TESTE)",
+    nome_fantasia: "Autocenter Exemplo",
+    inscricao_estadual: "123456789",
+    inscricao_municipal: "12345",
+    regime_tributario: "simples_nacional",
+    cep: "14800-000",
+    rua: "Rua Exemplo",
+    numero: "100",
+    bairro: "Centro",
+    cidade: "Araraquara",
+    uf: "SP",
+    telefone: null,
+    email: null,
+    focus_nfe_configurado: true,
+    focus_nfe_ambiente: "homologacao",
+    codigo_municipio: "3503208",
+    item_lista_servico: "14.01",
+    aliquota_iss: 3,
+    codigo_tributario_municipio: null,
+    codigo_cnae: "4520-0/01",
+    competencia_aliquota_confirmada: null,
+    aliquota_passo_a_passo: null,
+    percentual_tributos_simples: 6,
+    percentual_tributos_pecas: null,
+    percentual_estimativa_icms_st: null,
+    competencia_tributos_confirmada: null,
+    atualizado_em: new Date().toISOString(),
+    ...sobrescrever,
+  };
+}
+
+function clientePessoaFisica(sobrescrever: Partial<Cliente> = {}): Cliente {
+  return {
+    id: "cliente-1",
+    nome: "Cliente Exemplo",
+    tipo_pessoa: "fisica",
+    cpf_cnpj: "123.456.789-09",
+    telefone: null,
+    email: null,
+    cep: "14800-000",
+    rua: "Rua Exemplo",
+    numero: "100",
+    bairro: "Centro",
+    cidade: "Araraquara",
+    uf: "SP",
+    codigo_municipio: "3503208",
+    data_nascimento: null,
+    nao_avisar: false,
+    criado_em: new Date().toISOString(),
+    ...sobrescrever,
+  };
+}
+
+function peca(sobrescrever: Partial<Peca> = {}): Peca {
+  return {
+    id: "peca-1",
+    codigo_interno: "999",
+    codigo_barras: null,
+    descricao: "Peça de teste",
+    marca: null,
+    modelo: null,
+    aplicacao: null,
+    unidade: "UN",
+    preco_custo: 100,
+    preco_venda: 250,
+    ncm: "40111000",
+    cest: null,
+    cfop_padrao: "5102",
+    origem: "0",
+    cst_ou_csosn: "102",
+    aliquota_icms: 0,
+    categoria_id: null,
+    prazo_garantia_dias: null,
+    estoque_minimo: null,
+    medida: null,
+    indice_carga_velocidade: null,
+    dot: null,
+    ativo: true,
+    criado_em: new Date().toISOString(),
+    ...sobrescrever,
+  };
+}
+
+function corpoNfsen(): NFSeNacionalCorpo {
+  return montarCorpoNFSeNacional(
+    {
+      ordem: { numero: 18 } as never,
+      discriminacao: "Serviço de exemplo — troca de óleo e filtro",
+      valorServicos: 150,
+      cliente: clientePessoaFisica(),
+      codigoMunicipioCliente: "3503208",
+      configuracaoFiscal: configuracaoFiscal(),
+    },
+    { agora: new Date("2026-12-08T10:00:00-03:00"), numeroDps: 1700000000000 },
+  );
+}
+
+function corpoNfce(): NFCeCorpo {
+  return montarCorpoNFCe({
+    ordem: { numero: 18 } as never,
+    itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+    cliente: clientePessoaFisica(),
+    pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+    configuracaoFiscal: configuracaoFiscal(),
+  });
+}
+
+describe("trava de ambiente — produção recusa, homologação aceita", () => {
+  it("produção recusa antes de montar qualquer coisa", () => {
+    expect(() =>
+      travarSeNaoForTeste({ ...CONDICOES_DE_TESTE, ambiente: "producao" }),
+    ).toThrow(EmissorProprioError);
+    expect(() =>
+      travarSeNaoForTeste({ ...CONDICOES_DE_TESTE, ambiente: "producao" }),
+    ).toThrow(/só existe em homologação/);
+  });
+
+  it("flag de teste desligada recusa, mesmo em homologação", () => {
+    expect(() =>
+      travarSeNaoForTeste({ ...CONDICOES_DE_TESTE, testeLiberado: false }),
+    ).toThrow(/não está liberado para esta loja/);
+  });
+
+  // Sem teste de admin: a permissão de emitir (ordens_servico ou
+  // notas_fiscais) é do porteiro, no servidor — não desta trava no app
+  // (correção da revisão de alinhamento, 08/12/2026).
+
+  it("homologação + flag ligada aceita", () => {
+    expect(() => travarSeNaoForTeste(CONDICOES_DE_TESTE)).not.toThrow();
+    expect(emissorProprioPermitido(CONDICOES_DE_TESTE)).toBe(true);
+  });
+
+  it("emitir em produção nem chama o porteiro", async () => {
+    invoke.mockReset();
+    await expect(
+      emitirNFSePeloProprio(
+        {
+          ordem: { numero: 18 } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: clientePessoaFisica(),
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: configuracaoFiscal(),
+        },
+        { ...CONDICOES_DE_TESTE, ambiente: "producao" },
+      ),
+    ).rejects.toThrow(EmissorProprioError);
+    // A trava é antes da chamada: o porteiro nunca é chamado.
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("toggle — o padrão é sempre Focus", () => {
+  it("o padrão é focus", () => {
+    expect(EMISSOR_PADRAO).toBe("focus");
+  });
+
+  it("escolha 'proprio' com tudo liberado vira proprio", () => {
+    expect(emissorEfetivo("proprio", CONDICOES_DE_TESTE)).toBe("proprio");
+  });
+
+  it("escolha 'proprio' em produção volta para focus, sem erro", () => {
+    expect(
+      emissorEfetivo("proprio", { ...CONDICOES_DE_TESTE, ambiente: "producao" }),
+    ).toBe("focus");
+  });
+
+  it("escolha 'proprio' com flag desligada volta para focus, sem erro", () => {
+    expect(
+      emissorEfetivo("proprio", { ...CONDICOES_DE_TESTE, testeLiberado: false }),
+    ).toBe("focus");
+  });
+});
+
+describe("ref própria — formato e validação", () => {
+  it("monta a ref com o sufixo -proprio", () => {
+    expect(montarRefPropria(18, "nfsen")).toMatch(/^os18-nfsen-proprio-\d+$/);
+  });
+
+  it("aceita a ref própria e recusa a ref da Focus", () => {
+    expect(refPropriaValida(montarRefPropria(18, "nfce"))).toBe(true);
+    // Uma ref da Focus (sem -proprio) não é uma ref do emissor próprio.
+    expect(refPropriaValida("os18-nfce-1700000000000")).toBe(false);
+    expect(refPropriaValida("os18-nfsen-../../etc")).toBe(false);
+  });
+});
+
+describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
+  it("o montador garante versao 1.00 e indDest por conta própria (não depende do #1300/#1299)", () => {
+    // A main não tem as correções do #1300 (versao) nem do #1299 (indDest):
+    // elas estão só na branch claude/nfsen-inddest, não mesclada. O corpo
+    // que vem de montarCorpoNFSeNacional não traz os dois campos — e o XML
+    // tem que sair certo mesmo assim.
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain('versao="1.00"');
+    expect(xml).toContain("<indDest>0</indDest>");
+  });
+
+  it("o XML sai com versao 1.00", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain(`<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${VERSAO_DPS}">`);
+    expect(xml).not.toContain('versao="1.01"');
+  });
+
+  it("o XML traz o indDest presente, logo depois do tomador", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain("<indDest>0</indDest>");
+    // indDest vem depois do tomador (</toma>) e antes do serviço (<serv>).
+    expect(xml.indexOf("<indDest>")).toBeGreaterThan(xml.indexOf("</toma>"));
+    expect(xml.indexOf("<indDest>")).toBeLessThan(xml.indexOf("<serv>"));
+  });
+
+  it("versão diferente de 1.00 é recusada pelo montador", () => {
+    expect(() =>
+      montarDpsXml({ ...corpoNfsen(), versao: "1.01" } as unknown as NFSeNacionalCorpo),
+    ).toThrow(/Versão da DPS inválida/);
+  });
+
+  it("sem tomador, o indDest continua presente (não é opcional)", () => {
+    const corpo = corpoNfsen();
+    const semTomador: NFSeNacionalCorpo = {
+      ...corpo,
+      cpf_tomador: undefined,
+      cnpj_tomador: undefined,
+      razao_social_tomador: undefined,
+      logradouro_tomador: undefined,
+      numero_tomador: undefined,
+      bairro_tomador: undefined,
+      codigo_municipio_tomador: undefined,
+      cep_tomador: undefined,
+    };
+    const xml = montarDpsXml(semTomador);
+    expect(xml).not.toContain("<toma>");
+    expect(xml).toContain("<indDest>0</indDest>");
+  });
+
+  it("o CNPJ do prestador é o fictício, e a IM não vai (#948/E0120)", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain(`<prest><CNPJ>${CNPJ_FICTICIO}</CNPJ></prest>`);
+    expect(xml).not.toContain("<IM>");
+  });
+
+  it("o Id do infDPS tem 45 caracteres no formato DPS + município + CNPJ + série + número", () => {
+    const id = idDoInfDps(corpoNfsen());
+    expect(id).toHaveLength(45);
+    expect(id).toBe(`DPS35032082${CNPJ_FICTICIO}00001001700000000000`);
+  });
+
+  it("o CPF do tomador vai no toma, com o endereço aninhado (E1235)", () => {
+    const xml = montarDpsXml(corpoNfsen());
+    expect(xml).toContain(`<CPF>${CPF_FICTICIO}</CPF>`);
+    expect(xml).toContain("<end><endNac>");
+    expect(xml).toContain("<cMun>3503208</cMun>");
+  });
+});
+
+describe("NFC-e — montador do XML modelo 65", () => {
+  it("a chave tem 44 dígitos, começa com o cUF de SP e o CNPJ fictício", () => {
+    const chave = chaveNfce(CNPJ_FICTICIO, "2026-12-08T10:00:00-03:00", 1, 123, 12345678);
+    expect(chave).toMatch(/^\d{44}$/);
+    expect(chave.startsWith(`35` + `2612` + CNPJ_FICTICIO + "65")).toBe(true);
+  });
+
+  it("o XML traz o emitente, o modelo 65, o item e os totais", () => {
+    const xml = montarNfceXml(corpoNfce(), configuracaoFiscal(), { serie: 1, numero: 123 });
+    expect(xml).toContain('<infNFe Id="NFe');
+    expect(xml).toContain('versao="4.00"');
+    expect(xml).toContain("<mod>65</mod>");
+    expect(xml).toContain(`<CNPJ>${CNPJ_FICTICIO}</CNPJ>`);
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).toContain("<NCM>40111000</NCM>");
+    expect(xml).toContain("<vNF>250.00</vNF>");
+    // Sem QR Code sem CSC: o infNFeSupl não existe no protótipo.
+    expect(xml).not.toContain("infNFeSupl");
+  });
+
+  it("CSOSN que o montador não conhece para a emissão com erro claro", () => {
+    const corpo = corpoNfce();
+    const corpoComCsosnNovo: NFCeCorpo = {
+      ...corpo,
+      items: [{ ...corpo.items[0], icms_situacao_tributaria: "999" }],
+    };
+    expect(() =>
+      montarNfceXml(corpoComCsosnNovo, configuracaoFiscal(), { serie: 1, numero: 123 }),
+    ).toThrow(/não sabe escrever/);
+  });
+
+  it("loja fora de SP para a emissão (só SP no protótipo)", () => {
+    expect(() =>
+      montarNfceXml(corpoNfce(), configuracaoFiscal({ uf: "RJ" }), { serie: 1, numero: 123 }),
+    ).toThrow(/só emite para loja de SP/);
+  });
+});
+
+describe("assinatura — não está pronta, e recusa dizendo isso", () => {
+  it("assinarXml joga erro de não implementado, em vez de mandar sem assinar", () => {
+    expect(() => assinarXml("<DPS/>")).toThrow(/ainda não implementada/);
+  });
+});
+
+describe("emitir pelo próprio — homologação aceita (porteiro de mentira)", () => {
+  it("repasse ao porteiro com a ref própria e devolve a resposta com a ref", async () => {
+    invoke.mockReset();
+    invoke
+      .mockResolvedValueOnce({
+        data: { ok: true, status: 200, dados: { status: "processando_autorizacao" } },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { ok: true, status: 200, dados: { status: "autorizado", numero: "1" } },
+        error: null,
+      });
+    const resposta = await emitirNFSePeloProprio(
+      {
+        ordem: { numero: 18 } as never,
+        discriminacao: "Serviço de exemplo",
+        valorServicos: 150,
+        cliente: clientePessoaFisica(),
+        codigoMunicipioCliente: "3503208",
+        configuracaoFiscal: configuracaoFiscal(),
+      },
+      CONDICOES_DE_TESTE,
+    );
+    expect(invoke).toHaveBeenCalledWith(
+      "emissor-proprio",
+      expect.objectContaining({
+        body: expect.objectContaining({ acao: "emitir", tipo: "nfsen" }),
+      }),
+    );
+    const primeiraChamada = invoke.mock.calls[0][1] as { body: { ref: string; xml: string } };
+    expect(primeiraChamada.body.ref).toMatch(/^os18-nfsen-proprio-\d+$/);
+    expect(primeiraChamada.body.xml).toContain('versao="1.00"');
+    expect(primeiraChamada.body.xml).toContain("<indDest>0</indDest>");
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.ref).toBe(primeiraChamada.body.ref);
+  });
+
+  it("orçamento não emite pelo próprio, com a mesma mensagem do Focus", async () => {
+    invoke.mockReset();
+    await expect(
+      emitirNFSePeloProprio(
+        {
+          ordem: { numero: null, status: "orcamento" } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: clientePessoaFisica(),
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: configuracaoFiscal(),
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    ).rejects.toThrow(/Orçamento não emite nota fiscal/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("peça sem NCM não emite NFC-e pelo próprio", async () => {
+    invoke.mockReset();
+    await expect(
+      emitirNFCePeloProprio(
+        {
+          ordem: { numero: 18 } as never,
+          itens: [{ peca: peca({ ncm: "" }), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+          cliente: clientePessoaFisica(),
+          pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+          configuracaoFiscal: configuracaoFiscal(),
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    ).rejects.toThrow(/sem NCM/);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("consultar com ref da Focus recusa antes de chamar o porteiro", async () => {
+    invoke.mockReset();
+    await expect(consultarPeloProprio("os18-nfce-1700000000000", LOJA_ID)).rejects.toThrow(
+      /Referência da nota de teste inválida/,
+    );
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

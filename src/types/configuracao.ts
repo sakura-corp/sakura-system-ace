@@ -37,6 +37,12 @@ export interface ConfiguracaoFiscalLoja {
   // ler de volta.
   focus_nfe_configurado: boolean;
   focus_nfe_ambiente: AmbienteFocusNfe;
+  // Liberação do teste do emissor próprio (frente C, protótipo): a coluna
+  // `emissor_proprio_teste_habilitado` ainda NÃO EXISTE no banco. Este campo
+  // é só documentação — NÃO entra em COLUNAS_FISCAIS (o select quebraria nos
+  // bancos sem a coluna). Quem lê é `lojaTemEmissorProprioTesteHabilitado()`
+  // (lib/configuracoes.ts), que devolve `false` se a coluna não existir.
+  emissor_proprio_teste_habilitado?: boolean;
   // Usados só na emissão de NFS-e (serviço) — NFC-e (peça) não precisa de
   // nenhum destes. codigo_municipio é o código IBGE da cidade da loja;
   // item_lista_servico é o código da LC 116/2003 (padrão "14.01" — manutenção

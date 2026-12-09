@@ -1,0 +1,54 @@
+// Tipos do emissor próprio de nota fiscal (frente C, só teste).
+// Espelha src/types/focusNfe.ts: o corpo da nota continua sendo montado do
+// mesmo jeito (montarCorpoNFCe / montarCorpoNFSeNacional); o que muda é o
+// envelope (DPS/XML direto pra SEFAZ, sem a Focus no meio) e a resposta.
+//
+// Só SP (Araraquara) no protótipo. NFC-e (modelo 65) + NFS-e Nacional (DPS).
+// NF-e modelo 55 (#409) continua fora do escopo.
+
+import type { RespostaFocusNfe } from "./focusNfe";
+
+/** Qual emissor emite a nota. O padrão é sempre "focus". */
+export type EmissorNota = "focus" | "proprio";
+
+/** Ambiente em que a nota sai. O emissor próprio SÓ existe em homologação. */
+export type AmbienteEmissorProprio = "homologacao";
+
+/**
+ * O que o porteiro do emissor próprio recebe do app. Espelha o
+ * PedidoPorteiro de focusNfe.ts, com duas diferenças:
+ * - o corpo da nota vai como XML já montado (`xml`), não como JSON da Focus;
+ * - a `ref` carrega o sufixo "-proprio", para uma nota de teste nunca ser
+ *   confundida com uma nota Focus — nem na tela, nem no cancelamento.
+ */
+export type AcaoEmissorProprio = "emitir" | "consultar" | "cancelar" | "baixar";
+
+export interface PedidoEmissorProprio {
+  loja_id: string;
+  acao: AcaoEmissorProprio;
+  /** "nfce" | "nfsen" — o emissor próprio começa com os dois que já existem. */
+  tipo: "nfce" | "nfsen";
+  /** Formato: os<numero>-<tipo>-proprio-<timestamp>. Ex.: os18-nfce-proprio-... */
+  ref: string;
+  /** O DPS/XML já montado pelo app. Só na ação "emitir". */
+  xml?: string;
+  justificativa?: string;
+  arquivo?: "xml" | "danfe";
+}
+
+/** Resposta do porteiro, no mesmo envelope do porteiro Focus. */
+export interface EnvelopeEmissorProprio {
+  ok: boolean;
+  status: number;
+  dados?: unknown;
+  tipo_conteudo?: string;
+  conteudo_base64?: string | null;
+}
+
+/**
+ * Resposta do emissor próprio, normalizada para o app. É o mesmo formato da
+ * resposta da Focus (`RespostaFocusNfe`): o app trata os dois emissores do
+ * mesmo jeito — inclusive o modal de emissão, que recebe a resposta e registra
+ * a nota sem saber por qual emissor ela saiu.
+ */
+export type RespostaEmissorProprio = RespostaFocusNfe;

@@ -1,0 +1,772 @@
+// Cliente do emissor próprio de nota fiscal (frente C, só teste).
+//
+// Espelha src/lib/focusNfe.ts: o app monta a nota do mesmo jeito e o
+// porteiro novo (supabase/functions/emissor-proprio/) é quem assina e envia.
+// O que é NOVO aqui: a trava de ambiente, o montador de DPS/XML e o desvio
+// pelo toggle. O envio e a assinatura recusam com "não implementado" — são
+// os itens que faltam (ver desenho-toggle-emissor.md, "O que NÃO está pronto").
+//
+// Só SP no protótipo. NFC-e (modelo 65) + NFS-e Nacional (DPS). NF-e modelo
+// 55 (#409) continua fora do escopo.
+
+import { FunctionsHttpError } from "@supabase/supabase-js";
+import { supabase } from "./supabase";
+import {
+  EsperaVencidaError,
+  codigoTributacaoNacional,
+  montarCorpoNFCe,
+  montarCorpoNFSeNacional,
+  type DadosEmissaoNFCe,
+  type DadosEmissaoNFSe,
+  type OpcoesEmissaoNFCe,
+} from "./focusNfe";
+import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
+import type { NFCeCorpo, NFSeNacionalCorpo, RespostaFocusNfe } from "@/types/focusNfe";
+import type {
+  EmissorNota,
+  EnvelopeEmissorProprio,
+  PedidoEmissorProprio,
+  RespostaEmissorProprio,
+} from "@/types/emissorProprio";
+
+export class EmissorProprioError extends Error {
+  constructor(
+    message: string,
+    public status?: number,
+    public corpo?: unknown,
+  ) {
+    super(message);
+    this.name = "EmissorProprioError";
+  }
+}
+
+/**
+ * A versão do leiaute da DPS que o protótipo manda. SEMPRE "1.00" (#1300:
+ * a Focus gera "1.01" por padrão e a homologação recusa com E1235, porque o
+ * TVerNFSe do XSD v1.01 só aceita "1.00").
+ *
+ * A CONFIRMAR (pendência 7 da checagem fiscal): com a DPS 1.02 em produção
+ * desde 07/12/2026, é preciso ler o XSD de Produção Restrita 20261208 e
+ * confirmar qual valor o atributo `versao` deve carregar no schema 1.02 —
+ * não assumir "1.00" nem "1.02". Até essa leitura, o protótipo trava em
+ * "1.00" (o valor confirmado) e o porteiro recusa qualquer outro.
+ */
+export const VERSAO_DPS = "1.00" as const;
+
+/**
+ * O que falta confirmar no XSD de Produção Restrita 20261208 antes do
+ * primeiro envio real da DPS (além do `versao`, acima). Nada disto é
+ * inventado no montador: o que está aqui fora do corpo é omitido, não
+ * chutado.
+ */
+export const DPS_PENDENCIAS_XSD: readonly string[] = [
+  "versao da DPS no schema 1.02 (pendência 7: ler o XSD de Produção Restrita 20261208)",
+  "namespace http://www.sped.fazenda.gov.br/nfse no elemento DPS",
+  "posição exata de opSimpNac/regApTribSN/regEspTrib dentro do infDPS",
+  "finNFSe (0) e indFinal — obrigatórios na reforma tributária, mas fora do corpo de hoje",
+  "cIndOp (Anexo VII) — fora do corpo de hoje",
+  "tpAmb da DPS (1 produção / 2 produção restrita) — fora do corpo de hoje",
+  "grupo IBSCBS da DPS — fora do corpo de hoje (Simples só a partir de 01/03/2027)",
+];
+
+/**
+ * O que falta confirmar no leiaute da NF-e 4.00 / NT 2025.002 antes do
+ * primeiro envio real da NFC-e.
+ */
+export const NFCE_PENDENCIAS_XSD: readonly string[] = [
+  "grupo IBSCBS da NFC-e (gIBSCBS/gCBS/gIBSUF/gIBSMun) contra a NT 2025.002",
+  "grupos PIS/COFINS da NFC-e no Simples (o protótipo manda PISOutr/COFINSOutr CST 99 zerados)",
+  "QR Code da NFC-e — precisa do CSC + ID Token de homologação (hoje não existem: H1 bloqueado por credencial)",
+];
+
+// ---------------------------------------------------------------------------
+// TRAVA DE AMBIENTE — passo 0 do caminho (ver desenho, seção 3).
+//
+// "Se ambiente for produção, para sem emitir nada" — igual ao roteiro de
+// homologação do #1297. São TRÊS travas, e só a terceira está no servidor:
+//   1. aqui, no app, antes de montar qualquer coisa;
+//   2. na Edge Function, antes de enviar (supabase/functions/emissor-proprio/);
+//   3. por construção: a Edge Function só conhece endereço de homologação.
+//
+// Esconder o toggle na tela NÃO é trava — é só acabamento. A trava é esta
+// função + a da Edge Function.
+// ---------------------------------------------------------------------------
+
+export interface CondicoesDoTeste {
+  /** Vem de configuracoes_fiscais_loja.focus_nfe_ambiente (o mesmo campo que
+   *  o modal já usa para o aviso de homologação/produção). */
+  ambiente: "homologacao" | "producao";
+  /** Vem do banco (rascunho-flag-teste.sql): só ligada no ssace-teste. */
+  testeLiberado: boolean;
+  // Sem condição de admin aqui, de propósito (correção da revisão de
+  // alinhamento, 08/12/2026): quem pode emitir nota é quem tem
+  // `ordens_servico` ou `notas_fiscais`, igual ao porteiro Focus
+  // (`pode_usar_focus_nfe()`). O porteiro novo (`pode_usar_emissor_proprio()`,
+  // conferido no servidor) é a única regra de permissão — a trava de admin
+  // só existia no app e seria burlável chamando a função na mão.
+}
+
+export function emissorProprioPermitido(condicoes: CondicoesDoTeste): boolean {
+  return condicoes.ambiente === "homologacao" && condicoes.testeLiberado;
+}
+
+/** Para antes de montar qualquer coisa, com a frase que a pessoa vai ler. */
+export function travarSeNaoForTeste(condicoes: CondicoesDoTeste): void {
+  if (condicoes.ambiente !== "homologacao") {
+    throw new EmissorProprioError(
+      "O emissor próprio só existe em homologação, no banco de teste. " +
+        "Em produção, a nota sai pela Focus NFe.",
+    );
+  }
+  if (!condicoes.testeLiberado) {
+    throw new EmissorProprioError(
+      "O emissor próprio não está liberado para esta loja. " +
+        "Ele só está ligado no banco de teste.",
+    );
+  }
+  // A permissão de emitir (ordens_servico ou notas_fiscais) é conferida no
+  // servidor, pelo porteiro — não aqui, no app.
+}
+
+// ---------------------------------------------------------------------------
+// TOGGLE — o padrão é sempre Focus. A escolha vive só na memória da janela
+// (estado do React, no modal) e some quando o modal fecha. Não persiste no
+// banco nem no computador: quem quer testar o Próprio escolhe de novo, de
+// propósito, a cada vez.
+// ---------------------------------------------------------------------------
+
+export const EMISSOR_PADRAO: EmissorNota = "focus";
+
+export function emissorEfetivo(
+  escolhaDoToggle: EmissorNota,
+  condicoes: CondicoesDoTeste,
+): EmissorNota {
+  // Qualquer condição falhando, volta para Focus — sem avisar com erro,
+  // porque o toggle nem deveria estar visível nesse caso.
+  if (escolhaDoToggle !== "proprio") return "focus";
+  return emissorProprioPermitido(condicoes) ? "proprio" : "focus";
+}
+
+// ---------------------------------------------------------------------------
+// REF — mesmo formato de hoje, com "-proprio" no meio, para uma nota de
+// teste nunca ser confundida com uma nota Focus (nem na tela, nem no
+// cancelamento).
+// ---------------------------------------------------------------------------
+
+const REF_PROPRIA = /^os\d+-(nfce|nfsen)-proprio-\d+$/;
+
+export function montarRefPropria(numeroOrdem: number, tipo: "nfce" | "nfsen"): string {
+  return `os${numeroOrdem}-${tipo}-proprio-${Date.now()}`;
+}
+
+export function refPropriaValida(ref: string): boolean {
+  return REF_PROPRIA.test(ref.trim());
+}
+
+function tipoPelaRefPropria(ref: string): "nfce" | "nfsen" {
+  return ref.includes("-nfsen-") ? "nfsen" : "nfce";
+}
+
+// ---------------------------------------------------------------------------
+// XML — os montadores.
+//
+// Os valores vêm do corpo que já existe (montarCorpoNFCe /
+// montarCorpoNFSeNacional). Aqui só muda o formato: JSON para a Focus vira
+// XML para a SEFAZ. Os nomes das tags da DPS foram conferidos na lista de
+// campos da Focus (campos.focusnfe.com.br/nfse_nacional/EmissaoDPSXml.html),
+// que espelha o XSD; a ordem dos elementos é a do leiaute (indDest depois
+// do tomador e antes do serviço, #1299).
+// ---------------------------------------------------------------------------
+
+function escaparXml(valor: string): string {
+  return valor
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function numeroCom2Casas(valor: number): string {
+  return valor.toFixed(2);
+}
+
+/**
+ * O identificador do infDPS (45 caracteres): "DPS" + código do município da
+ * emissora (7) + tipo de inscrição (2 = CNPJ) + CNPJ do prestador (14) +
+ * série da DPS (5, com zeros à esquerda) + número da DPS (15, com zeros).
+ * Conferido no guia de implementação da SEFIN Nacional (o `Id` é validado —
+ * número repetido é rejeitado como duplicado).
+ */
+export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
+  const municipio = String(corpo.codigo_municipio_emissora).padStart(7, "0");
+  const cnpj = corpo.cnpj_prestador.replace(/\D/g, "").padStart(14, "0");
+  const serie = String(corpo.serie_dps).padStart(5, "0");
+  const numero = String(corpo.numero_dps).padStart(15, "0");
+  return `DPS${municipio}2${cnpj}${serie}${numero}`;
+}
+
+/**
+ * Monta o XML da DPS (NFS-e Nacional) a partir do corpo que já existe.
+ *
+ * As duas lições estão cravadas no montador, não na memória de quem chama:
+ * - versao="1.00" SEMPRE (#1300 — "1.01" é recusado com E1235);
+ * - <indDest> SEMPRE presente (#1299, NT 009 — sem ele a DPS é recusada).
+ *
+ * O que NÃO vai, de propósito: a inscrição municipal do prestador (#948 — o
+ * Ambiente Nacional recusa a DPS com IM quando o município não tem as
+ * informações complementares no CNC; erro E0120). E o que o corpo de hoje
+ * não tem (finNFSe, indFinal, cIndOp, tpAmb, IBSCBS) é omitido — ver
+ * DPS_PENDENCIAS_XSD — em vez de chutado.
+ */
+export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
+  // O protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main):
+  // o montador garante versao="1.00" e indDest presente por conta própria.
+  // Na main, o tipo NFSeNacionalCorpo nem tem esses dois campos (eles chegam
+  // com o #1300/#1299) — por isso a leitura é tolerante: se o corpo trouxer
+  // outra versão, recusa; se não trouxer nada, vale "1.00" e indDest 0.
+  // Quando o #1300/#1299 mesclar, o `??` continua valendo do mesmo jeito.
+  const corpoComVersao = corpo as NFSeNacionalCorpo & {
+    versao?: string;
+    indicador_destinatario?: 0 | 1;
+  };
+  const versao = corpoComVersao.versao ?? VERSAO_DPS;
+  if (versao !== VERSAO_DPS) {
+    throw new EmissorProprioError(
+      `Versão da DPS inválida: "${versao}". O leiaute aceito é "${VERSAO_DPS}" (#1300).`,
+    );
+  }
+  const indDest = corpoComVersao.indicador_destinatario ?? 0;
+  const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
+  const temEnderecoTomador = Boolean(
+    temTomador && corpo.logradouro_tomador?.trim() && corpo.bairro_tomador?.trim() && corpo.cep_tomador,
+  );
+  const tomador = temTomador
+    ? `<toma>${corpo.cnpj_tomador ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>` : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`}` +
+      `<xNome>${escaparXml(corpo.razao_social_tomador ?? "")}</xNome>` +
+      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
+      (temEnderecoTomador
+        ? `<end><endNac>` +
+          `<xLgr>${escaparXml(corpo.logradouro_tomador as string)}</xLgr>` +
+          `<nro>${escaparXml(corpo.numero_tomador ?? "S/N")}</nro>` +
+          `<xBairro>${escaparXml(corpo.bairro_tomador as string)}</xBairro>` +
+          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
+          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
+          `</endNac></end>`
+        : "") +
+      `</toma>`
+    : "";
+  // O grupo trib: tribISSQN + tpRetISSQN sempre; a alíquota só fora do
+  // Simples (mandar alíquota no Simples sem retenção é recusado, E0625);
+  // o pTotTribSN só quando a loja informa o percentual do Simples.
+  const trib =
+    `<trib><tribMun>` +
+    `<tribISSQN>${corpo.tributacao_iss}</tribISSQN>` +
+    `<tpRetISSQN>${corpo.tipo_retencao_iss}</tpRetISSQN>` +
+    (corpo.percentual_aliquota_relativa_municipio !== undefined
+      ? `<pAliq>${numeroCom2Casas(corpo.percentual_aliquota_relativa_municipio)}</pAliq>`
+      : "") +
+    `</tribMun>` +
+    (corpo.percentual_total_tributos_simples_nacional !== undefined
+      ? `<totTrib><pTotTribSN>${numeroCom2Casas(corpo.percentual_total_tributos_simples_nacional)}</pTotTribSN></totTrib>`
+      : "") +
+    `</trib>`;
+  return (
+    `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${VERSAO_DPS}">` +
+    `<infDPS Id="${idDoInfDps(corpo)}">` +
+    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi>` +
+    `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
+    `<serie>${corpo.serie_dps}</serie>` +
+    `<nDPS>${corpo.numero_dps}</nDPS>` +
+    `<tpEmit>${corpo.emitente_dps}</tpEmit>` +
+    `<cLocEmi>${corpo.codigo_municipio_emissora}</cLocEmi>` +
+    `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ></prest>` +
+    `<opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
+    (corpo.regime_tributario_simples_nacional !== undefined
+      ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
+      : "") +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
+    tomador +
+    // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
+    // serviço (#1299). 0 = o destinatário é o próprio tomador.
+    `<indDest>${indDest}</indDest>` +
+    `<serv><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao>` +
+    `<cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
+    `<vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></serv>` +
+    trib +
+    `</infDPS></DPS>`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// NFC-e (modelo 65) — montador do XML da NFe 4.00.
+//
+// A chave de acesso (44 dígitos) segue a regra da SEFAZ: cUF + AAMM + CNPJ +
+// modelo + série + número + tipo de emissão + código numérico + DV (módulo 11).
+// Só SP no protótipo (cUF 35). O QR Code não sai aqui: ele precisa do CSC +
+// ID Token de homologação, que não existem (H1 bloqueado por credencial).
+// ---------------------------------------------------------------------------
+
+const CODIGO_UF_SP = "35";
+
+function digitoVerificadorChave(chaveSemDv: string): string {
+  let soma = 0;
+  let peso = 2;
+  for (let i = chaveSemDv.length - 1; i >= 0; i--) {
+    soma += Number(chaveSemDv[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto === 0 || resto === 1 ? "0" : String(11 - resto);
+}
+
+/** A chave de acesso da NFC-e (44 dígitos), com o DV calculado. */
+export function chaveNfce(
+  cnpjEmitente: string,
+  dataEmissao: string,
+  serie: number,
+  numero: number,
+  codigoNumerico: number,
+): string {
+  const anoMes = dataEmissao.slice(2, 4) + dataEmissao.slice(5, 7);
+  const base =
+    CODIGO_UF_SP +
+    anoMes +
+    cnpjEmitente.replace(/\D/g, "").padStart(14, "0") +
+    "65" +
+    String(serie).padStart(3, "0") +
+    String(numero).padStart(9, "0") +
+    "1" +
+    String(codigoNumerico).padStart(8, "0");
+  return base + digitoVerificadorChave(base);
+}
+
+// CSOSN que o montador sabe escrever no grupo ICMS da NFC-e. Outro CSOSN
+// para a emissão com erro claro, em vez de sair com o grupo errado — o
+// código certo do produto é com a contabilidade da loja, e o protótipo não
+// chuta grupo de ICMS.
+const GRUPO_ICMS_POR_CSOSN: Record<string, string> = {
+  "102": "ICMSSN102",
+  "500": "ICMSSN500",
+};
+
+export interface OpcoesNfceXml {
+  serie: number;
+  numero: number;
+}
+
+export function montarNfceXml(
+  corpo: NFCeCorpo,
+  configuracaoFiscal: ConfiguracaoFiscalLoja,
+  opcoes: OpcoesNfceXml,
+): string {
+  if ((configuracaoFiscal.uf ?? "").toUpperCase() !== "SP") {
+    throw new EmissorProprioError(
+      "O emissor próprio, no protótipo, só emite para loja de SP (Araraquara).",
+    );
+  }
+  const razaoSocial = (configuracaoFiscal.razao_social ?? "").trim();
+  if (!razaoSocial) {
+    throw new EmissorProprioError(
+      "Razão social da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const inscricaoEstadual = (configuracaoFiscal.inscricao_estadual ?? "").replace(/\D/g, "");
+  if (!inscricaoEstadual) {
+    throw new EmissorProprioError(
+      "Inscrição estadual da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const codigoMunicipio = (configuracaoFiscal.codigo_municipio ?? "").replace(/\D/g, "");
+  if (!codigoMunicipio) {
+    throw new EmissorProprioError(
+      "Código do município da loja não configurado — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
+  const codigoNumerico = Number(String(Date.now()).slice(-8));
+  const chave = chaveNfce(
+    corpo.cnpj_emitente,
+    corpo.data_emissao,
+    opcoes.serie,
+    opcoes.numero,
+    codigoNumerico,
+  );
+
+  const dest = corpo.cpf_destinatario || corpo.cnpj_destinatario
+    ? `<dest>` +
+      `<xNome>${escaparXml(corpo.nome_destinatario)}</xNome>` +
+      (corpo.cnpj_destinatario
+        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ><indIEDest>9</indIEDest>`
+        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF><indIEDest>9</indIEDest>`) +
+      `</dest>`
+    : "";
+
+  const itens = corpo.items
+    .map((item, indice) => {
+      const grupoIcms = GRUPO_ICMS_POR_CSOSN[item.icms_situacao_tributaria.trim()];
+      if (!grupoIcms) {
+        throw new EmissorProprioError(
+          `A peça "${item.descricao}" usa o código ${item.icms_situacao_tributaria} (CSOSN/CST), ` +
+            "que o emissor próprio ainda não sabe escrever no XML da NFC-e. " +
+            "A nota não foi enviada: confira o código com a contabilidade da loja.",
+        );
+      }
+      return (
+        `<det nItem="${indice + 1}"><prod>` +
+        `<cProd>${escaparXml(item.codigo_produto)}</cProd>` +
+        `<cEAN>SEM GTIN</cEAN>` +
+        `<xProd>${escaparXml(item.descricao)}</xProd>` +
+        `<NCM>${escaparXml(item.codigo_ncm)}</NCM>` +
+        `<CFOP>${escaparXml(item.cfop)}</CFOP>` +
+        `<uCom>${escaparXml(item.unidade_comercial)}</uCom>` +
+        `<qCom>${item.quantidade_comercial}</qCom>` +
+        `<vUnCom>${item.valor_unitario_comercial}</vUnCom>` +
+        `<vProd>${item.valor_bruto}</vProd>` +
+        `<cEANTrib>SEM GTIN</cEANTrib>` +
+        `<uTrib>${escaparXml(item.unidade_tributavel)}</uTrib>` +
+        `<qTrib>${item.quantidade_tributavel}</qTrib>` +
+        `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
+        `<indTot>1</indTot>` +
+        `</prod><imposto>` +
+        `<ICMS><${grupoIcms}><orig>${escaparXml(item.icms_origem)}</orig>` +
+        `<CSOSN>${escaparXml(item.icms_situacao_tributaria)}</CSOSN></${grupoIcms}></ICMS>` +
+        `<PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
+        `<COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
+        `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
+        `<cClassTrib>${escaparXml(item.ibs_cbs_classificacao_tributaria)}</cClassTrib>` +
+        `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
+        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
+        `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
+        `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
+        `</gIBSCBS></IBSCBS>` +
+        `</imposto></det>`
+      );
+    })
+    .join("");
+
+  const pagamentos = corpo.formas_pagamento
+    .map((pagamento) => `<detPag><tPag>${escaparXml(pagamento.forma_pagamento)}</tPag><vPag>${pagamento.valor_pagamento}</vPag></detPag>`)
+    .join("");
+
+  return (
+    `<NFe xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<infNFe Id="NFe${chave}" versao="4.00">` +
+    `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
+    `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
+    `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
+    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
+    `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
+    `<cDV>${chave.slice(-1)}</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal>` +
+    `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +
+    `<emit><CNPJ>${escaparXml(corpo.cnpj_emitente)}</CNPJ>` +
+    `<xNome>${escaparXml(razaoSocial)}</xNome>` +
+    (configuracaoFiscal.nome_fantasia
+      ? `<xFant>${escaparXml(configuracaoFiscal.nome_fantasia)}</xFant>`
+      : "") +
+    `<enderEmit><xLgr>${escaparXml(configuracaoFiscal.rua ?? "")}</xLgr>` +
+    `<nro>${escaparXml(configuracaoFiscal.numero ?? "S/N")}</nro>` +
+    `<xBairro>${escaparXml(configuracaoFiscal.bairro ?? "")}</xBairro>` +
+    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(configuracaoFiscal.cidade ?? "")}</xMun>` +
+    `<UF>SP</UF><CEP>${(configuracaoFiscal.cep ?? "").replace(/\D/g, "")}</CEP>` +
+    `<cPais>1058</cPais>` +
+    (configuracaoFiscal.telefone ? `<fone>${configuracaoFiscal.telefone.replace(/\D/g, "")}</fone>` : "") +
+    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>${simples ? "1" : "3"}</CRT></emit>` +
+    dest +
+    itens +
+    `<total><ICMSTot><vBC>0.00</vBC><vICMS>${corpo.icms_valor_total}</vICMS>` +
+    `<vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>` +
+    `<vProd>${corpo.valor_produtos}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg>` +
+    `<vDesc>${corpo.valor_desconto}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI>` +
+    `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
+    `<vOutro>0.00</vOutro><vNF>${corpo.valor_total}</vNF>` +
+    (corpo.valor_total_tributos ? `<vTotTrib>${corpo.valor_total_tributos}</vTotTrib>` : "") +
+    `</ICMSTot></total>` +
+    `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
+    `<pag>${pagamentos}</pag>` +
+    (corpo.informacoes_adicionais_contribuinte
+      ? `<infAdic><infCpl>${escaparXml(corpo.informacoes_adicionais_contribuinte)}</infCpl></infAdic>`
+      : "") +
+    // Sem infNFeSupl (QR Code): ele precisa do CSC + ID Token de
+    // homologação, que não existem. Sem eles não há cupom válido — é o H1
+    // bloqueado por credencial, não um XML incompleto por descuido.
+    `</infNFe></NFe>`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ASSINATURA — NÃO PRONTO.
+//
+// Assinar o XML com o certificado A1 da loja (XMLDSig, enveloped, RSA-SHA256
+// sobre o infDPS/infNFe, com o certificado em <KeyInfo>) é o maior trabalho
+// que falta. O lugar é aqui: a Edge Function lê o certificado do cofre
+// (segredos_emissor_proprio_loja, ver desenho, seção 2.2) e assina antes de
+// enviar — o app NUNCA vê o certificado. Este esboço recusa de propósito:
+// é melhor falhar dizendo "não implementado" do que mandar XML sem assinar
+// para a SEFAZ.
+// ---------------------------------------------------------------------------
+
+export function assinarXml(_xml: string): string {
+  throw new EmissorProprioError(
+    "Assinatura com certificado A1 ainda não implementada. " +
+      "Sem ela, nenhuma nota sai pelo emissor próprio.",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CHAMADA AO PORTEIRO — espelha pedirAoPorteiro() de focusNfe.ts.
+// O envelope é o mesmo, para o app tratar os dois emissores do mesmo jeito.
+// ---------------------------------------------------------------------------
+
+async function pedirAoPorteiroProprio(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<EnvelopeEmissorProprio> {
+  const { data, error } = await supabase.functions.invoke("emissor-proprio", {
+    body: { loja_id: lojaId, ...pedido },
+  });
+
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const resposta = error.context as Response;
+      const corpo = (await resposta.json().catch(() => null)) as { erro?: string } | null;
+      if (corpo?.erro) throw new EmissorProprioError(corpo.erro, resposta.status, corpo);
+      // Sem o corpo do porteiro, um 404 quer dizer que a função nem existe
+      // neste Supabase — é o passo de publicar o porteiro que faltou.
+      if (resposta.status === 404) {
+        throw new EmissorProprioError(
+          "A emissão de teste ainda não foi ativada neste banco: falta publicar o porteiro do " +
+            "emissor próprio (a função emissor-proprio) no Supabase. Avise quem cuida do sistema.",
+          404,
+        );
+      }
+      throw new EmissorProprioError(
+        `O porteiro do emissor próprio respondeu com erro ${resposta.status}.`,
+        resposta.status,
+      );
+    }
+    throw new EmissorProprioError(
+      "Não consegui falar com o servidor para emitir a nota de teste. Confira a internet e tente de novo.",
+    );
+  }
+  return data as EnvelopeEmissorProprio;
+}
+
+// Quando o porteiro RECUSA (em vez de repassar), o corpo é { erro, motivo }.
+// `motivo` é o que o código confere; `erro` é a frase pra pessoa ler.
+export function motivoDaRecusaPropria(erro: unknown): string | null {
+  if (!(erro instanceof EmissorProprioError)) return null;
+  const corpo = erro.corpo as { motivo?: unknown } | null | undefined;
+  return typeof corpo?.motivo === "string" ? corpo.motivo : null;
+}
+
+async function chamarEmissorProprio<T>(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<T> {
+  const envelope = await pedirAoPorteiroProprio(lojaId, pedido);
+  const dados = envelope.dados ?? null;
+  if (!envelope.ok) {
+    throw new EmissorProprioError(
+      (dados as { mensagem?: string } | null)?.mensagem ??
+        `O emissor próprio retornou erro ${envelope.status}`,
+      envelope.status,
+      dados,
+    );
+  }
+  return dados as T;
+}
+
+function aguardar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// O mesmo padrão do `aguardarAutorizacao()` de focusNfe.ts: a emissão é
+// assíncrona do lado da SEFAZ — consulta até sair de "processando", e se a
+// espera vencer sai com a `ref` (EsperaVencidaError), nunca com erro comum,
+// para ninguém emitir de novo e duplicar a nota.
+async function aguardarAutorizacaoPropria(
+  consultar: () => Promise<RespostaEmissorProprio>,
+  ref: string,
+  tentativas: number,
+): Promise<RespostaEmissorProprio> {
+  const intervaloMs = 3000;
+  let ultimaFalha: unknown = null;
+  for (let i = 0; i < tentativas; i++) {
+    try {
+      const resposta = await consultar();
+      if (resposta.status !== "processando_autorizacao") return resposta;
+      ultimaFalha = null;
+    } catch (erro) {
+      ultimaFalha = erro;
+      // O porteiro RECUSOU (sem permissão, por exemplo): esperar não muda
+      // nada. Sai já, mas ainda com a `ref`, pra conferir depois.
+      if (motivoDaRecusaPropria(erro)) break;
+    }
+    if (i < tentativas - 1) await aguardar(intervaloMs);
+  }
+  const motivo = ultimaFalha
+    ? "Não consegui conferir se a nota de teste saiu (a internet ou o servidor falhou). A nota já foi " +
+      "enviada e pode sair autorizada"
+    : "A SEFAZ está demorando mais que o normal pra responder. A nota de teste já foi enviada e " +
+      "deve sair autorizada em instantes";
+  throw new EsperaVencidaError(
+    `${motivo} — não emita de novo. Espere um pouco e clique em "Conferir de novo": quando ` +
+      "ela sair, o sistema registra aqui.",
+    ref,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// VALIDAÇÕES REAPROVEITADAS — as mesmas de focusNfe.ts, com as mesmas
+// mensagens: orçamento não emite, sem NCM não emite, documento do tomador
+// conferido (este último já vem dentro de montarCorpoNFSeNacional, que joga
+// erro antes de montar o corpo).
+// ---------------------------------------------------------------------------
+
+// Orçamento (#379) não tem número de OS e nunca emite nota: a nota é da
+// venda, e orçamento ainda não é venda.
+function numeroParaNotaPropria(ordem: { numero: number | null; status?: string }): number {
+  if (ordem.numero === null || ordem.status === "orcamento" || ordem.status === "recusado") {
+    throw new EmissorProprioError(
+      "Orçamento não emite nota fiscal: aprove o orçamento (ele vira OS) e fature antes.",
+    );
+  }
+  return ordem.numero;
+}
+
+// ---------------------------------------------------------------------------
+// EMITIR / CONSULTAR / CANCELAR
+//
+// O fluxo é o mesmo do caminho Focus (emitir → aguardar autorização com a
+// `ref` junto, para nunca duplicar a nota). O que falta para funcionar de
+// verdade: a assinatura (acima) e a Edge Function publicada com o certificado
+// A1 de teste — sem ela, o porteiro para no 501 sem_assinatura e nada é
+// enviado à SEFAZ.
+// ---------------------------------------------------------------------------
+
+const MENSAGEM_SEM_TOKEN =
+  "Token do Focus NFe não configurado — cadastre em Configurações → Dados fiscais da loja.";
+
+export async function emitirNFCePeloProprio(
+  dados: DadosEmissaoNFCe,
+  condicoes: CondicoesDoTeste,
+  opcoes: OpcoesEmissaoNFCe = {},
+): Promise<RespostaEmissorProprio> {
+  // Trava 1: no app, antes de montar qualquer coisa.
+  travarSeNaoForTeste(condicoes);
+  const { configuracaoFiscal, ordem } = dados;
+  const numero = numeroParaNotaPropria(ordem);
+  if (!configuracaoFiscal.focus_nfe_configurado) throw new EmissorProprioError(MENSAGEM_SEM_TOKEN);
+  // Nenhuma nota sai sem NCM (#655): a tela já avisa antes, e esta é a
+  // última trava, antes de pedir qualquer coisa ao porteiro.
+  const semNcm = dados.itens.find((item) => !item.peca.ncm?.trim());
+  if (semNcm) {
+    throw new EmissorProprioError(
+      `A peça "${semNcm.peca.descricao}" está sem NCM no cadastro: preencha pra sair na nota.`,
+    );
+  }
+
+  const lojaId = configuracaoFiscal.loja_id;
+  const ref = montarRefPropria(numero, "nfce");
+  // Sem destinatário = o mesmo corpo de `montarDestinatarioNFCe(null)`: só o
+  // cliente sai da nota; itens, pagamentos e totais são os mesmos.
+  const corpo = montarCorpoNFCe(opcoes.semDestinatario ? { ...dados, cliente: null } : dados);
+  // Numeração da NFC-e no protótipo: os últimos 9 dígitos do instante. Não
+  // é a numeração de verdade — a numeração por loja/serie tem que vir do
+  // servidor antes do primeiro envio real (risco R7 do levantamento: DPS
+  // duplicada = recusa; sem a Focus, quem conta somos nós).
+  const numeroNota = Number(String(Date.now()).slice(-9));
+  const xml = montarNfceXml(corpo, configuracaoFiscal, { serie: 1, numero: numeroNota });
+
+  await chamarEmissorProprio<RespostaFocusNfe>(lojaId, { acao: "emitir", tipo: "nfce", ref, xml });
+
+  const resposta = await aguardarAutorizacaoPropria(
+    () => consultarPeloProprio(ref, lojaId),
+    ref,
+    10,
+  );
+  return { ...resposta, ref: resposta.ref ?? ref };
+}
+
+export async function emitirNFSePeloProprio(
+  dados: DadosEmissaoNFSe,
+  condicoes: CondicoesDoTeste,
+): Promise<RespostaEmissorProprio> {
+  // Trava 1: no app, antes de montar qualquer coisa.
+  travarSeNaoForTeste(condicoes);
+  const { configuracaoFiscal, ordem } = dados;
+  const numero = numeroParaNotaPropria(ordem);
+  if (!configuracaoFiscal.focus_nfe_configurado) throw new EmissorProprioError(MENSAGEM_SEM_TOKEN);
+  if (!configuracaoFiscal.codigo_municipio) {
+    throw new EmissorProprioError(
+      "Código do município da loja não configurado — cadastre em Configurações → Dados " +
+        "fiscais da loja, seção \"Emissão de NFS-e\".",
+    );
+  }
+  // Em branco vale o 14.01; só o formato estranho para a nota.
+  if (!codigoTributacaoNacional(configuracaoFiscal.item_lista_servico || "14.01")) {
+    throw new EmissorProprioError(
+      "Item da lista de serviços (LC 116) da loja não configurado ou fora do formato \"14.01\" — " +
+        "cadastre em Configurações → Dados fiscais da loja, seção \"Emissão de NFS-e\".",
+    );
+  }
+  // A loja do Simples não manda a alíquota (ver `montarCorpoNFSeNacional`),
+  // então só a de fora do Simples precisa dela cadastrada.
+  if (configuracaoFiscal.regime_tributario !== "simples_nacional" && !configuracaoFiscal.aliquota_iss) {
+    throw new EmissorProprioError(
+      "Alíquota do ISS não configurada — cadastre em Configurações → Dados fiscais da loja, " +
+        "seção \"Emissão de NFS-e\". Sem ela a nota sairia com ISS zerado.",
+    );
+  }
+
+  const lojaId = configuracaoFiscal.loja_id;
+  const agora = new Date();
+  const ref = montarRefPropria(numero, "nfsen");
+  // Número da DPS: os milissegundos desde 1970 (13 dígitos; o campo aceita
+  // 15). Não se repete na mesma loja, que é o que o Ambiente Nacional confere
+  // (série + número + município + CNPJ) — mesma regra do caminho Focus.
+  const corpo = montarCorpoNFSeNacional(dados, { agora, numeroDps: agora.getTime() });
+  // O montador garante versao="1.00" e indDest presente por conta própria:
+  // o protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main).
+  const xml = montarDpsXml(corpo);
+
+  await chamarEmissorProprio<RespostaFocusNfe>(lojaId, { acao: "emitir", tipo: "nfsen", ref, xml });
+
+  const resposta = await aguardarAutorizacaoPropria(
+    () => consultarPeloProprio(ref, lojaId),
+    ref,
+    20,
+  );
+  return { ...resposta, ref: resposta.ref ?? ref };
+}
+
+export async function consultarPeloProprio(
+  ref: string,
+  lojaId: string,
+): Promise<RespostaEmissorProprio> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  return chamarEmissorProprio<RespostaEmissorProprio>(lojaId, {
+    acao: "consultar",
+    tipo: tipoPelaRefPropria(ref),
+    ref,
+  });
+}
+
+export async function cancelarPeloProprio(
+  ref: string,
+  justificativa: string,
+  lojaId: string,
+): Promise<RespostaEmissorProprio> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  return chamarEmissorProprio<RespostaEmissorProprio>(lojaId, {
+    acao: "cancelar",
+    tipo: tipoPelaRefPropria(ref),
+    ref,
+    justificativa,
+  });
+}

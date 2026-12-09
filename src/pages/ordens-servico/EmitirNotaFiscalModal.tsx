@@ -5,7 +5,7 @@ import { Modal } from "@/components/Modal";
 import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { useAuth } from "@/contexts/AuthContext";
 import { buscarClienteEVeiculoDaOrdem } from "@/lib/clientes";
-import { buscarConfiguracaoFiscal, confirmarAliquotaCompetencia } from "@/lib/configuracoes";
+import { buscarConfiguracaoFiscal, confirmarAliquotaCompetencia, lojaTemEmissorProprioTesteHabilitado } from "@/lib/configuracoes";
 import { AvisoAliquotaCompetencia } from "@/components/AvisoAliquotaCompetencia";
 import { avisoAliquotaCompetencia } from "@/schemas/aliquotaCompetencia";
 import { avisoLimiteNFCeSemDestinatario } from "@/schemas/limiteNFCe";
@@ -31,6 +31,15 @@ import {
   type PagamentoParaNota,
 } from "@/lib/focusNfe";
 import { listarMovimentosCaixaPorOrdem } from "@/lib/caixa";
+import {
+  EMISSOR_PADRAO,
+  consultarPeloProprio,
+  emissorEfetivo,
+  emitirNFCePeloProprio,
+  emitirNFSePeloProprio,
+  refPropriaValida,
+} from "@/lib/emissorProprio";
+import type { EmissorNota } from "@/types/emissorProprio";
 import { salvarArquivoEmitido } from "@/lib/notasFiscais";
 import { cadastrarPecaDoItem } from "@/lib/ordensServico";
 import { AVISO_PECA_SOBROU } from "./escolhasAvulsas";
@@ -148,6 +157,11 @@ export function EmitirNotaFiscalModal({
   const [configuracaoFiscal, setConfiguracaoFiscal] = useState<ConfiguracaoFiscalLoja | null>(null);
   // A configuração não veio (ex.: sem internet): não dá pra dizer que falta o token (#374).
   const [configuracaoNaoVeio, setConfiguracaoNaoVeio] = useState(false);
+  // Emissor próprio (frente C, protótipo): a escolha vive só na memória desta
+  // janela (não persiste) e o padrão é sempre a Focus. O toggle só aparece
+  // em homologação com a loja liberada para o teste — ver `mostrarToggleEmissor`.
+  const [emissorEscolhido, setEmissorEscolhido] = useState<EmissorNota>(EMISSOR_PADRAO);
+  const [emissorProprioLiberado, setEmissorProprioLiberado] = useState(false);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [pecasDaNota, setPecasDaNota] = useState<PecaDadosFiscais[]>([]);
   // O cadastro inteiro da loja, só pro aviso de "peça parecida" no cadastro
@@ -262,7 +276,7 @@ export function EmitirNotaFiscalModal({
           .filter((id): id is string => Boolean(id));
         const temPecaAvulsa = pecasAvulsas(ordem.itens ?? []).length > 0;
 
-        const [config, { cliente: clienteCompleto }, pecas, cadastro] = await Promise.all([
+        const [config, { cliente: clienteCompleto }, pecas, cadastro, proprioLiberado] = await Promise.all([
           buscarConfiguracaoFiscal(ordem.loja_id),
           buscarClienteEVeiculoDaOrdem(ordem.id),
           buscarDadosFiscaisDasPecas(idsDasPecas),
@@ -274,9 +288,13 @@ export function EmitirNotaFiscalModal({
                 return [] as PecaJanela[];
               })
             : Promise.resolve([] as PecaJanela[]),
+          // A liberação do teste do emissor próprio: se a coluna ainda não
+          // existir no banco, vale `false` e o toggle nem aparece.
+          lojaTemEmissorProprioTesteHabilitado(ordem.loja_id),
         ]);
         setCadastroDaLoja(cadastro);
         setConfiguracaoFiscal(config);
+        setEmissorProprioLiberado(proprioLiberado);
         setCliente(clienteCompleto);
         setPecasDaNota(pecas);
         if (clienteCompleto?.codigo_municipio) {
@@ -416,9 +434,15 @@ export function EmitirNotaFiscalModal({
 
         const dados = { ordem, itens, cliente, pagamentos, configuracaoFiscal };
         // Sem a opção, a chamada é a mesma de sempre (#1112).
-        resposta = semDestinatario
-          ? await emitirNFCe(dados, { semDestinatario: true })
-          : await emitirNFCe(dados);
+        if (emissor === "proprio") {
+          resposta = await emitirNFCePeloProprio(dados, condicoesEmissorProprio, {
+            semDestinatario,
+          });
+        } else {
+          resposta = semDestinatario
+            ? await emitirNFCe(dados, { semDestinatario: true })
+            : await emitirNFCe(dados);
+        }
       } else {
         if (itensServico.length === 0) {
           throw new Error("Esta OS não tem nenhum item de serviço pra emitir NFS-e.");
@@ -432,14 +456,26 @@ export function EmitirNotaFiscalModal({
         const discriminacao = resumoDosServicos(itensServico, totalServicos);
         valoresDoEnvio.current = valoresParaGuardar(itensServico);
 
-        resposta = await emitirNFSe({
-          ordem,
-          discriminacao,
-          valorServicos: totalServicos,
-          cliente,
-          codigoMunicipioCliente: codigoMunicipioCliente.trim(),
-          configuracaoFiscal,
-        });
+        resposta = emissor === "proprio"
+          ? await emitirNFSePeloProprio(
+              {
+                ordem,
+                discriminacao,
+                valorServicos: totalServicos,
+                cliente,
+                codigoMunicipioCliente: codigoMunicipioCliente.trim(),
+                configuracaoFiscal,
+              },
+              condicoesEmissorProprio,
+            )
+          : await emitirNFSe({
+              ordem,
+              discriminacao,
+              valorServicos: totalServicos,
+              cliente,
+              codigoMunicipioCliente: codigoMunicipioCliente.trim(),
+              configuracaoFiscal,
+            });
       }
 
       await concluirEmissao(resposta);
@@ -561,8 +597,13 @@ export function EmitirNotaFiscalModal({
     setConferindo(true);
     try {
       const lojaId = configuracaoFiscal.loja_id;
-      const consultada =
-        tipoNota === "NFC-e" ? await consultarNFCe(ref, lojaId) : await consultarNFSe(ref, lojaId);
+      // A ref própria (com "-proprio-") é consultada no porteiro do emissor
+      // próprio, não na Focus.
+      const consultada = refPropriaValida(ref)
+        ? await consultarPeloProprio(ref, lojaId)
+        : tipoNota === "NFC-e"
+          ? await consultarNFCe(ref, lojaId)
+          : await consultarNFSe(ref, lojaId);
       const resposta = { ...consultada, ref: consultada.ref ?? ref };
       if (resposta.status === "processando_autorizacao") {
         setRefPendente(ref);
@@ -590,7 +631,9 @@ export function EmitirNotaFiscalModal({
     const ref = refDigitada.trim();
     valoresDoEnvio.current = null;
     const tipo = tipoNota === "NFC-e" ? "nfce" : "nfse";
-    if (ordem.numero === null || !refPertenceAOrdem(ref, ordem.numero, tipo)) {
+    const refPropriaDestaOrdem =
+      refPropriaValida(ref) && ordem.numero !== null && ref.startsWith(`os${ordem.numero}-`);
+    if (ordem.numero === null || (!refPertenceAOrdem(ref, ordem.numero, tipo) && !refPropriaDestaOrdem)) {
       setErro(
         `Essa referência não é de uma ${tipoNota} da OS ${ordem.numero}. No painel da Focus ` +
           `NFe, ela fica na coluna "Referência" e começa com "os${ordem.numero}-${tipo}-"` +
@@ -620,6 +663,16 @@ export function EmitirNotaFiscalModal({
   }
 
   const focusNfeConfigurado = Boolean(configuracaoFiscal?.focus_nfe_configurado);
+
+  // O emissor que vale nesta janela: a escolha do toggle, ou a Focus quando
+  // as condições do teste não estão de pé (produção, loja sem liberação).
+  const condicoesEmissorProprio = {
+    ambiente: configuracaoFiscal?.focus_nfe_ambiente ?? "producao",
+    testeLiberado: emissorProprioLiberado,
+  };
+  const emissor = emissorEfetivo(emissorEscolhido, condicoesEmissorProprio);
+  const mostrarToggleEmissor =
+    configuracaoFiscal?.focus_nfe_ambiente === "homologacao" && emissorProprioLiberado;
 
   // Esta SIM tranca (#655): peça sem cadastro ou sem NCM não sai na NFC-e, e a SEFAZ não aceita nota sem NCM.
   // Aparece mesmo sem o token do Focus NFe (#742): a loja vê as duas pendências de uma vez.
@@ -877,9 +930,50 @@ export function EmitirNotaFiscalModal({
               : "Ambiente de produção — esta nota será emitida de verdade."}
           </AvisoDeAtencao>
 
+          {/* Emissor próprio (frente C, protótipo): só em homologação com a
+              loja liberada. A escolha vive só nesta janela; o padrão é
+              sempre a Focus. */}
+          {mostrarToggleEmissor && (
+            <div className="space-y-1">
+              <p className="text-rotulo text-texto/85">Emissor (teste)</p>
+              <div className="flex gap-2" role="group" aria-label="Emissor (teste)">
+                <button
+                  type="button"
+                  onClick={() => setEmissorEscolhido("focus")}
+                  aria-pressed={emissor === "focus"}
+                  className={`rounded-xl px-4 py-2 text-corpo font-medium ${
+                    emissor === "focus"
+                      ? "bg-acao text-sobre-acao"
+                      : "border border-linha-forte text-texto hover:bg-passar"
+                  }`}
+                >
+                  Focus (homologação)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEmissorEscolhido("proprio")}
+                  aria-pressed={emissor === "proprio"}
+                  className={`rounded-xl px-4 py-2 text-corpo font-medium ${
+                    emissor === "proprio"
+                      ? "bg-acao text-sobre-acao"
+                      : "border border-linha-forte text-texto hover:bg-passar"
+                  }`}
+                >
+                  Próprio (homologação)
+                </button>
+              </div>
+              <p className="text-rotulo text-texto/85">
+                Teste no banco de teste. Nada daqui vale como nota fiscal de verdade.
+              </p>
+            </div>
+          )}
+
           {refPendente && (
             <p className="break-all text-rotulo text-texto-2">
-              Referência da nota na Focus NFe: {refPendente}
+              {refPropriaValida(refPendente)
+                ? "Referência da nota no emissor próprio: "
+                : "Referência da nota na Focus NFe: "}
+              {refPendente}
             </p>
           )}
 

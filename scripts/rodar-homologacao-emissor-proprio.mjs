@@ -1,0 +1,445 @@
+// Teste de homologação do emissor próprio, rodando sozinho (frente C).
+//
+// O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json)
+// contra o porteiro `emissor-proprio` em homologação e diz o que passou e o
+// que falhou. Só isso.
+//
+// TRAVAS — o teste ABORTA (sem emitir nada) se qualquer uma disparar:
+//   1. o cadastro da loja disser ambiente "producao";
+//   2. o operador NÃO confirmar com --confirmar-token-homologacao que o token
+//      guardado é o de homologação (o script não consegue ler o cofre com a
+//      chave anônima — o RLS bloqueia — e o token não carrega o ambiente;
+//      sem a confirmação explícita, aborta);
+//   3. houver nota fiscal registrada fora da loja de exemplo (best-effort: o
+//      RLS pode esconder as notas de outras lojas; o porteiro confere de
+//      novo, do lado do servidor, antes de emitir);
+//   4. o host chamado não for de homologação. O host de produção NÃO aparece
+//      neste arquivo. Se aparecer um dia, é bug.
+//
+// Banco: só o `ssace-teste`. Dados: só fictícios (casos-homologacao-emissor-proprio.json).
+// Nenhuma credencial neste arquivo: o login vem de SSACE_TESTE_USUARIO /
+// SSACE_TESTE_SENHA (variáveis de ambiente, nunca no código nem no comando
+// que fica no histórico) e o certificado A1 fica no cofre, lido pelo
+// porteiro — o teste pede ao porteiro, nunca lê o certificado direto.
+//
+// Como rodar (todo dia, de manhã, ex.: 07:00):
+//   SSACE_TESTE_USUARIO=... SSACE_TESTE_SENHA=... SSACE_TESTE_LOJA_ID=... \
+//     node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao
+// Só as travas + relatório, sem emitir:
+//   node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+// Saída: 0 se nada "falhou" (bloqueado por credencial/assinatura e "não rodou"
+// não são falha), 1 se algum caso falhou ou alguma trava disparou.
+//
+// O relatório é em texto, no formato que a Bibi mostra (ver o exemplo em
+// 03-checagem-alerta/rascunho/relatorio-exemplo.md). Alerta só para a Bibi:
+// nenhum envio direto à equipe, nenhum e-mail. NUNCA ensaio automático em
+// produção.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const CASOS_PADRAO = path.join(RAIZ, "scripts", "casos-homologacao-emissor-proprio.json");
+
+// Lista fechada de hosts que o script pode chamar. Só homologação — não há
+// host de produção aqui, nem como endereço, nem como caminho.
+export const HOSTS_HOMOLOGACAO = [
+  "sefin.producaorestrita.nfse.gov.br",
+  "homologacao.nfce.fazenda.sp.gov.br",
+  "homologacao.focusnfe.com.br",
+];
+
+export const MOTIVOS_DE_GOVERNO = [
+  "inexistente no cadastro de convênio", // município fora do convênio da homologação
+  "fora do ar", // ambiente de homologação indisponível
+  "convenio", // recusa de convênio, em qualquer redação
+];
+
+export function travarSeProducao(ambienteDaLoja) {
+  if (ambienteDaLoja === "producao") {
+    throw new Error("TRAVADO: o cadastro da loja diz producao. O teste de homologação não roda.");
+  }
+}
+
+export function travarSeBancoDeLoja({ temTokenProducao, temNotaForaDaLojaExemplo }) {
+  if (temTokenProducao) {
+    throw new Error("TRAVADO: há token de produção guardado. O teste não roda.");
+  }
+  if (temNotaForaDaLojaExemplo) {
+    throw new Error("TRAVADO: há nota fiscal fora da loja de exemplo. O teste não roda.");
+  }
+}
+
+/** Só chama o host do Supabase de teste (do .env) ou um host de homologação. */
+export function hostPermitido(url, hostsPermitidos) {
+  let host;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return false;
+  }
+  return hostsPermitidos.includes(host);
+}
+
+/**
+ * Valida a chave de acesso da NFS-e Nacional (NT 009 v1.02, item 2.17).
+ * Espelho em JS puro da validarChaveNfseNacional() da Edge Function
+ * checagem-fiscal — duplicação pequena, documentada nos dois lugares.
+ * Série da DPS nas posições 41–45 (com zeros), aleatório 46–49 alfanumérico,
+ * DV só conferido como dígito (o algoritmo do DV é desconhecido).
+ */
+export function validarChaveNfse(chave, serieDps) {
+  const nucleo = chave.startsWith("NFS") ? chave.slice(3) : chave;
+  if (nucleo.length !== 50) {
+    return { valida: false, motivo: `A chave tem ${nucleo.length} posições; o esperado são 50 (ou 53 com o prefixo "NFS").` };
+  }
+  const serie = String(serieDps).padStart(5, "0");
+  if (nucleo.slice(40, 45) !== serie) {
+    return {
+      valida: false,
+      motivo: `A série da DPS na chave (${nucleo.slice(40, 45)}) não bate com a série da DPS (${serie}).`,
+    };
+  }
+  if (!/^[A-Za-z0-9]{4}$/.test(nucleo.slice(45, 49))) {
+    return { valida: false, motivo: "O código aleatório da chave (posições 46–49) não é alfanumérico." };
+  }
+  if (!/^\d$/.test(nucleo.slice(49, 50))) {
+    return { valida: false, motivo: "O dígito verificador da chave (posição 50) não é um dígito." };
+  }
+  return { valida: true };
+}
+
+/**
+ * A chave de 44 dígitos da NFC-e (modelo 65, SP), com DV módulo 11.
+ * Espelho em JS puro da chaveNfce() do cliente (src/lib/emissorProprio.ts) —
+ * duplicação pequena, documentada nos dois lugares. Serve para o H1 não
+ * repetir número entre rodadas: o número da nota vem do relógio e a chave é
+ * calculada a partir dele.
+ */
+export function montarChaveNfce({ cnpj, serie, numero, cNF, anoMes }) {
+  const base =
+    "35" + // cUF — SP
+    anoMes + // AAMM
+    cnpj.padStart(14, "0") +
+    "65" + // mod
+    String(serie).padStart(3, "0") +
+    String(numero).padStart(9, "0") +
+    "1" + // tpEmis — normal
+    String(cNF).padStart(8, "0");
+  const pesos = [2, 3, 4, 5, 6, 7, 8, 9];
+  let soma = 0;
+  for (let i = 0; i < base.length; i++) {
+    soma += Number(base[base.length - 1 - i]) * pesos[i % pesos.length];
+  }
+  const resto = soma % 11;
+  const dv = resto === 0 || resto === 1 ? 0 : 11 - resto;
+  return base + String(dv);
+}
+
+/** O Id do infDPS (45 caracteres): "DPS" + cLocEmi + tpInsc + CNPJ + série + nDPS. */
+export function montarIdInfDps({ cnpj, serie, numero, cLocEmi = "3500000" }) {
+  return (
+    "DPS" +
+    cLocEmi +
+    "2" +
+    cnpj.padStart(14, "0") +
+    String(serie).padStart(5, "0") +
+    String(numero).padStart(15, "0")
+  );
+}
+
+/**
+ * Substitui os marcadores do XML do caso pelos valores da rodada.
+ * {{CNPJ_LOJA}} — o CNPJ da loja de teste (do cadastro, não do caso).
+ * {{NDPS}} / {{ID_INFDPS}} — número da DPS e Id do infDPS (do relógio).
+ * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
+ */
+export function prepararXml(xml, { cnpj, agora = Date.now() }) {
+  const nDps = String(agora).padStart(15, "0").slice(-15);
+  const nNf = String(agora).slice(-9);
+  const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
+  return xml
+    .replaceAll("{{CNPJ_LOJA}}", cnpj)
+    .replaceAll("{{NDPS}}", nDps)
+    .replaceAll("{{ID_INFDPS}}", montarIdInfDps({ cnpj, serie: 1, numero: nDps }))
+    .replaceAll("{{NNF}}", nNf)
+    .replaceAll(
+      "{{CHAVE_NFCE}}",
+      montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: String(agora).slice(-8), anoMes }),
+    );
+}
+
+/**
+ * Classifica a resposta do porteiro para um caso. O relatório distingue:
+ * - "passou": autorizada como esperado;
+ * - "bloqueado-assinatura": o porteiro recusou com 501 sem_assinatura — o
+ *   assinador com A1 ainda não existe. Não é falha: é o estado atual do
+ *   protótipo;
+ * - "bloqueado-credencial": sem CSC/ID Token de homologação (H1);
+ * - "recusa-convenio": motivo de governo (município fora do convênio da
+ *   homologação, ambiente fora do ar) — não é falha de código;
+ * - "falhou": recusa de leiaute ou erro — é o que dispara o alerta urgente.
+ */
+export function classificarRecusa(caso, resposta) {
+  const base = { casoId: caso.id };
+  if (resposta.ok) {
+    return { ...base, status: "passou", detalhe: `Esperado "${caso.esperado}" — voltou autorizado.` };
+  }
+  const erro = resposta.erro ?? resposta.motivo ?? "sem mensagem de erro";
+  if (resposta.motivo === "sem_assinatura" || /assinatura/i.test(erro)) {
+    return {
+      ...base,
+      status: "bloqueado-assinatura",
+      detalhe: `Sem assinatura com certificado A1 (o assinador ainda não existe): ${erro}`,
+    };
+  }
+  if (caso.id === "H1" && /csc|código de segurança|credenci/i.test(erro)) {
+    return { ...base, status: "bloqueado-credencial", detalhe: `Sem CSC/ID Token de homologação: ${erro}` };
+  }
+  if (MOTIVOS_DE_GOVERNO.some((m) => erro.toLowerCase().includes(m.toLowerCase()))) {
+    return { ...base, status: "recusa-convenio", detalhe: `Recusa de governo (convênio/ambiente), não de código: ${erro}` };
+  }
+  return { ...base, status: "falhou", detalhe: `Recusado: ${erro}` };
+}
+
+export function montarResumo(resultados) {
+  const falhas = resultados.filter((r) => r.status === "falhou");
+  const passou = falhas.length === 0;
+  return {
+    geradoEm: new Date().toISOString(),
+    passou,
+    resultados,
+    resumo: passou
+      ? "Homologação verde: nada falhou (bloqueio por credencial/assinatura e caso não rodado não são falha)."
+      : `${falhas.length} caso(s) falhou(ram): ${falhas.map((f) => f.casoId).join(", ")}. ` +
+        "Nada muda em produção. Alerta urgente para a dona; o conserto passa por código + teste + homologação.",
+  };
+}
+
+const ROTULO_STATUS = {
+  passou: "✅ Passou",
+  falhou: "❌ Falhou",
+  "bloqueado-credencial": "⚪ Bloqueado por credencial",
+  "bloqueado-assinatura": "⚪ Bloqueado por assinatura",
+  "recusa-convenio": "🟡 Recusa de convênio",
+  "nao-rodou": "⚪ Não rodou",
+};
+
+export function montarRelatorioTexto(resultado, casos) {
+  const linhas = [];
+  const data = new Date(resultado.geradoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+  linhas.push("# Relatório de homologação do emissor próprio");
+  linhas.push("");
+  linhas.push(`**Gerado em:** ${data} (horário de Brasília)`);
+  linhas.push(`**Nível:** ${resultado.passou ? "🟢 Tudo certo" : "🔴 Urgente"}`);
+  linhas.push(`**Resumo:** ${resultado.resumo}`);
+  linhas.push("");
+  linhas.push("## Teste de homologação de hoje");
+  linhas.push("");
+  linhas.push("| Caso | Resultado |");
+  linhas.push("|---|---|");
+  for (const r of resultado.resultados) {
+    const caso = casos.find((c) => c.id === r.casoId);
+    linhas.push(`| ${r.casoId} — ${caso?.nome ?? r.casoId} | ${ROTULO_STATUS[r.status]} (${r.detalhe}) |`);
+  }
+  linhas.push("");
+  linhas.push("**Resumo:** " + (resultado.passou ? "homologação verde." : "homologação com falha — ver acima."));
+  linhas.push("");
+  linhas.push("## Próximos passos (a dona decide)");
+  linhas.push("");
+  if (resultado.passou) {
+    linhas.push("1. Nada a decidir. Próxima rodada no horário agendado.");
+  } else {
+    linhas.push("1. Ler a recusa do caso que falhou e conferir se é leiaute (código) ou governo (convênio).");
+    linhas.push("2. Se for leiaute: o conserto passa por código + teste + homologação — nada muda em produção.");
+    linhas.push("3. Nada muda em produção, nenhum código muda, nenhuma nota muda de leiaute — até o sim da dona.");
+  }
+  linhas.push("");
+  return linhas.join("\n");
+}
+
+function lerEnv() {
+  const caminho = path.join(RAIZ, ".env");
+  if (!fs.existsSync(caminho)) throw new Error("Falta o arquivo .env na raiz do repo.");
+  const valores = {};
+  for (const linha of fs.readFileSync(caminho, "utf8").split("\n")) {
+    const m = linha.match(/^([A-Z_]+)=(.*)$/);
+    if (m) valores[m[1]] = m[2].trim();
+  }
+  const url = valores.VITE_SUPABASE_URL || "";
+  const chave = valores.VITE_SUPABASE_ANON_KEY || "";
+  if (!url || !chave) {
+    throw new Error("O .env não tem VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.");
+  }
+  return { url, chave };
+}
+
+async function chamar(url, { metodo = "GET", corpo = null, token = null, anonKey = null } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (anonKey) headers.apikey = anonKey;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const resposta = await fetch(url, {
+    method: metodo,
+    headers,
+    body: corpo ? JSON.stringify(corpo) : undefined,
+    signal: AbortSignal.timeout(30_000),
+  });
+  let dados = null;
+  try {
+    dados = await resposta.json();
+  } catch {
+    // corpo vazio ou não-JSON: segue com null
+  }
+  return { status: resposta.status, ok: resposta.ok, dados };
+}
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  const seco = args.has("--dry-run");
+  const confirmarToken = args.has("--confirmar-token-homologacao");
+  const caminhoCasos = process.argv.find((a) => a.startsWith("--casos="))?.slice("--casos=".length) ?? CASOS_PADRAO;
+
+  const casosArquivo = JSON.parse(fs.readFileSync(caminhoCasos, "utf8"));
+  const casos = casosArquivo.casos;
+  const osExemplo = casosArquivo.os_exemplo ?? 18;
+
+  const { url: supabaseUrl, chave: anonKey } = lerEnv();
+  const hostSupabase = new URL(supabaseUrl).host;
+  const hostsPermitidos = [hostSupabase, ...HOSTS_HOMOLOGACAO];
+
+  // Trava 4 por construção: o script só chama o Supabase de teste.
+  if (!hostPermitido(supabaseUrl, hostsPermitidos)) {
+    throw new Error(`TRAVADO: o endereço do Supabase (${hostSupabase}) não está na lista de homologação.`);
+  }
+
+  if (seco) {
+    // Só travas estáticas + relatório, sem login e sem emissão: os casos têm
+    // só dados fictícios? Os XMLs têm versao 1.00 e indDest? Nenhum host de
+    // produção aparece no arquivo de casos?
+    const textoCasos = JSON.stringify(casosArquivo);
+    const problemas = [];
+    // No texto stringificado, as aspas do XML vêm escapadas: versao=\"1.00\".
+    if (!textoCasos.includes('versao=\\"1.00\\"')) {
+      problemas.push("algum XML sem versao=\"1.00\"");
+    }
+    if (!textoCasos.includes("<indDest>0</indDest>")) problemas.push("algum DPS sem indDest");
+    if (/sefin\.nfse\.gov\.br|api\.focusnfe\.com\.br|www\.nfce\.fazenda\.sp\.gov\.br/.test(textoCasos)) {
+      problemas.push("host de produção no arquivo de casos");
+    }
+    const resultados = problemas.length
+      ? [{ casoId: "travas", status: "falhou", detalhe: problemas.join("; ") }]
+      : casos.map((c) => ({ casoId: c.id, status: "nao-rodou", detalhe: "Modo --dry-run: só travas, sem emissão." }));
+    const resultado = montarResumo(resultados);
+    console.log(montarRelatorioTexto(resultado, casos));
+    process.exit(problemas.length ? 1 : 0);
+  }
+
+  const usuario = process.env.SSACE_TESTE_USUARIO || "";
+  const senha = process.env.SSACE_TESTE_SENHA || "";
+  const lojaId = process.env.SSACE_TESTE_LOJA_ID || "";
+  if (!usuario || !senha || !lojaId) {
+    throw new Error(
+      "Faltam SSACE_TESTE_USUARIO, SSACE_TESTE_SENHA ou SSACE_TESTE_LOJA_ID. Passe por variável de ambiente — nunca escreva senha no código nem no comando que fica no histórico.",
+    );
+  }
+  if (!confirmarToken) {
+    throw new Error(
+      "TRAVADO: rode com --confirmar-token-homologacao para afirmar que o token guardado é o de homologação. Sem essa confirmação, o teste não roda (trava 2).",
+    );
+  }
+
+  // Login via Auth REST (nunca imprime a senha nem o token).
+  const login = await chamar(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+    metodo: "POST",
+    corpo: { email: usuario, password: senha },
+    anonKey,
+  });
+  if (!login.ok || !login.dados?.access_token) {
+    throw new Error(`Login no ssace-teste falhou (HTTP ${login.status}). Confira SSACE_TESTE_USUARIO/SSACE_TESTE_SENHA.`);
+  }
+  const token = login.dados.access_token;
+
+  // Trava 1: o ambiente vem do cadastro da loja, nunca do pedido.
+  const fiscais = await chamar(
+    `${supabaseUrl}/rest/v1/configuracoes_fiscais_loja?loja_id=eq.${encodeURIComponent(lojaId)}&select=cnpj,focus_nfe_ambiente`,
+    { token, anonKey },
+  );
+  if (!fiscais.ok || !fiscais.dados?.[0]) {
+    throw new Error("Não consegui ler os dados fiscais da loja de teste. O teste não roda.");
+  }
+  const ambienteLoja = fiscais.dados[0].focus_nfe_ambiente;
+  travarSeProducao(ambienteLoja);
+  const cnpjLoja = String(fiscais.dados[0].cnpj ?? "").replace(/\D/g, "");
+  if (cnpjLoja.length !== 14) {
+    throw new Error("TRAVADO: o CNPJ da loja de teste não está cadastrado.");
+  }
+
+  // Trava 3 (best-effort: o RLS pode esconder as notas de outras lojas).
+  const fora = await chamar(
+    `${supabaseUrl}/rest/v1/notas_fiscais_arquivos?loja_id=neq.${encodeURIComponent(lojaId)}&select=id&limit=1`,
+    { token, anonKey },
+  );
+  travarSeBancoDeLoja({ temTokenProducao: false, temNotaForaDaLojaExemplo: fora.ok && (fora.dados?.length ?? 0) > 0 });
+
+  // Emite os casos em ordem. H4/H5 usam a ref do H2; se o H2 não autorizar,
+  // viram "não rodou (depende do H2)".
+  const resultados = [];
+  let refH2 = null;
+  let h2Autorizou = false;
+  for (const caso of casos) {
+    if ((caso.id === "H4" || caso.id === "H5") && !h2Autorizou) {
+      resultados.push({
+        casoId: caso.id,
+        status: "nao-rodou",
+        detalhe: "Depende do H2 — a nota do H2 não autorizou nesta rodada.",
+      });
+      continue;
+    }
+    const agora = Date.now();
+    const tipo = caso.tipo;
+    const ref = `os${osExemplo}-${tipo}-proprio-${agora}`;
+    const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
+    if (caso.acao === "emitir") {
+      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora });
+    }
+    if (caso.acao === "cancelar") {
+      pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
+    }
+    const resposta = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
+      metodo: "POST",
+      corpo: pedido,
+      token,
+      anonKey,
+    });
+    const classificado = classificarRecusa(caso, {
+      ok: resposta.ok && resposta.dados?.ok === true,
+      erro: resposta.dados?.erro,
+      motivo: resposta.dados?.motivo,
+    });
+    // H5: a chave devolvida é conferida (série da DPS nas posições 41–45).
+    if (caso.id === "H5" && classificado.status === "passou" && resposta.dados?.dados?.chaveAcesso) {
+      const validacao = validarChaveNfse(resposta.dados.dados.chaveAcesso, 1);
+      if (!validacao.valida) {
+        classificado.status = "falhou";
+        classificado.detalhe = `A chave devolvida não bate: ${validacao.motivo}`;
+      }
+    }
+    if (caso.id === "H2") {
+      refH2 = ref;
+      h2Autorizou = classificado.status === "passou";
+    }
+    resultados.push(classificado);
+  }
+
+  const resultado = montarResumo(resultados);
+  console.log(montarRelatorioTexto(resultado, casos));
+  process.exit(resultado.passou ? 0 : 1);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((erro) => {
+    console.error(`\nTRAVADO/FALHOU: ${erro instanceof Error ? erro.message : String(erro)}`);
+    process.exit(1);
+  });
+}
