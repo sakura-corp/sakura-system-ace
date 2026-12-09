@@ -151,7 +151,7 @@ export function codigoParaPecaImportada(
 //
 // Na NFC-e só vale o par de dentro do estado (5102/5405): o par de fora
 // (6102/6404) fica na tabela, mas `motivoCfopIncompativel` avisa dele também
-// (Sofia, 09/11/2026, #968).
+// (a dona, 09/11/2026, #968).
 //
 // Mudar a regra é mudar só esta tabela. CSOSN fora dela (201, 202, 203, 900)
 // fica sem opinião de propósito.
@@ -175,7 +175,7 @@ const CFOP_ESPERADO_POR_CSOSN: Record<string, { dentro: string; fora: string; pe
  * Só fala no Simples Nacional (no regime normal o código é CST, e a regra é
  * outra). Fica calado com o regime vazio, e com CFOP ou CSOSN em branco —
  * esses já têm aviso próprio. A sugestão é sempre o par de dentro do estado
- * (5102 ou 5405): a NFC-e só aceita CFOP que começa com 5 (Sofia, 09/11/2026,
+ * (5102 ou 5405): a NFC-e só aceita CFOP que começa com 5 (a dona, 09/11/2026,
  * #968). Por isso o par de fora do estado (6102/6404), mesmo combinando com o
  * CSOSN, também ganha aviso.
  */

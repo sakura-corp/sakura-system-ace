@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0095: os ajustes do Estoquista, por loja e por peça (tarefa
+-- Migration 0096: os ajustes do Estoquista, por loja e por peça (tarefa
 -- #1111, Estoquista 6).
 --
 -- O PROBLEMA. A sugestão de compra, o dinheiro parado e a alta de preço usam
@@ -48,7 +48,7 @@
 -- que ela existe. A `juntar_pecas` recriada tem a mesma assinatura e a mesma
 -- resposta, então o programa antigo continua chamando igual. Sobe ANTES da versão do programa, como as outras, e por
 -- isso NÃO declara versão mínima do programa. O botão "Atualizar o banco de
--- todas as empresas" aplica em ordem: ela entra depois da 0094.
+-- todas as empresas" aplica em ordem: ela entra depois da 0095.
 --
 -- Cada trava tem nome `ck_<tabela>_<regra>` porque a tela traduz cada uma numa
 -- frase em português (src/lib/errors.ts). Os limites são os da tela
@@ -242,7 +242,7 @@ create policy "pecas_reposicao_loja_exclusao" on pecas_reposicao_loja
 -- 4. juntar_pecas (0067) passa a levar o ajuste de reposição
 -- ===================================================================
 -- A mesma função da 0067 (nenhuma migration depois dela a recriou), com duas
--- mudanças, marcadas "0095" no corpo: o tratamento de `pecas_reposicao_loja`
+-- mudanças, marcadas "0096" no corpo: o tratamento de `pecas_reposicao_loja`
 -- antes da rede de segurança, e os ajustes da peça que sai guardados na linha
 -- da junção da auditoria (`reposicao_da_que_saiu`). O resto (só admin, as
 -- lojas conferidas, a prévia velha, tudo ou nada, security definer e
@@ -409,7 +409,7 @@ begin
     'ids_itens_compra', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from pedidos_compra_itens where peca_id = p_sai),
     'ids_cotacoes',     (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from cotacoes_pecas       where peca_id = p_sai),
     'ids_contagens',    (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from contagens_estoque    where peca_id = p_sai),
-    -- 0095: o ajuste de reposição não tem id (a chave é peça × loja), então
+    -- 0096: o ajuste de reposição não tem id (a chave é peça × loja), então
     -- vai a linha inteira; o que for apagado logo abaixo só fica aqui.
     'reposicao_da_que_saiu', (select coalesce(jsonb_agg(to_jsonb(r) order by r.loja_id), '[]'::jsonb) from pecas_reposicao_loja r where r.peca_id = p_sai)
   );
@@ -429,7 +429,7 @@ begin
   update pedidos_compra_itens set peca_id = p_fica where peca_id = p_sai;
   update cotacoes_pecas       set peca_id = p_fica where peca_id = p_sai;
 
-  -- 0095: o ajuste de reposição por loja (chave peça × loja). Na loja onde as
+  -- 0096: o ajuste de reposição por loja (chave peça × loja). Na loja onde as
   -- duas têm ajuste, vale o da peça que fica e o da que sai é apagado (fica
   -- guardado na linha da junção da auditoria, acima). Na loja onde só a que
   -- sai tem, o ajuste passa pra que fica, igual.
@@ -487,11 +487,11 @@ comment on function juntar_pecas(uuid, uuid, text[], jsonb) is
   'auditoria (com os ids do que era de p_sai) e apaga p_sai. Tudo ou nada; só '
   'admin de todas as lojas onde as duas aparecem; recusa se p_esperado (a prévia '
   'que a tela mostrou) não bate mais, ou se sobrar qualquer tabela apontando pra '
-  'p_sai. Devolve resumo_peca_para_juntar(p_fica). Desde a 0095 (#1111) leva o '
+  'p_sai. Devolve resumo_peca_para_juntar(p_fica). Desde a 0096 (#1111) leva o '
   'ajuste de reposição por loja: só a p_sai tem na loja, passa pra p_fica; as '
   'duas têm, fica o da p_fica.';
 
 revoke all on function juntar_pecas(uuid, uuid, text[], jsonb) from public, anon;
 grant execute on function juntar_pecas(uuid, uuid, text[], jsonb) to authenticated;
 
-insert into schema_versao (versao) values (95) on conflict do nothing;
+insert into schema_versao (versao) values (96) on conflict do nothing;

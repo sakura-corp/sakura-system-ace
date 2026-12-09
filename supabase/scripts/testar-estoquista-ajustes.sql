@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0095 (os ajustes do Estoquista, #1111). NÃO é migration,
+-- TESTE da migration 0096 (os ajustes do Estoquista, #1111). NÃO é migration,
 -- e NUNCA deve ser rodado no Supabase de verdade — grava dado de teste (e
 -- apaga o que gravou no fim). Só dado inventado.
 --
@@ -27,9 +27,9 @@
 -- Como rodar: `npm run test:sql -- testar-estoquista-ajustes`. Terminou
 -- imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
 
--- A instalação completa JÁ rodou a 0095; esta segunda rodada é a de
+-- A instalação completa JÁ rodou a 0096; esta segunda rodada é a de
 -- "rodar de novo" (idempotente).
-\ir ../migrations/0095_estoquista_ajustes.sql
+\ir ../migrations/0096_estoquista_ajustes.sql
 
 do $$
 declare
@@ -50,8 +50,8 @@ begin
   -- 1 a 6. A estrutura
   -- ===================================================================
   -- 1. a migration grava a versão
-  if not exists (select 1 from schema_versao where versao = 95) then
-    raise exception 'FALHOU 1: a 0095 não gravou a versão 95';
+  if not exists (select 1 from schema_versao where versao = 96) then
+    raise exception 'FALHOU 1: a 0096 não gravou a versão 96';
   end if;
 
   -- 2. estoque_config_loja: as colunas, com o tipo e o "pode ficar vazio"

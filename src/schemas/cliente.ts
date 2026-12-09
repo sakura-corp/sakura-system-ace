@@ -5,6 +5,7 @@ import type {
   TipoVeiculo,
   VeiculoFormulario,
 } from "@/types/cliente";
+import { erroDocumentoNoCadastro, lerDocumentoCliente } from "./documentoCliente";
 import { origemParaGravar } from "./origemCliente";
 
 // Mesma ideia do schema de funcionário: formulário trabalha só com strings
@@ -22,7 +23,7 @@ export const veiculoFormSchema = z.object({
   km_atual: z.string(),
 });
 
-export const clienteFormSchema = z.object({
+const clienteFormObjeto = z.object({
   nome: z.string().min(1, "Nome é obrigatório"),
   tipo_pessoa: z.enum(["fisica", "juridica"]),
   cpf_cnpj: z.string(),
@@ -43,6 +44,56 @@ export const clienteFormSchema = z.object({
   origem_detalhe: z.string().catch(""),
   veiculos: z.array(veiculoFormSchema),
 });
+
+/**
+ * O esquema do formulário de cliente. O CPF/CNPJ é o que vai na nota
+ * (#1296): vazio pode, mas o que for digitado precisa ter o tamanho e o
+ * dígito certos e bater com o tipo marcado.
+ *
+ * `salvo` é o que já estava gravado no cliente que se edita: se o documento
+ * e o tipo não mudaram, não trava o salvar (cliente antigo com CPF de mentira,
+ * tipo "123.456.789-00", ainda pode ganhar um carro ou trocar o telefone). A
+ * tela mostra o aviso (`avisoDocumentoSalvo`), e a nota fiscal é que para,
+ * com o motivo.
+ */
+export function criarClienteFormSchema(salvo?: Pick<Cliente, "cpf_cnpj" | "tipo_pessoa">) {
+  return clienteFormObjeto.superRefine((valores, ctx) => {
+    if (salvo && documentoNaoMudou(valores, salvo)) return;
+    const erro = erroDocumentoNoCadastro(valores.cpf_cnpj, valores.tipo_pessoa);
+    if (erro) ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: erro });
+  });
+}
+
+function documentoNaoMudou(
+  valores: Pick<ClienteFormValues, "cpf_cnpj" | "tipo_pessoa">,
+  salvo: Pick<Cliente, "cpf_cnpj" | "tipo_pessoa">,
+): boolean {
+  return valores.cpf_cnpj.trim() === (salvo.cpf_cnpj ?? "").trim() && valores.tipo_pessoa === salvo.tipo_pessoa;
+}
+
+/**
+ * O aviso (sem travar) do documento que já veio do banco e não foi mexido:
+ * `null` quando não há o que avisar. Diz que a nota não sai só quando a NFS-e
+ * de fato para (`documentoDoTomadorNFSe`, em `src/lib/focusNfe.ts`).
+ */
+export function avisoDocumentoSalvo(
+  valores: Pick<ClienteFormValues, "cpf_cnpj" | "tipo_pessoa">,
+  salvo: Pick<Cliente, "cpf_cnpj" | "tipo_pessoa"> | undefined,
+): string | null {
+  if (!salvo || !documentoNaoMudou(valores, salvo)) return null;
+  const documento = lerDocumentoCliente(valores.cpf_cnpj);
+  if (documento.tipo === "cnpj_alfanumerico") {
+    return "CNPJ do formato novo, com letras: a NFS-e com ele ainda não sai pelo programa.";
+  }
+  const erro = erroDocumentoNoCadastro(valores.cpf_cnpj, valores.tipo_pessoa);
+  if (!erro) return null;
+  return documento.tipo === "invalido"
+    ? `${erro} A nota fiscal deste cliente não sai enquanto não corrigir.`
+    : erro;
+}
+
+/** O esquema do cliente novo (nada gravado ainda). */
+export const clienteFormSchema = criarClienteFormSchema();
 
 export type ClienteFormValues = z.infer<typeof clienteFormSchema>;
 export type VeiculoFormValues = ClienteFormValues["veiculos"][number];

@@ -151,7 +151,7 @@ export function MoldeLista<T>(props: PropsDoMoldeLista<T>) {
   // QUAIS itens aparecem (um filtro trocado por outro, mesmo com o mesmo
   // tanto de linhas), a lista volta a mostrar só o começo. Guardar só "tem
   // filtro ligado" não bastava: Matão → Araraquara continuava aberto
-  // (revisão do Tiago no #1140). A lista recarregar com os mesmos itens
+  // (revisão de colega no #1140). A lista recarregar com os mesmos itens
   // (mesmas chaves) não fecha.
   const consultaAtual = `${termo}\u0000${itens.map(chave).join("\u0000")}`;
   const [abertaEm, setAbertaEm] = useState<string | null>(null);

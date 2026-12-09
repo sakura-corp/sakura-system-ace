@@ -3,8 +3,8 @@ import { podeAbrirNoNavegador } from "./linkExterno";
 
 describe("podeAbrirNoNavegador", () => {
   it("abre o link do documento oficial da NFS-e no portal do Giap", () => {
-    // O link real que vem na confirmação de Araraquara (#773).
-    expect(podeAbrirNoNavegador("https://araraquara.giap.com.br/ords/pma/f?p=616:116")).toBe(true);
+    // Link no formato do que vem na confirmação da Giap (#773), com cidade fictícia.
+    expect(podeAbrirNoNavegador("https://cidade-exemplo.giap.com.br/nfse/consulta")).toBe(true);
     // Outra prefeitura que também usa o Giap.
     expect(podeAbrirNoNavegador("https://outracidade.giap.com.br/ords/x")).toBe(true);
   });
@@ -17,13 +17,13 @@ describe("podeAbrirNoNavegador", () => {
   });
 
   it("recusa o portal fora de https", () => {
-    expect(podeAbrirNoNavegador("http://araraquara.giap.com.br/ords/pma/f?p=616:116")).toBe(false);
+    expect(podeAbrirNoNavegador("http://cidade-exemplo.giap.com.br/nfse/consulta")).toBe(false);
     expect(podeAbrirNoNavegador("file:///C:/Windows/System32/calc.exe")).toBe(false);
     expect(podeAbrirNoNavegador("javascript:alert(1)")).toBe(false);
   });
 
   it("recusa o que nem é endereço", () => {
     expect(podeAbrirNoNavegador("")).toBe(false);
-    expect(podeAbrirNoNavegador("araraquara.giap.com.br")).toBe(false);
+    expect(podeAbrirNoNavegador("cidade-exemplo.giap.com.br")).toBe(false);
   });
 });

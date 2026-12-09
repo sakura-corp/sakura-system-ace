@@ -33,8 +33,10 @@ import { lerValoresGuardados, valoresParaGuardar } from "@/schemas/reciboNotaFis
 import { arredondarCentavo } from "@/schemas/dinheiro";
 import { totalPorTipo, type ItemOS } from "@/types/os";
 
+// XML SINTÉTICO no formato da confirmação da Giap: CNPJ, lote, RPS, código de
+// verificação e link são inventados (o repositório é público).
 const XML_CONFIRMACAO_GIAP = `<?xml version="1.0"?>
-<nfeResposta><notaFiscal><numeroNota>10</numeroNota><numeroRps>2</numeroRps><loteRps>108320147</loteRps><codigoVerificacao>3499756VTP</codigoVerificacao><link>https://araraquara.giap.com.br/ords/pma/f?p=616:116</link><cnpjPrestador>66217744000170</cnpjPrestador><dataEmissaoRPS>27/08/2026</dataEmissaoRPS><dataEmissaoNF>27/08/2026</dataEmissaoNF><statusEmissao>200</statusEmissao><messages>Nota emitida com sucesso!</messages></notaFiscal></nfeResposta>`;
+<nfeResposta><notaFiscal><numeroNota>42</numeroNota><numeroRps>7</numeroRps><loteRps>000000123</loteRps><codigoVerificacao>EXEMPLO0001</codigoVerificacao><link>https://cidade-exemplo.giap.com.br/nfse/consulta</link><cnpjPrestador>12345678000190</cnpjPrestador><dataEmissaoRPS>15/01/2026</dataEmissaoRPS><dataEmissaoNF>15/01/2026</dataEmissaoNF><statusEmissao>200</statusEmissao><messages>Nota emitida com sucesso!</messages></notaFiscal></nfeResposta>`;
 
 function servico(descricao: string, quantidade: number, preco: number, desconto = 0): ItemOS {
   return {

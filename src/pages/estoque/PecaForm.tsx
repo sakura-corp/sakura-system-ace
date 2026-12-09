@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { Modal } from "@/components/Modal";
+import { RodapeDaJanela } from "@/components/RodapeDaJanela";
 import { useRascunho } from "@/hooks/useRascunhoFormulario";
 import { ehErroDeRede, mensagemDeErro } from "@/lib/errors";
 import {
@@ -119,6 +120,7 @@ export function PecaForm({
 }: PecaFormProps) {
   const [erro, setErro] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   // A gravação que passou do prazo e ainda não respondeu: enquanto ela anda,
   // um novo "Salvar" não chama onSalvar de novo (seria a peça duas vezes).
   const gravacaoPendurada = useRef(false);
@@ -264,6 +266,7 @@ export function PecaForm({
     <>
       <form
         ref={formRef}
+        id={formId}
         onSubmit={handleSubmit(aoSubmeter, aoRecusar)}
         className="space-y-6 sakura-card p-6"
       >
@@ -313,8 +316,14 @@ export function PecaForm({
 
         {/* Os erros moram aqui, junto do botão Salvar, e não no topo (#1129):
             é pra onde a pessoa está olhando quando clica, e o topo de um
-            formulário comprido fica fora da vista. */}
-        <div data-testid="rodape-peca" className="space-y-3">
+            formulário comprido fica fora da vista. Aberto numa janela
+            ("Cadastrar peça", da OS), os erros e os botões vão pro rodapé
+            fixo dela (#1125); aí este bloco fica vazio e some. */}
+        <div data-testid="rodape-peca" className="empty:hidden">
+          <RodapeDaJanela
+            nota={
+              (camposComErro.length > 0 || erro) && (
+                <div className="space-y-3">
           {camposComErro.length > 0 && (
             <AvisoDeErro>
               <p>Não deu pra salvar. Confira {camposComErro.length === 1 ? "este campo" : "estes campos"}:</p>
@@ -331,18 +340,21 @@ export function PecaForm({
             </AvisoDeErro>
           )}
           {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
-          <div className="flex justify-end gap-3">
+                </div>
+              )
+            }
+          >
             <Botao variante="fantasma" onClick={onCancelar}>
               Cancelar
             </Botao>
-            <Botao type="submit" variante="principal" ocupado={isSubmitting}>
+            <Botao type="submit" form={formId} variante="principal" ocupado={isSubmitting}>
               {isSubmitting
                 ? "Salvando..."
                 : pecaExistente
                   ? "Salvar alterações"
                   : "Salvar peça"}
             </Botao>
-          </div>
+          </RodapeDaJanela>
         </div>
       </form>
 

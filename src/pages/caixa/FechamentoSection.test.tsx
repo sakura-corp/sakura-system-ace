@@ -481,3 +481,30 @@ describe("FechamentoSection", () => {
     expect(screen.queryByText(/diga quanto tinha na gaveta ao abrir/)).not.toBeInTheDocument();
   });
 });
+
+// #856: o "Fechar o caixa" da Central do dia abre o fechamento no dia que
+// ficou aberto, não no de hoje.
+describe("FechamentoSection: o dia de começo", () => {
+  it("com `diaInicial`, abre naquele dia", () => {
+    renderizar(
+      <FechamentoSection
+        lojaId="l"
+        movimentos={[]}
+        custoDasOrdens={new Map()}
+        fechamentos={[]}
+        podeDesfazer={false}
+        onAtualizado={vi.fn()}
+        diaInicial="2026-09-03"
+      />,
+    );
+    expect(screen.getByLabelText("Dia")).toHaveValue("2026-09-03");
+    expect(screen.getByRole("heading", { name: "Fechar o caixa de 03/09/2026" })).toBeInTheDocument();
+  });
+
+  it("sem ele, abre hoje (como sempre)", () => {
+    renderizar(
+      <FechamentoSection lojaId="l" movimentos={[]} custoDasOrdens={new Map()} fechamentos={[]} podeDesfazer={false} onAtualizado={vi.fn()} />,
+    );
+    expect(screen.getByLabelText("Dia")).toHaveValue(hoje);
+  });
+});

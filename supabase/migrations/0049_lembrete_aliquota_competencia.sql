@@ -16,7 +16,7 @@
 --
 --   aliquota_passo_a_passo — o caminho dentro do portal, em texto editável,
 --   porque isso muda de município pra município. Em branco, o app usa o
---   passo a passo de Araraquara (portal Giap) que está no código.
+--   passo a passo do portal da prefeitura (Giap) que está no código.
 --
 -- Idempotente: seguro rodar de novo.
 

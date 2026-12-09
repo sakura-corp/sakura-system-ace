@@ -279,7 +279,7 @@ export const REGRAS_DA_SUGESTAO = {
 
 /**
  * Quantos dias de venda a compra cobre depois de chegar (o "+15 dias";
- * Sofia, 10/11). Continua exportado com o nome antigo pra tela. É o PADRÃO:
+ * a dona, 10/11). Continua exportado com o nome antigo pra tela. É o PADRÃO:
  * a loja pode ter outro (`dados.regras.diasDeCobertura`, #1111).
  */
 export const DIAS_DE_FOLGA_SUGESTAO = REGRAS_DA_SUGESTAO.diasDeCobertura.valor;
@@ -315,7 +315,7 @@ export const SUFIXO_CORRECAO_DE_ITEM_DA_OS = " (correção de item)";
 /**
  * A peça que voltou pra prateleira porque um item de OS foi corrigido pra
  * menos. Ela desfaz um consumo que nunca aconteceu de verdade (a OS lançou 4,
- * o carro levou 2), então ABATE o ritmo de saída (decisão da Sofia na revisão
+ * o carro levou 2), então ABATE o ritmo de saída (decisão da dona na revisão
  * do #989). O ajuste da Contagem e o lançado à mão continuam fora: eles
  * corrigem um número errado, não uma saída.
  */
@@ -1823,7 +1823,7 @@ function compararIds(a: string, b: string): number {
 }
 
 /**
- * "Subiu de preço" (#1110; decisão da Sofia): a cotação nova de um fornecedor
+ * "Subiu de preço" (#1110; decisão da dona): a cotação nova de um fornecedor
  * ficou 10% OU MAIS acima da ANTERIOR do MESMO fornecedor pra MESMA peça.
  * Comparar com outro fornecedor seria comparar lojas, não preço subindo.
  *
@@ -2109,7 +2109,7 @@ export function agruparPorMedida(dados: {
 
 /**
  * Os números do "Dinheiro parado" da tela Comprar, num lugar só e com o
- * porquê de cada um (decididos pela Sofia em 17/11), como em
+ * porquê de cada um (decididos pela dona em 17/11), como em
  * `REGRAS_DA_SUGESTAO`. Desde a #1111 são o PADRÃO: a loja troca os dela
  * na engrenagem do Comprar (`RegrasDaLoja`).
  */

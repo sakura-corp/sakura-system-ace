@@ -12,6 +12,8 @@ import type { DadosDaSugestao } from "@/lib/sugestaoCompra";
 import { REGRAS_PADRAO_DA_LOJA } from "@/schemas/estoque";
 import type { Operador } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
+import type { ContaPagar } from "@/types/contaPagar";
+import type { MovimentoCaixa } from "@/types/caixa";
 
 const listarNotasComErro = vi.fn();
 const listarFechamentosCaixa = vi.fn();
@@ -99,7 +101,14 @@ function LocalAtual() {
   return <p data-testid="local">{l.pathname + JSON.stringify(l.state)}</p>;
 }
 
-function montar(props: { ordens?: OrdemServico[]; dadosIncompletos?: boolean } = {}) {
+function montar(
+  props: {
+    ordens?: OrdemServico[];
+    dadosIncompletos?: boolean;
+    contasPagar?: ContaPagar[];
+    movimentos?: MovimentoCaixa[];
+  } = {},
+) {
   render(
     <MemoryRouter initialEntries={["/"]}>
       <Routes>
@@ -108,8 +117,8 @@ function montar(props: { ordens?: OrdemServico[]; dadosIncompletos?: boolean } =
           element={
             <CentralDoDia
               ordens={props.ordens ?? []}
-              contasPagar={[]}
-              movimentos={[]}
+              contasPagar={props.contasPagar ?? []}
+              movimentos={props.movimentos ?? []}
               clientes={[]}
               dadosIncompletos={props.dadosIncompletos}
             />
@@ -231,6 +240,72 @@ describe("CentralDoDia", () => {
     await waitFor(() =>
       expect(screen.getByTestId("local")).toHaveTextContent('/ordens-servico{"abrirOrdemId":"os-9"}'),
     );
+  });
+
+  // #856: cada botão abre o item exato, não só a tela (o pedido vai no
+  // `state`; quem lê é a tela de destino).
+  describe("os botões abrem o item exato (#856)", () => {
+    it("conta a receber vencida: Receber leva o id da conta", async () => {
+      operador = { id: "op", admin: false, permissoes: ["contas_receber"] };
+      listarContasReceber.mockResolvedValue([
+        { id: "cr-7", descricao: "TESTE 856", valor: 50, vencimento: "2026-11-19", status: "pendente", cliente: { nome: "Ana" } },
+      ]);
+      montar();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Receber" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("local")).toHaveTextContent('/contas-receber{"receberContaId":"cr-7"}'),
+      );
+    });
+
+    it("conta a pagar vencendo: Pagar leva o id da conta", async () => {
+      operador = { id: "op", admin: false, permissoes: ["contas_pagar"] };
+      montar({
+        contasPagar: [
+          { id: "cp-3", descricao: "Aluguel", valor: 900, vencimento: "2026-11-20", status: "pendente" } as ContaPagar,
+        ],
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Pagar" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("local")).toHaveTextContent('/contas-pagar{"pagarContaId":"cp-3"}'),
+      );
+    });
+
+    it("caixa sem fechar: Fechar o caixa leva o dia que ficou aberto", async () => {
+      operador = { id: "op", admin: false, permissoes: ["caixa"] };
+      montar({
+        movimentos: [
+          {
+            id: "m1", loja_id: "loja-a", data: new Date(2026, 10, 18, 15, 0).toISOString(), ordem_servico_id: null,
+            tipo: "entrada", forma_pagamento: "pix", valor: 10, descricao: "x", categoria_id: null,
+          } as MovimentoCaixa,
+        ],
+      });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Fechar o caixa" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("local")).toHaveTextContent('/caixa{"fecharCaixaDia":"2026-11-18"}'),
+      );
+    });
+
+    it("nota com problema: Ver a nota leva o id e o tipo (pra abrir na aba certa)", async () => {
+      operador = { id: "op", admin: false, permissoes: ["notas_fiscais"] };
+      listarNotasComErro.mockResolvedValue([
+        {
+          id: "nf-4", tipo: "nfse", status: "erro_autorizacao", origem: "automatica", numero: "12",
+          nome_arquivo: "nf-4.xml", competencia: "2026-11-01", criado_em: "2026-11-19T12:00:00Z",
+        },
+      ]);
+      montar();
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Ver a nota" }));
+      await waitFor(() =>
+        expect(screen.getByTestId("local")).toHaveTextContent(
+          '/notas-fiscais{"verNotaId":"nf-4","tipoDaNota":"nfse"}',
+        ),
+      );
+    });
   });
 
   describe("o cartão de destaque (visual novo, tarefa 4)", () => {

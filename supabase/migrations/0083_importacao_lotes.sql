@@ -17,10 +17,10 @@
 --     de "veio daquele lote". Cadastro feito à mão fica com ela vazia.
 --   • `desfazer_importacao(lote)` apaga o que veio do lote e DEVOLVE o que não
 --     pôde apagar, com o motivo (seção 4).
---   • "Já existe" só pula (decisão 2 da Sofia, 10/11): o lote nunca altera um
+--   • "Já existe" só pula (decisão 2 da dona, 10/11): o lote nunca altera um
 --     cliente que já estava lá, então desfazer é só apagar o que ele criou.
 --
--- QUEM PODE (decisão 3 da Sofia, 10/11). Importar é gravação em massa de dado
+-- QUEM PODE (decisão 3 da dona, 10/11). Importar é gravação em massa de dado
 -- pessoal: só o ADMINISTRADOR, com o módulo Clientes. Ler, criar e alterar
 -- lote exige as duas coisas; apagar lote, ninguém (o histórico fica, e não há
 -- policy de delete — lacuna declarada em supabase/testes-rls/). Os clientes e
@@ -131,7 +131,7 @@ create policy "importacao_lotes_alteracao" on importacao_lotes
 -- ===================================================================
 -- 4. desfazer_importacao: apaga o lote e diz o que ficou
 -- ===================================================================
--- Decisão 4 da Sofia (10/11): desfaz o que der e lista o que ficou, com o
+-- Decisão 4 da dona (10/11): desfaz o que der e lista o que ficou, com o
 -- motivo. Devolve
 --   { "veiculos_apagados": n, "clientes_apagados": n,
 --     "mantidos": [ { "tipo": "cliente"|"veiculo", "id", "nome", "motivo" } ] }

@@ -8,12 +8,12 @@
 
 ## O que cada agente fez
 - **Sessão mãe**: leu a issue e o código do estoquista e escreveu o plano com os nomes de tabela, coluna e função que os ajudantes seguiram. Pôs as frases das travas novas em `src/lib/errors.ts`, juntou o trabalho de todos e fez os commits e o PR.
-- **Ajudante da migration**: escreveu a `0095_estoquista_ajustes.sql` (`estoque_config_loja`, `pecas_reposicao_loja`, `fornecedores.prazo_entrega_dias` e `pedido_minimo`, RLS por loja e pelo módulo Estoque), o `testar-estoquista-ajustes.sql`, a matriz de RLS e o `docs/banco.md`.
+- **Ajudante da migration**: escreveu a `0096_estoquista_ajustes.sql` (`estoque_config_loja`, `pecas_reposicao_loja`, `fornecedores.prazo_entrega_dias` e `pedido_minimo`, RLS por loja e pelo módulo Estoque), o `testar-estoquista-ajustes.sql`, a matriz de RLS e o `docs/banco.md`.
 - **Ajudante das contas**: em `src/schemas/estoque.ts`, `RegrasDaLoja` e `regrasDaLoja()` passam a valer para os 7 números, mais embalagem, máximo, "não repor", mínimo da loja, prazo do fornecedor, `faltaProPedidoMinimo` e `itensParaAdiantar`. Também fez `src/lib/configuracaoEstoque.ts` e a leitura nova em `sugestaoCompra.ts`, todos com teste primeiro.
 - **Ajudante de tela A**: fez a engrenagem "Ajustes do Comprar" com os 7 números e o "voltar ao padrão". No bloco do fornecedor, mostra "entrega em N dias (do cadastro)", "Faltam R$ … pro pedido mínimo" e "Dá pra adiantar". Os textos fixos do Dinheiro parado e dos Preços passaram a vir das regras da loja.
 - **Ajudante de tela B**: pôs os campos "Prazo de entrega" e "Pedido mínimo" no FornecedorForm e fez o bloco "Reposição" no perfil da peça, por loja.
 - **Revisor**: revisou o diff do zero, com Postgres local. Achou 4 pontos: a junção de peças travada por um ajuste salvo, a caixa maior que o máximo escondendo peça, a frase do máximo confusa e mais casas decimais do que o banco guarda.
-- **Ajudante dos consertos**: consertou os 4. A `juntar_pecas` foi recriada na 0095 e leva o ajuste da peça que sai.
+- **Ajudante dos consertos**: consertou os 4. A `juntar_pecas` foi recriada na 0096 e leva o ajuste da peça que sai.
 
 ## Modelos usados
 - Planejar: forte (Opus), esforço médio (sessão mãe)
@@ -52,8 +52,8 @@
 - Fora da lista de arquivos da issue, toquei em 3 lugares, cada um por necessidade: `src/lib/errors.ts` (as frases das travas, que o teste do projeto exige), `src/pages/estoque/EstoquePage.tsx` (uma linha, passando a loja para o perfil) e `src/components/CentralDoDia.test.tsx` (os dados de exemplo ganharam os campos novos).
 
 ## O que depende de alguém
-- **Sofia**: aplicar a migration **0095** pelo "Atualizar o banco de todas as empresas" (ensaiar, depois aplicar). **Não** tem `versao-minima-do-programa`: ela só cria coisa nova, então entra **antes** da versão, depois da 0094. O programa antigo continua funcionando com ela.
-- **Quem fez (no PC)**: o roteiro "No PC de quem fez" da issue, no Supabase de teste com a 0095 aplicada.
+- **Sofia**: aplicar a migration **0096** pelo "Atualizar o banco de todas as empresas" (ensaiar, depois aplicar). **Não** tem `versao-minima-do-programa`: ela só cria coisa nova, então entra **antes** da versão, depois da 0095. O programa antigo continua funcionando com ela.
+- **Quem fez (no PC)**: o roteiro "No PC de quem fez" da issue, no Supabase de teste com a 0096 aplicada.
 - **Sofia**: conferir as duas leituras acima (o "adiantar" e o piso do ponto de pedido).
 
 ## Onde parou

@@ -256,7 +256,7 @@ grant select on ordens_servico_notas to authenticated;
 -- ===================================================================
 
 -- Mostra o que essas duas telas mostram hoje (a issue pede pra confirmar com
--- a Sofia se a ficha precisa de tudo isso; enquanto não, nada some da tela).
+-- a dona se a ficha precisa de tudo isso; enquanto não, nada some da tela).
 -- Entra também quem tem OS, porque a ficha do veículo abre pelas duas
 -- permissões. O prazo de garantia é o da peça cadastrada (nulo na avulsa).
 drop view if exists ordens_servico_clientes;

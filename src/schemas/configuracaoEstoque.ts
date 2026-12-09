@@ -5,7 +5,7 @@ import type { CamposDaConfiguracao, ConfiguracaoEstoqueLoja } from "@/types/conf
 /**
  * O formulário da engrenagem do Comprar (#1111): os 7 números da loja. As
  * faixas são as MESMAS travas (`check`) da tabela `estoque_config_loja`
- * (migration 0095): o que o formulário aceita, o banco aceita. Campo vazio =
+ * (migration 0096): o que o formulário aceita, o banco aceita. Campo vazio =
  * `null` = vale o padrão (`REGRAS_PADRAO_DA_LOJA`, em src/schemas/estoque.ts).
  * A conta que usa os números não mora aqui.
  */

@@ -13,9 +13,10 @@ avulsa, #655), a `0067` (juntar peças, #656), a `0068` e a `0069` (clientes só
 a `0070` (limpa a cópia antiga do token da Focus NFe, #368), a `0071` (item e aprovação com a OS
 travada, #706), a `0072` (serviços padrão da empresa nova, #787), a `0073` e a `0074` (peças e
 estoque só com o módulo, #366) e a `0075` e a `0076` (ordens de serviço só com o módulo, #367). Da `0077` em diante, cada migration está descrita abaixo, na ordem. Todas são idempotentes; migration nova entra pelo botão "Atualizar o
-banco de todas as empresas" (seção 9). **Coluna ou view nova entra em `OBJETOS_NOVOS_DO_BANCO`
-(`src/lib/errors.ts`); o teste avisa se faltar** (#874): é o que troca o inglês do Supabase pelo aviso
-de "banco ainda não atualizado" quando o programa chega antes da migration. As `0001` a `0027` criam a base (cadastros, OS, estoque,
+banco de todas as empresas" (seção 9). **O aviso de "banco ainda não atualizado" é decidido pela
+versão do banco** (#1000, `src/lib/errors.ts`): com o banco atrás do programa, todo erro de objeto que
+falta (coluna, tabela, view, ligação ou função) vira o aviso; em dia, à frente ou de versão
+desconhecida, sai a mensagem original. Migration nova não precisa registrar nome em lista nenhuma. As `0001` a `0027` criam a base (cadastros, OS, estoque,
 caixa, operadores, RLS de login) e estão descritas tabela por tabela mais abaixo. O que cada uma
 das seguintes trouxe, e as decisões que valem saber antes de mexer:
 
@@ -738,14 +739,23 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
-- `0095`: **os ajustes do Estoquista, por loja e por peça** (tarefa #1111, Estoquista 6). Tabela
+- `0095`: **a conta a pagar diz de qual fornecedor ela é** (tarefa #1229). Coluna opcional
+  `contas_pagar.fornecedor_id` (FK `contas_pagar_fornecedor_id_fkey` pra `fornecedores`, **`on delete
+  set null`**: apagar o fornecedor deixa a conta, sem ele). Luz e aluguel seguem sem fornecedor.
+  Índice `contas_pagar_fornecedor_pendentes_idx` em `(loja_id, fornecedor_id)` **só das pendentes**
+  (o perfil do fornecedor busca as pendentes da loja). **Nenhuma conta antiga é preenchida por SQL**
+  (adivinhar pela descrição erraria; Sofia, #1229). Nenhuma policy muda (segue a da `0061`); a
+  auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
+  **antes** da versão (o programa novo grava a coluna). Teste em
+  `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
+- `0096`: **os ajustes do Estoquista, por loja e por peça** (tarefa #1111, Estoquista 6). Tabela
   nova `estoque_config_loja` (os números da sugestão de compra, do dinheiro parado e da alta de
   preço, por loja), duas colunas novas em `fornecedores` (`prazo_entrega_dias`, `pedido_minimo`) e
   tabela nova `pecas_reposicao_loja` (múltiplo, não repor, máximo e mínimo de cada peça em cada
   loja); ver a seção das tabelas. RLS das duas tabelas novas: o módulo Estoque **e** a loja, nos
   quatro comandos (padrão da `0080`); a de `fornecedores` não muda. Só cria coisa nova e opcional:
-  sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0094`**. **Junção
-  de peças**: a 0095 recria a `juntar_pecas` (a da 0067, mesma assinatura) pra levar o ajuste: na
+  sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0095`**. **Junção
+  de peças**: a 0096 recria a `juntar_pecas` (a da 0067, mesma assinatura) pra levar o ajuste: na
   loja onde só a peça que sai tem linha em `pecas_reposicao_loja`, a linha passa pra peça que fica;
   na loja onde as duas têm, vale a da peça que fica e a da que sai é apagada, guardada inteira na
   linha da junção da auditoria (`reposicao_da_que_saiu`). Teste em
@@ -876,7 +886,7 @@ outro projeto Supabase do zero (ver seção 9).
   email, cep/rua/numero/bairro/cidade/uf, ativo, criado_em. Mesmo padrão de `clientes`
   (endereço completo) mas sem veículos nem tipo pessoa física/jurídica — fornecedor é sempre
   tratado como uma única "razão social".
-  Desde a `0095` (#1111): **prazo_entrega_dias** (integer, 0 a 365, trava
+  Desde a `0096` (#1111): **prazo_entrega_dias** (integer, 0 a 365, trava
   `ck_fornecedores_prazo_entrega`; vazio = o Estoquista mede o prazo pelo histórico das compras) e
   **pedido_minimo** (numeric(12,2), maior que zero, trava `ck_fornecedores_pedido_minimo`; vazio =
   sem mínimo).
@@ -1035,7 +1045,8 @@ outro projeto Supabase do zero (ver seção 9).
 - **`contas_pagar`**: id, loja_id (FK lojas), descricao, valor, vencimento (date), categoria_id (FK
   categorias_caixa, opcional), recorrente (bool), status (`pendente`/`paga`), data_pagamento
   (opcional), caixa_movimento_id (FK, opcional — a Saída gerada ao marcar como paga), operador_id
-  (FK operadores), criado_em. Marcar como paga gera automaticamente uma Saída em
+  (FK operadores), fornecedor_id (FK fornecedores, opcional, `on delete set null`; desde a `0095`),
+  criado_em. Marcar como paga gera automaticamente uma Saída em
   `caixa_movimentos` e, se `recorrente`, cria a próxima ocorrência (mesmo valor, +1 mês) sozinha.
   **"Desfazer pagamento"** (`desfazerPagamento()` em `lib/contasPagar.ts`) volta a conta pra
   pendente e apaga a Saída que tinha sido gerada.
@@ -1084,7 +1095,7 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
-- **`estoque_config_loja`** (migration `0095`, #1111): loja_id (PK, 1 linha por loja, `on delete
+- **`estoque_config_loja`** (migration `0096`, #1111): loja_id (PK, 1 linha por loja, `on delete
   cascade`), prazo_padrao_dias (0 a 365; padrão 7), dias_entre_compras (1 a 365; padrão 15),
   folga_a/folga_b/folga_c (0 a 90 dias cada; padrão 5/3/0), semanas_historico (4 a 52; padrão 12),
   dias_parado (7 a 3650; padrão 90), meses_sobrando (1 a 60; padrão 6, o programa conta meses × 30
@@ -1095,14 +1106,14 @@ outro projeto Supabase do zero (ver seção 9).
   `_dias_parado`, `_meses_sobrando` e `_alta_preco`. **RLS: o módulo Estoque e a loja**, nos quatro
   comandos, em policies separadas (padrão da `0080`); sem auditoria. Teste em
   `supabase/scripts/testar-estoquista-ajustes.sql`.
-- **`pecas_reposicao_loja`** (migration `0095`, #1111): peca_id (FK pecas, `on delete cascade`),
+- **`pecas_reposicao_loja`** (migration `0096`, #1111): peca_id (FK pecas, `on delete cascade`),
   loja_id (FK lojas, `on delete cascade`), PK (peca_id, loja_id), multiplo (numeric(12,2), maior que
   zero: a embalagem), nao_repor (boolean, padrão false), maximo (numeric(12,2), zero ou mais: o
   teto), minimo (numeric(12,2), zero ou mais; **vazio = vale `pecas.estoque_minimo`**), atualizado_em.
   Índice na `loja_id` (a tela lê a loja inteira). Sem linha = peça sem ajuste. Travas
   `ck_pecas_reposicao_loja_multiplo`, `_maximo` e `_minimo`. **RLS igual à `estoque_config_loja`.**
   Apagar a peça leva o ajuste junto; **juntar peças leva o ajuste** (`juntar_pecas` recriada na
-  0095): só a peça que sai tem ajuste na loja, ele passa pra que fica; as duas têm, fica o da que fica.
+  0096): só a peça que sai tem ajuste na loja, ele passa pra que fica; as duas têm, fica o da que fica.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,

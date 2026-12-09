@@ -207,7 +207,7 @@ contagens_estoque,insert,1,1,0,0,0,
 contagens_estoque,update,2,1,0,0,0,
 contagens_estoque,delete,2,1,0,0,0,
 #
-# Os ajustes do Estoquista (migration 0095, #1111): a mesma regra das
+# Os ajustes do Estoquista (migration 0096, #1111): a mesma regra das
 # contagens — a loja E o módulo Estoque, nos quatro comandos. O balconista
 # só-Caixa não lê nem o da loja dele.
 pecas_reposicao_loja,select,2,1,0,0,0,o ajuste de reposição da peça na loja; só com o módulo Estoque

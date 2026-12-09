@@ -5,7 +5,7 @@ import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
-import { listarContasPagar } from "@/lib/contasPagar";
+import { listarContasPagarPendentes } from "@/lib/contasPagar";
 import { hojeLocal } from "@/lib/datas";
 import { listarDepositos } from "@/lib/depositos";
 import { mensagemDeErro } from "@/lib/errors";
@@ -31,7 +31,8 @@ export function FornecedoresPage() {
   // quem tem Estoque vê o link pra ela (a página já exige Fornecedores pela rota).
   const podeSugestao = temPermissao(operador, "estoque");
   const navigate = useNavigate();
-  // As contas a pagar do perfil ("quanto a loja deve"): sem o módulo, nem são buscadas.
+  // As contas a pagar do perfil ("quanto a loja deve"): só as pendentes, filtradas no banco
+  // (#1229). Sem o módulo, nem são buscadas.
   const podeContas = temPermissao(operador, "contas_pagar");
   // Quem manda pra cá já numa aba: a tela Comprar ("Cotar em Fornecedores", aba
   // "pedidos") e a Central do dia (aba "sugestao", que agora é a tela Comprar).
@@ -76,7 +77,7 @@ export function FornecedoresPage() {
           listarPedidos(carga.lojaId),
           listarDepositos(carga.lojaId),
           podeContas
-            ? listarContasPagar(carga.lojaId).catch((err: unknown) => {
+            ? listarContasPagarPendentes(carga.lojaId).catch((err: unknown) => {
                 console.error("Erro ao carregar as contas a pagar do perfil:", err);
                 return null;
               })

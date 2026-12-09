@@ -19,7 +19,7 @@
 --   • prévia velha não passa: se os números mudaram desde a prévia que a
 --     tela mostrou, a junção é recusada e nada muda;
 --   • TUDO OU NADA: uma falha no meio da junção não deixa nada mudado;
---   • o ajuste de reposição por loja (`pecas_reposicao_loja`, 0095) vai junto:
+--   • o ajuste de reposição por loja (`pecas_reposicao_loja`, 0096) vai junto:
 --     loja onde só a peça que sai tem ajuste, o ajuste passa pra que fica;
 --     loja onde as duas têm, fica o da peça que fica e o da que sai é apagado
 --     (guardado na linha da junção da auditoria).
@@ -166,7 +166,7 @@ begin
     (peca_b, fornec, 205),
     (peca_c, fornec, 20);
 
-  -- O ajuste de reposição por loja (0095): na loja 1 só a B tem (vai pra A);
+  -- O ajuste de reposição por loja (0096): na loja 1 só a B tem (vai pra A);
   -- na loja 2 as duas têm (fica o da A, o da B some); a C é testemunha.
   insert into pecas_reposicao_loja (peca_id, loja_id, multiplo, nao_repor, maximo, minimo) values
     (peca_b, loja1, 4, false, 20, 3),

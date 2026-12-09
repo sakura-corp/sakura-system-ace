@@ -40,6 +40,10 @@ import {
   type EstadoDoCartaoDeCompra,
   type ItemDoCartaoDeCompra,
   type Pendencia,
+  type PedidoFecharCaixa,
+  type PedidoPagarConta,
+  type PedidoReceberConta,
+  type PedidoVerNota,
   type TipoPendencia,
 } from "@/schemas/centralDoDia";
 import { preencherModelo } from "@/schemas/whatsapp";
@@ -80,7 +84,7 @@ const SELO_DO_TIPO: Record<TipoPendencia, { tipo: TipoDeSelo; palavra: string; i
   contabilidade_extrato: { tipo: "neutro", palavra: "Contador", icone: FileText },
 };
 
-/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da Sofia, 14/11). */
+/** A altura de cada linha e quantas cabem à vista: o cartão tem sempre 4 linhas (pedido da dona, 14/11). */
 const ALTURA_DA_LINHA_PX = 56;
 const LINHAS_A_VISTA = 4;
 const ALTURA_DO_CARTAO_PX = ALTURA_DA_LINHA_PX * LINHAS_A_VISTA;
@@ -103,7 +107,7 @@ const EXPLICACAO =
   "fechar, conta a receber vencida, carro pronto esperando o cliente, conta a pagar dos " +
   "próximos 3 dias, OS em andamento há 3 dias ou mais, o que comprar esta semana (as peças da Sugestão de compra) e, do dia 1 ao " +
   "10, o pacote da contabilidade. Cada linha só aparece pra quem tem o módulo dela. Os botões " +
-  "só abrem a tela certa; nada é feito sozinho.";
+  "abrem a tela certa (a conta, o dia do caixa ou a nota já abertos); nada é feito sozinho.";
 
 const ALTURA_DO_ITEM_DE_COMPRA_PX = 52;
 
@@ -499,9 +503,12 @@ export function CentralDoDia({
   function acoes(p: Pendencia) {
     switch (p.tipo) {
       case "nota_com_erro":
-        return ir("/notas-fiscais", "Ver a nota");
+        return ir("/notas-fiscais", "Ver a nota", {
+          verNotaId: p.nota.id,
+          tipoDaNota: p.nota.tipo,
+        } satisfies PedidoVerNota);
       case "caixa_sem_fechar":
-        return ir("/caixa", "Fechar o caixa");
+        return ir("/caixa", "Fechar o caixa", { fecharCaixaDia: p.dia } satisfies PedidoFecharCaixa);
       case "conta_receber_vencida":
         return (
           <>
@@ -529,7 +536,7 @@ export function CentralDoDia({
                 }}
               />
             )}
-            {ir("/contas-receber", "Receber")}
+            {ir("/contas-receber", "Receber", { receberContaId: p.conta.id } satisfies PedidoReceberConta)}
           </>
         );
       case "carro_pronto":
@@ -562,7 +569,7 @@ export function CentralDoDia({
           </>
         );
       case "conta_pagar_vencendo":
-        return ir("/contas-pagar", "Pagar");
+        return ir("/contas-pagar", "Pagar", { pagarContaId: p.conta.id } satisfies PedidoPagarConta);
       case "os_parada":
         return (
           <Botao tamanho="pequeno" onClick={() => abrirOS(p.ordem)}>
@@ -633,7 +640,9 @@ export function CentralDoDia({
     }
   }
 
-  function ir(para: string, rotulo: string, state?: { aba: string }) {
+  // `state`: o pedido pra a tela de destino abrir o item exato (#856); o
+  // formato de cada um mora em schemas/centralDoDia.ts.
+  function ir(para: string, rotulo: string, state?: object) {
     return (
       <Botao tamanho="pequeno" onClick={() => navigate(para, { state })}>
         {rotulo}

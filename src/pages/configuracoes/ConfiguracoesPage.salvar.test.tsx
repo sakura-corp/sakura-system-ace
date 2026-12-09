@@ -125,11 +125,12 @@ describe("Configurações: salvar não pode fechar a seção nem esconder o avis
     await user.type(screen.getByDisplayValue("Texto novo"), "!");
     expect(screen.queryByText("Texto de garantia salvo.")).not.toBeInTheDocument();
 
-    // Fechar e abrir a seção: o texto que veio do recarregar continua lá.
+    // Fechar e abrir a seção: o que estava na caixa continua lá, inclusive o
+    // "!" ainda não salvo (#1100: com a sanfona, fechar não joga nada fora).
     await user.click(screen.getByText("Texto de garantia"));
-    expect(screen.queryByDisplayValue("Texto novo")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Texto novo!")).not.toBeVisible();
     await user.click(screen.getByText("Texto de garantia"));
-    expect(await screen.findByDisplayValue("Texto novo")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Texto novo!")).toBeVisible();
   });
 
   it("Taxas da maquininha: salva as linhas preenchidas, mostra 'Taxas salvas.' e recarrega", async () => {

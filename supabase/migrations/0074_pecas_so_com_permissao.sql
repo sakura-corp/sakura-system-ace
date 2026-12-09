@@ -10,7 +10,7 @@
 -- computador dava pra ler o custo de todas as peças, mudar preço, apagar peça
 -- e lançar movimento de estoque à vontade.
 --
--- QUEM FICA COM O QUÊ (decisões da Sofia, issue #366):
+-- QUEM FICA COM O QUÊ (decisões da dona, issue #366):
 --   • `pecas` inteira, com custo: Estoque, Relações (lucratividade) e
 --     Funcionários (comissão sobre o lucro). Escrever direto: só Estoque. Fora
 --     dele, cadastro de peça só pela `cadastrar_peca_rapida()` (0073).
@@ -31,7 +31,7 @@
 -- quem não tem Estoque, a lista de peças da OS (lê `pecas` direto), o saldo e
 -- a baixa com `returning`. Por isso a linha abaixo: o botão "Atualizar o banco
 -- de todas as empresas" espera os computadores chegarem na versão que lê pela
--- janela: a 0.9.55, que já sai com este código (Sofia, 28/10, PR #816).
+-- janela: a 0.9.55, que já sai com este código (a dona, 28/10, PR #816).
 -- versao-minima-do-programa: 0.9.55
 --
 -- Os quatro comandos em policies separadas, pelo motivo de sempre (0056):

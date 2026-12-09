@@ -36,7 +36,7 @@ vi.mock("./categoriasCaixa", () => ({
   listarCategoriasCaixa: (...a: unknown[]) => listarCategoriasCaixa(...a),
 }));
 
-const { carregarDadosDoDre } = await import("./relatorios");
+const { carregarDadosDoDre, listarClientesDaOrigem } = await import("./relatorios");
 
 const passos = (c: Consulta | undefined, nome: string) => c?.passos.filter((p) => p[0] === nome) ?? [];
 
@@ -91,5 +91,35 @@ describe("carregarDadosDoDre", () => {
     const erro = new Error("falhou");
     listarCategoriasCaixa.mockRejectedValue(erro);
     await expect(carregarDadosDoDre("loja-1")).rejects.toBe(erro);
+  });
+});
+
+describe("listarClientesDaOrigem (#1022)", () => {
+  it("lê só id, cadastro e origem dos clientes, em ordem estável, sem filtro de loja (o cliente é da empresa)", async () => {
+    resposta = () => ({
+      data: [{ id: "c1", criado_em: "2026-11-10T12:00:00Z", origem: "google", origem_detalhe: "Anúncio 1" }],
+      error: null,
+    });
+    const clientes = await listarClientesDaOrigem();
+    expect(clientes).toEqual([
+      { id: "c1", criado_em: "2026-11-10T12:00:00Z", origem: "google", origem_detalhe: "Anúncio 1" },
+    ]);
+    const c = consultas.find((q) => q.tabela === "clientes");
+    expect(passos(c, "select")).toEqual([["select", "id, criado_em, origem, origem_detalhe"]]);
+    expect(passos(c, "eq")).toEqual([]);
+    expect(passos(c, "order")).toEqual([["order", "id"]]);
+  });
+
+  it("passa de 1.000 clientes: busca a página seguinte", async () => {
+    const cheia = Array.from({ length: TAMANHO_DA_PAGINA }, (_, i) => ({ id: `a${i}`, criado_em: "x" }));
+    let chamada = 0;
+    resposta = () => ({ data: chamada++ === 0 ? cheia : [{ id: "z", criado_em: "x" }], error: null });
+    expect(await listarClientesDaOrigem()).toHaveLength(TAMANHO_DA_PAGINA + 1);
+  });
+
+  it("erro do banco sobe como veio", async () => {
+    const erro = { message: "column clientes.origem does not exist" };
+    resposta = () => ({ data: null, error: erro });
+    await expect(listarClientesDaOrigem()).rejects.toBe(erro);
   });
 });

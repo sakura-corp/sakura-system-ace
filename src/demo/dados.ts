@@ -1,5 +1,7 @@
-// Dados 100% inventados pra gerar as imagens do site.
-// Nenhum cliente, placa ou CPF de verdade da loja do pai dela.
+// DADOS DE EXEMPLO, 100% inventados, pra gerar as imagens do site e o modo
+// demonstração. Nenhum cliente, placa ou CPF de verdade da loja piloto. O
+// operador é um papel ("Gerente (exemplo)"), não uma pessoa, e a faixa do
+// modo demonstração (FaixaDemonstracao.tsx) diz na tela que são de exemplo.
 import { VERSAO_ESQUEMA_ESPERADA } from "@/schemas/versaoEsquema";
 import pacote from "../../package.json";
 
@@ -58,7 +60,7 @@ export const lojas = [
 ];
 
 export const operador = {
-  id: OP, usuario: "demo", nome: "Marcos Andrade", admin: true,
+  id: OP, usuario: "demo", nome: "Gerente (exemplo)", admin: true,
   permissoes: [], ativo: true, deve_trocar_senha: false, criado_em: dia(-400),
 };
 
@@ -77,13 +79,13 @@ const veiculos = [
 ];
 
 export const clientes = [
-  { id: "c1", nome: "Ricardo Menezes", tipo_pessoa: "fisica", cpf_cnpj: "123.456.789-00", telefone: "(16) 99000-1122", email: "ricardo@exemplo.com.br", cep: "14800-000", rua: "Rua das Acácias", numero: "215", bairro: "Centro", cidade: "Araraquara", uf: "SP", data_nascimento: "1985-04-12", criado_em: dia(-300) },
-  { id: "c2", nome: "Transportes Boa Vista Ltda", tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-90", telefone: "(16) 3333-4455", email: "contato@exemplo.com.br", cep: "14802-100", rua: "Av. Industrial", numero: "1400", bairro: "Distrito Industrial", cidade: "Araraquara", uf: "SP", data_nascimento: null, criado_em: dia(-250) },
+  { id: "c1", nome: "Ricardo Menezes", tipo_pessoa: "fisica", cpf_cnpj: "123.456.789-09", telefone: "(16) 99000-1122", email: "ricardo@exemplo.com.br", cep: "14800-000", rua: "Rua das Acácias", numero: "215", bairro: "Centro", cidade: "Araraquara", uf: "SP", data_nascimento: "1985-04-12", criado_em: dia(-300) },
+  { id: "c2", nome: "Transportes Boa Vista Ltda", tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-95", telefone: "(16) 3333-4455", email: "contato@exemplo.com.br", cep: "14802-100", rua: "Av. Industrial", numero: "1400", bairro: "Distrito Industrial", cidade: "Araraquara", uf: "SP", data_nascimento: null, criado_em: dia(-250) },
   { id: "c3", nome: "Juliana Prado", tipo_pessoa: "fisica", cpf_cnpj: "987.654.321-00", telefone: "(16) 98111-2233", email: "juliana@exemplo.com.br", cep: "14801-300", rua: "Rua Sete de Setembro", numero: "88", bairro: "Vila Xavier", cidade: "Araraquara", uf: "SP", data_nascimento: "1992-09-03", criado_em: dia(-180) },
-  { id: "c4", nome: "Eduardo Salles", tipo_pessoa: "fisica", cpf_cnpj: "456.789.123-00", telefone: "(16) 99777-8899", email: "eduardo@exemplo.com.br", cep: "14803-200", rua: "Rua Padre Duarte", numero: "742", bairro: "Jardim Nova", cidade: "Araraquara", uf: "SP", data_nascimento: "1978-12-21", criado_em: dia(-120) },
-  { id: "c6", nome: "Paulo Vieira", tipo_pessoa: "fisica", cpf_cnpj: "654.987.321-00", telefone: "(16) 99333-4455", email: "paulo@exemplo.com.br", cep: "14806-000", rua: "Rua Rui Barbosa", numero: "310", bairro: "Vila Harmonia", cidade: "Araraquara", uf: "SP", data_nascimento: "1981-02-17", criado_em: dia(-420) },
-  { id: "c7", nome: "Sandra Moreira", tipo_pessoa: "fisica", cpf_cnpj: "789.123.456-00", telefone: "(16) 98444-5566", email: "sandra@exemplo.com.br", cep: "14804-000", rua: "Av. Portugal", numero: "1020", bairro: "Jardim Primavera", cidade: "Araraquara", uf: "SP", data_nascimento: "1974-08-08", criado_em: dia(-380) },
-  { id: "c5", nome: "Camila Rocha", tipo_pessoa: "fisica", cpf_cnpj: "321.654.987-00", telefone: "(16) 98222-3344", email: "camila@exemplo.com.br", cep: "14805-000", rua: "Rua Gonçalves Dias", numero: "56", bairro: "Santa Angelina", cidade: "Araraquara", uf: "SP", data_nascimento: "1996-06-30", criado_em: dia(-60) },
+  { id: "c4", nome: "Eduardo Salles", tipo_pessoa: "fisica", cpf_cnpj: "456.789.123-64", telefone: "(16) 99777-8899", email: "eduardo@exemplo.com.br", cep: "14803-200", rua: "Rua Padre Duarte", numero: "742", bairro: "Jardim Nova", cidade: "Araraquara", uf: "SP", data_nascimento: "1978-12-21", criado_em: dia(-120) },
+  { id: "c6", nome: "Paulo Vieira", tipo_pessoa: "fisica", cpf_cnpj: "654.987.321-55", telefone: "(16) 99333-4455", email: "paulo@exemplo.com.br", cep: "14806-000", rua: "Rua Rui Barbosa", numero: "310", bairro: "Vila Harmonia", cidade: "Araraquara", uf: "SP", data_nascimento: "1981-02-17", criado_em: dia(-420) },
+  { id: "c7", nome: "Sandra Moreira", tipo_pessoa: "fisica", cpf_cnpj: "789.123.456-64", telefone: "(16) 98444-5566", email: "sandra@exemplo.com.br", cep: "14804-000", rua: "Av. Portugal", numero: "1020", bairro: "Jardim Primavera", cidade: "Araraquara", uf: "SP", data_nascimento: "1974-08-08", criado_em: dia(-380) },
+  { id: "c5", nome: "Camila Rocha", tipo_pessoa: "fisica", cpf_cnpj: "321.654.987-91", telefone: "(16) 98222-3344", email: "camila@exemplo.com.br", cep: "14805-000", rua: "Rua Gonçalves Dias", numero: "56", bairro: "Santa Angelina", cidade: "Araraquara", uf: "SP", data_nascimento: "1996-06-30", criado_em: dia(-60) },
   // O cliente fixo da venda de balcão (migration 0064). O app o deixa de
   // fora das listas com um filtro `neq` — que o banco-falso sabe aplicar.
   { id: "00000000-0000-0000-0000-00000000c000", nome: "Consumidor", tipo_pessoa: "fisica", cpf_cnpj: null, telefone: null, email: null, cep: null, rua: null, numero: null, bairro: null, cidade: null, uf: null, data_nascimento: null, criado_em: dia(-400) },
@@ -105,17 +107,19 @@ const item = (tipo: Qualquer, id: Qualquer, descricao: Qualquer, qtd: Qualquer, 
 // As OS de hoje, com o número subindo junto com a hora (a 146 foi concluída
 // hoje, depois da 145).
 export const ordens: Qualquer[] = [
-  { numero: 148, cliente: "c1", veiculo: "v1", status: "em_andamento", abertura: -0.25,
+  // "De onde veio" (#1021) em parte das OS de hoje, pra aba Relações → De
+  // onde vieram (#1022) ter o que mostrar; a 146 fica sem (Não informado).
+  { numero: 148, cliente: "c1", veiculo: "v1", status: "em_andamento", abertura: -0.25, origem: "google", detalhe: "Anúncio pneu aro 14",
     itens: [item("peca", "p1", "Pneu 175/70 R14", 2, 389.9), item("servico", "s1", "Alinhamento e balanceamento", 1, 120)] },
-  { numero: 147, cliente: "c4", veiculo: "v4", status: "em_andamento", abertura: -0.4,
+  { numero: 147, cliente: "c4", veiculo: "v4", status: "em_andamento", abertura: -0.4, origem: "indicacao", detalhe: "Seu Ricardo",
     itens: [item("peca", "p3", "Amortecedor dianteiro", 2, 445), item("servico", "s3", "Troca de amortecedor", 1, 260)] },
   { numero: 146, cliente: "c3", veiculo: "v3", status: "concluida", abertura: -0.5,
     itens: [item("peca", "p4", "Pastilha de freio dianteira", 1, 189.5), item("servico", "s4", "Troca de pastilha de freio", 1, 90)] },
-  { numero: 145, cliente: "c2", veiculo: "v2", status: "faturada", abertura: -0.6,
+  { numero: 145, cliente: "c2", veiculo: "v2", status: "faturada", abertura: -0.6, origem: "parceiro", detalhe: "Frota Boa Vista",
     itens: [item("peca", "p2", "Pneu 205/60 R16", 4, 612), item("servico", "s1", "Alinhamento e balanceamento", 1, 140)] },
-  { numero: 144, cliente: "c5", veiculo: "v5", status: "faturada", abertura: -0.75,
+  { numero: 144, cliente: "c5", veiculo: "v5", status: "faturada", abertura: -0.75, origem: "anuncio_redes", detalhe: "Post do Instagram",
     itens: [item("servico", "s2", "Troca de óleo e filtro", 1, 165)] },
-  { numero: 143, cliente: "c1", veiculo: "v1", status: "faturada", abertura: -0.9,
+  { numero: 143, cliente: "c1", veiculo: "v1", status: "faturada", abertura: -0.9, origem: "google", detalhe: "anúncio  PNEU aro 14",
     itens: [item("peca", "p5", "Bateria 60Ah", 1, 549), item("servico", "s5", "Instalação de bateria", 1, 40)] },
   // Duas passagens antigas do mesmo Gol (v1), pra ficha do veículo (FN-04)
   // ter uma linha do tempo de verdade: KM subindo, uma peça ainda na
@@ -141,10 +145,12 @@ function montarOrdem(o: Qualquer) {
     criado_por_id: OP, atualizado_por_id: OP,
     cliente: { nome: cli!.nome },
     veiculo: { placa: v!.placa, marca: v!.marca, modelo: v!.modelo, cor: v!.cor, tipo: v!.tipo },
-    vendedor: { nome: o.numero % 2 === 0 ? "Bruna Tavares" : "Marcos Andrade" },
-    criado_por: { nome: "Marcos Andrade" },
-    atualizado_por: { nome: "Marcos Andrade" },
+    vendedor: { nome: o.numero % 2 === 0 ? "Bruna Tavares" : "Gerente (exemplo)" },
+    criado_por: { nome: "Gerente (exemplo)" },
+    atualizado_por: { nome: "Gerente (exemplo)" },
     itens: o.itens,
+    origem: o.origem ?? null,
+    origem_detalhe: o.detalhe ?? null,
   };
 }
 
@@ -277,7 +283,7 @@ const orcamentoDemo = (n: Qualquer, cliente: Qualquer, veiculo: Qualquer, status
     cliente: { nome: cli!.nome },
     veiculo: { placa: v!.placa, marca: v!.marca, modelo: v!.modelo, cor: v!.cor, tipo: v!.tipo },
     vendedor: { nome: "Bruna Tavares" },
-    criado_por: { nome: "Marcos Andrade" }, atualizado_por: { nome: "Marcos Andrade" },
+    criado_por: { nome: "Gerente (exemplo)" }, atualizado_por: { nome: "Gerente (exemplo)" },
     itens: itens,
     ...extra,
   };
@@ -609,7 +615,7 @@ const nota = ({ id, tipo, competencia, numero, origem, status, ordem, criadoEm }
     origem, numero, chave_acesso: numero ? "3526" + String(numero).padStart(40, "0") : null,
     status, focus_nfe_ref: origem === "automatica" ? `${ordem.id}-${tipo === "nfe" ? "nfce" : "nfse"}-${numero}` : null,
     ordem_servico: ordem ? { numero: ordem.numero, tipo: ordem.tipo ?? "os", cliente_nome: ordem.cliente.nome } : null,
-    operador: { nome: "Marcos Andrade" },
+    operador: { nome: "Gerente (exemplo)" },
   };
 };
 
@@ -652,11 +658,11 @@ export const notasFiscais = [
 ];
 
 export const auditoria = [
-  { id: "au1", tabela: "pecas", registro_id: "p1", acao: "atualizar", operador_id: OP, criado_em: dia(-0.1), operador_nome: "Marcos Andrade", dados_antes: { descricao: "Pneu 175/70 R14", estoque_minimo: 6 }, dados_depois: { descricao: "Pneu 175/70 R14", estoque_minimo: 8 } },
-  { id: "au2", tabela: "ordens_servico", registro_id: "os146", acao: "atualizar", operador_id: OP, criado_em: dia(-0.4), operador_nome: "Marcos Andrade", dados_antes: { numero: 146, status: "em_andamento" }, dados_depois: { numero: 146, status: "concluida" } },
+  { id: "au1", tabela: "pecas", registro_id: "p1", acao: "atualizar", operador_id: OP, criado_em: dia(-0.1), operador_nome: "Gerente (exemplo)", dados_antes: { descricao: "Pneu 175/70 R14", estoque_minimo: 6 }, dados_depois: { descricao: "Pneu 175/70 R14", estoque_minimo: 8 } },
+  { id: "au2", tabela: "ordens_servico", registro_id: "os146", acao: "atualizar", operador_id: OP, criado_em: dia(-0.4), operador_nome: "Gerente (exemplo)", dados_antes: { numero: 146, status: "em_andamento" }, dados_depois: { numero: 146, status: "concluida" } },
   { id: "au3", tabela: "contas_pagar", registro_id: "cp9", acao: "excluir", operador_id: OP2, criado_em: diaAs(-1, 15, 12), operador_nome: "Bruna Tavares", dados_antes: { descricao: "Assinatura de software (duplicada)", valor: 149 }, dados_depois: null },
   { id: "au4", tabela: "clientes", registro_id: "c3", acao: "atualizar", operador_id: OP2, criado_em: diaAs(-2, 10, 47), operador_nome: "Bruna Tavares", dados_antes: { nome: "Juliana Prado", telefone: "(16) 98111-0000" }, dados_depois: { nome: "Juliana Prado", telefone: "(16) 98111-2233" } },
-  { id: "au5", tabela: "operadores", registro_id: OP2, acao: "atualizar", operador_id: OP, criado_em: dia(-5), operador_nome: "Marcos Andrade", dados_antes: { usuario: "bruna", admin: false }, dados_depois: { usuario: "bruna", admin: true } },
+  { id: "au5", tabela: "operadores", registro_id: OP2, acao: "atualizar", operador_id: OP, criado_em: dia(-5), operador_nome: "Gerente (exemplo)", dados_antes: { usuario: "bruna", admin: false }, dados_depois: { usuario: "bruna", admin: true } },
 ];
 
 // O saldo do sistema de cada contagem é o saldo de verdade naquela hora,
@@ -687,7 +693,7 @@ export const funcionarios = [
     pis: "234.56789.01-2", codigo_registro: "005", cbo: "5211-10", salario: 2250, comissao: 3, admissao: "2022-06-13", data_ferias: "",
     pai: "Carlos Tavares", mae: "Sônia Tavares", naturalidade: "Matão/SP", sexo: "feminino", conjuge_nome: "", conjuge_nascimento: "", data_casamento: "", conjuge_telefone: "", conjuge_celular: "",
     operador: { usuario: "bruna" }, filhos: [] },
-  { id: "f3", loja_id: LOJA, nome: "Marcos Andrade", cargo: "Gerente", operador_id: OP, ativo: true, criado_em: dia(-400),
+  { id: "f3", loja_id: LOJA, nome: "Gerente (exemplo)", cargo: "Gerente", operador_id: OP, ativo: true, criado_em: dia(-400),
     cpf: "333.444.555-66", rg: "34.567.890-1", cnh_categoria: "B", cnh_numero: "11223344556", data_nascimento: "1979-01-28", estado_civil: "casado", tipo_sanguineo: "B+",
     cep: "14800-500", endereco: "Av. Bento de Abreu", numero: "45", bairro: "Jardim Nova", cidade: "Araraquara", estado: "SP", complemento: "", telefone: "", celular: "(16) 99777-1234", email: "marcos@exemplo.com.br",
     pis: "345.67890.12-3", codigo_registro: "001", cbo: "1423-10", salario: 4600, comissao: 2, admissao: "2016-01-11", data_ferias: "2026-12-15",
@@ -831,7 +837,7 @@ const fechamentosCaixa = [
     saldo_sistema: esperado, valor_contado: Math.round((esperado + f.diferenca) * 100) / 100,
     diferenca: f.diferenca,
     totais_por_forma: {}, observacao: f.obs, caixa_movimento_id: null,
-    operador_id: OP, criado_em: diaAs(n, 18, 5), operador: { nome: "Marcos Andrade" },
+    operador_id: OP, criado_em: diaAs(n, 18, 5), operador: { nome: "Gerente (exemplo)" },
   };
 });
 
@@ -874,7 +880,7 @@ const versaoAnterior = versaoDoApp.replace(/(\d+)$/, (n: Qualquer) => String(Mat
 const computadores = [
   { id: "pc-1", nome_maquina: "DESKTOP-4K7PQ2", apelido: "Balcão", versao_app: versaoDoApp,
     canal: "teste", sistema: "Windows 11 Pro", loja_id: LOJA, operador_id: OP,
-    primeiro_acesso: dia(-200), visto_em: dia(0), loja: { nome: lojas[0].nome }, operador: { nome: "Marcos Andrade" } },
+    primeiro_acesso: dia(-200), visto_em: dia(0), loja: { nome: lojas[0].nome }, operador: { nome: "Gerente (exemplo)" } },
   { id: "pc-2", nome_maquina: "DESKTOP-9ZB1LM", apelido: "Caixa", versao_app: versaoDoApp,
     canal: "normal", sistema: "Windows 10 Pro", loja_id: LOJA, operador_id: OP2,
     primeiro_acesso: dia(-180), visto_em: dia(0), loja: { nome: lojas[0].nome }, operador: { nome: "Bruna Tavares" } },
@@ -883,7 +889,7 @@ const computadores = [
     primeiro_acesso: dia(-60), visto_em: dia(-2), loja: { nome: lojas[0].nome }, operador: { nome: "Anderson Lima" } },
   { id: "pc-4", nome_maquina: "NOTEBOOK-SALA", apelido: "Notebook antigo", versao_app: "0.9.30",
     canal: "normal", sistema: "Windows 10 Home", loja_id: LOJA, operador_id: OP,
-    primeiro_acesso: dia(-300), visto_em: dia(-41), loja: { nome: lojas[0].nome }, operador: { nome: "Marcos Andrade" } },
+    primeiro_acesso: dia(-300), visto_em: dia(-41), loja: { nome: lojas[0].nome }, operador: { nome: "Gerente (exemplo)" } },
 ];
 
 // As janelas das OS (migration 0075, #367): cada tela que não é a de OS lê a
