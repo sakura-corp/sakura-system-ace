@@ -3,7 +3,7 @@
 - **Tarefa**: #1294, Aviso no campo: o teclado chega no botão do aviso e o foco volta pro campo
 - **Chefe**: frontend
 - **Data**: 2026-12-09
-- **PR**: (o desta branch, `claude/tarefa-1294-foco-aviso`)
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1305
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
