@@ -19,8 +19,12 @@
 // Banco: só o `ssace-teste`. Dados: só fictícios (casos-homologacao-emissor-proprio.json).
 // Nenhuma credencial neste arquivo: o login vem de SSACE_TESTE_USUARIO /
 // SSACE_TESTE_SENHA (variáveis de ambiente, nunca no código nem no comando
-// que fica no histórico) e o certificado A1 fica no cofre, lido pelo
-// porteiro — o teste pede ao porteiro, nunca lê o certificado direto.
+// que fica no histórico). O certificado A1 fica no cofre, lido pelo
+// porteiro — o teste pede ao porteiro a ação `preparar` (que valida e
+// assina) e recebe o pacote pronto (XML assinado, certificado e chave em
+// PEM, endereço e corpo); o POST mTLS é feito aqui, em Node.js, porque o
+// Edge Runtime não oferece mTLS que funcione. O certificado e a chave só
+// vivem na memória desta execução — nunca em log, relatório ou arquivo.
 //
 // Como rodar (todo dia, de manhã, ex.: 07:00):
 //   SSACE_TESTE_USUARIO=... SSACE_TESTE_SENHA=... SSACE_TESTE_LOJA_ID=... \
@@ -36,6 +40,7 @@
 // produção.
 
 import fs from "node:fs";
+import https from "node:https";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -194,6 +199,16 @@ export function classificarRecusa(caso, resposta) {
       detalhe: `Sem assinatura com certificado A1 (o assinador ainda não existe): ${erro}`,
     };
   }
+  // Consultar/cancelar ainda não existem no porteiro: não é falha do
+  // transporte nem recusa da SEFAZ — é trabalho que falta. Não conta
+  // como "falhou" no resumo.
+  if (resposta.motivo === "sem_cancelamento" || resposta.motivo === "nao_implementado") {
+    return {
+      ...base,
+      status: "nao-implementado",
+      detalhe: `Ação ainda não implementada no porteiro: ${erro}`,
+    };
+  }
   if (caso.id === "H1" && /csc|código de segurança|credenci/i.test(erro)) {
     return { ...base, status: "bloqueado-credencial", detalhe: `Sem CSC/ID Token de homologação: ${erro}` };
   }
@@ -223,6 +238,7 @@ const ROTULO_STATUS = {
   "bloqueado-credencial": "⚪ Bloqueado por credencial",
   "bloqueado-assinatura": "⚪ Bloqueado por assinatura",
   "recusa-convenio": "🟡 Recusa de convênio",
+  "nao-implementado": "⚪ Não implementado",
   "nao-rodou": "⚪ Não rodou",
 };
 
@@ -292,6 +308,134 @@ async function chamar(url, { metodo = "GET", corpo = null, token = null, anonKey
     // corpo vazio ou não-JSON: segue com null
   }
   return { status: resposta.status, ok: resposta.ok, dados };
+}
+
+// ---------------------------------------------------------------------------
+// ENVIO mTLS EM NODE.JS — o transporte do emissor próprio.
+//
+// O Supabase Edge Runtime (Deno) não oferece mTLS que funcione
+// (`Deno.createHttpClient` falha por dentro, conferido em homologação
+// 09/12/2026), então quem faz o POST mTLS é quem chama — o app SSACE ou
+// este script, ambos em Node.js, que aceitam certificado de cliente em
+// `https.request({ cert, key })`. O porteiro (`preparar`) valida, assina
+// e devolve o pacote pronto (URL, corpo, contentType, certificado e chave
+// em PEM); aqui só acontece o transporte, e a resposta da SEFAZ é
+// interpretada logo abaixo. O certificado e a chave nunca vão para log,
+// relatório ou arquivo — só vivem na memória desta execução.
+// ---------------------------------------------------------------------------
+
+/** POST com certificado de cliente (mTLS). Só chama host de homologação. */
+export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos }) {
+  return new Promise((resolve, reject) => {
+    let alvo;
+    try {
+      alvo = new URL(url);
+    } catch {
+      reject(new Error(`Endereço de envio inválido: ${url}`));
+      return;
+    }
+    if (!hostsPermitidos.includes(alvo.host)) {
+      reject(new Error(`Host de envio não permitido: ${alvo.host}`));
+      return;
+    }
+    const req = https.request(
+      alvo,
+      {
+        method: "POST",
+        cert: certificadoPem,
+        key: chavePem,
+        headers: { "Content-Type": contentType, "Content-Length": Buffer.byteLength(corpo) },
+        timeout: 30_000,
+      },
+      (res) => {
+        let texto = "";
+        res.setEncoding("utf8");
+        res.on("data", (parte) => {
+          texto += parte;
+        });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, corpoTexto: texto }));
+      },
+    );
+    req.on("timeout", () => {
+      req.destroy(new Error("A SEFAZ não respondeu em 30 segundos."));
+    });
+    req.on("error", (erro) => {
+      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}`));
+    });
+    req.end(corpo);
+  });
+}
+
+function mensagemDeErroSefaz(dados, status) {
+  if (dados && typeof dados === "object") {
+    for (const campo of ["message", "mensagem", "erro", "error", "descricao", "detail"]) {
+      if (typeof dados[campo] === "string" && dados[campo].trim()) return dados[campo];
+    }
+  }
+  return `A SEFAZ recusou a nota (HTTP ${status}).`;
+}
+
+/**
+ * Interpreta a resposta da SEFIN Nacional ao POST /SefinNacional/nfse.
+ * 201 + chaveAcesso → autorizado. Espelho do que o porteiro fazia quando
+ * enviava por conta própria — duplicação pequena, documentada nos dois
+ * lugares (o porteiro continua sendo a referência do leiaute).
+ */
+export function interpretarRespostaNfse(status, corpoTexto) {
+  let dados = null;
+  try {
+    dados = JSON.parse(corpoTexto);
+  } catch {
+    // corpo não-JSON: segue com null
+  }
+  if (status === 201) {
+    const chaveAcesso = typeof dados?.chaveAcesso === "string" ? dados.chaveAcesso : null;
+    if (!chaveAcesso) {
+      return { ok: false, erro: "A SEFAZ autorizou, mas a resposta veio sem a chave de acesso." };
+    }
+    return { ok: true, chaveAcesso };
+  }
+  return { ok: false, erro: mensagemDeErroSefaz(dados, status) };
+}
+
+function textoEntreXml(xml, tag) {
+  return xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1] ?? "";
+}
+
+/**
+ * Interpreta o retEnviNFe (SOAP) da SEFAZ-SP. Espelho de
+ * interpretarRespostaAutorizacaoNfce() do porteiro — duplicação pequena,
+ * documentada nos dois lugares.
+ */
+export function interpretarRespostaNfce(corpoTexto, statusHttp) {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "150") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!nProt || !chNFe) {
+      return {
+        ok: false,
+        erro: "A SEFAZ autorizou, mas a resposta veio sem o protocolo. Nada foi registrado.",
+      };
+    }
+    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo };
+  }
+  if (cStat === "103") {
+    return {
+      ok: false,
+      erro: "A SEFAZ respondeu com recibo (modo assíncrono) — só aceito a resposta síncrona. Nada foi registrado.",
+    };
+  }
+  if (cStat) {
+    return {
+      ok: false,
+      erro: xMotivo
+        ? `A SEFAZ recusou a NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`,
+    };
+  }
+  return { ok: false, erro: `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).` };
 }
 
 async function main() {
@@ -406,20 +550,77 @@ async function main() {
     if (caso.acao === "cancelar") {
       pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
     }
-    const resposta = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
-      metodo: "POST",
-      corpo: pedido,
-      token,
-      anonKey,
-    });
-    const classificado = classificarRecusa(caso, {
-      ok: resposta.ok && resposta.dados?.ok === true,
-      erro: resposta.dados?.erro,
-      motivo: resposta.dados?.motivo,
-    });
+    // `emitir` em duas partes: o porteiro prepara (valida + assina) e
+    // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
+    // funcione. O certificado e a chave vêm no pacote e só vivem na
+    // memória desta execução (nunca em log, relatório ou arquivo).
+    let entradaClassificacao;
+    let dadosSefaz = null;
+    if (caso.acao === "emitir") {
+      const preparado = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
+        metodo: "POST",
+        corpo: { ...pedido, acao: "preparar" },
+        token,
+        anonKey,
+      });
+      const pacote = preparado.ok ? preparado.dados?.dados : null;
+      if (!pacote?.url || !pacote?.corpo || !pacote?.certificadoPem || !pacote?.chavePem) {
+        // O porteiro recusou (sem CSC, sem assinatura, etc.): classifica
+        // como antes, sem tocar na SEFAZ.
+        entradaClassificacao = {
+          ok: false,
+          erro: preparado.dados?.erro,
+          motivo: preparado.dados?.motivo,
+        };
+      } else {
+        let envio = null;
+        try {
+          envio = await enviarMtls({
+            url: pacote.url,
+            corpo: pacote.corpo,
+            contentType: pacote.contentType,
+            certificadoPem: pacote.certificadoPem,
+            chavePem: pacote.chavePem,
+            hostsPermitidos,
+          });
+        } catch (erro) {
+          entradaClassificacao = {
+            ok: false,
+            erro: erro instanceof Error ? erro.message : "falha no envio mTLS",
+            motivo: "sefaz_fora",
+          };
+        }
+        if (envio) {
+          const interpretado =
+            tipo === "nfsen"
+              ? interpretarRespostaNfse(envio.status, envio.corpoTexto)
+              : interpretarRespostaNfce(envio.corpoTexto, envio.status);
+          if (interpretado.ok) {
+            dadosSefaz = interpretado;
+            entradaClassificacao = { ok: true };
+          } else {
+            entradaClassificacao = { ok: false, erro: interpretado.erro, motivo: "recusa_sefaz" };
+          }
+        }
+      }
+    } else {
+      const resposta = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
+        metodo: "POST",
+        corpo: pedido,
+        token,
+        anonKey,
+      });
+      entradaClassificacao = {
+        ok: resposta.ok && resposta.dados?.ok === true,
+        erro: resposta.dados?.erro,
+        motivo: resposta.dados?.motivo,
+      };
+      dadosSefaz = resposta.dados?.dados ?? null;
+    }
+    const classificado = classificarRecusa(caso, entradaClassificacao);
     // H5: a chave devolvida é conferida (série da DPS nas posições 41–45).
-    if (caso.id === "H5" && classificado.status === "passou" && resposta.dados?.dados?.chaveAcesso) {
-      const validacao = validarChaveNfse(resposta.dados.dados.chaveAcesso, 1);
+    if (caso.id === "H5" && classificado.status === "passou" && dadosSefaz?.chaveAcesso) {
+      const validacao = validarChaveNfse(dadosSefaz.chaveAcesso, 1);
       if (!validacao.valida) {
         classificado.status = "falhou";
         classificado.detalhe = `A chave devolvida não bate: ${validacao.motivo}`;

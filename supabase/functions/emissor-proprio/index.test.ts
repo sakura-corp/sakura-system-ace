@@ -16,6 +16,7 @@ import {
   envelopeAutorizacaoNfce,
   modeloDoNfce,
   montarInfNFeSupl,
+  montarPacoteDeEnvio,
   parseXml,
   temIndDest,
   validarPedido,
@@ -24,6 +25,7 @@ import {
   type Ambiente,
   type CredenciaisAssinatura,
   type CscHomologacao,
+  type PacoteDeEnvio,
 } from "./index";
 
 const LOJA_ID = "00000000-0000-0000-0000-000000000000";
@@ -640,6 +642,144 @@ describe("atender — emitir com certificado no cofre", () => {
     expect(corpo.motivo).toBe("sem_csc");
     expect(corpo.erro).toMatch(/CSC/);
     expect(chamadasSefaz()).toBe(0);
+  });
+});
+
+describe("atender — preparar (o envio mTLS é de quem chama)", () => {
+  function pedidoPreparar(
+    ref = "os18-nfsen-proprio-1700000000000",
+    xml: string = DPS_DE_TESTE,
+    tipo: "nfce" | "nfsen" = "nfsen",
+  ) {
+    return new Request("https://funcao.exemplo/", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
+      body: JSON.stringify({ loja_id: LOJA_ID, acao: "preparar", tipo, ref, xml }),
+    });
+  }
+
+  it("validarPedido aceita preparar com XML e recusa sem XML", () => {
+    expect(
+      typeof validarPedido({
+        loja_id: LOJA_ID,
+        acao: "preparar",
+        tipo: "nfsen",
+        ref: "os18-nfsen-proprio-1",
+        xml: DPS_DE_TESTE,
+      }),
+    ).not.toBe("string");
+    expect(
+      validarPedido({ loja_id: LOJA_ID, acao: "preparar", tipo: "nfsen", ref: "os18-nfsen-proprio-1" }),
+    ).toBe("A nota chegou sem o DPS/XML.");
+  });
+
+  it("NFS-e: assina e devolve o pacote pronto, sem chamar a SEFAZ nem o mTLS", async () => {
+    let chamadasMtls = 0;
+    const clienteMtls: Ambiente["clienteMtls"] = () => {
+      chamadasMtls++;
+      return { ok: true, fetch: (async () => ({ ok: true })) as unknown as typeof fetch };
+    };
+    const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE, clienteMtls });
+    const resposta = await atender(pedidoPreparar(), amb);
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteDeEnvio };
+    expect(corpo.ok).toBe(true);
+    const pacote = corpo.dados;
+    expect(pacote.xmlAssinado).toContain("<Signature");
+    expect(pacote.xmlAssinado).toContain("<DPS");
+    expect(pacote.certificadoPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+    expect(pacote.chavePem).toMatch(/^-----BEGIN PRIVATE KEY-----/);
+    expect(pacote.url).toBe("https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse");
+    expect(pacote.contentType).toBe("application/json");
+    expect(JSON.parse(pacote.corpo)).toHaveProperty("dpsXmlGZipB64");
+    expect(pacote.tipo).toBe("nfsen");
+    expect(pacote.ref).toBe("os18-nfsen-proprio-1700000000000");
+    // Nada foi enviado daqui: nem o cliente mTLS nem o fetch comum
+    // tocaram a SEFAZ.
+    expect(chamadasMtls).toBe(0);
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("montarPacoteDeEnvio: o corpo da NFS-e é o DPS assinado em gzip+base64", async () => {
+    const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE);
+    const pacote = (await montarPacoteDeEnvio(
+      { loja_id: LOJA_ID, acao: "preparar", tipo: "nfsen", ref: "os18-nfsen-proprio-1" },
+      assinado,
+      SEGREDO_TESTE,
+    )) as PacoteDeEnvio;
+    expect(pacote).not.toBeNull();
+    const gzipB64 = (JSON.parse(pacote.corpo) as { dpsXmlGZipB64: string }).dpsXmlGZipB64;
+    // Descomprime e confere que é o DPS assinado.
+    const bytes = Uint8Array.from(atob(gzipB64), (c) => c.charCodeAt(0));
+    const texto = await new Response(
+      new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
+    ).text();
+    expect(texto).toContain("<Signature");
+    expect(texto).toContain("<DPS");
+  });
+
+  it("NFC-e com CSC: o pacote leva o envelope SOAP com o QR Code", async () => {
+    const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc: CSC_TESTE });
+    const resposta = await atender(
+      pedidoPreparar("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
+      amb,
+    );
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteDeEnvio };
+    const pacote = corpo.dados;
+    expect(pacote.xmlAssinado).toContain("<infNFeSupl>");
+    expect(pacote.corpo).toContain("NFeAutorizacao4");
+    expect(pacote.corpo).toContain("<indSinc>1</indSinc>");
+    expect(pacote.url).toBe(
+      "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
+    );
+    expect(pacote.contentType).toContain("application/soap+xml");
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("NFC-e sem CSC: 501 sem_csc, nada preparado", async () => {
+    const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+    const resposta = await atender(
+      pedidoPreparar("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
+      amb,
+    );
+    expect(resposta.status).toBe(501);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_csc");
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("sem certificado no cofre: 501 sem_assinatura", async () => {
+    const { amb } = ambienteDeMentira({ segredo: null });
+    const resposta = await atender(pedidoPreparar(), amb);
+    expect(resposta.status).toBe(501);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_assinatura");
+  });
+
+  it("DPS na versão errada: 400 versao_dps, nada assinado", async () => {
+    const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+    const resposta = await atender(
+      pedidoPreparar(
+        "os18-nfsen-proprio-1700000000000",
+        DPS_DE_TESTE.replace('versao="1.00"', 'versao="1.01"'),
+      ),
+      amb,
+    );
+    expect(resposta.status).toBe(400);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("versao_dps");
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("preparar usa a permissão de emitir (o banco não conhece 'preparar')", async () => {
+    // Sem permissão de emitir, o preparar recusa com 403 — o porteiro
+    // não deixa passar só porque a ação tem outro nome.
+    const { amb } = ambienteDeMentira({ pode: false, segredo: SEGREDO_TESTE });
+    const resposta = await atender(pedidoPreparar(), amb);
+    expect(resposta.status).toBe(403);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_permissao");
   });
 });
 

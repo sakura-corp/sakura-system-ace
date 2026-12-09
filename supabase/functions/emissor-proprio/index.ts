@@ -26,13 +26,37 @@
 //
 // O QUE FALTA (não esconder): o cancelamento/consulta reais contra a
 // SEFAZ e o registro da nota com o marcador de emissor. A assinatura
-// XMLDSig, o envio da DPS (NFS-e Nacional, mTLS) e o envio SOAP da NFC-e
-// existem. A NFC-e ainda trava no `sem_csc` enquanto não houver CSC/ID
-// Token de homologação no cofre — o porteiro nunca envia XML sem QR Code.
-// Sem certificado no cofre, a função recusa no 501 sem_assinatura —
-// nenhum XML sem assinar chega perto da SEFAZ.
+// XMLDSig existe, e o envio da DPS (NFS-e Nacional, mTLS) e o envio SOAP
+// da NFC-e existem — mas o Edge Runtime (Deno) não oferece mTLS que
+// funcione (`Deno.createHttpClient` falha por dentro, conferido em
+// homologação 09/12/2026), então o `emitir` devolve 501 `sem_mtls`
+// neste runtime. O caminho que funciona é o `preparar`: o porteiro
+// valida, assina e devolve o pacote pronto (XML assinado, certificado e
+// chave em PEM, endereço da SEFAZ e corpo pronto), e quem chama — o app
+// SSACE, em Node.js, ou o script de homologação — faz o POST mTLS com
+// `https` e interpreta a resposta da SEFAZ. A NFC-e ainda trava no
+// `sem_csc` enquanto não houver CSC/ID Token de homologação no cofre —
+// o porteiro nunca envia XML sem QR Code. Sem certificado no cofre, a
+// função recusa no 501 sem_assinatura — nenhum XML sem assinar chega
+// perto da SEFAZ.
 
-export type AcaoPorteiroProprio = "emitir" | "consultar" | "cancelar" | "baixar";
+// O envio (mTLS) NÃO acontece no Edge Runtime: o Supabase Edge (Deno)
+// não oferece `Deno.createHttpClient` que funcione — ele falha por dentro
+// ("Cannot read properties of undefined (reading 'bind')", conferido em
+// homologação 09/12/2026). Por isso o porteiro tem DUAS ações de emissão:
+//
+// • `emitir`: assina e envia (só funciona num runtime com mTLS —
+//   mantida por compatibilidade; neste runtime devolve 501 `sem_mtls`).
+// • `preparar`: valida, assina e devolve o pacote pronto para o envio —
+//   o XML assinado, o certificado e a chave (PEM), o endereço da SEFAZ e
+//   o corpo pronto. Quem chama (o app SSACE, em Node.js, ou o script de
+//   homologação, também Node.js) faz o POST mTLS com `https` e interpreta
+//   a resposta da SEFAZ. O certificado é do próprio emissor (a chave da
+//   loja, no cofre, lida só pelo service_role) e só é devolvido a quem
+//   está logado e tem permissão de emitir naquela loja — o mesmo controle
+//   do `emitir`. A chave é usada em memória por quem chama e descartada;
+//   nunca vai para disco, log ou repositório.
+export type AcaoPorteiroProprio = "emitir" | "preparar" | "consultar" | "cancelar" | "baixar";
 export type TipoNotaPropria = "nfce" | "nfsen";
 
 export interface Ambiente {
@@ -204,7 +228,13 @@ export function validarPedido(bruto: unknown): Pedido | string {
   const p = bruto as Record<string, unknown>;
 
   if (typeof p.loja_id !== "string" || !UUID.test(p.loja_id)) return "Loja não informada.";
-  if (p.acao !== "emitir" && p.acao !== "consultar" && p.acao !== "cancelar" && p.acao !== "baixar") {
+  if (
+    p.acao !== "emitir" &&
+    p.acao !== "preparar" &&
+    p.acao !== "consultar" &&
+    p.acao !== "cancelar" &&
+    p.acao !== "baixar"
+  ) {
     return "Ação desconhecida.";
   }
   if (p.tipo !== "nfce" && p.tipo !== "nfsen") return "Tipo de nota desconhecido.";
@@ -214,7 +244,10 @@ export function validarPedido(bruto: unknown): Pedido | string {
 
   const pedido: Pedido = { loja_id: p.loja_id, acao: p.acao, tipo: p.tipo, ref: p.ref };
 
-  if (p.acao === "emitir") {
+  // `preparar` é a emissão em duas partes: valida e assina aqui, e quem
+  // chama faz o envio mTLS (o Edge Runtime não oferece mTLS). O XML tem
+  // as mesmas exigências do `emitir`.
+  if (p.acao === "emitir" || p.acao === "preparar") {
     if (typeof p.xml !== "string" || p.xml.trim() === "") {
       return "A nota chegou sem o DPS/XML.";
     }
@@ -897,6 +930,142 @@ function interpretarRespostaAutorizacaoNfce(
   };
 }
 
+/**
+ * Valida o XML da emissão, assina com o A1 do cofre e (na NFC-e) monta
+ * o QR Code. É o trecho comum de `emitir` e `preparar`: a diferença é
+ * só o que acontece depois — `emitir` envia por mTLS, `preparar`
+ * devolve o pacote pronto para quem chama enviar. Devolve o XML assinado
+ * e o segredo, ou a resposta de recusa (já pronta para retornar).
+ */
+async function prepararEmissao(
+  pedido: Pedido,
+  cnpjLoja: string,
+  supabaseUrl: string,
+  serviceKey: string,
+  fetchFn: typeof fetch,
+): Promise<{ xmlAssinado: string; segredo: CredenciaisAssinatura } | Response> {
+  const xml = pedido.xml as string;
+  if (cnpjDoDps(xml) !== cnpjLoja) {
+    return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ não bate com o cadastro.");
+  }
+  if (pedido.tipo === "nfsen") {
+    // Lição do #1300, conferida também no servidor: o porteiro não confia
+    // no app. Versão diferente de "1.00" não vai para a SEFAZ.
+    if (versaoDoDps(xml) !== VERSAO_DPS_ACEITA) {
+      return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.00 do leiaute.");
+    }
+    // Lição do #1299, conferida também no servidor.
+    if (!temIndDest(xml)) {
+      return recusar(400, "sem_inddest", "A DPS precisa do indDest (destinatário).");
+    }
+  } else {
+    if (versaoDoNfce(xml) !== "4.00") {
+      return recusar(400, "versao_nfce", "A NFC-e precisa estar na versão 4.00 do leiaute.");
+    }
+    if (modeloDoNfce(xml) !== "65") {
+      return recusar(400, "modelo_nfce", "O emissor próprio só emite NFC-e (modelo 65).");
+    }
+  }
+  // Assinatura com o A1 da loja (do cofre, só o service_role lê). Sem
+  // certificado no cofre não há assinatura — e o porteiro recusa em vez
+  // de mandar XML sem assinar para a SEFAZ.
+  const segredo = await lerSegredo(pedido.loja_id, supabaseUrl, serviceKey, fetchFn);
+  if (!segredo) {
+    return recusar(
+      501,
+      "sem_assinatura",
+      "A assinatura com certificado A1 ainda não está pronta. Nenhuma nota foi enviada.",
+    );
+  }
+  let xmlAssinado: string;
+  try {
+    xmlAssinado = await assinarXml(xml, segredo);
+  } catch {
+    return recusar(
+      501,
+      "sem_assinatura",
+      "Não consegui assinar a nota com o certificado da loja. Nenhuma nota foi enviada.",
+    );
+  }
+  // NFC-e: QR Code (infNFeSupl). Sem CSC no cofre não há QR Code — e sem
+  // QR Code o porteiro NÃO envia: recusa com `sem_csc` antes de qualquer
+  // chamada à SEFAZ.
+  if (pedido.tipo === "nfce") {
+    const csc = await lerCsc(pedido.loja_id, supabaseUrl, serviceKey, fetchFn);
+    if (!csc) {
+      return recusar(
+        501,
+        "sem_csc",
+        "Sem CSC/ID Token de homologação da NFC-e — a SEFAZ-SP ainda não forneceu. Nenhuma nota foi enviada.",
+      );
+    }
+    const xmlComQr = await montarInfNFeSupl(xmlAssinado, csc);
+    if (!xmlComQr) {
+      return recusar(400, "pedido", "A NFC-e chegou sem a chave de acesso (Id do infNFe).");
+    }
+    return { xmlAssinado: xmlComQr, segredo };
+  }
+  return { xmlAssinado, segredo };
+}
+
+/**
+ * O pacote pronto para o envio mTLS — o que o `preparar` devolve para
+ * quem chama enviar (o app, em Node.js, ou o script de homologação).
+ * O corpo já vem pronto: na NFS-e é o JSON `{ dpsXmlGZipB64 }` (o XML
+ * assinado, gzip + base64); na NFC-e é o envelope SOAP do
+ * NFeAutorizacao4 (síncrono). O certificado e a chave vêm em PEM, que
+ * é o que o `https` do Node.js aceita em `cert`/`key`. Quem chama só
+ * faz o POST no `url` com o `corpo` e o `contentType`, e interpreta a
+ * resposta da SEFAZ. Null = endereço de homologação não configurado.
+ */
+export interface PacoteDeEnvio {
+  xmlAssinado: string;
+  certificadoPem: string;
+  chavePem: string;
+  url: string;
+  corpo: string;
+  contentType: string;
+  tipo: TipoNotaPropria;
+  ref: string;
+}
+
+export async function montarPacoteDeEnvio(
+  pedido: Pedido,
+  xmlAssinado: string,
+  segredo: CredenciaisAssinatura,
+): Promise<PacoteDeEnvio | null> {
+  const certificadoPem = derB64ParaPem(segredo.certificadoDerB64, "CERTIFICATE");
+  const chavePem = derB64ParaPem(segredo.chavePkcs8DerB64, "PRIVATE KEY");
+  if (pedido.tipo === "nfsen") {
+    const url = enderecoSefaz("nfsen", "emitir");
+    if (!url) return null;
+    const dpsXmlGZipB64 = await gzipBase64(xmlAssinado);
+    return {
+      xmlAssinado,
+      certificadoPem,
+      chavePem,
+      url,
+      corpo: JSON.stringify({ dpsXmlGZipB64 }),
+      contentType: "application/json",
+      tipo: pedido.tipo,
+      ref: pedido.ref,
+    };
+  }
+  const url = enderecoSefaz("nfce", "autorizacao");
+  if (!url) return null;
+  return {
+    xmlAssinado,
+    certificadoPem,
+    chavePem,
+    url,
+    corpo: envelopeAutorizacaoNfce(xmlAssinado),
+    contentType:
+      'application/soap+xml; charset=utf-8; action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote"',
+    tipo: pedido.tipo,
+    ref: pedido.ref,
+  };
+}
+
 export async function atender(req: Request, amb: Ambiente): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return recusar(405, "metodo", "Use POST.");
@@ -923,10 +1092,13 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
   if (typeof pedido === "string") return recusar(400, "pedido", pedido);
 
   // ---- 1. quem pede pode? (como o próprio operador) -----------------------
+  // `preparar` é parte da emissão: a permissão conferida é a de `emitir`
+  // (a função do banco só conhece emitir/consultar/cancelar/baixar).
+  const acaoPermissao = pedido.acao === "preparar" ? "emitir" : pedido.acao;
   const permissao = await amb.fetch(`${supabaseUrl}/rest/v1/rpc/pode_usar_emissor_proprio`, {
     method: "POST",
     headers: { apikey: anonKey, Authorization: autorizacao, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_loja_id: pedido.loja_id, p_acao: pedido.acao }),
+    body: JSON.stringify({ p_loja_id: pedido.loja_id, p_acao: acaoPermissao }),
   });
   if (permissao.status === 401) {
     return recusar(401, "sem_login", "Sessão inválida — faça login de novo.");
@@ -999,68 +1171,25 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
     return recusar(500, "configuracao", "Endereço de homologação da SEFAZ não configurado.");
   }
 
-  // ---- 2. emitir -----------------------------------------------------------
-  if (pedido.acao === "emitir") {
-    const xml = pedido.xml as string;
-    if (cnpjDoDps(xml) !== cnpjLoja) {
-      return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ não bate com o cadastro.");
-    }
-    if (pedido.tipo === "nfsen") {
-      // Lição do #1300, conferida também no servidor: o porteiro não confia
-      // no app. Versão diferente de "1.00" não vai para a SEFAZ.
-      if (versaoDoDps(xml) !== VERSAO_DPS_ACEITA) {
-        return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.00 do leiaute.");
+  // ---- 2. emitir / preparar ------------------------------------------------
+  // `emitir` assina e envia (só funciona num runtime com mTLS — neste
+  // runtime devolve 501 `sem_mtls`). `preparar` assina e devolve o pacote
+  // pronto para quem chama enviar por mTLS em Node.js. O trecho comum
+  // (validar, assinar, QR Code) está em prepararEmissao.
+  if (pedido.acao === "emitir" || pedido.acao === "preparar") {
+    const preparado = await prepararEmissao(pedido, cnpjLoja, supabaseUrl, serviceKey, amb.fetch);
+    if (preparado instanceof Response) return preparado;
+    const { xmlAssinado, segredo } = preparado;
+    if (pedido.acao === "preparar") {
+      const pacote = await montarPacoteDeEnvio(pedido, xmlAssinado, segredo);
+      if (!pacote) {
+        return recusar(500, "configuracao", "Endereço de homologação da SEFAZ não configurado.");
       }
-      // Lição do #1299, conferida também no servidor.
-      if (!temIndDest(xml)) {
-        return recusar(400, "sem_inddest", "A DPS precisa do indDest (destinatário).");
-      }
-    } else {
-      if (versaoDoNfce(xml) !== "4.00") {
-        return recusar(400, "versao_nfce", "A NFC-e precisa estar na versão 4.00 do leiaute.");
-      }
-      if (modeloDoNfce(xml) !== "65") {
-        return recusar(400, "modelo_nfce", "O emissor próprio só emite NFC-e (modelo 65).");
-      }
+      return responder(200, { ok: true, status: 200, dados: pacote });
     }
-    // Assinatura com o A1 da loja (do cofre, só o service_role lê). Sem
-    // certificado no cofre não há assinatura — e o porteiro recusa em vez
-    // de mandar XML sem assinar para a SEFAZ.
-    const segredo = await lerSegredo(pedido.loja_id, supabaseUrl, serviceKey, amb.fetch);
-    if (!segredo) {
-      return recusar(
-        501,
-        "sem_assinatura",
-        "A assinatura com certificado A1 ainda não está pronta. Nenhuma nota foi enviada.",
-      );
-    }
-    let xmlAssinado: string;
-    try {
-      xmlAssinado = await assinarXml(xml, segredo);
-    } catch {
-      return recusar(
-        501,
-        "sem_assinatura",
-        "Não consegui assinar a nota com o certificado da loja. Nenhuma nota foi enviada.",
-      );
-    }
-    // NFC-e: QR Code (infNFeSupl) e envio SOAP ao NFeAutorizacao4.
-    // Sem CSC no cofre não há QR Code — e sem QR Code o porteiro NÃO
-    // envia: recusa com `sem_csc` antes de qualquer chamada à SEFAZ.
+    // NFC-e: envio SOAP ao NFeAutorizacao4.
     if (pedido.tipo === "nfce") {
-      const csc = await lerCsc(pedido.loja_id, supabaseUrl, serviceKey, amb.fetch);
-      if (!csc) {
-        return recusar(
-          501,
-          "sem_csc",
-          "Sem CSC/ID Token de homologação da NFC-e — a SEFAZ-SP ainda não forneceu. Nenhuma nota foi enviada.",
-        );
-      }
-      const xmlComQr = await montarInfNFeSupl(xmlAssinado, csc);
-      if (!xmlComQr) {
-        return recusar(400, "pedido", "A NFC-e chegou sem a chave de acesso (Id do infNFe).");
-      }
-      const envio = await enviarNfceAssinada(xmlComQr, segredo, amb);
+      const envio = await enviarNfceAssinada(xmlAssinado, segredo, amb);
       if (envio.status === 200) {
         const dados = envio.dados as { chave: string; protocolo: string; cStat: string; xMotivo: string };
         return responder(200, {
