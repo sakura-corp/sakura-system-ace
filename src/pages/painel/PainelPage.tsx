@@ -263,7 +263,7 @@ export function PainelPage() {
   // A conta vive em `schemas/painelInicio.ts`; aqui só se mostra. Só existe
   // pra quem tem o módulo OS (sem ele `ordens` vem vazio e o cartão some).
   // O "agora" é o momento em que as OS chegaram: a comparação vai até este
-  // mesmo horário nas semanas anteriores (decisão da Sofia, 01/12). O
+  // mesmo horário nas semanas anteriores (decisão da dona, 01/12). O
   // `chaveDeHoje` refaz a conta quando o dia vira com a tela aberta: sem ele, o
   // cartão seguiria mostrando o "hoje" de ontem enquanto o resto já é o dia novo.
   const hojeAteAgoraDaLoja = useMemo(

@@ -619,7 +619,7 @@ try {
     quadro.style.cssText = "position:fixed;top:80px;left:20px;z-index:100;width:300px;height:80px";
     quadro.srcdoc =
       '<a id="outro" href="https://exemplo.test/" target="_blank">outro</a> ' +
-      '<a id="portal" href="https://araraquara.giap.com.br/ords/pma/f?p=616:116" target="_blank">portal</a>';
+      '<a id="portal" href="https://cidade-exemplo.giap.com.br/nfse/consulta" target="_blank">portal</a>';
     document.body.appendChild(quadro);
   });
   const recibo = pagina.frameLocator("#recibo-teste");
@@ -632,7 +632,7 @@ try {
   conferir(
     "link do portal da prefeitura abre no navegador, e só ele",
     abertos.length === 1 &&
-      abertos[0] === "https://araraquara.giap.com.br/ords/pma/f?p=616:116" &&
+      abertos[0] === "https://cidade-exemplo.giap.com.br/nfse/consulta" &&
       janelasComPortal === janelasAntes,
     JSON.stringify(abertos),
   );
@@ -927,7 +927,7 @@ try {
         await ligarGravacao(true);
         await botaoEntrar.click();
 
-        const faixa = pagina.getByText("MODO DEMONSTRAÇÃO · nada aqui é de verdade");
+        const faixa = pagina.getByText("MODO DEMONSTRAÇÃO · dados de exemplo, nada aqui é de verdade");
         const titulo = pagina.getByRole("heading", { level: 1 });
         await tentar("a demonstração abre logada no Início, com a faixa no topo", async () => {
           await faixa.waitFor(ESPERA);

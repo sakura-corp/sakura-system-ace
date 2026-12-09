@@ -404,7 +404,7 @@ describe("EmitirNotaFiscalModal — peça que não pode sair na nota (#655)", ()
     expect(screen.getByText(/estoque inicial não entrou \(sem internet\)/)).toBeInTheDocument();
   });
 
-  // Revisão da Sofia (PR #717), ponto 2: o aviso de peça parecida (#653) não
+  // Revisão da dona (PR #717), ponto 2: o aviso de peça parecida (#653) não
   // levava a lugar nenhum aqui, e o único jeito era cadastrar a duplicada.
   it("peça parecida: escolher a que já existe liga o item a ela, sem cadastrar outra", async () => {
     listarPecasJanela.mockResolvedValue([pecaComNcm, palhetaDoCadastro]);

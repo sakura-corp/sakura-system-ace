@@ -155,7 +155,7 @@ export function montarHtmlGarantiaOS(dados: DadosGarantiaDocumento): string {
 
   const dataBase = ordem.data_fechamento ? new Date(ordem.data_fechamento) : new Date();
   // As mesmas parcelas da tela de faturamento: a soma fecha com o total
-  // (decisão da Sofia, 10/11/2026, #915). Vencimento: um mês por parcela,
+  // (decisão da dona, 10/11/2026, #915). Vencimento: um mês por parcela,
   // contado do fechamento, como antes.
   const listaParcelas = parcelas > 1 ? calcularListaParcelas(valorFinal, parcelas, dataBase) : [];
 

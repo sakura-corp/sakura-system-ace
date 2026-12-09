@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Teste de TELA da lista de orçamentos (#379): o que a Sofia decidiu aparece
+ * Teste de TELA da lista de orçamentos (#379): o que a dona decidiu aparece
  * na tela e as ações chamam a lib certa.
  */
 import { render } from "@testing-library/react";

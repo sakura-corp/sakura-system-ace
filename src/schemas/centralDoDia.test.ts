@@ -176,7 +176,7 @@ function nota(parcial: Partial<NotaFiscalArquivo>): NotaFiscalArquivo {
 }
 
 describe("montarCentralDoDia: a ordem", () => {
-  it("põe um de cada tipo na ordem decidida pela Sofia (22/10)", () => {
+  it("põe um de cada tipo na ordem decidida pela dona (22/10)", () => {
     // Dia 3: ainda dentro da janela das notas (até 7) e do extrato (até 10).
     const entrada: EntradaCentralDoDia = {
       ...vazia("2026-11-03"),

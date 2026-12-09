@@ -352,7 +352,7 @@ export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionPr
     mes !== TODOS_OS_MESES && !termo ? arquivos.filter((a) => a.competencia.startsWith(mes)) : [];
   const nomeDoMes = mes !== TODOS_OS_MESES ? formatarCompetencia(`${mes}-01`) : "";
 
-  // O que vai na linha (visual novo, #990, e o pedido da Sofia de 15/11): à
+  // O que vai na linha (visual novo, #990, e o pedido da dona de 15/11): à
   // vista, só o próximo passo de verdade, que é abrir a nota pra ver,
   // imprimir ou mandar pro cliente. Antes era "Ver DANFE", nome de quem
   // programa. O resto fica no "Mais ações", cada um dizendo o que faz e pra
@@ -366,7 +366,7 @@ export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionPr
     else setArquivoVisualizando(arquivo);
   }
 
-  // Nota cancelada não tem versão pro cliente (Sofia, 20/11, revisão do
+  // Nota cancelada não tem versão pro cliente (a dona, 20/11, revisão do
   // #1126): o registro dela é o XML. A feita fora só tinha o resumo do XML pra
   // abrir, então, cancelada, fica sem botão na linha.
   function podeAbrirANota(arquivo: NotaFiscalArquivo) {
@@ -565,7 +565,7 @@ export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionPr
                 ))}
                 <option value={TODOS_OS_MESES}>Todos os meses</option>
               </select>
-              {/* O pacote do contador, do mês escolhido (pedido da Sofia,
+              {/* O pacote do contador, do mês escolhido (pedido da dona,
                   15/11: cada botão de baixar diz o que baixa e pra quem). */}
               {arquivosDoMes.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">

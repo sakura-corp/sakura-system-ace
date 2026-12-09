@@ -292,7 +292,7 @@ describe("Nota do cliente: a prévia do DANFE", () => {
   });
 });
 
-// Decisão da Sofia (20/11, revisão do #1126): nota cancelada não vale mais, e
+// Decisão da dona (20/11, revisão do #1126): nota cancelada não vale mais, e
 // o PDF dela sairia limpo, sem marca. A janela mostra a nota (pra conferir),
 // mas não oferece o PDF nem a "Versão para o cliente".
 describe("Nota do cliente: nota cancelada", () => {

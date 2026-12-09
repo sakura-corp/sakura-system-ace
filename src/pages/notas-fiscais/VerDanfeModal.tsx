@@ -34,7 +34,7 @@ interface VerDanfeModalProps {
 // Visual novo (tarefa 12, #990): é a "Nota do cliente" (o nome que a pessoa
 // procura, no lugar de "DANFE"), aberta pela linha de Notas Fiscais e pela
 // lista de OS (tarefa 7) e pelo Fechamento da OS. Cada botão de baixar diz o
-// que baixa e pra quem (pedido da Sofia, 15/11): a nota é pra ler, imprimir e
+// que baixa e pra quem (pedido da dona, 15/11): a nota é pra ler, imprimir e
 // mandar ao cliente; o XML é o arquivo que o contador pede.
 //
 // #1115: o cliente abre PDF no celular e no WhatsApp, e a NFC-e da Focus vem
@@ -188,7 +188,7 @@ export function VerDanfeModal({ arquivo, onFechar }: VerDanfeModalProps) {
           {pdfUrl && (
             <>
               {/* Nota cancelada não vale mais: o PDF sairia limpo, sem marca,
-                  e não vai pro cliente (Sofia, 20/11, revisão do #1126). */}
+                  e não vai pro cliente (a dona, 20/11, revisão do #1126). */}
               {!cancelada && (
                 <Botao icone={<Download />} onClick={handleBaixarPdf} ocupado={gerandoPdf}>
                   {gerandoPdf ? "Gerando…" : "Baixar o PDF da nota (pro cliente)"}
