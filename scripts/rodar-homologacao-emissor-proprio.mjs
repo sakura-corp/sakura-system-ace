@@ -655,13 +655,13 @@ async function main() {
 
   if (seco) {
     // Só travas estáticas + relatório, sem login e sem emissão: os casos têm
-    // só dados fictícios? Os XMLs têm versao 1.00 e indDest? Nenhum host de
+    // só dados fictícios? Os XMLs têm versao 1.02 e indDest? Nenhum host de
     // produção aparece no arquivo de casos?
     const textoCasos = JSON.stringify(casosArquivo);
     const problemas = [];
-    // No texto stringificado, as aspas do XML vêm escapadas: versao=\"1.00\".
-    if (!textoCasos.includes('versao=\\"1.00\\"')) {
-      problemas.push("algum XML sem versao=\"1.00\"");
+    // No texto stringificado, as aspas do XML vêm escapadas: versao=\"1.02\".
+    if (!textoCasos.includes('versao=\\"1.02\\"')) {
+      problemas.push("algum XML sem versao=\"1.02\"");
     }
     if (!textoCasos.includes("<indDest>0</indDest>")) problemas.push("algum DPS sem indDest");
     if (/sefin\.nfse\.gov\.br|api\.focusnfe\.com\.br|www\.nfce\.fazenda\.sp\.gov\.br/.test(textoCasos)) {

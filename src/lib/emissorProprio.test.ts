@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EMISSOR_PADRAO,
   EmissorProprioError,
+  PARAMETRIZACAO_IBSCBS,
   VERSAO_DPS,
   aguardarAutorizacaoPropria,
   assinarXml,
@@ -28,8 +29,11 @@ import {
   montarNfceXml,
   montarProcNfce,
   montarRefPropria,
+  parametrizacaoIbsCbs,
   refPropriaValida,
+  regimePrestadorIbsCbs,
   travarSeNaoForTeste,
+  validarCstIbsCbs,
   type CondicoesDoTeste,
 } from "./emissorProprio";
 import { montarCorpoNFCe, montarCorpoNFSeNacional } from "./focusNfe";
@@ -359,11 +363,20 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
     expect(xml).toContain("<locPrest><cLocPrestacao>3503208</cLocPrestacao></locPrest>");
     expect(xml).toContain("<cTribNac>140101</cTribNac><cNBS>120013110</cNBS>");
     expect(xml).toContain("<valores><vServPrest><vServ>150.00</vServ></vServPrest><trib>");
+    // CST 000 (tributação integral) declarado em trib, SEM grupo de
+    // valores: a DPS não envia valores de IBS/CBS (a SEFAZ calcula e
+    // devolve na NFS-e autorizada; mandar o grupo foi recusado com E1235
+    // em 10/12/2026). O cIndOp vem da tabela (050101 pro 14.01) — a SEFAZ
+    // recusa com E0860 sem ele quando há tributação declarada (10/12/2026).
+    // O 050101 é o serviço físico sobre bem móvel no estabelecimento do
+    // fornecedor (incidência no prestador); o 100301 foi tentado antes e
+    // caiu em E0239/E0187 porque exige tomador com endereço nacional.
     expect(xml).toContain(
-      "<IBSCBS><valores><trib><CST>410</CST><cClassTrib>410001</cClassTrib></trib></valores></IBSCBS>",
+      "<IBSCBS><cIndOp>050101</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>",
     );
-    expect(xml).not.toContain("<cIndOp>");
+    expect(xml).toContain("<cIndOp>050101</cIndOp>");
     expect(xml).not.toContain("<gIBSCBS>");
+    expect(xml).not.toContain("<vBC>");
   });
 
   it("não optante sai com indTotTrib 0 e sem regApTribSN", () => {
@@ -377,6 +390,107 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
     expect(xml).toContain("<totTrib><indTotTrib>0</indTotTrib></totTrib>");
     expect(xml).not.toContain("<regApTribSN>");
     expect(xml).not.toContain("<pTotTribSN>");
+    // O regime normal também tem linha na tabela (a classificação do
+    // serviço não depende do regime): sai com CST 000, sem grupo de valores.
+    expect(xml).toContain("<CST>000</CST><cClassTrib>000001</cClassTrib>");
+    expect(xml).not.toContain("<gIBSCBS>");
+  });
+});
+
+describe("parametrização do IBS/CBS — CST 000 pro serviço normal (10/12/2026)", () => {
+  it("a tabela tem o 14.01 pros dois regimes (Simples e normal)", () => {
+    expect(PARAMETRIZACAO_IBSCBS["140101|simples"]).toEqual({
+      cst: "000",
+      cClassTrib: "000001",
+      cNbs: "120013110",
+      cIndOp: "050101",
+    });
+    expect(PARAMETRIZACAO_IBSCBS["140101|normal"]).toEqual({
+      cst: "000",
+      cClassTrib: "000001",
+      cNbs: "120013110",
+      cIndOp: "050101",
+    });
+    expect(parametrizacaoIbsCbs("140101", "simples").cst).toBe("000");
+    expect(parametrizacaoIbsCbs("140101", "normal").cClassTrib).toBe("000001");
+  });
+
+  it("o regime vem do opSimpNac (2 e 3 = Simples; 1 e 0 = normal)", () => {
+    expect(regimePrestadorIbsCbs(3)).toBe("simples");
+    expect(regimePrestadorIbsCbs(2)).toBe("simples");
+    expect(regimePrestadorIbsCbs(1)).toBe("normal");
+    expect(regimePrestadorIbsCbs(0)).toBe("normal");
+    expect(regimePrestadorIbsCbs(undefined)).toBe("normal");
+  });
+
+  it("serviço sem linha na tabela recusa, em vez de chutar CST", () => {
+    const outroServico = {
+      ...corpoNfsen(),
+      codigo_tributacao_nacional_iss: "999999",
+    } as NFSeNacionalCorpo;
+    expect(() => montarDpsXml(outroServico)).toThrow(/Sem parametrização de IBS\/CBS/);
+    expect(() => parametrizacaoIbsCbs("999999", "simples")).toThrow(/Sem parametrização/);
+  });
+
+  it("CST 410 continua disponível por override (bonificação), sem grupo de valores", () => {
+    const bonificacao = {
+      ...corpoNfsen(),
+      situacao_tributaria_ibscbs: "410",
+      classificacao_tributaria_ibscbs: "410001",
+    } as NFSeNacionalCorpo;
+    const xml = montarDpsXml(bonificacao);
+    expect(xml).toContain("<CST>410</CST><cClassTrib>410001</cClassTrib>");
+    expect(xml).not.toContain("<gIBSCBS>");
+  });
+
+  it("cClassTrib que não começa com o CST recusa (1024 na SEFAZ)", () => {
+    const errado = {
+      ...corpoNfsen(),
+      situacao_tributaria_ibscbs: "000",
+      classificacao_tributaria_ibscbs: "410001",
+    } as NFSeNacionalCorpo;
+    expect(() => montarDpsXml(errado)).toThrow(/não bate com o CST 000/);
+  });
+
+  it("CST desconhecido recusa, em vez de sair com declaração errada", () => {
+    validarCstIbsCbs("000");
+    validarCstIbsCbs("410");
+    expect(() => validarCstIbsCbs("999")).toThrow(/sem regra conhecida/);
+    const desconhecido = {
+      ...corpoNfsen(),
+      situacao_tributaria_ibscbs: "999",
+      classificacao_tributaria_ibscbs: "999001",
+    } as NFSeNacionalCorpo;
+    expect(() => montarDpsXml(desconhecido)).toThrow(/sem regra conhecida/);
+  });
+
+  it("CST 200 sai com a declaração, sem grupo de valores (não há cálculo na DPS)", () => {
+    // Sem o grupo de valores, não há nada pra calcular por CST: a DPS só
+    // declara CST/cClassTrib e a SEFAZ calcula. O 200 (com redução) sai
+    // como o 000 — declaração em trib, sem <gIBSCBS>.
+    const comReducao = {
+      ...corpoNfsen(),
+      situacao_tributaria_ibscbs: "200",
+      classificacao_tributaria_ibscbs: "200003",
+    } as NFSeNacionalCorpo;
+    const xml = montarDpsXml(comReducao);
+    expect(xml).toContain("<CST>200</CST><cClassTrib>200003</cClassTrib>");
+    expect(xml).not.toContain("<gIBSCBS>");
+    expect(xml).not.toContain("<vBC>");
+  });
+
+  it("a DPS de CST 000 NÃO contém grupo de valores, em nenhum valor de serviço", () => {
+    // O erro era conceitual (o grupo de valores é da NF-e, não da DPS),
+    // então a prova é estrutural: em vários valores de serviço, o IBSCBS
+    // da DPS é sempre só a declaração em trib.
+    for (const vServ of [0, 10, 20, 99.99, 150]) {
+      const xml = montarDpsXml({ ...corpoNfsen(), valor_servico: vServ });
+      expect(xml).toContain(
+        "<IBSCBS><cIndOp>050101</cIndOp><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS>",
+      );
+      expect(xml).not.toContain("<gIBSCBS>");
+      expect(xml).not.toContain("<vBC>");
+    }
   });
 });
 

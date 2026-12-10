@@ -70,7 +70,7 @@ export const VERSAO_DPS = "1.02" as const;
  * elemento.
  */
 export const DPS_PENDENCIAS_XSD: readonly string[] = [
-  "CST/cClassTrib/cIndOp do IBS/CBS por serviço e regime (Anexos VII/VIII) — o montador usa o padrão autorizado na homologação (CST 410/cClassTrib 410001, sem cIndOp) enquanto não há parametrização",
+  "CST/cClassTrib/cIndOp do IBS/CBS por serviço e regime (Anexos VII/VIII) — parametrizado pra 14.01 (CST 000/cClassTrib 000001, cNBS 120013110, cIndOp 050101 na tabela PARAMETRIZACAO_IBSCBS); outros serviços/regimes recusam sem linha na tabela",
   "cNBS por serviço — o montador só conhece a correlação oficial do 14.01 (140101 → 120013110); outros serviços precisam do código no corpo",
   "IM do prestador condicionada ao CNC do município (E0120) — o montador omite a IM (#948)",
   "indFinal e demais campos da reforma fora do corpo de hoje",
@@ -212,6 +212,117 @@ export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
   return `DPS${municipio}2${cnpj}${serie}${numero}`;
 }
 
+// ---------------------------------------------------------------------------
+// PARAMETRIZAÇÃO DO IBS/CBS — por (serviço cTribNac, regime do prestador).
+//
+// Decidido em 10/12/2026: o CST 410 era escolha SÓ de teste e está errado
+// pra venda normal de serviço — 410 é "Imunidade e não incidência" e o
+// 410001 é bonificação (LC 214/2025, art. 5º, §1º, I). Um serviço normal
+// vendido com 410 declararia o serviço como não tributado. O padrão pro
+// serviço normal é CST 000 + cClassTrib 000001 (tributação integral, sem
+// benefício, LC 214 art. 4º), que vale em NF-e, NFC-e e NFS-e.
+//
+// ATENÇÃO — a DPS NÃO envia valores de IBS/CBS. Na DPS, o contribuinte
+// só declara a situação tributária (CST + cClassTrib) dentro de
+// <IBSCBS><valores><trib>; as alíquotas e os valores são calculados pelo
+// Ambiente de Dados Nacional e voltam no <infNFSe> da NFS-e autorizada.
+// O grupo gIBSCBS com valores (vBC, alíquotas, vIBS, vCBS) é da NF-e /
+// NFC-e, não da DPS: mandar o grupo na DPS foi recusado pela SEFAZ em
+// 10/12/2026 com E1235 ("The element 'valores' has invalid child element
+// 'gIBSCBS'"). Por isso não existe cálculo de valores neste arquivo —
+// nem alíquota de teste — e o montador só escreve CST/cClassTrib.
+// ---------------------------------------------------------------------------
+
+export interface ParametrizacaoIbsCbs {
+  /** CST do IBS/CBS (3 dígitos). */
+  cst: string;
+  /** cClassTrib (6 dígitos, começa com o CST). */
+  cClassTrib: string;
+  /** cNBS do serviço (9 dígitos). */
+  cNbs: string;
+  /**
+   * cIndOp da correlação oficial (Anexo VII) — o indicador da operação,
+   * que diz onde a operação se considera ocorrida (art. 11 da LC 214/2025).
+   * Pro 14.01 (manutenção de veículo, serviço físico sobre bem móvel no
+   * estabelecimento do fornecedor) é 050101, com incidência no
+   * estabelecimento do prestador — por isso o tomador e o endereço dele
+   * NÃO são obrigatórios (diferente do 100301, residual "demais serviços",
+   * com incidência no domicílio do adquirente, que exige tomador com
+   * endereço nacional — E0239/E0187 em 10/12/2026). O montador emite o
+   * cIndOp da tabela por padrão; o corpo pode sobrescrever.
+   */
+  cIndOp?: string;
+}
+
+export type RegimePrestadorIbsCbs = "simples" | "normal";
+
+/**
+ * A tabela de parametrização do IBS/CBS. A chave é `${cTribNac}|${regime}`.
+ * A classificação do serviço (CST/cClassTrib/cNBS) não depende do regime
+ * do prestador — o regime muda o regTrib, não o imposto do serviço — então
+ * o 14.01 tem linha pros dois regimes. Outro serviço sem linha recusa
+ * (não chuta): o código certo é com a contabilidade da loja.
+ */
+export const PARAMETRIZACAO_IBSCBS: Readonly<Record<string, ParametrizacaoIbsCbs>> = {
+  // 14.01 (manutenção/conservação de veículos), Simples Nacional ME/EPP.
+  "140101|simples": { cst: "000", cClassTrib: "000001", cNbs: "120013110", cIndOp: "050101" },
+  // 14.01, regime normal.
+  "140101|normal": { cst: "000", cClassTrib: "000001", cNbs: "120013110", cIndOp: "050101" },
+};
+
+/**
+ * O regime do prestador pro IBS/CBS, a partir do opSimpNac do corpo.
+ * opSimpNac 2 (MEI) e 3 (ME/EPP) = optante do Simples Nacional; 1 (e 0) =
+ * não optante (regime normal). É a mesma convenção do montarCorpoNFSeNacional
+ * (src/lib/focusNfe.ts: 3 = optante ME/EPP, 1 = não optante).
+ */
+export function regimePrestadorIbsCbs(opSimpNac: number | undefined): RegimePrestadorIbsCbs {
+  return opSimpNac === 2 || opSimpNac === 3 ? "simples" : "normal";
+}
+
+/** A linha da tabela pro (serviço, regime). Sem linha, recusa com erro claro. */
+export function parametrizacaoIbsCbs(
+  cTribNac: string,
+  regime: RegimePrestadorIbsCbs,
+): ParametrizacaoIbsCbs {
+  const linha = PARAMETRIZACAO_IBSCBS[`${cTribNac}|${regime}`];
+  if (!linha) {
+    throw new EmissorProprioError(
+      `Sem parametrização de IBS/CBS para o serviço ${cTribNac} no regime ${regime}. ` +
+        "A nota não foi enviada: confira o CST/cClassTrib/cNBS com a contabilidade da loja.",
+    );
+  }
+  return linha;
+}
+
+/**
+ * CSTs do IBS/CBS conhecidos da tabela oficial (IT 2025.002 v1.71).
+ * A DPS só declara o CST + cClassTrib — não há grupo de valores nem
+ * cálculo por CST (ver o cabeçalho desta seção) — então a única validação
+ * aqui é o CST existir na tabela: CST fora dela recusa com erro claro, em
+ * vez de sair com uma declaração que a SEFAZ vai recusar.
+ */
+const CST_IBSCBS_CONHECIDOS = new Set([
+  "000",
+  "010",
+  "200",
+  "220",
+  "400",
+  "410",
+  "510",
+  "550",
+]);
+
+/** Recusa CST do IBS/CBS fora da tabela oficial. CST conhecido passa. */
+export function validarCstIbsCbs(cst: string): void {
+  if (!CST_IBSCBS_CONHECIDOS.has(cst)) {
+    throw new EmissorProprioError(
+      `CST ${cst} do IBS/CBS sem regra conhecida na tabela oficial (IT 2025.002). ` +
+        "A nota não foi enviada: confira o CST com a contabilidade da loja.",
+    );
+  }
+}
+
 /**
  * Monta o XML da DPS (NFS-e Nacional) a partir do corpo que já existe.
  *
@@ -225,9 +336,12 @@ export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
  *
  * O que NÃO vai, de propósito: a inscrição municipal do prestador (#948 — o
  * Ambiente Nacional recusa a DPS com IM quando o município não tem as
- * informações complementares no CNC; erro E0120). Os valores de IBS/CBS
- * por serviço/regime seguem pendência (DPS_PENDENCIAS_XSD): o padrão aqui
- * é o autorizado na homologação.
+ * informações complementares no CNC; erro E0120) e os valores de IBS/CBS —
+ * a DPS só declara CST/cClassTrib; os valores são calculados pela SEFAZ e
+ * voltam na NFS-e autorizada (mandar o grupo de valores foi recusado com
+ * E1235 em 10/12/2026). O CST/cClassTrib segue a parametrização por
+ * (serviço, regime) — o padrão pro 14.01 é CST 000/cClassTrib 000001; o
+ * 410 (sem incidência) só vai quando o corpo traz explícito.
  */
 export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // A `versao` do corpo é a do caminho da Focus ("1.00" desde o #1300) e
@@ -253,19 +367,41 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // trazer os dois quando a parametrização existir.
   const tpAmb = corpoComVersao.tp_ambiente ?? 2;
   const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
-  // IBS/CBS: padrão autorizado na Produção Restrita em 09/12/2026 (CST 410,
-  // sem cIndOp). Com CST 000 o endereço do tomador vira obrigatório e
-  // precisa conferir com o cadastro dele (E0239/E0245) — parametrização por
-  // serviço/regime é pendência (DPS_PENDENCIAS_XSD).
-  const cstIbsCbs = corpoComVersao.situacao_tributaria_ibscbs ?? "410";
-  const cClassTribIbsCbs = corpoComVersao.classificacao_tributaria_ibscbs ?? "410001";
-  const cIndOp = corpoComVersao.codigo_indicador_operacao_ibscbs;
-  // NBS: obrigatória quando há IBS/CBS declarado (E0322). A correlação
-  // oficial do 14.01 (veículos) é 1.2001.31.10; outro serviço precisa do
-  // código no corpo.
-  const cNbs =
-    corpoComVersao.codigo_nbs ??
-    (corpo.codigo_tributacao_nacional_iss === "140101" ? "120013110" : undefined);
+  // IBS/CBS: a parametrização por (serviço, regime) é a tabela
+  // PARAMETRIZACAO_IBSCBS. O corpo pode trazer CST/cClassTrib/cNBS/cIndOp
+  // explícitos (ex.: 410/410001 pra bonificação, sem incidência) — sem
+  // eles, vale a linha da tabela. Sem linha, recusa (não chuta). O padrão
+  // pro 14.01 é CST 000/cClassTrib 000001 (tributação integral), decidido
+  // em 10/12/2026: o 410 era só de teste e é imunidade/não incidência,
+  // errado pra venda normal de serviço.
+  const regime = regimePrestadorIbsCbs(corpo.codigo_opcao_simples_nacional);
+  const param = parametrizacaoIbsCbs(corpo.codigo_tributacao_nacional_iss, regime);
+  const cstIbsCbs = corpoComVersao.situacao_tributaria_ibscbs ?? param.cst;
+  const cClassTribIbsCbs = corpoComVersao.classificacao_tributaria_ibscbs ?? param.cClassTrib;
+  // O cClassTrib tem que começar com o CST (IT 2025.002) — se não bater,
+  // a SEFAZ recusa com 1024; melhor recusar aqui, com a frase certa.
+  if (!cClassTribIbsCbs.startsWith(cstIbsCbs)) {
+    throw new EmissorProprioError(
+      `cClassTrib ${cClassTribIbsCbs} não bate com o CST ${cstIbsCbs} do IBS/CBS (os 3 primeiros dígitos têm que ser iguais). ` +
+        "A nota não foi enviada: confira o CST/cClassTrib com a contabilidade da loja.",
+    );
+  }
+  // CST fora da tabela oficial recusa aqui, antes de montar o XML.
+  validarCstIbsCbs(cstIbsCbs);
+  // cIndOp: obrigatório quando há tributação IBS/CBS declarada — a SEFAZ
+  // recusa com E0860 sem ele (10/12/2026, H2/H3 com CST 000). Vem do
+  // corpo, senão da tabela (14.01 → 050101). O 050101 é o serviço físico
+  // sobre bem móvel no estabelecimento do fornecedor (o veículo é
+  // consertado na loja) — incidência no prestador, então tomador e
+  // endereço NÃO são obrigatórios. O 100301 (residual, incidência no
+  // domicílio do adquirente) foi tentado antes e caiu em E0239/E0187
+  // porque exige tomador com endereço nacional. A homologação de
+  // 09/12/2026 autorizou sem cIndOp porque o CST 410 (não incidência)
+  // não exige cIndOp.
+  const cIndOp = corpoComVersao.codigo_indicador_operacao_ibscbs ?? param.cIndOp;
+  // NBS: obrigatória quando há IBS/CBS declarado (E0322). Vem do corpo,
+  // senão da tabela (14.01 → 120013110).
+  const cNbs = corpoComVersao.codigo_nbs ?? param.cNbs;
   const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
   const temEnderecoTomador = Boolean(
     temTomador &&
