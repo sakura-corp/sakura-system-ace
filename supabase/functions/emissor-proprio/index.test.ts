@@ -51,6 +51,10 @@ const NFCE_DE_TESTE =
   `<ide><mod>65</mod></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
 // Chave de acesso FICTÍCIA da NFS-e Nacional, 50 dígitos.
 const CHAVE_NFSE_TESTE = "1".repeat(50);
+// Chave de acesso FICTÍCIA com o código aleatório alfanumérico (posições
+// 46–49 com letras), como a chave real devolvida pela SEFIN no H2 em
+// 10/12/2026 — é válida e o porteiro não pode recusá-la.
+const CHAVE_NFSE_LETRAS_TESTE = "1".repeat(45) + "AB12" + "3";
 // Chave de acesso FICTÍCIA, 44 dígitos (CNPJ fictício de teste): a NFC-e
 // que vai ao envio SOAP precisa do Id com a chave, para o QR Code.
 const CHAVE_NFCE_TESTE = "35261212345678000195650010000000011000000011";
@@ -707,6 +711,16 @@ describe("validarPedido — chave e motivo do cancelamento", () => {
     expect(chaveValida(CHAVE_NFCE_TESTE, "nfsen")).toBe(false);
     expect(chaveValida("123", "nfsen")).toBe(false);
   });
+
+  it("chaveValida: NFS-e aceita letras no código aleatório (posições 46–49)", () => {
+    expect(chaveValida(CHAVE_NFSE_LETRAS_TESTE, "nfsen")).toBe(true);
+    expect(chaveValida(`NFS${CHAVE_NFSE_LETRAS_TESTE}`, "nfsen")).toBe(true);
+    // Letra fora do código aleatório continua inválida: nas posições 1–45
+    // e no DV (posição 50).
+    expect(chaveValida(`A${"1".repeat(49)}`, "nfsen")).toBe(false);
+    expect(chaveValida(`${"1".repeat(49)}A`, "nfsen")).toBe(false);
+    expect(chaveValida(CHAVE_NFSE_LETRAS_TESTE, "nfce")).toBe(false);
+  });
 });
 
 describe("evento de cancelamento da NFS-e (e101101, Anexo II)", () => {
@@ -719,12 +733,17 @@ describe("evento de cancelamento da NFS-e (e101101, Anexo II)", () => {
       agora: new Date("2026-12-09T10:00:00-03:00"),
     });
     expect(xml).toContain(`<?xml version="1.0" encoding="UTF-8"?>`);
-    expect(xml).toContain(`<pedRegEvento versao="1.01"`);
+    expect(xml).toContain(`<pedRegEvento versao="1.02"`);
     expect(xml).toContain(`<infPedReg Id="PRE${CHAVE_NFSE_TESTE}101101">`);
     expect(xml).toContain("<tpAmb>2</tpAmb>");
     expect(xml).toContain("<dhEvento>2026-12-09T10:00:00-03:00</dhEvento>");
     expect(xml).toContain(`<chNFSe>${CHAVE_NFSE_TESTE}</chNFSe>`);
     expect(xml).toContain(`<CNPJAutor>${CNPJ_LOJA}</CNPJAutor>`);
+    // Ordem do esquema 1.02: o autor vem ANTES da chave (E1235 em
+    // 10/12/2026 quando chNFSe vinha antes do CNPJAutor).
+    expect(xml.indexOf(`<CNPJAutor>${CNPJ_LOJA}</CNPJAutor>`)).toBeLessThan(
+      xml.indexOf(`<chNFSe>${CHAVE_NFSE_TESTE}</chNFSe>`),
+    );
     expect(xml).toContain("<xDesc>Cancelamento de NFS-e</xDesc>");
     expect(xml).toContain("<cMotivo>2</cMotivo>");
     expect(xml).toContain("<xMotivo>Serviço não prestado, nota de teste.</xMotivo>");

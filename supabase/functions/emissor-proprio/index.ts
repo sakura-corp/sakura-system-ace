@@ -237,13 +237,18 @@ interface Pedido {
 }
 
 /**
- * A chave de acesso no formato certo: NFS-e Nacional, 50 dígitos (com ou
- * sem o prefixo "NFS"); NFC-e, 44 dígitos. Só formato — o dígito
- * verificador é conferido pela SEFAZ.
+ * A chave de acesso no formato certo: NFS-e Nacional, 50 posições (com ou
+ * sem o prefixo "NFS"); NFC-e, 44 dígitos. Na NFS-e, as posições 1–45 são
+ * dígitos e a 50 é o DV (dígito), mas o código aleatório das posições 46–49
+ * é ALFANUMÉRICO — pode ter letras (a chave real do H2, 10/12/2026, veio
+ * com letras ali). Exigir só dígitos rejeita chave válida. Só formato — o
+ * dígito verificador é conferido pela SEFAZ.
  */
 export function chaveValida(chave: string, tipo: TipoNotaPropria): boolean {
-  const digitos = tipo === "nfsen" ? chave.replace(/^NFS/, "") : chave;
-  return tipo === "nfsen" ? /^\d{50}$/.test(digitos) : /^\d{44}$/.test(digitos);
+  const nucleo = tipo === "nfsen" ? chave.replace(/^NFS/, "") : chave;
+  return tipo === "nfsen"
+    ? /^\d{45}[A-Za-z0-9]{4}\d$/.test(nucleo)
+    : /^\d{44}$/.test(nucleo);
 }
 
 /** Confere o formato do pedido. Devolve o pedido limpo ou a frase do erro. */
@@ -1178,14 +1183,19 @@ export function dataHoraBrasilia(agora: Date): string {
  * Leiaute conferido numa implementação independente que já rodou o ciclo
  * em produção restrita (cancelamento e101101 registrado): `pedRegEvento`
  * com `infPedReg` Id `PRE<chave>101101`, tpAmb 2, verAplic, dhEvento,
- * chNFSe, CNPJAutor e o grupo e101101 (xDesc, cMotivo, xMotivo).
+ * CNPJAutor, chNFSe e o grupo e101101 (xDesc, cMotivo, xMotivo). A ordem
+ * é a do esquema 1.02: o autor (CNPJAutor/CPFAutor) vem ANTES da chave —
+ * com chNFSe antes do autor a SEFIN devolveu E1235 em 10/12/2026
+ * ("has invalid child element 'chNFSe' ... expected: 'CNPJAutor,
+ * CPFAutor'").
  * Motivo: 1 erro na emissão, 2 serviço não prestado, 9 outros; o texto
  * (xMotivo) precisa ter de 15 a 255 caracteres.
  *
- * A versão do leiaute do evento aqui é "1.01" — a da implementação
- * conferida. A DPS foi para 1.02 na NT 009 (02/12/2026); antes do
- * primeiro cancelamento de verdade, confirmar no Swagger oficial da
- * SEFIN se o evento também mudou de versão.
+ * A versão do leiaute do evento aqui é "1.02": a DPS foi para 1.02 na NT
+ * 009 (02/12/2026) e o primeiro cancelamento de verdade (H4, 10/12/2026)
+ * provou que o evento também só aceita 1.02 — com 1.01 a SEFIN devolveu
+ * E1235 ("The 'versao' attribute is invalid - The value '1.01' is
+ * invalid according to its datatype 'TVerNFSe'").
  */
 export function montarPedRegEventoCancelamento(dados: {
   chave: string;
@@ -1197,12 +1207,12 @@ export function montarPedRegEventoCancelamento(dados: {
   const id = `PRE${dados.chave}101101`;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<pedRegEvento versao="1.01" xmlns="http://www.sped.fazenda.gov.br/nfse">` +
+    `<pedRegEvento versao="1.02" xmlns="http://www.sped.fazenda.gov.br/nfse">` +
     `<infPedReg Id="${id}">` +
     `<tpAmb>2</tpAmb><verAplic>SSACE</verAplic>` +
     `<dhEvento>${dataHoraBrasilia(dados.agora)}</dhEvento>` +
-    `<chNFSe>${dados.chave}</chNFSe>` +
     `<CNPJAutor>${dados.cnpjAutor}</CNPJAutor>` +
+    `<chNFSe>${dados.chave}</chNFSe>` +
     `<e101101><xDesc>Cancelamento de NFS-e</xDesc>` +
     `<cMotivo>${dados.cMotivo}</cMotivo>` +
     `<xMotivo>${escaparXml(dados.xMotivo)}</xMotivo>` +
