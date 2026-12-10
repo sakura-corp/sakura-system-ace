@@ -8,8 +8,10 @@
 // assina e devolve o pacote pronto) e faz o POST mTLS pelo processo
 // principal do Electron (`emissor:mtls-enviar`), que é quem tem o
 // `https` do Node.js — o Edge Runtime não oferece mTLS que funcione.
-// A resposta da SEFAZ já traz o resultado: não há polling de `consultar`
-// no caminho novo (o porteiro nem implementa `consultar`).
+// A resposta da SEFAZ já traz o resultado: não há polling no caminho
+// novo. `consultar` e `cancelar` seguem o mesmo padrão em duas partes:
+// o porteiro monta o pacote (consulta GET / SOAP consSitNFe, cancelamento
+// com o evento assinado) e o app envia pelo processo principal.
 //
 // Só SP no protótipo. NFC-e (modelo 65) + NFS-e Nacional (DPS). NF-e modelo
 // 55 (#409) continua fora do escopo.
@@ -31,6 +33,7 @@ import type {
   EmissorNota,
   EnvelopeEmissorProprio,
   PacoteDeEnvioEmissorProprio,
+  PacoteMtlsEmissorProprio,
   PedidoEmissorProprio,
   RespostaEmissorProprio,
 } from "@/types/emissorProprio";
@@ -227,14 +230,15 @@ export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
  * é o autorizado na homologação.
  */
 export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
-  // O protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main):
-  // o montador garante versao="1.02" e indDest presente por conta própria.
-  // Na main, o tipo NFSeNacionalCorpo nem tem esses dois campos (eles chegam
-  // com o #1300/#1299) — por isso a leitura é tolerante: se o corpo trouxer
-  // outra versão, recusa; se não trouxer nada, vale "1.02" e indDest 0.
-  // Quando o #1300/#1299 mesclar, o `??` continua valendo do mesmo jeito.
+  // A `versao` do corpo é a do caminho da Focus ("1.00" desde o #1300) e
+  // NÃO manda no XML próprio: a DPS própria é sempre 1.02 (NT 009, o
+  // leiaute autorizado na homologação) e o montador escreve a versão no
+  // XML por conta própria. O campo é ignorado de propósito — antes do
+  // #1300 o corpo nem trazia versão e o montador recusava qualquer
+  // versão diferente de 1.02; depois do merge, o corpo que vem de
+  // montarCorpoNFSeNacional sempre traz "1.00" e a recusa quebraria a
+  // emissão de verdade (emitirNFSePeloProprio usa esse mesmo corpo).
   const corpoComVersao = corpo as NFSeNacionalCorpo & {
-    versao?: string;
     indicador_destinatario?: 0 | 1;
     tp_ambiente?: 1 | 2;
     ver_aplicacao?: string;
@@ -243,12 +247,6 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     situacao_tributaria_ibscbs?: string;
     classificacao_tributaria_ibscbs?: string;
   };
-  const versao = corpoComVersao.versao ?? VERSAO_DPS;
-  if (versao !== VERSAO_DPS) {
-    throw new EmissorProprioError(
-      `Versão da DPS inválida: "${versao}". O leiaute aceito é "${VERSAO_DPS}" (#1300).`,
-    );
-  }
   const indDest = corpoComVersao.indicador_destinatario ?? 0;
   // Ambiente e aplicação: o protótipo só emite em homologação (trava de
   // ambiente), então o padrão é a Produção Restrita (tpAmb 2). O corpo pode
@@ -562,6 +560,9 @@ export function montarNfceXml(
 // ---------------------------------------------------------------------------
 
 export function assinarXml(_xml: string): string {
+  // O parâmetro existe pela assinatura (quem chama passa o XML), mas o
+  // esboço recusa antes de usar: o `void` é para o lint não reclamar.
+  void _xml;
   throw new EmissorProprioError(
     "Assinatura com certificado A1 ainda não implementada. " +
       "Sem ela, nenhuma nota sai pelo emissor próprio.",
@@ -755,11 +756,227 @@ export function interpretarRespostaNfcePropria(
   );
 }
 
-function pacoteDeEnvioValido(pacote: unknown): pacote is PacoteDeEnvioEmissorProprio {
+/**
+ * O XML de um campo gzip+base64 da resposta da SEFIN Nacional (a NFSe
+ * no 201, `nfseXmlGZipB64`; o evento registrado, `eventoXmlGZipB64`).
+ * Devolve null quando a resposta não traz o campo ou a decodificação
+ * falha — quem chama decide o que fazer sem ele.
+ */
+export async function decodificarCampoGzipBase64(
+  corpoTexto: string,
+  campo: string,
+): Promise<string | null> {
+  let dados: unknown = null;
+  try {
+    dados = JSON.parse(corpoTexto) as unknown;
+  } catch {
+    return null;
+  }
+  const b64 =
+    dados && typeof dados === "object" ? (dados as Record<string, unknown>)[campo] : null;
+  if (typeof b64 !== "string" || !b64) return null;
+  try {
+    const binario = atob(b64);
+    const bytes = Uint8Array.from(binario, (c) => c.charCodeAt(0));
+    if (typeof DecompressionStream === "undefined") return null;
+    const fluxo = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(fluxo).text();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O XML da NFSe autorizada, que a SEFIN devolve no 201 como
+ * `nfseXmlGZipB64` (o XML gzip + base64). Devolve null quando a resposta
+ * não traz o campo ou a decodificação falha — quem chama guarda, nesse
+ * caso, o DPS assinado que foi enviado (ver emitirNFSePeloProprio).
+ */
+export async function decodificarNfseAutorizada(corpoTexto: string): Promise<string | null> {
+  return decodificarCampoGzipBase64(corpoTexto, "nfseXmlGZipB64");
+}
+
+/**
+ * O procNFe da NFC-e autorizada: a NFe assinada que foi enviada + o
+ * protNFe que a SEFAZ devolveu no retEnviNFe. Sem protNFe na resposta
+ * (não devia acontecer numa autorização), devolve o XML assinado.
+ */
+export function montarProcNfce(xmlAssinado: string, corpoSoap: string): string {
+  const protNFe = corpoSoap.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? null;
+  if (!protNFe) return xmlAssinado;
+  const nfe = xmlAssinado.replace(/^\s*<\?xml[^?]*\?>\s*/, "");
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    nfe +
+    protNFe +
+    `</nfeProc>`
+  );
+}
+
+/**
+ * Interpreta a consulta da NFS-e Nacional (GET /nfse/{chave}). 200 com
+ * a NFSe (o mesmo gzip+base64 do 201) → autorizado, com o XML para
+ * guardar; 404 → a SEFAZ não encontrou a nota. Espelho do porteiro.
+ */
+export async function interpretarRespostaConsultaNfsePropria(
+  status: number,
+  corpoTexto: string,
+  chave: string,
+): Promise<RespostaEmissorProprio> {
+  if (status === 404) {
+    throw new EmissorProprioError(
+      "A SEFAZ não encontrou essa nota — ela pode não ter sido enviada, ou a chave está errada.",
+      status,
+    );
+  }
+  if (status !== 200) {
+    let dados: unknown = null;
+    try {
+      dados = JSON.parse(corpoTexto) as unknown;
+    } catch {
+      // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+    }
+    throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+  }
+  const xml = await decodificarNfseAutorizada(corpoTexto);
+  if (!xml || !xml.includes(chave)) {
+    throw new EmissorProprioError(
+      "A consulta voltou sem o XML da nota. Nada foi registrado.",
+      status,
+    );
+  }
+  return { status: "autorizado", chave_nfe: chave, chaveAcesso: chave, xmlAutorizado: xml };
+}
+
+/**
+ * Interpreta a consulta de protocolo da NFC-e (retConsSitNFe, SOAP).
+ * cStat 100 → autorizado, com a chave e o protocolo; 101 → cancelada
+ * (o mesmo status que a Focus devolve — a tela trata igual); outro
+ * cStat → erro com o xMotivo. Espelho do porteiro.
+ */
+export function interpretarRespostaConsultaNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "101") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ respondeu à consulta sem a chave da nota. Nada foi registrado.",
+        statusHttp,
+      );
+    }
+    return {
+      status: cStat === "100" ? "autorizado" : "cancelado",
+      chave_nfe: chNFe,
+      protocolo: nProt || undefined,
+      status_sefaz: cStat,
+      mensagem_sefaz: xMotivo,
+    };
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou a consulta da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a consulta da NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+/**
+ * Interpreta o registro do evento de cancelamento da NFS-e Nacional
+ * (POST /nfse/{chave}/eventos). 200/201 com o evento registrado
+ * (`eventoXmlGZipB64`, com o 101101) → cancelado. Espelho do porteiro.
+ */
+export async function interpretarRespostaEventoNfsePropria(
+  status: number,
+  corpoTexto: string,
+  chave: string,
+): Promise<RespostaEmissorProprio> {
+  if (status !== 200 && status !== 201) {
+    let dados: unknown = null;
+    try {
+      dados = JSON.parse(corpoTexto) as unknown;
+    } catch {
+      // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+    }
+    throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+  }
+  const xml = await decodificarCampoGzipBase64(corpoTexto, "eventoXmlGZipB64");
+  if (!xml || !xml.includes("101101") || !xml.includes(chave)) {
+    throw new EmissorProprioError(
+      "O cancelamento voltou sem o evento registrado. Confira a nota antes de tentar de novo.",
+      status,
+    );
+  }
+  return { status: "cancelado", chave_nfe: chave, chaveAcesso: chave };
+}
+
+/**
+ * Interpreta a recepção do evento de cancelamento da NFC-e
+ * (retEnvEvento, SOAP). cStat 135 → evento registrado e vinculado, a
+ * nota está cancelada; outro cStat → erro com o xMotivo. Espelho do
+ * porteiro.
+ */
+export function interpretarRespostaEventoNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "135") {
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ registrou o cancelamento, mas a resposta veio sem a chave da nota.",
+        statusHttp,
+      );
+    }
+    return { status: "cancelado", chave_nfe: chNFe, status_sefaz: cStat, mensagem_sefaz: xMotivo };
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou o cancelamento da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou o cancelamento da NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+function pacoteMtlsValido(pacote: unknown): pacote is PacoteMtlsEmissorProprio {
   if (typeof pacote !== "object" || pacote === null) return false;
   const p = pacote as Record<string, unknown>;
-  return ["xmlAssinado", "certificadoPem", "chavePem", "url", "corpo", "contentType"].every(
+  // O corpo pode ser vazio (a consulta da NFS-e é um GET, sem corpo); o
+  // resto tem que vir preenchido — e o método, quando vem, é GET ou POST.
+  if (p.metodo !== undefined && p.metodo !== "GET" && p.metodo !== "POST") return false;
+  if (typeof p.corpo !== "string") return false;
+  return ["certificadoPem", "chavePem", "url", "contentType"].every(
     (campo) => typeof p[campo] === "string" && (p[campo] as string).length > 0,
+  );
+}
+
+function pacoteDeEnvioValido(pacote: unknown): pacote is PacoteDeEnvioEmissorProprio {
+  if (!pacoteMtlsValido(pacote)) return false;
+  const p = pacote as PacoteDeEnvioEmissorProprio;
+  return (
+    typeof p.xmlAssinado === "string" &&
+    p.xmlAssinado.length > 0 &&
+    typeof p.corpo === "string" &&
+    p.corpo.length > 0
   );
 }
 
@@ -777,9 +994,23 @@ async function prepararEnvio(
   return pacote;
 }
 
-/** Manda o pacote pronto pelo POST mTLS, na ponte do processo principal. */
+/** Pede o pacote mTLS ao porteiro (`consultar`/`cancelar`) e confere se veio inteiro. */
+async function pedirPacoteMtls(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<PacoteMtlsEmissorProprio> {
+  const pacote = await chamarEmissorProprio<PacoteMtlsEmissorProprio>(lojaId, pedido);
+  if (!pacoteMtlsValido(pacote)) {
+    throw new EmissorProprioError(
+      "O porteiro devolveu um pacote incompleto — nada foi enviado. Tente de novo.",
+    );
+  }
+  return pacote;
+}
+
+/** Manda o pacote pronto pelo mTLS, na ponte do processo principal. */
 async function enviarPacotePorMtls(
-  pacote: PacoteDeEnvioEmissorProprio,
+  pacote: PacoteMtlsEmissorProprio,
 ): Promise<RespostaMtlsEmissor> {
   const ponte = typeof window !== "undefined" ? window.sakuraApp?.emissorMtlsEnviar : undefined;
   if (!ponte) {
@@ -789,6 +1020,7 @@ async function enviarPacotePorMtls(
     );
   }
   return ponte({
+    metodo: pacote.metodo,
     url: pacote.url,
     corpo: pacote.corpo,
     contentType: pacote.contentType,
@@ -904,7 +1136,8 @@ export async function emitirNFCePeloProprio(
   const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfce", ref, xml });
   const envio = await enviarPacotePorMtls(pacote);
   const resposta = interpretarRespostaNfcePropria(envio.corpoTexto, envio.status);
-  return { ...resposta, ref, numero: String(numeroNota), serie: "1" };
+  // O XML para guardar: o procNFe (NFe assinada + protocolo da SEFAZ).
+  return { ...resposta, ref, numero: String(numeroNota), serie: "1", xmlAutorizado: montarProcNfce(pacote.xmlAssinado, envio.corpoTexto) };
 }
 
 export async function emitirNFSePeloProprio(
@@ -953,35 +1186,95 @@ export async function emitirNFSePeloProprio(
   const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfsen", ref, xml });
   const envio = await enviarPacotePorMtls(pacote);
   const resposta = interpretarRespostaNfsePropria(envio.status, envio.corpoTexto);
-  return { ...resposta, ref, numero: String(numeroDps) };
+  // O XML para guardar: a NFSe autorizada que a SEFIN devolveu no 201;
+  // sem ela, o DPS assinado que foi enviado (o registro continua valendo,
+  // com a chave nas colunas da tabela).
+  const xmlAutorizado = (await decodificarNfseAutorizada(envio.corpoTexto)) ?? pacote.xmlAssinado;
+  return { ...resposta, ref, numero: String(numeroDps), xmlAutorizado };
 }
 
+/**
+ * Consulta a nota na SEFAZ, em duas partes como a emissão: o porteiro
+ * monta o pacote de consulta (GET /nfse/{chave} na NFS-e, SOAP
+ * consSitNFe na NFC-e) e o app envia pelo processo principal. A chave
+ * vem do registro da nota — sem ela no pedido, o porteiro lê da tabela.
+ */
 export async function consultarPeloProprio(
   ref: string,
   lojaId: string,
+  chave?: string,
 ): Promise<RespostaEmissorProprio> {
   if (!refPropriaValida(ref)) {
     throw new EmissorProprioError("Referência da nota de teste inválida.");
   }
-  return chamarEmissorProprio<RespostaEmissorProprio>(lojaId, {
+  const tipo = tipoPelaRefPropria(ref);
+  const pacote = await pedirPacoteMtls(lojaId, {
     acao: "consultar",
-    tipo: tipoPelaRefPropria(ref),
+    tipo,
     ref,
+    ...(chave ? { chave } : {}),
   });
+  const envio = await enviarPacotePorMtls(pacote);
+  if (tipo === "nfsen") {
+    // A chave da consulta é a do pedido — ou a que está no endereço do
+    // pacote (GET /nfse/{chave}), que o porteiro montou.
+    const chaveConsulta = chave ?? pacote.url.split("/").pop() ?? "";
+    return interpretarRespostaConsultaNfsePropria(envio.status, envio.corpoTexto, chaveConsulta);
+  }
+  return interpretarRespostaConsultaNfcePropria(envio.corpoTexto, envio.status);
 }
 
 export async function cancelarPeloProprio(
   ref: string,
   justificativa: string,
   lojaId: string,
+  opcoes: { chave?: string; protocolo?: string } = {},
 ): Promise<RespostaEmissorProprio> {
   if (!refPropriaValida(ref)) {
     throw new EmissorProprioError("Referência da nota de teste inválida.");
   }
-  return chamarEmissorProprio<RespostaEmissorProprio>(lojaId, {
+  const tipo = tipoPelaRefPropria(ref);
+  const pacote = await pedirPacoteMtls(lojaId, {
     acao: "cancelar",
-    tipo: tipoPelaRefPropria(ref),
+    tipo,
     ref,
     justificativa,
+    ...(opcoes.chave ? { chave: opcoes.chave } : {}),
+    ...(opcoes.protocolo ? { protocolo: opcoes.protocolo } : {}),
   });
+  const envio = await enviarPacotePorMtls(pacote);
+  if (tipo === "nfsen") {
+    const chaveCancelada = opcoes.chave ?? pacote.url.split("/nfse/")[1]?.split("/")[0] ?? "";
+    return interpretarRespostaEventoNfsePropria(envio.status, envio.corpoTexto, chaveCancelada);
+  }
+  return interpretarRespostaEventoNfcePropria(envio.corpoTexto, envio.status);
+}
+
+/**
+ * Baixa o XML guardado de uma nota do emissor próprio (o que o
+ * salvarArquivoEmitido subiu para o Storage). O DANFE o emissor próprio
+ * ainda não guarda — o porteiro recusa com `sem_arquivo`.
+ */
+export async function baixarPeloProprio(
+  ref: string,
+  lojaId: string,
+  arquivo: "xml" | "danfe",
+): Promise<Blob> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  const envelope = await pedirAoPorteiroProprio(lojaId, {
+    acao: "baixar",
+    tipo: tipoPelaRefPropria(ref),
+    ref,
+    arquivo,
+  });
+  if (!envelope.ok || !envelope.conteudo_base64) {
+    throw new EmissorProprioError(
+      `Não foi possível baixar o arquivo da nota (HTTP ${envelope.status})`,
+      envelope.status,
+    );
+  }
+  const bytes = Uint8Array.from(atob(envelope.conteudo_base64), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: envelope.tipo_conteudo ?? "application/octet-stream" });
 }

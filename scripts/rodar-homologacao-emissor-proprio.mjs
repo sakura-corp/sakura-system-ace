@@ -23,8 +23,11 @@
 // porteiro — o teste pede ao porteiro a ação `preparar` (que valida e
 // assina) e recebe o pacote pronto (XML assinado, certificado e chave em
 // PEM, endereço e corpo); o POST mTLS é feito aqui, em Node.js, porque o
-// Edge Runtime não oferece mTLS que funcione. O certificado e a chave só
-// vivem na memória desta execução — nunca em log, relatório ou arquivo.
+// Edge Runtime não oferece mTLS que funcione. `consultar` e `cancelar`
+// (H4/H5) seguem o mesmo padrão em duas partes: o porteiro monta o
+// pacote (consulta GET / SOAP, cancelamento com o evento assinado) e o
+// teste envia. O certificado e a chave só vivem na memória desta
+// execução — nunca em log, relatório ou arquivo.
 //
 // Como rodar (todo dia, de manhã, ex.: 07:00):
 //   SSACE_TESTE_USUARIO=... SSACE_TESTE_SENHA=... SSACE_TESTE_LOJA_ID=... \
@@ -43,6 +46,7 @@ import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CASOS_PADRAO = path.join(RAIZ, "scripts", "casos-homologacao-emissor-proprio.json");
@@ -228,9 +232,10 @@ export function classificarRecusa(caso, resposta) {
       detalhe: `Sem assinatura com certificado A1 (o assinador ainda não existe): ${erro}`,
     };
   }
-  // Consultar/cancelar ainda não existem no porteiro: não é falha do
-  // transporte nem recusa da SEFAZ — é trabalho que falta. Não conta
-  // como "falhou" no resumo.
+  // O porteiro recusou antes de montar o pacote (sem certificado, nota
+  // desconhecida, sem protocolo na NFC-e): não é falha do transporte nem
+  // recusa da SEFAZ — é o porteiro dizendo o que falta. Não conta como
+  // "falhou" no resumo.
   if (resposta.motivo === "sem_cancelamento" || resposta.motivo === "nao_implementado") {
     return {
       ...base,
@@ -353,8 +358,8 @@ async function chamar(url, { metodo = "GET", corpo = null, token = null, anonKey
 // relatório ou arquivo — só vivem na memória desta execução.
 // ---------------------------------------------------------------------------
 
-/** POST com certificado de cliente (mTLS). Só chama host de homologação. */
-export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos }) {
+/** mTLS com certificado de cliente. Só chama host de homologação. GET só na consulta da NFS-e; sem `metodo`, POST. */
+export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos, metodo = "POST" }) {
   return new Promise((resolve, reject) => {
     let alvo;
     try {
@@ -370,10 +375,13 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
     const req = https.request(
       alvo,
       {
-        method: "POST",
+        method: metodo,
         cert: certificadoPem,
         key: chavePem,
-        headers: { "Content-Type": contentType, "Content-Length": Buffer.byteLength(corpo) },
+        headers:
+          metodo === "GET"
+            ? {}
+            : { "Content-Type": contentType, "Content-Length": Buffer.byteLength(corpo) },
         timeout: 30_000,
       },
       (res) => {
@@ -391,8 +399,18 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
     req.on("error", (erro) => {
       reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}`));
     });
-    req.end(corpo);
+    req.end(metodo === "GET" ? undefined : corpo);
   });
+}
+
+/** Decodifica um campo gzip+base64 da SEFIN (a NFSe, o evento registrado). Null = ausente ou inválido. */
+export function decodificarGzipBase64(b64) {
+  if (typeof b64 !== "string" || !b64) return null;
+  try {
+    return gunzipSync(Buffer.from(b64, "base64")).toString("utf8");
+  } catch {
+    return null;
+  }
 }
 
 // Um item de erro da SEFAZ: { codigo: "E0244", mensagem: "...", correcao: ... }
@@ -507,6 +525,115 @@ export function interpretarRespostaNfce(corpoTexto, statusHttp) {
   return { ok: false, erro: `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).` };
 }
 
+/**
+ * Interpreta a consulta da NFS-e Nacional (GET /nfse/{chave}). 200 com
+ * a NFSe (o mesmo gzip+base64 do 201, com a chave) → autorizado.
+ * Espelho do porteiro e do app.
+ */
+export function interpretarRespostaConsultaNfse(status, corpoTexto, chave) {
+  if (status === 404) {
+    return { ok: false, erro: "A SEFAZ não encontrou essa nota." };
+  }
+  if (status !== 200) {
+    let dados = null;
+    try {
+      dados = JSON.parse(corpoTexto);
+    } catch {
+      // corpo não-JSON: segue com null
+    }
+    return { ok: false, erro: mensagemDeErroSefaz(dados, status, corpoTexto) };
+  }
+  let dados = null;
+  try {
+    dados = JSON.parse(corpoTexto);
+  } catch {
+    // corpo não-JSON: segue com null
+  }
+  const xml = decodificarGzipBase64(dados?.nfseXmlGZipB64);
+  if (!xml || !xml.includes(chave)) {
+    return { ok: false, erro: "A consulta voltou sem o XML da nota." };
+  }
+  return { ok: true, chaveAcesso: chave };
+}
+
+/**
+ * Interpreta a consulta de protocolo da NFC-e (retConsSitNFe, SOAP).
+ * cStat 100 → autorizado; 101 → cancelada (passa, com o flag).
+ */
+export function interpretarRespostaConsultaNfce(corpoTexto, statusHttp) {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "101") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      return { ok: false, erro: "A SEFAZ respondeu à consulta sem a chave da nota." };
+    }
+    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo, cancelado: cStat === "101" };
+  }
+  if (cStat) {
+    return {
+      ok: false,
+      erro: xMotivo
+        ? `A SEFAZ recusou a consulta da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a consulta da NFC-e (cStat ${cStat}).`,
+    };
+  }
+  return { ok: false, erro: `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).` };
+}
+
+/**
+ * Interpreta o registro do evento de cancelamento da NFS-e Nacional
+ * (POST /nfse/{chave}/eventos). 200/201 com o evento 101101 → cancelado.
+ */
+export function interpretarRespostaEventoNfse(status, corpoTexto, chave) {
+  if (status !== 200 && status !== 201) {
+    let dados = null;
+    try {
+      dados = JSON.parse(corpoTexto);
+    } catch {
+      // corpo não-JSON: segue com null
+    }
+    return { ok: false, erro: mensagemDeErroSefaz(dados, status, corpoTexto) };
+  }
+  let dados = null;
+  try {
+    dados = JSON.parse(corpoTexto);
+  } catch {
+    // corpo não-JSON: segue com null
+  }
+  const xml = decodificarGzipBase64(dados?.eventoXmlGZipB64);
+  if (!xml || !xml.includes("101101") || !xml.includes(chave)) {
+    return { ok: false, erro: "O cancelamento voltou sem o evento registrado." };
+  }
+  return { ok: true, chaveAcesso: chave, cancelado: true };
+}
+
+/**
+ * Interpreta a recepção do evento de cancelamento da NFC-e
+ * (retEnvEvento, SOAP). cStat 135 → evento registrado e vinculado.
+ */
+export function interpretarRespostaEventoNfce(corpoTexto, statusHttp) {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "135") {
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      return { ok: false, erro: "A SEFAZ registrou o cancelamento, mas a resposta veio sem a chave da nota." };
+    }
+    return { ok: true, chave: chNFe, cStat, xMotivo, cancelado: true };
+  }
+  if (cStat) {
+    return {
+      ok: false,
+      erro: xMotivo
+        ? `A SEFAZ recusou o cancelamento da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou o cancelamento da NFC-e (cStat ${cStat}).`,
+    };
+  }
+  return { ok: false, erro: `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).` };
+}
+
 async function main() {
   const args = new Set(process.argv.slice(2));
   const seco = args.has("--dry-run");
@@ -599,10 +726,11 @@ async function main() {
   );
   travarSeBancoDeLoja({ temTokenProducao: false, temNotaForaDaLojaExemplo: fora.ok && (fora.dados?.length ?? 0) > 0 });
 
-  // Emite os casos em ordem. H4/H5 usam a ref do H2; se o H2 não autorizar,
-  // viram "não rodou (depende do H2)".
+  // Emite os casos em ordem. H4/H5 usam a ref do H2 (e a chave que o H2
+  // devolveu); se o H2 não autorizar, viram "não rodou (depende do H2)".
   const resultados = [];
   let refH2 = null;
+  let chaveH2 = null;
   let h2Autorizou = false;
   for (const caso of casos) {
     if ((caso.id === "H4" || caso.id === "H5") && !h2Autorizou) {
@@ -615,13 +743,19 @@ async function main() {
     }
     const agora = Date.now();
     const tipo = caso.tipo;
-    const ref = `os${osExemplo}-${tipo}-proprio-${agora}`;
+    // H4/H5 consultam/cancelam A NOTA DO H2: a ref é a dele, não uma nova
+    // (ref nova nunca estaria registrada nem teria chave — o porteiro
+    // recusaria com nota_desconhecida).
+    const ref = caso.id === "H4" || caso.id === "H5" ? refH2 : `os${osExemplo}-${tipo}-proprio-${agora}`;
     const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
     if (caso.acao === "emitir") {
       pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora, cLocEmi });
     }
     if (caso.acao === "cancelar") {
       pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
+    }
+    if ((caso.acao === "cancelar" || caso.acao === "consultar") && chaveH2) {
+      pedido.chave = chaveH2;
     }
     // `emitir` em duas partes: o porteiro prepara (valida + assina) e
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
@@ -677,18 +811,63 @@ async function main() {
         }
       }
     } else {
+      // Consultar/cancelar, em duas partes como o `emitir`: o porteiro
+      // monta o pacote (consulta GET / SOAP, cancelamento com o evento
+      // assinado) e este script faz a chamada mTLS — o Edge Runtime não
+      // oferece mTLS que funcione. O certificado e a chave vêm no pacote
+      // e só vivem na memória desta execução (nunca em log ou relatório).
       const resposta = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
         metodo: "POST",
         corpo: pedido,
         token,
         anonKey,
       });
-      entradaClassificacao = {
-        ok: resposta.ok && resposta.dados?.ok === true,
-        erro: resposta.dados?.erro,
-        motivo: resposta.dados?.motivo,
-      };
-      dadosSefaz = resposta.dados?.dados ?? null;
+      const pacote = resposta.ok ? resposta.dados?.dados : null;
+      if (!pacote?.url || !pacote?.certificadoPem || !pacote?.chavePem) {
+        // O porteiro recusou (sem assinatura, nota desconhecida, etc.):
+        // classifica como antes, sem tocar na SEFAZ.
+        entradaClassificacao = {
+          ok: false,
+          erro: resposta.dados?.erro,
+          motivo: resposta.dados?.motivo,
+        };
+      } else {
+        let envio = null;
+        try {
+          envio = await enviarMtls({
+            metodo: pacote.metodo ?? "POST",
+            url: pacote.url,
+            corpo: pacote.corpo ?? "",
+            contentType: pacote.contentType,
+            certificadoPem: pacote.certificadoPem,
+            chavePem: pacote.chavePem,
+            hostsPermitidos,
+          });
+        } catch (erro) {
+          entradaClassificacao = {
+            ok: false,
+            erro: erro instanceof Error ? erro.message : "falha no envio mTLS",
+            motivo: "sefaz_fora",
+          };
+        }
+        if (envio) {
+          const chave = pedido.chave ?? "";
+          const interpretado =
+            caso.acao === "consultar"
+              ? tipo === "nfsen"
+                ? interpretarRespostaConsultaNfse(envio.status, envio.corpoTexto, chave)
+                : interpretarRespostaConsultaNfce(envio.corpoTexto, envio.status)
+              : tipo === "nfsen"
+                ? interpretarRespostaEventoNfse(envio.status, envio.corpoTexto, chave)
+                : interpretarRespostaEventoNfce(envio.corpoTexto, envio.status);
+          if (interpretado.ok) {
+            dadosSefaz = interpretado;
+            entradaClassificacao = { ok: true };
+          } else {
+            entradaClassificacao = { ok: false, erro: interpretado.erro, motivo: "recusa_sefaz" };
+          }
+        }
+      }
     }
     const classificado = classificarRecusa(caso, entradaClassificacao);
     // H5: a chave devolvida é conferida (série da DPS nas posições 41–45).
@@ -701,6 +880,7 @@ async function main() {
     }
     if (caso.id === "H2") {
       refH2 = ref;
+      chaveH2 = dadosSefaz?.chaveAcesso ?? null;
       h2Autorizou = classificado.status === "passou";
     }
     resultados.push(classificado);

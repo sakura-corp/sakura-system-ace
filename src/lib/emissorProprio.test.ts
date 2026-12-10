@@ -3,6 +3,7 @@
 // promete, com dados fictícios. O porteiro é de mentira (mesmo padrão do
 // teste do Focus: vi.mock de ./supabase).
 
+import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   EMISSOR_PADRAO,
@@ -10,8 +11,12 @@ import {
   VERSAO_DPS,
   aguardarAutorizacaoPropria,
   assinarXml,
+  baixarPeloProprio,
+  cancelarPeloProprio,
   chaveNfce,
   consultarPeloProprio,
+  decodificarCampoGzipBase64,
+  decodificarNfseAutorizada,
   emissorEfetivo,
   emissorProprioPermitido,
   emitirNFCePeloProprio,
@@ -21,6 +26,7 @@ import {
   interpretarRespostaNfsePropria,
   montarDpsXml,
   montarNfceXml,
+  montarProcNfce,
   montarRefPropria,
   refPropriaValida,
   travarSeNaoForTeste,
@@ -267,11 +273,10 @@ describe("ref própria — formato e validação", () => {
 });
 
 describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
-  it("o montador garante versao 1.02 e indDest por conta própria (não depende do #1300/#1299)", () => {
-    // A main não tem as correções do #1300 (versao) nem do #1299 (indDest):
-    // elas estão só na branch claude/nfsen-inddest, não mesclada. O corpo
-    // que vem de montarCorpoNFSeNacional não traz os dois campos — e o XML
-    // tem que sair certo mesmo assim.
+  it("o montador garante versao 1.02 e indDest por conta própria", () => {
+    // O corpo vem de montarCorpoNFSeNacional, que desde o #1300 traz
+    // versao "1.00" (a do caminho da Focus) — e o XML próprio sai 1.02
+    // mesmo assim, com o indDest presente.
     const xml = montarDpsXml(corpoNfsen());
     expect(xml).toContain('versao="1.02"');
     expect(xml).toContain("<indDest>0</indDest>");
@@ -296,10 +301,12 @@ describe("DPS — lições do #1300 e do #1299 cravadas no montador", () => {
     expect(xml.indexOf("<indDest>")).toBeLessThan(xml.indexOf("<serv>"));
   });
 
-  it("versão diferente de 1.02 é recusada pelo montador", () => {
-    expect(() =>
-      montarDpsXml({ ...corpoNfsen(), versao: "1.00" } as unknown as NFSeNacionalCorpo),
-    ).toThrow(/Versão da DPS inválida/);
+  it("a versão do corpo não manda no XML próprio: o corpo da Focus traz 1.00 e o XML sai 1.02", () => {
+    // A `versao` do corpo é a do caminho da Focus; o montador próprio
+    // ignora e escreve 1.02 (NT 009) por conta própria.
+    const xml = montarDpsXml({ ...corpoNfsen(), versao: "1.00" } as unknown as NFSeNacionalCorpo);
+    expect(xml).toContain('versao="1.02"');
+    expect(xml).not.toContain('versao="1.00"');
   });
 
   it("sem tomador, o indDest continua presente (não é opcional)", () => {
@@ -533,6 +540,52 @@ describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
     expect(resposta.status_sefaz).toBe("100");
   });
 
+  it("NFS-e: o 201 com a NFSe (gzip+base64) devolve o XML autorizado decodificado, para guardar", async () => {
+    const nfseXml = `<NFSe><infNFSe><chave>${CHAVE_ACESSO_NFSE}</chave></infNFSe></NFSe>`;
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfsen },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 201,
+      corpoTexto: JSON.stringify({
+        chaveAcesso: CHAVE_ACESSO_NFSE,
+        nfseXmlGZipB64: gzipSync(nfseXml).toString("base64"),
+      }),
+    });
+    const resposta = await emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE);
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.xmlAutorizado).toBe(nfseXml);
+  });
+
+  it("NFS-e: o 201 sem a NFSe guarda o DPS assinado que foi enviado", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfsen },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 201,
+      corpoTexto: JSON.stringify({ chaveAcesso: CHAVE_ACESSO_NFSE }),
+    });
+    const resposta = await emitirNFSePeloProprio(dadosNfse(), CONDICOES_DE_TESTE);
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.xmlAutorizado).toBe(pacoteNfsen.xmlAssinado);
+  });
+
+  it("NFC-e: o autorizado devolve o procNFe (NFe assinada + protocolo da SEFAZ), para guardar", async () => {
+    invoke.mockResolvedValueOnce({
+      data: { ok: true, status: 200, dados: pacoteNfce },
+      error: null,
+    });
+    emissorMtlsEnviar.mockResolvedValueOnce({ status: 200, corpoTexto: soapAutorizado() });
+    const resposta = await emitirNFCePeloProprio(dadosNfce(), CONDICOES_DE_TESTE);
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.xmlAutorizado).toContain("<nfeProc");
+    expect(resposta.xmlAutorizado).toContain("<NFe>assinado</NFe>");
+    expect(resposta.xmlAutorizado).toContain("<protNFe>");
+    expect(resposta.xmlAutorizado).toContain("<nProt>135260000000001</nProt>");
+  });
+
   it("NFS-e: recusa da SEFAZ vira EmissorProprioError com a mensagem dela", async () => {
     invoke.mockResolvedValueOnce({
       data: { ok: true, status: 200, dados: pacoteNfsen },
@@ -656,6 +709,217 @@ describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
   });
 });
 
+describe("consultar / cancelar / baixar — pacote mTLS em duas partes", () => {
+  const CERT_FICTICIO = "-----BEGIN CERTIFICATE-----\nfictício\n-----END CERTIFICATE-----";
+  const CHAVE_FICTICIA = "-----BEGIN PRIVATE KEY-----\nfictícia\n-----END PRIVATE KEY-----";
+  const CHAVE_NFSE = "35261212345678000195650000000001230000000123456789";
+  const CHAVE_NFCE =
+    "35" + "2612" + CNPJ_FICTICIO + "65" + "001" + "000000123" + "1" + "00000001" + "5";
+  const REF_NFSEN = "os18-nfsen-proprio-1700000000000";
+  const REF_NFCE = "os18-nfce-proprio-1700000000000";
+
+  function pacoteConsultaNfse() {
+    return {
+      metodo: "GET",
+      certificadoPem: CERT_FICTICIO,
+      chavePem: CHAVE_FICTICIA,
+      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE_NFSE}`,
+      corpo: "",
+      contentType: "application/json",
+      tipo: "nfsen",
+      ref: REF_NFSEN,
+    };
+  }
+
+  function pacoteConsultaNfce() {
+    return {
+      metodo: "POST",
+      certificadoPem: CERT_FICTICIO,
+      chavePem: CHAVE_FICTICIA,
+      url: "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx",
+      corpo: "<soap>consSitNFe</soap>",
+      contentType: "application/soap+xml; charset=utf-8",
+      tipo: "nfce",
+      ref: REF_NFCE,
+    };
+  }
+
+  function pacoteCancelamentoNfse() {
+    return {
+      metodo: "POST",
+      certificadoPem: CERT_FICTICIO,
+      chavePem: CHAVE_FICTICIA,
+      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE_NFSE}/eventos`,
+      corpo: JSON.stringify({ pedidoRegistroEventoXmlGZipB64: "fictício" }),
+      contentType: "application/json",
+      tipo: "nfsen",
+      ref: REF_NFSEN,
+    };
+  }
+
+  function pacoteCancelamentoNfce() {
+    return {
+      metodo: "POST",
+      certificadoPem: CERT_FICTICIO,
+      chavePem: CHAVE_FICTICIA,
+      url: "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx",
+      corpo: "<soap>envEvento</soap>",
+      contentType: "application/soap+xml; charset=utf-8",
+      tipo: "nfce",
+      ref: REF_NFCE,
+    };
+  }
+
+  function pacoteNoPorteiro(pacote: unknown) {
+    invoke.mockResolvedValueOnce({ data: { ok: true, status: 200, dados: pacote }, error: null });
+  }
+
+  it("consultar NFS-e: pede o pacote GET, envia por mTLS e o 200 com a NFSe vira autorizado", async () => {
+    const nfseXml = `<NFSe><infNFSe Id="NFS${CHAVE_NFSE}"><chave>${CHAVE_NFSE}</chave></infNFSe></NFSe>`;
+    pacoteNoPorteiro(pacoteConsultaNfse());
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto: JSON.stringify({ nfseXmlGZipB64: gzipSync(nfseXml).toString("base64") }),
+    });
+    const resposta = await consultarPeloProprio(REF_NFSEN, LOJA_ID);
+    expect(invoke).toHaveBeenCalledWith(
+      "emissor-proprio",
+      expect.objectContaining({
+        body: expect.objectContaining({ acao: "consultar", tipo: "nfsen", ref: REF_NFSEN }),
+      }),
+    );
+    // A consulta da NFS-e é um GET — o POST aqui seria recusa da SEFIN.
+    expect(emissorMtlsEnviar).toHaveBeenCalledWith(
+      expect.objectContaining({ metodo: "GET", url: expect.stringContaining(CHAVE_NFSE) }),
+    );
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFSE);
+    expect(resposta.xmlAutorizado).toBe(nfseXml);
+  });
+
+  it("consultar NFS-e: 404 da SEFAZ vira erro claro, não autorizado", async () => {
+    pacoteNoPorteiro(pacoteConsultaNfse());
+    emissorMtlsEnviar.mockResolvedValueOnce({ status: 404, corpoTexto: "não encontrada" });
+    await expect(consultarPeloProprio(REF_NFSEN, LOJA_ID)).rejects.toThrow(
+      /não encontrou essa nota/,
+    );
+  });
+
+  it("consultar NFC-e: cStat 100 vira autorizado, com a chave e o protocolo", async () => {
+    pacoteNoPorteiro(pacoteConsultaNfce());
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto:
+        `<retConsSitNFe><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>` +
+        `<protNFe><infProt><nProt>135260000000001</nProt>` +
+        `<chNFe>${CHAVE_NFCE}</chNFe></infProt></protNFe></retConsSitNFe>`,
+    });
+    const resposta = await consultarPeloProprio(REF_NFCE, LOJA_ID);
+    expect(emissorMtlsEnviar).toHaveBeenCalledWith(expect.objectContaining({ metodo: "POST" }));
+    expect(resposta.status).toBe("autorizado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFCE);
+    expect(resposta.protocolo).toBe("135260000000001");
+  });
+
+  it("consultar NFC-e: cStat 101 vira cancelado (o mesmo status da Focus)", async () => {
+    pacoteNoPorteiro(pacoteConsultaNfce());
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto:
+        `<retConsSitNFe><cStat>101</cStat><xMotivo>Cancelamento de NF-e homologado</xMotivo>` +
+        `<protNFe><infProt><nProt>135260000000001</nProt>` +
+        `<chNFe>${CHAVE_NFCE}</chNFe></infProt></protNFe></retConsSitNFe>`,
+    });
+    const resposta = await consultarPeloProprio(REF_NFCE, LOJA_ID);
+    expect(resposta.status).toBe("cancelado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFCE);
+  });
+
+  it("cancelar NFS-e: o 201 com o evento 101101 vira cancelado", async () => {
+    const eventoXml =
+      `<evento><infEvento><chNFSe>${CHAVE_NFSE}</chNFSe>` +
+      `<tpEvento>101101</tpEvento></infEvento></evento>`;
+    pacoteNoPorteiro(pacoteCancelamentoNfse());
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 201,
+      corpoTexto: JSON.stringify({
+        eventoXmlGZipB64: gzipSync(eventoXml).toString("base64"),
+      }),
+    });
+    const resposta = await cancelarPeloProprio(
+      REF_NFSEN,
+      "Nota de teste, cancelada na homologação.",
+      LOJA_ID,
+    );
+    expect(invoke).toHaveBeenCalledWith(
+      "emissor-proprio",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          acao: "cancelar",
+          tipo: "nfsen",
+          justificativa: "Nota de teste, cancelada na homologação.",
+        }),
+      }),
+    );
+    expect(resposta.status).toBe("cancelado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFSE);
+  });
+
+  it("cancelar NFC-e: cStat 135 vira cancelado", async () => {
+    pacoteNoPorteiro(pacoteCancelamentoNfce());
+    emissorMtlsEnviar.mockResolvedValueOnce({
+      status: 200,
+      corpoTexto:
+        `<retEnvEvento><cStat>135</cStat><xMotivo>Evento registrado e vinculado</xMotivo>` +
+        `<infEvento><chNFe>${CHAVE_NFCE}</chNFe></infEvento></retEnvEvento>`,
+    });
+    const resposta = await cancelarPeloProprio(
+      REF_NFCE,
+      "Nota de teste, cancelada na homologação.",
+      LOJA_ID,
+      { protocolo: "135260000000001" },
+    );
+    expect(resposta.status).toBe("cancelado");
+    expect(resposta.chave_nfe).toBe(CHAVE_NFCE);
+  });
+
+  it("pacote incompleto do porteiro para antes do mTLS", async () => {
+    pacoteNoPorteiro({ url: "https://exemplo.com" });
+    await expect(consultarPeloProprio(REF_NFSEN, LOJA_ID)).rejects.toThrow(/pacote incompleto/);
+    expect(emissorMtlsEnviar).not.toHaveBeenCalled();
+  });
+
+  it("baixar xml: o envelope do porteiro vira o Blob do XML guardado", async () => {
+    invoke.mockResolvedValueOnce({
+      data: {
+        ok: true,
+        status: 200,
+        tipo_conteudo: "application/xml",
+        conteudo_base64: Buffer.from("<NFSe>guardada</NFSe>").toString("base64"),
+      },
+      error: null,
+    });
+    const blob = await baixarPeloProprio(REF_NFSEN, LOJA_ID, "xml");
+    expect(invoke).toHaveBeenCalledWith(
+      "emissor-proprio",
+      expect.objectContaining({
+        body: expect.objectContaining({ acao: "baixar", arquivo: "xml" }),
+      }),
+    );
+    expect(blob.type).toBe("application/xml");
+    await expect(blob.text()).resolves.toBe("<NFSe>guardada</NFSe>");
+  });
+
+  it("decodificarCampoGzipBase64: o campo do evento decodifica como o da NFSe", async () => {
+    const eventoXml = `<evento>101101</evento>`;
+    const corpo = JSON.stringify({
+      eventoXmlGZipB64: gzipSync(eventoXml).toString("base64"),
+    });
+    await expect(decodificarCampoGzipBase64(corpo, "eventoXmlGZipB64")).resolves.toBe(eventoXml);
+    await expect(decodificarCampoGzipBase64(corpo, "nfseXmlGZipB64")).resolves.toBeNull();
+  });
+});
+
 describe("interpretar a resposta da SEFAZ — espelho do porteiro", () => {
   it("NFS-e: 201 sem chaveAcesso é erro, não autorizado", () => {
     expect(() => interpretarRespostaNfsePropria(201, JSON.stringify({}))).toThrow(
@@ -691,6 +955,38 @@ describe("interpretar a resposta da SEFAZ — espelho do porteiro", () => {
     expect(() => interpretarRespostaNfcePropria(`<retEnviNFe></retEnviNFe>`, 200)).toThrow(
       /sem o esperado \(HTTP 200\)/,
     );
+  });
+});
+
+describe("o XML autorizado para guardar (gap do salvamento)", () => {
+  it("decodificarNfseAutorizada: gzip+base64 vira o XML da NFSe", async () => {
+    const nfseXml = `<NFSe><infNFSe><chave>exemplo</chave></infNFSe></NFSe>`;
+    const corpo = JSON.stringify({
+      chaveAcesso: "exemplo",
+      nfseXmlGZipB64: gzipSync(nfseXml).toString("base64"),
+    });
+    await expect(decodificarNfseAutorizada(corpo)).resolves.toBe(nfseXml);
+  });
+
+  it("decodificarNfseAutorizada: sem o campo, ou corpo que não é JSON, devolve null (não quebra a emissão)", async () => {
+    await expect(decodificarNfseAutorizada(JSON.stringify({ chaveAcesso: "exemplo" }))).resolves.toBeNull();
+    await expect(decodificarNfseAutorizada("não é json")).resolves.toBeNull();
+    await expect(decodificarNfseAutorizada(JSON.stringify({ nfseXmlGZipB64: "!!!não-é-base64" }))).resolves.toBeNull();
+  });
+
+  it("montarProcNfce: sem protNFe na resposta, devolve o XML assinado como está", () => {
+    const xml = "<NFe>assinado</NFe>";
+    expect(montarProcNfce(xml, "<retEnviNFe></retEnviNFe>")).toBe(xml);
+  });
+
+  it("montarProcNfce: a declaração XML do assinado não vai para o meio do procNFe", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><NFe>assinado</NFe>`;
+    const soap = `<retEnviNFe><protNFe versao="4.00"><infProt><nProt>1</nProt></infProt></protNFe></retEnviNFe>`;
+    const proc = montarProcNfce(xml, soap);
+    expect(proc.indexOf(`<?xml`)).toBe(0);
+    expect(proc).toContain("<nfeProc");
+    expect(proc).toContain("<protNFe");
+    expect(proc.endsWith("</nfeProc>")).toBe(true);
   });
 });
 

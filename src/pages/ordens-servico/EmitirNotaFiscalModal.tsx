@@ -542,6 +542,9 @@ export function EmitirNotaFiscalModal({
         operadorId: operador.id,
         lojaId: lojaAtual.id,
         valores: tipoNota === "NFS-e" ? valoresDoEnvio.current : null,
+        // Emissor próprio: o XML autorizado já vem na resposta — sem ele
+        // não haveria o que guardar (a Focus hospeda o XML; o próprio não).
+        xml: resposta.xmlAutorizado,
       });
     } catch (erroAoSalvar) {
       if (!resposta.ref) throw erroAoSalvar;

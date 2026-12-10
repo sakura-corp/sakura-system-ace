@@ -24,8 +24,10 @@
 //     da SEFAZ;
 //   • outro código com { erro, motivo } — o porteiro recusou.
 //
-// O QUE FALTA (não esconder): o cancelamento/consulta reais contra a
-// SEFAZ e o registro da nota com o marcador de emissor. A assinatura
+// O QUE FALTA (não esconder): o registro da nota com o marcador de emissor
+// (a coluna `emissor` em notas_fiscais_arquivos ainda não existe) e o
+// protocolo da NFC-e guardado (o cancelamento da NFC-e precisa do nProt, e
+// hoje quem cancela tem que passar o que recebeu na emissão). A assinatura
 // XMLDSig existe, e o envio da DPS (NFS-e Nacional, mTLS) e o envio SOAP
 // da NFC-e existem — mas o Edge Runtime (Deno) não oferece mTLS que
 // funcione (`Deno.createHttpClient` falha por dentro, conferido em
@@ -34,11 +36,13 @@
 // valida, assina e devolve o pacote pronto (XML assinado, certificado e
 // chave em PEM, endereço da SEFAZ e corpo pronto), e quem chama — o app
 // SSACE, em Node.js, ou o script de homologação — faz o POST mTLS com
-// `https` e interpreta a resposta da SEFAZ. A NFC-e ainda trava no
-// `sem_csc` enquanto não houver CSC/ID Token de homologação no cofre —
-// o porteiro nunca envia XML sem QR Code. Sem certificado no cofre, a
-// função recusa no 501 sem_assinatura — nenhum XML sem assinar chega
-// perto da SEFAZ.
+// `https` e interpreta a resposta da SEFAZ. `consultar` e `cancelar`
+// seguem o mesmo padrão: o porteiro monta o pacote (consulta GET /
+// SOAP consSitNFe; cancelamento com o evento assinado) e quem chama
+// envia. A NFC-e ainda trava no `sem_csc` enquanto não houver CSC/ID
+// Token de homologação no cofre — o porteiro nunca envia XML sem QR
+// Code. Sem certificado no cofre, a função recusa no 501 sem_assinatura
+// — nenhum XML sem assinar chega perto da SEFAZ.
 
 // O envio (mTLS) NÃO acontece no Edge Runtime: o Supabase Edge (Deno)
 // não oferece `Deno.createHttpClient` que funcione — ele falha por dentro
@@ -219,7 +223,27 @@ interface Pedido {
   ref: string;
   xml?: string;
   justificativa?: string;
+  /** Motivo do cancelamento da NFS-e (1 erro na emissão, 2 serviço não prestado, 9 outros). */
+  cMotivo?: 1 | 2 | 9;
+  /** Protocolo de autorização da NFC-e (nProt) — só o cancelamento da NFC-e precisa. */
+  protocolo?: string;
+  /**
+   * Chave de acesso da nota, quando quem pede já a tem (o roteiro de
+   * homologação, que emite direto sem registrar a nota na tabela). Sem
+   * ela, o porteiro lê a chave do registro da nota.
+   */
+  chave?: string;
   arquivo?: "xml" | "danfe";
+}
+
+/**
+ * A chave de acesso no formato certo: NFS-e Nacional, 50 dígitos (com ou
+ * sem o prefixo "NFS"); NFC-e, 44 dígitos. Só formato — o dígito
+ * verificador é conferido pela SEFAZ.
+ */
+export function chaveValida(chave: string, tipo: TipoNotaPropria): boolean {
+  const digitos = tipo === "nfsen" ? chave.replace(/^NFS/, "") : chave;
+  return tipo === "nfsen" ? /^\d{50}$/.test(digitos) : /^\d{44}$/.test(digitos);
 }
 
 /** Confere o formato do pedido. Devolve o pedido limpo ou a frase do erro. */
@@ -267,6 +291,30 @@ export function validarPedido(bruto: unknown): Pedido | string {
       return "A justificativa do cancelamento precisa ter de 15 a 255 caracteres.";
     }
     pedido.justificativa = justificativa;
+    // Motivo do cancelamento da NFS-e (Anexo II): 1 erro na emissão, 2
+    // serviço não prestado, 9 outros. A tela não pergunta o motivo, então
+    // sem ele vale 9 ("outros").
+    if (p.cMotivo !== undefined) {
+      if (p.cMotivo !== 1 && p.cMotivo !== 2 && p.cMotivo !== 9) {
+        return "O motivo do cancelamento precisa ser 1, 2 ou 9.";
+      }
+      pedido.cMotivo = p.cMotivo;
+    }
+    // O cancelamento da NFC-e precisa do protocolo de autorização (nProt).
+    // A tabela ainda não guarda o protocolo — quem cancela passa o que
+    // recebeu na emissão; sem ele, o porteiro recusa em vez de inventar.
+    if (p.tipo === "nfce" && typeof p.protocolo === "string" && p.protocolo.trim() !== "") {
+      pedido.protocolo = p.protocolo.trim();
+    }
+  }
+  if (p.acao === "consultar" || p.acao === "cancelar") {
+    if (typeof p.chave === "string" && p.chave.trim() !== "") {
+      const chave = p.chave.trim();
+      if (!chaveValida(chave, p.tipo)) {
+        return "A chave da nota não confere com o tipo (NFS-e: 50 dígitos; NFC-e: 44 dígitos).";
+      }
+      pedido.chave = chave;
+    }
   }
   if (p.acao === "baixar") {
     if (p.arquivo !== "xml" && p.arquivo !== "danfe") return "Arquivo desconhecido.";
@@ -563,8 +611,16 @@ const ALG_ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
  * sobre o SignedInfo canonicalizado.
  */
 export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Promise<string> {
-  const ehDps = xml.includes("<infDPS");
-  const nomeElemento = ehDps ? "infDPS" : "infNFe";
+  // O elemento assinado: infDPS (emissão da NFS-e), infPedReg (evento de
+  // cancelamento da NFS-e, Anexo II) ou infEvento (evento da NFC-e) — ou
+  // infNFe (emissão da NFC-e). A Signature é irmã dele, filha da raiz.
+  const nomeElemento = xml.includes("<infDPS")
+    ? "infDPS"
+    : xml.includes("<infPedReg")
+      ? "infPedReg"
+      : xml.includes("<infEvento")
+        ? "infEvento"
+        : "infNFe";
   const idMatch = xml.match(new RegExp(`<${nomeElemento}[^>]*\\sId="([^"]+)"`));
   if (!idMatch) throw new Error(`Não achei o Id do ${nomeElemento} no XML.`);
   const id = idMatch[1];
@@ -615,10 +671,10 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
   const fechamento = `</${nomeElemento}>`;
   const idx = xml.lastIndexOf(fechamento);
   if (idx === -1) throw new Error(`Não achei o fechamento de ${nomeElemento} no XML.`);
-  // A Signature é irmã do infDPS/infNFe (filha da raiz DPS/NFe), não filha
+  // A Signature é irmã do elemento assinado (filha da raiz), não filha
   // dele: o esquema da SEFAZ recusa Signature dentro do infDPS (E1235 na
-  // homologação de 09/12/2026). O digest é sobre o infDPS sem a assinatura
-  // de qualquer jeito, então a posição não muda a criptografia.
+  // homologação de 09/12/2026). O digest é sobre o elemento sem a
+  // assinatura de qualquer jeito, então a posição não muda a criptografia.
   const fim = idx + fechamento.length;
   return xml.slice(0, fim) + signature + xml.slice(fim);
 }
@@ -1025,8 +1081,18 @@ async function prepararEmissao(
  * faz o POST no `url` com o `corpo` e o `contentType`, e interpreta a
  * resposta da SEFAZ. Null = endereço de homologação não configurado.
  */
-export interface PacoteDeEnvio {
+export interface PacoteDeEnvio extends PacoteMtls {
   xmlAssinado: string;
+}
+
+/**
+ * O pacote mínimo para uma chamada mTLS — o que `consultar` e
+ * `cancelar` devolvem (não há XML assinado para enviar: a consulta é
+ * um GET e o cancelamento monta o evento aqui dentro). O `metodo` é
+ * GET só na consulta da NFS-e; todo o resto é POST.
+ */
+export interface PacoteMtls {
+  metodo: "GET" | "POST";
   certificadoPem: string;
   chavePem: string;
   url: string;
@@ -1048,6 +1114,7 @@ export async function montarPacoteDeEnvio(
     if (!url) return null;
     const dpsXmlGZipB64 = await gzipBase64(xmlAssinado);
     return {
+      metodo: "POST",
       xmlAssinado,
       certificadoPem,
       chavePem,
@@ -1061,6 +1128,7 @@ export async function montarPacoteDeEnvio(
   const url = enderecoSefaz("nfce", "autorizacao");
   if (!url) return null;
   return {
+    metodo: "POST",
     xmlAssinado,
     certificadoPem,
     chavePem,
@@ -1068,6 +1136,234 @@ export async function montarPacoteDeEnvio(
     corpo: envelopeAutorizacaoNfce(xmlAssinado),
     contentType:
       'application/soap+xml; charset=utf-8; action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4/nfeAutorizacaoLote"',
+    tipo: pedido.tipo,
+    ref: pedido.ref,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// CONSULTAR / CANCELAR / BAIXAR — o mesmo padrão do `preparar`: o porteiro
+// valida, monta e (no cancelamento) assina; quem chama faz a chamada mTLS
+// (o Edge Runtime não oferece mTLS) e interpreta a resposta da SEFAZ.
+// ---------------------------------------------------------------------------
+
+/** Escapa o texto livre que vai para dentro do XML (ex.: a justificativa). */
+function escaparXml(texto: string): string {
+  return texto
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+/** `AAAA-MM-DDTHH:MM:SS-03:00` — a hora de Brasília que vai no dhEvento. */
+export function dataHoraBrasilia(agora: Date): string {
+  // O instante em UTC-3: desloca 3h e lê os campos em UTC (não os locais,
+  // que dependem do fuso da máquina onde o porteiro roda). Não usa
+  // `toISOString().slice(...)` — é o padrão proibido no repo (o corte de
+  // dia em UTC), e aqui o que vale é o instante em Brasília, não o dia.
+  const brasilia = new Date(agora.getTime() - 3 * 60 * 60 * 1000);
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${brasilia.getUTCFullYear()}-${dois(brasilia.getUTCMonth() + 1)}-${dois(brasilia.getUTCDate())}` +
+    `T${dois(brasilia.getUTCHours())}:${dois(brasilia.getUTCMinutes())}:${dois(brasilia.getUTCSeconds())}-03:00`
+  );
+}
+
+/**
+ * O Pedido de Registro de Evento de cancelamento da NFS-e Nacional
+ * (e101101, Anexo II da SEFIN Nacional).
+ *
+ * Leiaute conferido numa implementação independente que já rodou o ciclo
+ * em produção restrita (cancelamento e101101 registrado): `pedRegEvento`
+ * com `infPedReg` Id `PRE<chave>101101`, tpAmb 2, verAplic, dhEvento,
+ * chNFSe, CNPJAutor e o grupo e101101 (xDesc, cMotivo, xMotivo).
+ * Motivo: 1 erro na emissão, 2 serviço não prestado, 9 outros; o texto
+ * (xMotivo) precisa ter de 15 a 255 caracteres.
+ *
+ * A versão do leiaute do evento aqui é "1.01" — a da implementação
+ * conferida. A DPS foi para 1.02 na NT 009 (02/12/2026); antes do
+ * primeiro cancelamento de verdade, confirmar no Swagger oficial da
+ * SEFIN se o evento também mudou de versão.
+ */
+export function montarPedRegEventoCancelamento(dados: {
+  chave: string;
+  cnpjAutor: string;
+  cMotivo: 1 | 2 | 9;
+  xMotivo: string;
+  agora: Date;
+}): string {
+  const id = `PRE${dados.chave}101101`;
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<pedRegEvento versao="1.01" xmlns="http://www.sped.fazenda.gov.br/nfse">` +
+    `<infPedReg Id="${id}">` +
+    `<tpAmb>2</tpAmb><verAplic>SSACE</verAplic>` +
+    `<dhEvento>${dataHoraBrasilia(dados.agora)}</dhEvento>` +
+    `<chNFSe>${dados.chave}</chNFSe>` +
+    `<CNPJAutor>${dados.cnpjAutor}</CNPJAutor>` +
+    `<e101101><xDesc>Cancelamento de NFS-e</xDesc>` +
+    `<cMotivo>${dados.cMotivo}</cMotivo>` +
+    `<xMotivo>${escaparXml(dados.xMotivo)}</xMotivo>` +
+    `</e101101></infPedReg></pedRegEvento>`
+  );
+}
+
+/**
+ * A consulta de protocolo da NFC-e (NFeConsultaProtocolo4, SOAP 1.2,
+ * NF-e 4.00). Espelha envelopeAutorizacaoNfce, acima.
+ */
+export function envelopeConsultaProtocoloNfce(chave: string): string {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
+    `<soap12:Body><consSitNFe versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<tpAmb>2</tpAmb><xServ>CONSULTAR</xServ><chNFe>${chave}</chNFe>` +
+    `</consSitNFe></soap12:Body></soap12:Envelope>`
+  );
+}
+
+/**
+ * O evento de cancelamento da NFC-e (envEvento 1.00, tpEvento 110111),
+ * ainda sem assinar — o porteiro assina com assinarXml (Reference para
+ * o infEvento) antes de montar o pacote. Precisa do protocolo de
+ * autorização (nProt), que vem no pedido (a tabela ainda não o guarda).
+ */
+export function montarEventoCancelamentoNfce(dados: {
+  chave: string;
+  cnpjEmitente: string;
+  protocolo: string;
+  justificativa: string;
+  agora: Date;
+}): string {
+  const id = `ID110111${dados.chave}01`;
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<envEvento versao="1.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<idLote>1</idLote><evento versao="1.00"><infEvento Id="${id}">` +
+    `<cOrgao>35</cOrgao><tpAmb>2</tpAmb>` +
+    `<CNPJ>${dados.cnpjEmitente}</CNPJ>` +
+    `<chNFe>${dados.chave}</chNFe>` +
+    `<dhEvento>${dataHoraBrasilia(dados.agora)}</dhEvento>` +
+    `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
+    `<detEvento versao="1.00"><descEvento>Cancelamento</descEvento>` +
+    `<nProt>${dados.protocolo}</nProt>` +
+    `<xJust>${escaparXml(dados.justificativa)}</xJust>` +
+    `</detEvento></infEvento></evento></envEvento>`
+  );
+}
+
+/**
+ * O envelope SOAP do NFeRecepcaoEvento4 (SOAP 1.2, NF-e 4.00). Espelha
+ * envelopeAutorizacaoNfce, acima.
+ */
+export function envelopeRecepcaoEventoNfce(eventoXmlAssinado: string): string {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
+    `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">` +
+    eventoXmlAssinado +
+    `</nfeDadosMsg></soap12:Body></soap12:Envelope>`
+  );
+}
+
+/**
+ * O pacote de consulta mTLS: NFS-e é um GET no /nfse/{chave}; NFC-e é
+ * o SOAP consSitNFe. Null = endereço de homologação não configurado.
+ */
+export async function montarPacoteDeConsulta(
+  pedido: Pedido,
+  chave: string,
+  segredo: CredenciaisAssinatura,
+): Promise<PacoteMtls | null> {
+  const certificadoPem = derB64ParaPem(segredo.certificadoDerB64, "CERTIFICATE");
+  const chavePem = derB64ParaPem(segredo.chavePkcs8DerB64, "PRIVATE KEY");
+  if (pedido.tipo === "nfsen") {
+    const base = enderecoSefaz("nfsen", "consultar");
+    if (!base) return null;
+    return {
+      metodo: "GET",
+      certificadoPem,
+      chavePem,
+      url: `${base}${chave}`,
+      corpo: "",
+      contentType: "application/json",
+      tipo: pedido.tipo,
+      ref: pedido.ref,
+    };
+  }
+  const url = enderecoSefaz("nfce", "consultaProtocolo");
+  if (!url) return null;
+  return {
+    metodo: "POST",
+    certificadoPem,
+    chavePem,
+    url,
+    corpo: envelopeConsultaProtocoloNfce(chave),
+    contentType:
+      'application/soap+xml; charset=utf-8; action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeConsultaProtocolo4/nfeConsultaNF"',
+    tipo: pedido.tipo,
+    ref: pedido.ref,
+  };
+}
+
+/**
+ * O pacote de cancelamento mTLS: o evento é montado e assinado aqui, e
+ * quem chama envia. NFS-e: POST /nfse/{chave}/eventos com o JSON
+ * `{ pedidoRegistroEventoXmlGZipB64 }` (o pedRegEvento assinado, gzip +
+ * base64). NFC-e: SOAP NFeRecepcaoEvento4 com o envEvento assinado.
+ * Null = endereço de homologação não configurado.
+ */
+export async function montarPacoteDeCancelamento(
+  pedido: Pedido,
+  chave: string,
+  cnpjLoja: string,
+  segredo: CredenciaisAssinatura,
+): Promise<PacoteMtls | null> {
+  const certificadoPem = derB64ParaPem(segredo.certificadoDerB64, "CERTIFICATE");
+  const chavePem = derB64ParaPem(segredo.chavePkcs8DerB64, "PRIVATE KEY");
+  const agora = new Date();
+  if (pedido.tipo === "nfsen") {
+    const base = enderecoSefaz("nfsen", "eventos");
+    if (!base) return null;
+    const evento = montarPedRegEventoCancelamento({
+      chave,
+      cnpjAutor: cnpjLoja,
+      cMotivo: pedido.cMotivo ?? 9,
+      xMotivo: pedido.justificativa as string,
+      agora,
+    });
+    const eventoAssinado = await assinarXml(evento, segredo);
+    return {
+      metodo: "POST",
+      certificadoPem,
+      chavePem,
+      url: `${base}${chave}/eventos`,
+      corpo: JSON.stringify({ pedidoRegistroEventoXmlGZipB64: await gzipBase64(eventoAssinado) }),
+      contentType: "application/json",
+      tipo: pedido.tipo,
+      ref: pedido.ref,
+    };
+  }
+  const url = enderecoSefaz("nfce", "recepcaoEvento");
+  if (!url) return null;
+  const evento = montarEventoCancelamentoNfce({
+    chave,
+    cnpjEmitente: cnpjLoja,
+    protocolo: pedido.protocolo as string,
+    justificativa: pedido.justificativa as string,
+    agora,
+  });
+  const eventoAssinado = await assinarXml(evento, segredo);
+  return {
+    metodo: "POST",
+    certificadoPem,
+    chavePem,
+    url,
+    corpo: envelopeRecepcaoEventoNfce(eventoAssinado),
+    contentType:
+      'application/soap+xml; charset=utf-8; action="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4/nfeRecepcaoEvento"',
     tipo: pedido.tipo,
     ref: pedido.ref,
   };
@@ -1237,16 +1533,85 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
     return recusar(statusRecusa, "recusa_sefaz", mensagemDeErroSefaz(envio.dados, envio.status));
   }
 
-  // ---- 3. cancelar: só nota emitida PELO EMISSOR PRÓPRIO por esta loja ----
-  if (pedido.acao === "cancelar") {
-    // O marcador de emissor, hoje, é o infixo "-proprio-" da `ref` — só refs
-    // próprias passam em validarPedido, então uma ref da Focus nunca chega
-    // aqui. A coluna `emissor` em notas_fiscais_arquivos ainda não existe;
-    // quando existir, somar `&emissor=eq.proprio` a esta consulta.
+  // ---- 3. consultar / cancelar: o pacote mTLS para quem chama -----------
+  // O porteiro NÃO chama a SEFAZ (sem mTLS no Edge Runtime): valida,
+  // resolve a chave e devolve o pacote pronto, como o `preparar`.
+  // A chave vem do pedido (o roteiro de homologação, que emite direto sem
+  // registrar a nota na tabela) ou do registro da nota — nunca de um
+  // endereço mandado por quem pede.
+  if (pedido.acao === "consultar" || pedido.acao === "cancelar") {
+    const acaoVerbo = pedido.acao === "consultar" ? "consultar" : "cancelar";
+    // A chave da nota: do pedido (quem já a tem) ou do registro na tabela.
+    let chave = pedido.chave ?? "";
+    if (!chave) {
+      // O marcador de emissor, hoje, é o infixo "-proprio-" da `ref` — só
+      // refs próprias passam em validarPedido, então uma ref da Focus nunca
+      // chega aqui. A coluna `emissor` em notas_fiscais_arquivos ainda não
+      // existe; quando existir, somar `&emissor=eq.proprio` a esta consulta.
+      const tipoNaTabela = pedido.tipo === "nfce" ? "nfe" : "nfse";
+      const registradas = await lerTabela(
+        `notas_fiscais_arquivos?loja_id=eq.${loja}&focus_nfe_ref=eq.${encodeURIComponent(pedido.ref)}` +
+          `&tipo=eq.${tipoNaTabela}&select=id,chave_acesso`,
+      );
+      if (registradas === null) {
+        return recusar(502, "banco", "Não consegui conferir a nota agora. Tente de novo em instantes.");
+      }
+      const chaveRegistrada =
+        typeof registradas[0]?.chave_acesso === "string"
+          ? (registradas[0].chave_acesso as string)
+          : "";
+      if (!chaveRegistrada || !chaveValida(chaveRegistrada, pedido.tipo)) {
+        return recusar(
+          404,
+          "nota_desconhecida",
+          `Essa nota não está registrada como emitida pelo emissor próprio nesta loja — não dá pra ${acaoVerbo} por aqui.`,
+        );
+      }
+      chave = chaveRegistrada;
+    }
+    // Sem certificado no cofre não há chamada mTLS — e o porteiro recusa
+    // em vez de devolver um pacote sem certificado.
+    const segredo = await lerSegredo(pedido.loja_id, supabaseUrl, serviceKey, amb.fetch);
+    if (!segredo) {
+      return recusar(
+        501,
+        "sem_assinatura",
+        "A assinatura com certificado A1 ainda não está pronta. Nenhuma nota foi enviada.",
+      );
+    }
+    if (pedido.acao === "consultar") {
+      const pacote = await montarPacoteDeConsulta(pedido, chave, segredo);
+      if (!pacote) {
+        return recusar(500, "configuracao", "Endereço de homologação da SEFAZ não configurado.");
+      }
+      return responder(200, { ok: true, status: 200, dados: pacote });
+    }
+    // O cancelamento da NFC-e precisa do protocolo de autorização (nProt).
+    // A tabela ainda não o guarda — sem ele, o porteiro recusa em vez de
+    // inventar um evento sem protocolo.
+    if (pedido.tipo === "nfce" && !pedido.protocolo) {
+      return recusar(
+        400,
+        "sem_protocolo",
+        "O cancelamento da NFC-e precisa do protocolo de autorização (nProt) — ele não está guardado no registro da nota.",
+      );
+    }
+    const pacote = await montarPacoteDeCancelamento(pedido, chave, cnpjLoja, segredo);
+    if (!pacote) {
+      return recusar(500, "configuracao", "Endereço de homologação da SEFAZ não configurado.");
+    }
+    return responder(200, { ok: true, status: 200, dados: pacote });
+  }
+
+  // ---- 4. baixar: o XML guardado no Storage para aquela `ref` ------------
+  // O endereço nunca vem de quem pede: é o storage_path do registro da
+  // nota. O DANFE o emissor próprio ainda não guarda — a prévia do DANFE
+  // de nota própria ainda não existe (só o XML).
+  if (pedido.acao === "baixar") {
     const tipoNaTabela = pedido.tipo === "nfce" ? "nfe" : "nfse";
     const registradas = await lerTabela(
       `notas_fiscais_arquivos?loja_id=eq.${loja}&focus_nfe_ref=eq.${encodeURIComponent(pedido.ref)}` +
-        `&tipo=eq.${tipoNaTabela}&select=id`,
+        `&tipo=eq.${tipoNaTabela}&select=id,storage_path`,
     );
     if (registradas === null) {
       return recusar(502, "banco", "Não consegui conferir a nota agora. Tente de novo em instantes.");
@@ -1255,22 +1620,38 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
       return recusar(
         404,
         "nota_desconhecida",
-        "Essa nota não está registrada como emitida pelo emissor próprio nesta loja — não dá pra cancelar por aqui.",
+        "Essa nota não está registrada como emitida pelo emissor próprio nesta loja — não dá pra baixar por aqui.",
       );
     }
-    // Cancelamento real contra a SEFAZ de homologação: NÃO IMPLEMENTADO.
-    // NFS-e Nacional é o evento 101101 (POST /SefinNacional/nfse/{chave}/eventos);
-    // NFC-e é o evento de cancelamento no /ws/NFeRecepcaoEvento4.asmx.
-    return recusar(501, "sem_cancelamento", "O cancelamento pelo emissor próprio ainda não está pronto.");
+    if (pedido.arquivo === "danfe") {
+      return recusar(
+        404,
+        "sem_arquivo",
+        "O emissor próprio ainda não guarda o DANFE desta nota — só o XML.",
+      );
+    }
+    const caminho =
+      typeof registradas[0]?.storage_path === "string"
+        ? (registradas[0].storage_path as string)
+        : "";
+    if (!caminho) {
+      return recusar(404, "sem_arquivo", "O registro da nota não tem o XML guardado.");
+    }
+    const arquivo = await amb.fetch(
+      `${supabaseUrl}/storage/v1/object/notas-fiscais/${encodeURI(caminho)}`,
+      { headers: comoServidor },
+    );
+    if (!arquivo.ok) {
+      return recusar(502, "banco", "Não consegui baixar o XML guardado agora. Tente de novo em instantes.");
+    }
+    return responder(200, {
+      ok: true,
+      status: 200,
+      tipo_conteudo: "application/xml",
+      conteudo_base64: bytesParaBase64(new Uint8Array(await arquivo.arrayBuffer())),
+    });
   }
 
-  // ---- consultar / baixar --------------------------------------------------
-  // Consultar a SEFAZ de homologação e baixar o XML/DANFE do registro:
-  // NÃO IMPLEMENTADOS neste protótipo. A consulta usaria o mesmo endereço
-  // de homologação acima (GET /SefinNacional/nfse/{chave} na NFS-e;
-  // NFeConsultaProtocolo4 na NFC-e); o download só serviria o arquivo
-  // guardado para aquela `ref` (conferência 4 — nunca um endereço mandado
-  // por quem pede).
   return recusar(501, "nao_implementado", "Esta ação do emissor próprio ainda não está pronta.");
 }
 

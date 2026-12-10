@@ -711,6 +711,8 @@ const HOSTS_SEFAZ_HOMOLOGACAO = new Set([
 const TEMPO_LIMITE_MTLS_MS = 30_000;
 
 interface PedidoMtlsEmissor {
+  // GET só na consulta da NFS-e (GET /nfse/{chave}); todo o resto é POST.
+  metodo?: "GET" | "POST";
   url: string;
   corpo: string;
   contentType: string;
@@ -722,6 +724,7 @@ function pedidoMtlsValido(pedido: unknown): pedido is PedidoMtlsEmissor {
   if (typeof pedido !== "object" || pedido === null) return false;
   const p = pedido as Record<string, unknown>;
   return (
+    (p.metodo === undefined || p.metodo === "GET" || p.metodo === "POST") &&
     typeof p.url === "string" &&
     p.url.length > 0 &&
     typeof p.corpo === "string" &&
@@ -750,16 +753,20 @@ function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
       reject(new Error(`Host de envio não permitido: ${alvo.hostname}`));
       return;
     }
+    const metodo = pedido.metodo ?? "POST";
     const requisicao = https.request(
       alvo,
       {
-        method: "POST",
+        method: metodo,
         cert: pedido.certificadoPem,
         key: pedido.chavePem,
-        headers: {
-          "Content-Type": pedido.contentType,
-          "Content-Length": Buffer.byteLength(pedido.corpo),
-        },
+        headers:
+          metodo === "GET"
+            ? {}
+            : {
+                "Content-Type": pedido.contentType,
+                "Content-Length": Buffer.byteLength(pedido.corpo),
+              },
         timeout: TEMPO_LIMITE_MTLS_MS,
       },
       (resposta) => {

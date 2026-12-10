@@ -2,11 +2,17 @@
 // O script é .mjs standalone; o Vitest importa as funções puras (a execução
 // só roda quando o arquivo é chamado direto por `node`). Valores FICTÍCIOS.
 
+import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   HOSTS_HOMOLOGACAO,
   classificarRecusa,
+  decodificarGzipBase64,
   hostPermitido,
+  interpretarRespostaConsultaNfce,
+  interpretarRespostaConsultaNfse,
+  interpretarRespostaEventoNfce,
+  interpretarRespostaEventoNfse,
   interpretarRespostaNfse,
   montarChaveNfce,
   montarIdInfDps,
@@ -223,6 +229,90 @@ describe("interpretarRespostaNfse — o motivo da recusa não se perde", () => {
     const r = interpretarRespostaNfse(201, JSON.stringify({}));
     expect(r.ok).toBe(false);
     expect(r.erro).toMatch(/sem a chave de acesso/);
+  });
+});
+
+describe("interpretar consulta e evento — H4/H5 em duas partes", () => {
+  const CHAVE = "350000022123456780001950000000000001261200001AB127";
+  const CHAVE_NFCE = "35261212345678000195650010000000011000000011";
+
+  it("decodificarGzipBase64: gzip+base64 vira texto; inválido vira null", () => {
+    const texto = "<NFSe>exemplo</NFSe>";
+    expect(decodificarGzipBase64(gzipSync(texto).toString("base64"))).toBe(texto);
+    expect(decodificarGzipBase64("!!!não-é-base64")).toBeNull();
+    expect(decodificarGzipBase64(null)).toBeNull();
+  });
+
+  it("consulta NFS-e: 200 com a NFSe da chave vira autorizado", () => {
+    const xml = `<NFSe><infNFSe Id="NFS${CHAVE}"><chave>${CHAVE}</chave></infNFSe></NFSe>`;
+    const r = interpretarRespostaConsultaNfse(
+      200,
+      JSON.stringify({ nfseXmlGZipB64: gzipSync(xml).toString("base64") }),
+      CHAVE,
+    );
+    expect(r).toEqual({ ok: true, chaveAcesso: CHAVE });
+  });
+
+  it("consulta NFS-e: 200 com a NFSe de outra chave não passa", () => {
+    const xml = `<NFSe><infNFSe Id="NFSoutra"><chave>outra</chave></infNFSe></NFSe>`;
+    const r = interpretarRespostaConsultaNfse(
+      200,
+      JSON.stringify({ nfseXmlGZipB64: gzipSync(xml).toString("base64") }),
+      CHAVE,
+    );
+    expect(r.ok).toBe(false);
+    expect(r.erro).toMatch(/sem o XML da nota/);
+  });
+
+  it("consulta NFS-e: 404 vira 'não encontrou'", () => {
+    const r = interpretarRespostaConsultaNfse(404, "não encontrada", CHAVE);
+    expect(r.ok).toBe(false);
+    expect(r.erro).toMatch(/não encontrou/);
+  });
+
+  it("consulta NFC-e: cStat 100 vira autorizado; 101 vira cancelado", () => {
+    const soap100 =
+      `<retConsSitNFe><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo>` +
+      `<protNFe><infProt><nProt>135260000000001</nProt><chNFe>${CHAVE_NFCE}</chNFe></infProt></protNFe></retConsSitNFe>`;
+    const r100 = interpretarRespostaConsultaNfce(soap100, 200);
+    expect(r100.ok).toBe(true);
+    expect(r100.cancelado).toBe(false);
+    expect(r100.chave).toBe(CHAVE_NFCE);
+    const r101 = interpretarRespostaConsultaNfce(soap100.replace("100", "101"), 200);
+    expect(r101.ok).toBe(true);
+    expect(r101.cancelado).toBe(true);
+  });
+
+  it("evento NFS-e: 201 com o 101101 da chave vira cancelado", () => {
+    const xml = `<evento><infEvento><chNFSe>${CHAVE}</chNFSe><tpEvento>101101</tpEvento></infEvento></evento>`;
+    const r = interpretarRespostaEventoNfse(
+      201,
+      JSON.stringify({ eventoXmlGZipB64: gzipSync(xml).toString("base64") }),
+      CHAVE,
+    );
+    expect(r).toEqual({ ok: true, chaveAcesso: CHAVE, cancelado: true });
+  });
+
+  it("evento NFS-e: 201 sem o evento registrado não passa", () => {
+    const r = interpretarRespostaEventoNfse(201, JSON.stringify({}), CHAVE);
+    expect(r.ok).toBe(false);
+    expect(r.erro).toMatch(/sem o evento registrado/);
+  });
+
+  it("evento NFC-e: cStat 135 vira cancelado; outro cStat vira erro com o motivo", () => {
+    const soap135 =
+      `<retEnvEvento><cStat>135</cStat><xMotivo>Evento registrado e vinculado</xMotivo>` +
+      `<infEvento><chNFe>${CHAVE_NFCE}</chNFe></infEvento></retEnvEvento>`;
+    const r = interpretarRespostaEventoNfce(soap135, 200);
+    expect(r.ok).toBe(true);
+    expect(r.cancelado).toBe(true);
+    expect(r.chave).toBe(CHAVE_NFCE);
+    const rErro = interpretarRespostaEventoNfce(
+      `<retEnvEvento><cStat>999</cStat><xMotivo>Rejeição qualquer</xMotivo></retEnvEvento>`,
+      200,
+    );
+    expect(rErro.ok).toBe(false);
+    expect(rErro.erro).toContain("999");
   });
 });
 

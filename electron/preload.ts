@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld("sakuraApp", {
   // devolve o status e o corpo cru da resposta. O certificado e a chave
   // vivem só na memória desta chamada, nunca vão pra disco ou log.
   emissorMtlsEnviar: (pedido: {
+    // GET só na consulta da NFS-e; sem ele, POST.
+    metodo?: "GET" | "POST";
     url: string;
     corpo: string;
     contentType: string;

@@ -26,11 +26,14 @@ interface Window {
     // Gera o PDF da nota pro cliente a partir do HTML do recibo (#1115).
     // Opcional: fora do Electron não existe, e a janela baixa o arquivo de antes.
     gerarPdfDaNota?: (html: string) => Promise<Uint8Array>;
-    // O POST mTLS do emissor próprio (09/12/2026): recebe o pacote pronto
-    // do porteiro (`preparar`) e devolve o status e o corpo cru da SEFAZ.
-    // Opcional pelo mesmo motivo do gerarPdfDaNota: fora do Electron não
-    // existe, e a emissão pelo próprio só acontece no programa instalado.
+    // O mTLS do emissor próprio (09/12/2026): recebe o pacote pronto
+    // do porteiro (`preparar`/`consultar`/`cancelar`) e devolve o status
+    // e o corpo cru da SEFAZ. Opcional pelo mesmo motivo do
+    // gerarPdfDaNota: fora do Electron não existe, e a emissão pelo
+    // próprio só acontece no programa instalado.
     emissorMtlsEnviar?: (pedido: {
+      // GET só na consulta da NFS-e; sem ele, POST.
+      metodo?: "GET" | "POST";
       url: string;
       corpo: string;
       contentType: string;

@@ -24,6 +24,23 @@ export type AmbienteEmissorProprio = "homologacao";
 export type AcaoEmissorProprio = "emitir" | "preparar" | "consultar" | "cancelar" | "baixar";
 
 /**
+ * O pacote mínimo para uma chamada mTLS — o que `consultar` e
+ * `cancelar` devolvem no porteiro (não há XML assinado para enviar: a
+ * consulta é um GET e o cancelamento monta o evento no porteiro).
+ * Espelha `PacoteMtls` do porteiro (supabase/functions/emissor-proprio/).
+ */
+export interface PacoteMtlsEmissorProprio {
+  metodo: "GET" | "POST";
+  certificadoPem: string;
+  chavePem: string;
+  url: string;
+  corpo: string;
+  contentType: string;
+  tipo: "nfce" | "nfsen";
+  ref: string;
+}
+
+/**
  * O pacote pronto para o envio mTLS — o que o `preparar` devolve para
  * quem chama enviar (o app, em Node.js). Espelha `PacoteDeEnvio` do
  * porteiro (supabase/functions/emissor-proprio/): o XML já assinado, o
@@ -32,15 +49,8 @@ export type AcaoEmissorProprio = "emitir" | "preparar" | "consultar" | "cancelar
  * Content-Type do POST. O certificado e a chave vivem só em memória —
  * nunca vão para disco, log ou repositório.
  */
-export interface PacoteDeEnvioEmissorProprio {
+export interface PacoteDeEnvioEmissorProprio extends PacoteMtlsEmissorProprio {
   xmlAssinado: string;
-  certificadoPem: string;
-  chavePem: string;
-  url: string;
-  corpo: string;
-  contentType: string;
-  tipo: "nfce" | "nfsen";
-  ref: string;
 }
 
 export interface PedidoEmissorProprio {
@@ -53,6 +63,12 @@ export interface PedidoEmissorProprio {
   /** O DPS/XML já montado pelo app. Só na ação "emitir". */
   xml?: string;
   justificativa?: string;
+  /** Motivo do cancelamento da NFS-e (1, 2 ou 9 — ver o porteiro). Só em "cancelar". */
+  cMotivo?: 1 | 2 | 9;
+  /** Protocolo de autorização da NFC-e (nProt). Só no cancelamento da NFC-e. */
+  protocolo?: string;
+  /** Chave de acesso da nota, quando quem pede já a tem. Só em "consultar"/"cancelar". */
+  chave?: string;
   arquivo?: "xml" | "danfe";
 }
 

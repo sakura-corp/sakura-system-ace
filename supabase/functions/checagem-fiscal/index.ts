@@ -372,7 +372,7 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
 
   // Estado anterior (tolerante: sem a tabela, tudo vira primeira leitura).
   const comoServidor = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` };
-  let hashes: Record<string, string> = {};
+  const hashes: Record<string, string> = {};
   let estadoGuardado = false;
   try {
     const r = await amb.fetch(`${supabaseUrl}/rest/v1/checagem_fiscal_estado?select=fonte_id,hash`, {

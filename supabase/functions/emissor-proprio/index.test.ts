@@ -4,19 +4,28 @@
 // recusa quando deve — sem rede, sem SEFAZ, sem certificado.
 // Valores FICTÍCIOS.
 
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   assinarXml,
   atender,
   canonicalizar,
   chaveDaNfce,
+  chaveValida,
   clienteMtlsDeno,
   cnpjDoDps,
+  dataHoraBrasilia,
   enderecoSefaz,
   envelopeAutorizacaoNfce,
+  envelopeConsultaProtocoloNfce,
+  envelopeRecepcaoEventoNfce,
   modeloDoNfce,
+  montarEventoCancelamentoNfce,
   montarInfNFeSupl,
+  montarPacoteDeCancelamento,
+  montarPacoteDeConsulta,
   montarPacoteDeEnvio,
+  montarPedRegEventoCancelamento,
   parseXml,
   temIndDest,
   validarPedido,
@@ -26,6 +35,7 @@ import {
   type CredenciaisAssinatura,
   type CscHomologacao,
   type PacoteDeEnvio,
+  type PacoteMtls,
 } from "./index";
 
 const LOJA_ID = "00000000-0000-0000-0000-000000000000";
@@ -39,6 +49,8 @@ const DPS_DE_TESTE =
 const NFCE_DE_TESTE =
   `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe1" versao="4.00">` +
   `<ide><mod>65</mod></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
+// Chave de acesso FICTÍCIA da NFS-e Nacional, 50 dígitos.
+const CHAVE_NFSE_TESTE = "1".repeat(50);
 // Chave de acesso FICTÍCIA, 44 dígitos (CNPJ fictício de teste): a NFC-e
 // que vai ao envio SOAP precisa do Id com a chave, para o QR Code.
 const CHAVE_NFCE_TESTE = "35261212345678000195650010000000011000000011";
@@ -73,6 +85,9 @@ function ambienteDeMentira(opcoes: {
   flagExiste?: boolean;
   cnpjLoja?: string;
   notaRegistrada?: boolean;
+  chaveRegistrada?: string;
+  storagePath?: string;
+  xmlGuardado?: string | null;
   segredo?: CredenciaisAssinatura | null;
   csc?: CscHomologacao | null;
   clienteMtls?: Ambiente["clienteMtls"];
@@ -150,7 +165,27 @@ function ambienteDeMentira(opcoes: {
       return {
         ok: true,
         status: 200,
-        json: async () => (opcoes.notaRegistrada ? [{ id: "nota-1" }] : []),
+        json: async () =>
+          opcoes.notaRegistrada
+            ? [
+                {
+                  id: "nota-1",
+                  chave_acesso: opcoes.chaveRegistrada ?? CHAVE_NFSE_TESTE,
+                  storage_path: opcoes.storagePath ?? "nfse/2026-12/uuid-nfse-10.xml",
+                },
+              ]
+            : [],
+      };
+    }
+    if (texto.includes("/storage/v1/object/")) {
+      if (opcoes.xmlGuardado === null) {
+        return { ok: false, status: 404, json: async () => null };
+      }
+      const xml = opcoes.xmlGuardado ?? "<NFSe>guardada</NFSe>";
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => new TextEncoder().encode(xml).buffer,
       };
     }
     return { ok: false, status: 404, json: async () => null };
@@ -410,59 +445,407 @@ describe("atender — homologação com tudo certo chega até a assinatura", () 
   });
 });
 
-describe("atender — cancelar e consultar", () => {
-  it("cancelar nota não registrada: 404 nota_desconhecida", async () => {
-    const { amb } = ambienteDeMentira({ notaRegistrada: false });
-    const pedido = new Request("https://funcao.exemplo/", {
+describe("atender — cancelar e consultar (o pacote mTLS, como o preparar)", () => {
+  function pedidoAcao(
+    acao: "consultar" | "cancelar" | "baixar",
+    extras: Record<string, unknown> = {},
+    tipo: "nfce" | "nfsen" = "nfsen",
+  ) {
+    return new Request("https://funcao.exemplo/", {
       method: "POST",
       headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
       body: JSON.stringify({
         loja_id: LOJA_ID,
-        acao: "cancelar",
-        tipo: "nfsen",
-        ref: "os18-nfsen-proprio-1700000000000",
-        justificativa: "Nota de teste, cancelada na homologação.",
+        acao,
+        tipo,
+        ref: `os18-${tipo}-proprio-1700000000000`,
+        ...extras,
       }),
     });
-    const resposta = await atender(pedido, amb);
+  }
+
+  it("cancelar nota não registrada: 404 nota_desconhecida", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: false });
+    const resposta = await atender(
+      pedidoAcao("cancelar", { justificativa: "Nota de teste, cancelada na homologação." }),
+      amb,
+    );
     expect(resposta.status).toBe(404);
     const corpo = (await resposta.json()) as { motivo: string };
     expect(corpo.motivo).toBe("nota_desconhecida");
   });
 
-  it("cancelar nota registrada: para no 501 sem_cancelamento", async () => {
+  it("cancelar nota registrada sem certificado no cofre: 501 sem_assinatura", async () => {
     const { amb } = ambienteDeMentira({ notaRegistrada: true });
-    const pedido = new Request("https://funcao.exemplo/", {
+    const resposta = await atender(
+      pedidoAcao("cancelar", { justificativa: "Nota de teste, cancelada na homologação." }),
+      amb,
+    );
+    expect(resposta.status).toBe(501);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_assinatura");
+  });
+
+  it("cancelar NFS-e: o pacote leva o evento 101101 assinado, gzip+base64, para o /eventos", async () => {
+    const { amb, chamadasSefaz } = ambienteDeMentira({
+      notaRegistrada: true,
+      segredo: SEGREDO_TESTE,
+    });
+    const resposta = await atender(
+      pedidoAcao("cancelar", { justificativa: "Nota de teste, cancelada na homologação." }),
+      amb,
+    );
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteMtls };
+    expect(corpo.ok).toBe(true);
+    expect(corpo.dados.metodo).toBe("POST");
+    expect(corpo.dados.url).toBe(
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE_NFSE_TESTE}/eventos`,
+    );
+    expect(corpo.dados.certificadoPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+    const pedido = JSON.parse(corpo.dados.corpo) as { pedidoRegistroEventoXmlGZipB64: string };
+    const eventoXml = gunzipSync(
+      Buffer.from(pedido.pedidoRegistroEventoXmlGZipB64, "base64"),
+    ).toString("utf8");
+    expect(eventoXml).toContain(`<infPedReg Id="PRE${CHAVE_NFSE_TESTE}101101">`);
+    expect(eventoXml).toContain("<cMotivo>9</cMotivo>");
+    expect(eventoXml).toContain("<xMotivo>Nota de teste, cancelada na homologação.</xMotivo>");
+    expect(eventoXml).toContain("<Signature");
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("cancelar NFS-e com a chave no pedido (roteiro de homologação): não precisa do registro", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: false, segredo: SEGREDO_TESTE });
+    const resposta = await atender(
+      pedidoAcao("cancelar", {
+        justificativa: "Nota de teste, cancelada na homologação.",
+        chave: CHAVE_NFSE_TESTE,
+      }),
+      amb,
+    );
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { dados: PacoteMtls };
+    expect(corpo.dados.url).toContain(CHAVE_NFSE_TESTE);
+  });
+
+  it("cancelar NFC-e sem protocolo: 400 sem_protocolo, sem montar evento", async () => {
+    const { amb } = ambienteDeMentira({
+      notaRegistrada: true,
+      chaveRegistrada: CHAVE_NFCE_TESTE,
+      segredo: SEGREDO_TESTE,
+    });
+    const resposta = await atender(
+      pedidoAcao(
+        "cancelar",
+        { justificativa: "Nota de teste, cancelada na homologação." },
+        "nfce",
+      ),
+      amb,
+    );
+    expect(resposta.status).toBe(400);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_protocolo");
+  });
+
+  it("cancelar NFC-e com protocolo: o pacote leva o SOAP do NFeRecepcaoEvento4 com o 110111", async () => {
+    const { amb } = ambienteDeMentira({
+      notaRegistrada: true,
+      chaveRegistrada: CHAVE_NFCE_TESTE,
+      segredo: SEGREDO_TESTE,
+    });
+    const resposta = await atender(
+      pedidoAcao(
+        "cancelar",
+        { justificativa: "Nota de teste, cancelada na homologação.", protocolo: "135260000000001" },
+        "nfce",
+      ),
+      amb,
+    );
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteMtls };
+    expect(corpo.ok).toBe(true);
+    expect(corpo.dados.url).toBe(
+      "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx",
+    );
+    expect(corpo.dados.corpo).toContain("NFeRecepcaoEvento4");
+    expect(corpo.dados.corpo).toContain(`<infEvento Id="ID110111${CHAVE_NFCE_TESTE}01">`);
+    expect(corpo.dados.corpo).toContain("<tpEvento>110111</tpEvento>");
+    expect(corpo.dados.corpo).toContain("<nProt>135260000000001</nProt>");
+    expect(corpo.dados.corpo).toContain("<Signature");
+  });
+
+  it("consultar NFS-e: o pacote é um GET no /nfse/{chave}", async () => {
+    const { amb, chamadasSefaz } = ambienteDeMentira({
+      notaRegistrada: true,
+      segredo: SEGREDO_TESTE,
+    });
+    const resposta = await atender(pedidoAcao("consultar"), amb);
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteMtls };
+    expect(corpo.ok).toBe(true);
+    expect(corpo.dados.metodo).toBe("GET");
+    expect(corpo.dados.url).toBe(
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE_NFSE_TESTE}`,
+    );
+    expect(corpo.dados.corpo).toBe("");
+    expect(corpo.dados.certificadoPem).toMatch(/^-----BEGIN CERTIFICATE-----/);
+    expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("consultar NFC-e: o pacote é o SOAP consSitNFe", async () => {
+    const { amb } = ambienteDeMentira({
+      notaRegistrada: true,
+      chaveRegistrada: CHAVE_NFCE_TESTE,
+      segredo: SEGREDO_TESTE,
+    });
+    const resposta = await atender(pedidoAcao("consultar", {}, "nfce"), amb);
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as { dados: PacoteMtls };
+    expect(corpo.dados.url).toBe(
+      "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx",
+    );
+    expect(corpo.dados.corpo).toContain("<consSitNFe");
+    expect(corpo.dados.corpo).toContain(`<chNFe>${CHAVE_NFCE_TESTE}</chNFe>`);
+  });
+
+  it("consultar nota não registrada e sem chave no pedido: 404 nota_desconhecida", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: false });
+    const resposta = await atender(pedidoAcao("consultar"), amb);
+    expect(resposta.status).toBe(404);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("nota_desconhecida");
+  });
+
+  it("consultar sem certificado no cofre: 501 sem_assinatura", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: true });
+    const resposta = await atender(pedidoAcao("consultar"), amb);
+    expect(resposta.status).toBe(501);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_assinatura");
+  });
+});
+
+describe("atender — baixar (o XML guardado no Storage)", () => {
+  function pedidoBaixar(arquivo: "xml" | "danfe") {
+    return new Request("https://funcao.exemplo/", {
       method: "POST",
       headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
       body: JSON.stringify({
+        loja_id: LOJA_ID,
+        acao: "baixar",
+        tipo: "nfsen",
+        ref: "os18-nfsen-proprio-1700000000000",
+        arquivo,
+      }),
+    });
+  }
+
+  it("xml registrado: devolve o arquivo guardado, em base64", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: true });
+    const resposta = await atender(pedidoBaixar("xml"), amb);
+    expect(resposta.status).toBe(200);
+    const corpo = (await resposta.json()) as {
+      ok: boolean;
+      tipo_conteudo: string;
+      conteudo_base64: string;
+    };
+    expect(corpo.ok).toBe(true);
+    expect(corpo.tipo_conteudo).toBe("application/xml");
+    expect(Buffer.from(corpo.conteudo_base64, "base64").toString("utf8")).toBe(
+      "<NFSe>guardada</NFSe>",
+    );
+  });
+
+  it("danfe: 404 sem_arquivo — o emissor próprio ainda não guarda o DANFE", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: true });
+    const resposta = await atender(pedidoBaixar("danfe"), amb);
+    expect(resposta.status).toBe(404);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("sem_arquivo");
+  });
+
+  it("nota não registrada: 404 nota_desconhecida", async () => {
+    const { amb } = ambienteDeMentira({ notaRegistrada: false });
+    const resposta = await atender(pedidoBaixar("xml"), amb);
+    expect(resposta.status).toBe(404);
+    const corpo = (await resposta.json()) as { motivo: string };
+    expect(corpo.motivo).toBe("nota_desconhecida");
+  });
+});
+
+describe("validarPedido — chave e motivo do cancelamento", () => {
+  it("consultar com chave de tamanho errado recusa antes de qualquer leitura", () => {
+    const resultado = validarPedido({
+      loja_id: LOJA_ID,
+      acao: "consultar",
+      tipo: "nfsen",
+      ref: "os18-nfsen-proprio-1700000000000",
+      chave: "123",
+    });
+    expect(typeof resultado).toBe("string");
+    expect(resultado).toMatch(/chave da nota/);
+  });
+
+  it("cancelar com cMotivo fora de 1, 2 ou 9 recusa", () => {
+    const resultado = validarPedido({
+      loja_id: LOJA_ID,
+      acao: "cancelar",
+      tipo: "nfsen",
+      ref: "os18-nfsen-proprio-1700000000000",
+      justificativa: "Nota de teste, cancelada na homologação.",
+      cMotivo: 5,
+    });
+    expect(typeof resultado).toBe("string");
+    expect(resultado).toMatch(/motivo do cancelamento/);
+  });
+
+  it("chaveValida: NFS-e 50 dígitos (com ou sem o prefixo NFS), NFC-e 44", () => {
+    expect(chaveValida(CHAVE_NFSE_TESTE, "nfsen")).toBe(true);
+    expect(chaveValida(`NFS${CHAVE_NFSE_TESTE}`, "nfsen")).toBe(true);
+    expect(chaveValida(CHAVE_NFSE_TESTE, "nfce")).toBe(false);
+    expect(chaveValida(CHAVE_NFCE_TESTE, "nfce")).toBe(true);
+    expect(chaveValida(CHAVE_NFCE_TESTE, "nfsen")).toBe(false);
+    expect(chaveValida("123", "nfsen")).toBe(false);
+  });
+});
+
+describe("evento de cancelamento da NFS-e (e101101, Anexo II)", () => {
+  it("o pedido tem o Id PRE+chave+101101, o autor, o motivo e a justificativa", () => {
+    const xml = montarPedRegEventoCancelamento({
+      chave: CHAVE_NFSE_TESTE,
+      cnpjAutor: CNPJ_LOJA,
+      cMotivo: 2,
+      xMotivo: "Serviço não prestado, nota de teste.",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+    expect(xml).toContain(`<?xml version="1.0" encoding="UTF-8"?>`);
+    expect(xml).toContain(`<pedRegEvento versao="1.01"`);
+    expect(xml).toContain(`<infPedReg Id="PRE${CHAVE_NFSE_TESTE}101101">`);
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).toContain("<dhEvento>2026-12-09T10:00:00-03:00</dhEvento>");
+    expect(xml).toContain(`<chNFSe>${CHAVE_NFSE_TESTE}</chNFSe>`);
+    expect(xml).toContain(`<CNPJAutor>${CNPJ_LOJA}</CNPJAutor>`);
+    expect(xml).toContain("<xDesc>Cancelamento de NFS-e</xDesc>");
+    expect(xml).toContain("<cMotivo>2</cMotivo>");
+    expect(xml).toContain("<xMotivo>Serviço não prestado, nota de teste.</xMotivo>");
+  });
+
+  it("a justificativa com & e < vai escapada, sem quebrar o XML", () => {
+    const xml = montarPedRegEventoCancelamento({
+      chave: CHAVE_NFSE_TESTE,
+      cnpjAutor: CNPJ_LOJA,
+      cMotivo: 9,
+      xMotivo: "Erro & teste <duplicado>, nota de teste.",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+    expect(xml).toContain("Erro &amp; teste &lt;duplicado&gt;");
+    expect(() => parseXml(xml)).not.toThrow();
+  });
+
+  it("dataHoraBrasilia: o instante sai em -03:00, sem milissegundos nem Z", () => {
+    expect(dataHoraBrasilia(new Date("2026-12-09T13:00:00.000Z"))).toBe(
+      "2026-12-09T10:00:00-03:00",
+    );
+  });
+
+  it("o pedido assinado leva a Signature com referência ao infPedReg", async () => {
+    const xml = montarPedRegEventoCancelamento({
+      chave: CHAVE_NFSE_TESTE,
+      cnpjAutor: CNPJ_LOJA,
+      cMotivo: 1,
+      xMotivo: "Erro na emissão, nota de teste.",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+    const assinado = await assinarXml(xml, SEGREDO_TESTE);
+    expect(assinado).toContain("<Signature");
+    expect(assinado).toContain(`URI="#PRE${CHAVE_NFSE_TESTE}101101"`);
+    // A assinatura é irmã do infPedReg, não filha dele.
+    expect(assinado).toContain("</infPedReg><Signature");
+  });
+
+  it("montarPacoteDeCancelamento (NFS-e) assina e devolve o pacote do /eventos", async () => {
+    const pacote = await montarPacoteDeCancelamento(
+      {
         loja_id: LOJA_ID,
         acao: "cancelar",
         tipo: "nfsen",
         ref: "os18-nfsen-proprio-1700000000000",
         justificativa: "Nota de teste, cancelada na homologação.",
-      }),
-    });
-    const resposta = await atender(pedido, amb);
-    expect(resposta.status).toBe(501);
-    const corpo = (await resposta.json()) as { motivo: string };
-    expect(corpo.motivo).toBe("sem_cancelamento");
+      },
+      CHAVE_NFSE_TESTE,
+      CNPJ_LOJA,
+      SEGREDO_TESTE,
+    );
+    expect(pacote).not.toBeNull();
+    expect(pacote?.metodo).toBe("POST");
+    expect(pacote?.url).toContain(`/nfse/${CHAVE_NFSE_TESTE}/eventos`);
+    expect(pacote?.contentType).toBe("application/json");
   });
 
-  it("consultar: 501 nao_implementado (a consulta real ainda não existe)", async () => {
-    const { amb } = ambienteDeMentira({});
-    const pedido = new Request("https://funcao.exemplo/", {
-      method: "POST",
-      headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
-      body: JSON.stringify({
+  it("montarPacoteDeConsulta (NFS-e) é um GET com a chave no endereço", async () => {
+    const pacote = await montarPacoteDeConsulta(
+      {
         loja_id: LOJA_ID,
         acao: "consultar",
         tipo: "nfsen",
         ref: "os18-nfsen-proprio-1700000000000",
-      }),
+      },
+      CHAVE_NFSE_TESTE,
+      SEGREDO_TESTE,
+    );
+    expect(pacote).not.toBeNull();
+    expect(pacote?.metodo).toBe("GET");
+    expect(pacote?.url).toBe(
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE_NFSE_TESTE}`,
+    );
+    expect(pacote?.corpo).toBe("");
+  });
+});
+
+describe("consulta e cancelamento da NFC-e (SOAP 4.00)", () => {
+  it("envelopeConsultaProtocoloNfce: consSitNFe com a chave e tpAmb 2", () => {
+    const envelope = envelopeConsultaProtocoloNfce(CHAVE_NFCE_TESTE);
+    expect(envelope).toContain("<consSitNFe");
+    expect(envelope).toContain("<tpAmb>2</tpAmb>");
+    expect(envelope).toContain("<xServ>CONSULTAR</xServ>");
+    expect(envelope).toContain(`<chNFe>${CHAVE_NFCE_TESTE}</chNFe>`);
+  });
+
+  it("montarEventoCancelamentoNfce: envEvento 110111 com nProt e xJust", () => {
+    const xml = montarEventoCancelamentoNfce({
+      chave: CHAVE_NFCE_TESTE,
+      cnpjEmitente: CNPJ_LOJA,
+      protocolo: "135260000000001",
+      justificativa: "Nota de teste, cancelada na homologação.",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
     });
-    const resposta = await atender(pedido, amb);
-    expect(resposta.status).toBe(501);
+    expect(xml).toContain(`<infEvento Id="ID110111${CHAVE_NFCE_TESTE}01">`);
+    expect(xml).toContain("<cOrgao>35</cOrgao>");
+    expect(xml).toContain("<tpEvento>110111</tpEvento>");
+    expect(xml).toContain("<descEvento>Cancelamento</descEvento>");
+    expect(xml).toContain("<nProt>135260000000001</nProt>");
+    expect(xml).toContain("<xJust>Nota de teste, cancelada na homologação.</xJust>");
+    expect(() => parseXml(xml)).not.toThrow();
+  });
+
+  it("o evento da NFC-e assinado leva a Signature com referência ao infEvento", async () => {
+    const xml = montarEventoCancelamentoNfce({
+      chave: CHAVE_NFCE_TESTE,
+      cnpjEmitente: CNPJ_LOJA,
+      protocolo: "135260000000001",
+      justificativa: "Nota de teste, cancelada na homologação.",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+    const assinado = await assinarXml(xml, SEGREDO_TESTE);
+    expect(assinado).toContain("<Signature");
+    expect(assinado).toContain(`URI="#ID110111${CHAVE_NFCE_TESTE}01"`);
+    expect(assinado).toContain("</infEvento><Signature");
+  });
+
+  it("envelopeRecepcaoEventoNfce: o evento assinado vai no NFeRecepcaoEvento4", () => {
+    const envelope = envelopeRecepcaoEventoNfce("<envEvento>assinado</envEvento>");
+    expect(envelope).toContain("NFeRecepcaoEvento4");
+    expect(envelope).toContain("<envEvento>assinado</envEvento>");
   });
 });
 

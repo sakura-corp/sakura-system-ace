@@ -276,6 +276,12 @@ cancelar e baixar (nota antiga do Giap continua indo pelo municipal).
 - **IBS e CBS** (`finalidade_emissao`, `consumidor_final`, `indicador_destinatario`,
   `ibs_cbs_situacao_tributaria`, `ibs_cbs_classificacao_tributaria`): **só obrigatórios em 2027**
   (as duas responderam igual). O programa segue sem mandar; os valores de 2027 ficam na #838.
+  **Exceção (12/2026, #1299)**: a NT 009 tirou o `indDest` (`indicador_destinatario`) do grupo IBSCBS e
+  pôs no `infDPS`, **obrigatório**, entre o tomador e o serviço (`DPS_v1.01.xsd` da produção restrita,
+  de 24/11/2026). Sem ele a homologação recusou as 3 notas do teste do #1297. O programa manda sempre
+  `0` ("o destinatário é o próprio tomador"). O `finNFSe` (`finalidade_emissao`) também é obrigatório
+  nesse esquema, mas não apareceu no erro (a Focus deve preencher o `0`); se a próxima recusa for ele,
+  é mandar `finalidade_emissao: 0` (o único valor).
 
 **Ainda em aberto** (com a contabilidade; o ensaio em homologação também mostra):
 1. O **código de tributação nacional**: o programa usa o item da LC 116 + desdobro `01`
