@@ -71,6 +71,9 @@ vi.mock("@/lib/configuracoes", () => ({
     focus_nfe_ambiente: "homologacao",
   }),
   confirmarAliquotaCompetencia: vi.fn(),
+  // O modal lê a liberação do teste do emissor próprio ao carregar; sem
+  // ela no mock, a janela nem abre (frente C).
+  lojaTemEmissorProprioTesteHabilitado: async () => false,
   buscarTextoGarantia: async () => "",
 }));
 vi.mock("@/contexts/AuthContext", () => ({

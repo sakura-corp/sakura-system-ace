@@ -1,0 +1,1280 @@
+// Cliente do emissor próprio de nota fiscal (frente C, só teste).
+//
+// Espelha src/lib/focusNfe.ts: o app monta a nota do mesmo jeito e o
+// porteiro novo (supabase/functions/emissor-proprio/) é quem assina e
+// devolve o pacote pronto. O que é NOVO aqui: a trava de ambiente, o
+// montador de DPS/XML e o desvio pelo toggle. O envio é em duas partes
+// (09/12/2026): o app pede ao porteiro a ação `preparar` (que valida,
+// assina e devolve o pacote pronto) e faz o POST mTLS pelo processo
+// principal do Electron (`emissor:mtls-enviar`), que é quem tem o
+// `https` do Node.js — o Edge Runtime não oferece mTLS que funcione.
+// A resposta da SEFAZ já traz o resultado: não há polling no caminho
+// novo. `consultar` e `cancelar` seguem o mesmo padrão em duas partes:
+// o porteiro monta o pacote (consulta GET / SOAP consSitNFe, cancelamento
+// com o evento assinado) e o app envia pelo processo principal.
+//
+// Só SP no protótipo. NFC-e (modelo 65) + NFS-e Nacional (DPS). NF-e modelo
+// 55 (#409) continua fora do escopo.
+
+import { FunctionsHttpError } from "@supabase/supabase-js";
+import { supabase } from "./supabase";
+import {
+  EsperaVencidaError,
+  codigoTributacaoNacional,
+  montarCorpoNFCe,
+  montarCorpoNFSeNacional,
+  type DadosEmissaoNFCe,
+  type DadosEmissaoNFSe,
+  type OpcoesEmissaoNFCe,
+} from "./focusNfe";
+import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
+import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
+import type {
+  EmissorNota,
+  EnvelopeEmissorProprio,
+  PacoteDeEnvioEmissorProprio,
+  PacoteMtlsEmissorProprio,
+  PedidoEmissorProprio,
+  RespostaEmissorProprio,
+} from "@/types/emissorProprio";
+
+export class EmissorProprioError extends Error {
+  constructor(
+    message: string,
+    public status?: number,
+    public corpo?: unknown,
+  ) {
+    super(message);
+    this.name = "EmissorProprioError";
+  }
+}
+
+/**
+ * A versão do leiaute da DPS que o protótipo manda. "1.02".
+ *
+ * Histórico: o protótipo travou em "1.00" por causa do #1300 (a Focus gerava
+ * "1.01" e a homologação recusava com E1235, lido então como "o TVerNFSe só
+ * aceita 1.00"). A homologação direta de 09/12/2026 desmentiu as duas
+ * leituras: a SEFIN (SefinNacional_1.8.0) recusou versao="1.00" E
+ * versao="1.01" no padrão TVerNFSe (E1235, "The Pattern constraint failed").
+ * Desde 07/12/2026 a Produção Restrita só aceita a versão 1.02 (NT 009);
+ * 1.00 e 1.01 são rejeitados com E1235. Os campos novos do 1.02 são
+ * opcionais — uma DPS sem eles continua válida.
+ */
+export const VERSAO_DPS = "1.02" as const;
+
+/**
+ * O que ainda falta parametrizar na DPS depois da autorização na
+ * Produção Restrita (09/12/2026). A estrutura saiu do XSD ao vivo da
+ * SEFAZ; o que está aqui é valor por serviço/regime, não posição de
+ * elemento.
+ */
+export const DPS_PENDENCIAS_XSD: readonly string[] = [
+  "CST/cClassTrib/cIndOp do IBS/CBS por serviço e regime (Anexos VII/VIII) — o montador usa o padrão autorizado na homologação (CST 410/cClassTrib 410001, sem cIndOp) enquanto não há parametrização",
+  "cNBS por serviço — o montador só conhece a correlação oficial do 14.01 (140101 → 120013110); outros serviços precisam do código no corpo",
+  "IM do prestador condicionada ao CNC do município (E0120) — o montador omite a IM (#948)",
+  "indFinal e demais campos da reforma fora do corpo de hoje",
+];
+
+/**
+ * O que falta confirmar no leiaute da NF-e 4.00 / NT 2025.002 antes do
+ * primeiro envio real da NFC-e.
+ */
+export const NFCE_PENDENCIAS_XSD: readonly string[] = [
+  "grupo IBSCBS da NFC-e (gIBSCBS/gCBS/gIBSUF/gIBSMun) contra a NT 2025.002",
+  "grupos PIS/COFINS da NFC-e no Simples (o protótipo manda PISOutr/COFINSOutr CST 99 zerados)",
+  "QR Code da NFC-e — precisa do CSC + ID Token de homologação (hoje não existem: H1 bloqueado por credencial)",
+];
+
+// ---------------------------------------------------------------------------
+// TRAVA DE AMBIENTE — passo 0 do caminho (ver desenho, seção 3).
+//
+// "Se ambiente for produção, para sem emitir nada" — igual ao roteiro de
+// homologação do #1297. São TRÊS travas, e só a terceira está no servidor:
+//   1. aqui, no app, antes de montar qualquer coisa;
+//   2. na Edge Function, antes de enviar (supabase/functions/emissor-proprio/);
+//   3. por construção: a Edge Function só conhece endereço de homologação.
+//
+// Esconder o toggle na tela NÃO é trava — é só acabamento. A trava é esta
+// função + a da Edge Function.
+// ---------------------------------------------------------------------------
+
+export interface CondicoesDoTeste {
+  /** Vem de configuracoes_fiscais_loja.focus_nfe_ambiente (o mesmo campo que
+   *  o modal já usa para o aviso de homologação/produção). */
+  ambiente: "homologacao" | "producao";
+  /** Vem do banco (rascunho-flag-teste.sql): só ligada no ssace-teste. */
+  testeLiberado: boolean;
+  // Sem condição de admin aqui, de propósito (correção da revisão de
+  // alinhamento, 08/12/2026): quem pode emitir nota é quem tem
+  // `ordens_servico` ou `notas_fiscais`, igual ao porteiro Focus
+  // (`pode_usar_focus_nfe()`). O porteiro novo (`pode_usar_emissor_proprio()`,
+  // conferido no servidor) é a única regra de permissão — a trava de admin
+  // só existia no app e seria burlável chamando a função na mão.
+}
+
+export function emissorProprioPermitido(condicoes: CondicoesDoTeste): boolean {
+  return condicoes.ambiente === "homologacao" && condicoes.testeLiberado;
+}
+
+/** Para antes de montar qualquer coisa, com a frase que a pessoa vai ler. */
+export function travarSeNaoForTeste(condicoes: CondicoesDoTeste): void {
+  if (condicoes.ambiente !== "homologacao") {
+    throw new EmissorProprioError(
+      "O emissor próprio só existe em homologação, no banco de teste. " +
+        "Em produção, a nota sai pela Focus NFe.",
+    );
+  }
+  if (!condicoes.testeLiberado) {
+    throw new EmissorProprioError(
+      "O emissor próprio não está liberado para esta loja. " +
+        "Ele só está ligado no banco de teste.",
+    );
+  }
+  // A permissão de emitir (ordens_servico ou notas_fiscais) é conferida no
+  // servidor, pelo porteiro — não aqui, no app.
+}
+
+// ---------------------------------------------------------------------------
+// TOGGLE — o padrão é sempre Focus. A escolha vive só na memória da janela
+// (estado do React, no modal) e some quando o modal fecha. Não persiste no
+// banco nem no computador: quem quer testar o Próprio escolhe de novo, de
+// propósito, a cada vez.
+// ---------------------------------------------------------------------------
+
+export const EMISSOR_PADRAO: EmissorNota = "focus";
+
+export function emissorEfetivo(
+  escolhaDoToggle: EmissorNota,
+  condicoes: CondicoesDoTeste,
+): EmissorNota {
+  // Qualquer condição falhando, volta para Focus — sem avisar com erro,
+  // porque o toggle nem deveria estar visível nesse caso.
+  if (escolhaDoToggle !== "proprio") return "focus";
+  return emissorProprioPermitido(condicoes) ? "proprio" : "focus";
+}
+
+// ---------------------------------------------------------------------------
+// REF — mesmo formato de hoje, com "-proprio" no meio, para uma nota de
+// teste nunca ser confundida com uma nota Focus (nem na tela, nem no
+// cancelamento).
+// ---------------------------------------------------------------------------
+
+const REF_PROPRIA = /^os\d+-(nfce|nfsen)-proprio-\d+$/;
+
+export function montarRefPropria(numeroOrdem: number, tipo: "nfce" | "nfsen"): string {
+  return `os${numeroOrdem}-${tipo}-proprio-${Date.now()}`;
+}
+
+export function refPropriaValida(ref: string): boolean {
+  return REF_PROPRIA.test(ref.trim());
+}
+
+function tipoPelaRefPropria(ref: string): "nfce" | "nfsen" {
+  return ref.includes("-nfsen-") ? "nfsen" : "nfce";
+}
+
+// ---------------------------------------------------------------------------
+// XML — os montadores.
+//
+// Os valores vêm do corpo que já existe (montarCorpoNFCe /
+// montarCorpoNFSeNacional). Aqui só muda o formato: JSON para a Focus vira
+// XML para a SEFAZ. Os nomes das tags da DPS foram conferidos na lista de
+// campos da Focus (campos.focusnfe.com.br/nfse_nacional/EmissaoDPSXml.html),
+// que espelha o XSD; a ordem dos elementos é a do leiaute (indDest depois
+// do tomador e antes do serviço, #1299).
+// ---------------------------------------------------------------------------
+
+function escaparXml(valor: string): string {
+  return valor
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function numeroCom2Casas(valor: number): string {
+  return valor.toFixed(2);
+}
+
+/**
+ * O identificador do infDPS (45 caracteres): "DPS" + código do município da
+ * emissora (7) + tipo de inscrição (2 = CNPJ) + CNPJ do prestador (14) +
+ * série da DPS (5, com zeros à esquerda) + número da DPS (15, com zeros).
+ * Conferido no guia de implementação da SEFIN Nacional (o `Id` é validado —
+ * número repetido é rejeitado como duplicado).
+ */
+export function idDoInfDps(corpo: NFSeNacionalCorpo): string {
+  const municipio = String(corpo.codigo_municipio_emissora).padStart(7, "0");
+  const cnpj = corpo.cnpj_prestador.replace(/\D/g, "").padStart(14, "0");
+  const serie = String(corpo.serie_dps).padStart(5, "0");
+  const numero = String(corpo.numero_dps).padStart(15, "0");
+  return `DPS${municipio}2${cnpj}${serie}${numero}`;
+}
+
+/**
+ * Monta o XML da DPS (NFS-e Nacional) a partir do corpo que já existe.
+ *
+ * As lições estão cravadas no montador, não na memória de quem chama:
+ * - versao="1.02" SEMPRE (Produção Restrita só aceita 1.02 desde 07/12/2026; 1.00/1.01 = E1235);
+ * - <indDest> SEMPRE presente (#1299, NT 009 — sem ele a DPS é recusada);
+ * - a ordem dos elementos é a do leiaute 1.02 restrita, provada na
+ *   homologação em 09/12/2026 (H2/H3 autorizados): tpAmb, verAplic e
+ *   finNFSe (só restrita), regTrib dentro do prestador, serv com
+ *   locPrest/cServ, valores com vServPrest/trib e o grupo IBSCBS.
+ *
+ * O que NÃO vai, de propósito: a inscrição municipal do prestador (#948 — o
+ * Ambiente Nacional recusa a DPS com IM quando o município não tem as
+ * informações complementares no CNC; erro E0120). Os valores de IBS/CBS
+ * por serviço/regime seguem pendência (DPS_PENDENCIAS_XSD): o padrão aqui
+ * é o autorizado na homologação.
+ */
+export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
+  // A `versao` do corpo é a do caminho da Focus ("1.00" desde o #1300) e
+  // NÃO manda no XML próprio: a DPS própria é sempre 1.02 (NT 009, o
+  // leiaute autorizado na homologação) e o montador escreve a versão no
+  // XML por conta própria. O campo é ignorado de propósito — antes do
+  // #1300 o corpo nem trazia versão e o montador recusava qualquer
+  // versão diferente de 1.02; depois do merge, o corpo que vem de
+  // montarCorpoNFSeNacional sempre traz "1.00" e a recusa quebraria a
+  // emissão de verdade (emitirNFSePeloProprio usa esse mesmo corpo).
+  const corpoComVersao = corpo as NFSeNacionalCorpo & {
+    indicador_destinatario?: 0 | 1;
+    tp_ambiente?: 1 | 2;
+    ver_aplicacao?: string;
+    codigo_nbs?: string;
+    codigo_indicador_operacao_ibscbs?: string;
+    situacao_tributaria_ibscbs?: string;
+    classificacao_tributaria_ibscbs?: string;
+  };
+  const indDest = corpoComVersao.indicador_destinatario ?? 0;
+  // Ambiente e aplicação: o protótipo só emite em homologação (trava de
+  // ambiente), então o padrão é a Produção Restrita (tpAmb 2). O corpo pode
+  // trazer os dois quando a parametrização existir.
+  const tpAmb = corpoComVersao.tp_ambiente ?? 2;
+  const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
+  // IBS/CBS: padrão autorizado na Produção Restrita em 09/12/2026 (CST 410,
+  // sem cIndOp). Com CST 000 o endereço do tomador vira obrigatório e
+  // precisa conferir com o cadastro dele (E0239/E0245) — parametrização por
+  // serviço/regime é pendência (DPS_PENDENCIAS_XSD).
+  const cstIbsCbs = corpoComVersao.situacao_tributaria_ibscbs ?? "410";
+  const cClassTribIbsCbs = corpoComVersao.classificacao_tributaria_ibscbs ?? "410001";
+  const cIndOp = corpoComVersao.codigo_indicador_operacao_ibscbs;
+  // NBS: obrigatória quando há IBS/CBS declarado (E0322). A correlação
+  // oficial do 14.01 (veículos) é 1.2001.31.10; outro serviço precisa do
+  // código no corpo.
+  const cNbs =
+    corpoComVersao.codigo_nbs ??
+    (corpo.codigo_tributacao_nacional_iss === "140101" ? "120013110" : undefined);
+  const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
+  const temEnderecoTomador = Boolean(
+    temTomador &&
+      corpo.logradouro_tomador?.trim() &&
+      corpo.bairro_tomador?.trim() &&
+      corpo.cep_tomador &&
+      corpo.codigo_municipio_tomador,
+  );
+  const tomador = temTomador
+    ? `<toma>${corpo.cnpj_tomador ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>` : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`}` +
+      `<xNome>${escaparXml(corpo.razao_social_tomador ?? "")}</xNome>` +
+      (temEnderecoTomador
+        ? `<end><endNac>` +
+          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
+          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
+          `</endNac>` +
+          `<xLgr>${escaparXml(corpo.logradouro_tomador as string)}</xLgr>` +
+          `<nro>${escaparXml(corpo.numero_tomador ?? "S/N")}</nro>` +
+          `<xBairro>${escaparXml(corpo.bairro_tomador as string)}</xBairro>` +
+          `</end>`
+        : "") +
+      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
+      `</toma>`
+    : "";
+  // O grupo trib: tribISSQN + tpRetISSQN sempre; a alíquota só fora do
+  // Simples (mandar alíquota no Simples sem retenção é recusado, E0625);
+  // o totTrib é obrigatório — pTotTribSN para o optante do Simples com
+  // percentual informado, indTotTrib 0 para o não optante.
+  const trib =
+    `<trib><tribMun>` +
+    `<tribISSQN>${corpo.tributacao_iss}</tribISSQN>` +
+    `<tpRetISSQN>${corpo.tipo_retencao_iss}</tpRetISSQN>` +
+    (corpo.percentual_aliquota_relativa_municipio !== undefined
+      ? `<pAliq>${numeroCom2Casas(corpo.percentual_aliquota_relativa_municipio)}</pAliq>`
+      : "") +
+    `</tribMun>` +
+    (corpo.percentual_total_tributos_simples_nacional !== undefined
+      ? `<totTrib><pTotTribSN>${numeroCom2Casas(corpo.percentual_total_tributos_simples_nacional)}</pTotTribSN></totTrib>`
+      : `<totTrib><indTotTrib>0</indTotTrib></totTrib>`) +
+    `</trib>`;
+  return (
+    // A DPS vai sozinha (gzip + base64) para a SEFIN, que exige a declaração
+    // de codificação UTF-8 (erro E1229 sem ela). A declaração fica fora do
+    // infDPS, então não entra na assinatura.
+    // A ordem dos filhos do infDPS é a do leiaute 1.02 restrita, provada na
+    // homologação em 09/12/2026 (H2/H3 autorizados): tpAmb, dhEmi, verAplic,
+    // serie, nDPS, dCompet, tpEmit, finNFSe (só restrita), cLocEmi, prest com
+    // regTrib, toma, indDest, serv, valores e IBSCBS.
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${VERSAO_DPS}">` +
+    `<infDPS Id="${idDoInfDps(corpo)}">` +
+    `<tpAmb>${tpAmb}</tpAmb>` +
+    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi>` +
+    `<verAplic>${escaparXml(verAplic)}</verAplic>` +
+    `<serie>${corpo.serie_dps}</serie>` +
+    `<nDPS>${corpo.numero_dps}</nDPS>` +
+    `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
+    `<tpEmit>${corpo.emitente_dps}</tpEmit>` +
+    (tpAmb === 2 ? `<finNFSe>0</finNFSe>` : "") +
+    `<cLocEmi>${corpo.codigo_municipio_emissora}</cLocEmi>` +
+    `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ>` +
+    `<regTrib><opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
+    (corpo.regime_tributario_simples_nacional !== undefined
+      ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
+      : "") +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib></regTrib></prest>` +
+    tomador +
+    // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
+    // serviço (#1299). 0 = o destinatário é o próprio tomador.
+    `<indDest>${indDest}</indDest>` +
+    `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
+    `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
+    (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ></cServ></serv>` +
+    `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
+    trib +
+    `</valores>` +
+    `<IBSCBS>` +
+    (cIndOp ? `<cIndOp>${escaparXml(cIndOp)}</cIndOp>` : "") +
+    `<valores><trib><CST>${escaparXml(cstIbsCbs)}</CST><cClassTrib>${escaparXml(cClassTribIbsCbs)}</cClassTrib></trib></valores>` +
+    `</IBSCBS>` +
+    `</infDPS></DPS>`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// NFC-e (modelo 65) — montador do XML da NFe 4.00.
+//
+// A chave de acesso (44 dígitos) segue a regra da SEFAZ: cUF + AAMM + CNPJ +
+// modelo + série + número + tipo de emissão + código numérico + DV (módulo 11).
+// Só SP no protótipo (cUF 35). O QR Code não sai aqui: ele precisa do CSC +
+// ID Token de homologação, que não existem (H1 bloqueado por credencial).
+// ---------------------------------------------------------------------------
+
+const CODIGO_UF_SP = "35";
+
+function digitoVerificadorChave(chaveSemDv: string): string {
+  let soma = 0;
+  let peso = 2;
+  for (let i = chaveSemDv.length - 1; i >= 0; i--) {
+    soma += Number(chaveSemDv[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto === 0 || resto === 1 ? "0" : String(11 - resto);
+}
+
+/** A chave de acesso da NFC-e (44 dígitos), com o DV calculado. */
+export function chaveNfce(
+  cnpjEmitente: string,
+  dataEmissao: string,
+  serie: number,
+  numero: number,
+  codigoNumerico: number,
+): string {
+  const anoMes = dataEmissao.slice(2, 4) + dataEmissao.slice(5, 7);
+  const base =
+    CODIGO_UF_SP +
+    anoMes +
+    cnpjEmitente.replace(/\D/g, "").padStart(14, "0") +
+    "65" +
+    String(serie).padStart(3, "0") +
+    String(numero).padStart(9, "0") +
+    "1" +
+    String(codigoNumerico).padStart(8, "0");
+  return base + digitoVerificadorChave(base);
+}
+
+// CSOSN que o montador sabe escrever no grupo ICMS da NFC-e. Outro CSOSN
+// para a emissão com erro claro, em vez de sair com o grupo errado — o
+// código certo do produto é com a contabilidade da loja, e o protótipo não
+// chuta grupo de ICMS.
+const GRUPO_ICMS_POR_CSOSN: Record<string, string> = {
+  "102": "ICMSSN102",
+  "500": "ICMSSN500",
+};
+
+export interface OpcoesNfceXml {
+  serie: number;
+  numero: number;
+}
+
+export function montarNfceXml(
+  corpo: NFCeCorpo,
+  configuracaoFiscal: ConfiguracaoFiscalLoja,
+  opcoes: OpcoesNfceXml,
+): string {
+  if ((configuracaoFiscal.uf ?? "").toUpperCase() !== "SP") {
+    throw new EmissorProprioError(
+      "O emissor próprio, no protótipo, só emite para loja de SP (Araraquara).",
+    );
+  }
+  const razaoSocial = (configuracaoFiscal.razao_social ?? "").trim();
+  if (!razaoSocial) {
+    throw new EmissorProprioError(
+      "Razão social da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const inscricaoEstadual = (configuracaoFiscal.inscricao_estadual ?? "").replace(/\D/g, "");
+  if (!inscricaoEstadual) {
+    throw new EmissorProprioError(
+      "Inscrição estadual da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const codigoMunicipio = (configuracaoFiscal.codigo_municipio ?? "").replace(/\D/g, "");
+  if (!codigoMunicipio) {
+    throw new EmissorProprioError(
+      "Código do município da loja não configurado — cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
+  const codigoNumerico = Number(String(Date.now()).slice(-8));
+  const chave = chaveNfce(
+    corpo.cnpj_emitente,
+    corpo.data_emissao,
+    opcoes.serie,
+    opcoes.numero,
+    codigoNumerico,
+  );
+
+  const dest = corpo.cpf_destinatario || corpo.cnpj_destinatario
+    ? `<dest>` +
+      `<xNome>${escaparXml(corpo.nome_destinatario)}</xNome>` +
+      (corpo.cnpj_destinatario
+        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ><indIEDest>9</indIEDest>`
+        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF><indIEDest>9</indIEDest>`) +
+      `</dest>`
+    : "";
+
+  const itens = corpo.items
+    .map((item, indice) => {
+      const grupoIcms = GRUPO_ICMS_POR_CSOSN[item.icms_situacao_tributaria.trim()];
+      if (!grupoIcms) {
+        throw new EmissorProprioError(
+          `A peça "${item.descricao}" usa o código ${item.icms_situacao_tributaria} (CSOSN/CST), ` +
+            "que o emissor próprio ainda não sabe escrever no XML da NFC-e. " +
+            "A nota não foi enviada: confira o código com a contabilidade da loja.",
+        );
+      }
+      return (
+        `<det nItem="${indice + 1}"><prod>` +
+        `<cProd>${escaparXml(item.codigo_produto)}</cProd>` +
+        `<cEAN>SEM GTIN</cEAN>` +
+        `<xProd>${escaparXml(item.descricao)}</xProd>` +
+        `<NCM>${escaparXml(item.codigo_ncm)}</NCM>` +
+        `<CFOP>${escaparXml(item.cfop)}</CFOP>` +
+        `<uCom>${escaparXml(item.unidade_comercial)}</uCom>` +
+        `<qCom>${item.quantidade_comercial}</qCom>` +
+        `<vUnCom>${item.valor_unitario_comercial}</vUnCom>` +
+        `<vProd>${item.valor_bruto}</vProd>` +
+        `<cEANTrib>SEM GTIN</cEANTrib>` +
+        `<uTrib>${escaparXml(item.unidade_tributavel)}</uTrib>` +
+        `<qTrib>${item.quantidade_tributavel}</qTrib>` +
+        `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
+        `<indTot>1</indTot>` +
+        `</prod><imposto>` +
+        `<ICMS><${grupoIcms}><orig>${escaparXml(item.icms_origem)}</orig>` +
+        `<CSOSN>${escaparXml(item.icms_situacao_tributaria)}</CSOSN></${grupoIcms}></ICMS>` +
+        `<PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
+        `<COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
+        `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
+        `<cClassTrib>${escaparXml(item.ibs_cbs_classificacao_tributaria)}</cClassTrib>` +
+        `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
+        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
+        `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
+        `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
+        `</gIBSCBS></IBSCBS>` +
+        `</imposto></det>`
+      );
+    })
+    .join("");
+
+  const pagamentos = corpo.formas_pagamento
+    .map((pagamento) => `<detPag><tPag>${escaparXml(pagamento.forma_pagamento)}</tPag><vPag>${pagamento.valor_pagamento}</vPag></detPag>`)
+    .join("");
+
+  return (
+    `<NFe xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<infNFe Id="NFe${chave}" versao="4.00">` +
+    `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
+    `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
+    `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
+    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
+    `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
+    `<cDV>${chave.slice(-1)}</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal>` +
+    `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +
+    `<emit><CNPJ>${escaparXml(corpo.cnpj_emitente)}</CNPJ>` +
+    `<xNome>${escaparXml(razaoSocial)}</xNome>` +
+    (configuracaoFiscal.nome_fantasia
+      ? `<xFant>${escaparXml(configuracaoFiscal.nome_fantasia)}</xFant>`
+      : "") +
+    `<enderEmit><xLgr>${escaparXml(configuracaoFiscal.rua ?? "")}</xLgr>` +
+    `<nro>${escaparXml(configuracaoFiscal.numero ?? "S/N")}</nro>` +
+    `<xBairro>${escaparXml(configuracaoFiscal.bairro ?? "")}</xBairro>` +
+    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(configuracaoFiscal.cidade ?? "")}</xMun>` +
+    `<UF>SP</UF><CEP>${(configuracaoFiscal.cep ?? "").replace(/\D/g, "")}</CEP>` +
+    `<cPais>1058</cPais>` +
+    (configuracaoFiscal.telefone ? `<fone>${configuracaoFiscal.telefone.replace(/\D/g, "")}</fone>` : "") +
+    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>${simples ? "1" : "3"}</CRT></emit>` +
+    dest +
+    itens +
+    `<total><ICMSTot><vBC>0.00</vBC><vICMS>${corpo.icms_valor_total}</vICMS>` +
+    `<vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>` +
+    `<vProd>${corpo.valor_produtos}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg>` +
+    `<vDesc>${corpo.valor_desconto}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI>` +
+    `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
+    `<vOutro>0.00</vOutro><vNF>${corpo.valor_total}</vNF>` +
+    (corpo.valor_total_tributos ? `<vTotTrib>${corpo.valor_total_tributos}</vTotTrib>` : "") +
+    `</ICMSTot></total>` +
+    `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
+    `<pag>${pagamentos}</pag>` +
+    (corpo.informacoes_adicionais_contribuinte
+      ? `<infAdic><infCpl>${escaparXml(corpo.informacoes_adicionais_contribuinte)}</infCpl></infAdic>`
+      : "") +
+    // Sem infNFeSupl (QR Code): ele precisa do CSC + ID Token de
+    // homologação, que não existem. Sem eles não há cupom válido — é o H1
+    // bloqueado por credencial, não um XML incompleto por descuido.
+    `</infNFe></NFe>`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// ASSINATURA — NÃO PRONTO.
+//
+// Assinar o XML com o certificado A1 da loja (XMLDSig, enveloped, RSA-SHA256
+// sobre o infDPS/infNFe, com o certificado em <KeyInfo>) é o maior trabalho
+// que falta. O lugar é aqui: a Edge Function lê o certificado do cofre
+// (segredos_emissor_proprio_loja, ver desenho, seção 2.2) e assina antes de
+// enviar — o app NUNCA vê o certificado. Este esboço recusa de propósito:
+// é melhor falhar dizendo "não implementado" do que mandar XML sem assinar
+// para a SEFAZ.
+// ---------------------------------------------------------------------------
+
+export function assinarXml(_xml: string): string {
+  // O parâmetro existe pela assinatura (quem chama passa o XML), mas o
+  // esboço recusa antes de usar: o `void` é para o lint não reclamar.
+  void _xml;
+  throw new EmissorProprioError(
+    "Assinatura com certificado A1 ainda não implementada. " +
+      "Sem ela, nenhuma nota sai pelo emissor próprio.",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CHAMADA AO PORTEIRO — espelha pedirAoPorteiro() de focusNfe.ts.
+// O envelope é o mesmo, para o app tratar os dois emissores do mesmo jeito.
+// ---------------------------------------------------------------------------
+
+async function pedirAoPorteiroProprio(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<EnvelopeEmissorProprio> {
+  const { data, error } = await supabase.functions.invoke("emissor-proprio", {
+    body: { loja_id: lojaId, ...pedido },
+  });
+
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const resposta = error.context as Response;
+      const corpo = (await resposta.json().catch(() => null)) as { erro?: string } | null;
+      if (corpo?.erro) throw new EmissorProprioError(corpo.erro, resposta.status, corpo);
+      // Sem o corpo do porteiro, um 404 quer dizer que a função nem existe
+      // neste Supabase — é o passo de publicar o porteiro que faltou.
+      if (resposta.status === 404) {
+        throw new EmissorProprioError(
+          "A emissão de teste ainda não foi ativada neste banco: falta publicar o porteiro do " +
+            "emissor próprio (a função emissor-proprio) no Supabase. Avise quem cuida do sistema.",
+          404,
+        );
+      }
+      throw new EmissorProprioError(
+        `O porteiro do emissor próprio respondeu com erro ${resposta.status}.`,
+        resposta.status,
+      );
+    }
+    throw new EmissorProprioError(
+      "Não consegui falar com o servidor para emitir a nota de teste. Confira a internet e tente de novo.",
+    );
+  }
+  return data as EnvelopeEmissorProprio;
+}
+
+// Quando o porteiro RECUSA (em vez de repassar), o corpo é { erro, motivo }.
+// `motivo` é o que o código confere; `erro` é a frase pra pessoa ler.
+export function motivoDaRecusaPropria(erro: unknown): string | null {
+  if (!(erro instanceof EmissorProprioError)) return null;
+  const corpo = erro.corpo as { motivo?: unknown } | null | undefined;
+  return typeof corpo?.motivo === "string" ? corpo.motivo : null;
+}
+
+async function chamarEmissorProprio<T>(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<T> {
+  const envelope = await pedirAoPorteiroProprio(lojaId, pedido);
+  const dados = envelope.dados ?? null;
+  if (!envelope.ok) {
+    throw new EmissorProprioError(
+      (dados as { mensagem?: string } | null)?.mensagem ??
+        `O emissor próprio retornou erro ${envelope.status}`,
+      envelope.status,
+      dados,
+    );
+  }
+  return dados as T;
+}
+
+function aguardar(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ---------------------------------------------------------------------------
+// ENVIO mTLS — o transporte do emissor próprio (09/12/2026).
+//
+// O porteiro (`preparar`) valida, assina e devolve o pacote pronto; quem
+// faz o POST mTLS é o processo principal do Electron, pela ponte
+// `emissorMtlsEnviar` (ver electron/main.ts e electron/preload.ts), que é
+// quem tem o `https` do Node.js. O certificado e a chave vivem só em
+// memória — nunca vão para disco, log ou repositório — e o processo
+// principal só aceita os dois hosts de homologação da SEFAZ.
+//
+// A interpretação da resposta é ESPELHO do porteiro (e do script de
+// homologação): duplicação pequena, documentada nos três lugares — o
+// porteiro continua sendo a referência do leiaute. Se a SEFAZ mudar o
+// formato, os três mudam juntos.
+// ---------------------------------------------------------------------------
+
+/** O que a ponte IPC devolve: o status e o corpo cru da SEFAZ, como texto. */
+export interface RespostaMtlsEmissor {
+  status: number;
+  corpoTexto: string;
+}
+
+function textoEntreXml(xml: string, tag: string): string {
+  return xml.match(new RegExp(`<${tag}>([^<]*)</${tag}>`))?.[1] ?? "";
+}
+
+/** A mensagem de erro da SEFAZ, lida dos campos que ela costuma usar. */
+export function mensagemDeErroSefaz(dados: unknown, status: number): string {
+  if (dados && typeof dados === "object") {
+    const d = dados as Record<string, unknown>;
+    for (const campo of ["message", "mensagem", "erro", "error", "descricao", "detail"]) {
+      if (typeof d[campo] === "string" && (d[campo] as string).trim()) return d[campo] as string;
+    }
+  }
+  return `A SEFAZ recusou a nota (HTTP ${status}).`;
+}
+
+/**
+ * Interpreta a resposta da SEFIN Nacional ao POST /SefinNacional/nfse.
+ * 201 + chaveAcesso → autorizado; outro status → EmissorProprioError com
+ * a mensagem da SEFAZ. Espelho do porteiro.
+ */
+export function interpretarRespostaNfsePropria(
+  status: number,
+  corpoTexto: string,
+): RespostaEmissorProprio {
+  let dados: unknown = null;
+  try {
+    dados = JSON.parse(corpoTexto) as unknown;
+  } catch {
+    // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+  }
+  if (status === 201) {
+    const chaveAcesso =
+      dados && typeof dados === "object" && typeof (dados as Record<string, unknown>).chaveAcesso === "string"
+        ? ((dados as Record<string, unknown>).chaveAcesso as string)
+        : null;
+    if (!chaveAcesso) {
+      throw new EmissorProprioError(
+        "A SEFAZ autorizou, mas a resposta veio sem a chave de acesso. Nada foi registrado.",
+        status,
+        dados,
+      );
+    }
+    return { status: "autorizado", chave_nfe: chaveAcesso, chaveAcesso };
+  }
+  throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+}
+
+/**
+ * Interpreta o retEnviNFe (SOAP) da SEFAZ-SP. 100/150 com protocolo e
+ * chave → autorizado; outro cStat → EmissorProprioError com o xMotivo;
+ * 103 (assíncrono) ou sem protocolo → erro. Espelho de
+ * interpretarRespostaAutorizacaoNfce() do porteiro.
+ */
+export function interpretarRespostaNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "150") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!nProt || !chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ autorizou, mas a resposta veio sem o protocolo. Nada foi registrado.",
+        statusHttp,
+      );
+    }
+    return {
+      status: "autorizado",
+      chave_nfe: chNFe,
+      protocolo: nProt,
+      status_sefaz: cStat,
+      mensagem_sefaz: xMotivo,
+    };
+  }
+  if (cStat === "103") {
+    throw new EmissorProprioError(
+      "A SEFAZ respondeu com recibo (modo assíncrono) — o emissor próprio só aceita a " +
+        "resposta síncrona. Nada foi registrado.",
+      statusHttp,
+    );
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou a NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+/**
+ * O XML de um campo gzip+base64 da resposta da SEFIN Nacional (a NFSe
+ * no 201, `nfseXmlGZipB64`; o evento registrado, `eventoXmlGZipB64`).
+ * Devolve null quando a resposta não traz o campo ou a decodificação
+ * falha — quem chama decide o que fazer sem ele.
+ */
+export async function decodificarCampoGzipBase64(
+  corpoTexto: string,
+  campo: string,
+): Promise<string | null> {
+  let dados: unknown = null;
+  try {
+    dados = JSON.parse(corpoTexto) as unknown;
+  } catch {
+    return null;
+  }
+  const b64 =
+    dados && typeof dados === "object" ? (dados as Record<string, unknown>)[campo] : null;
+  if (typeof b64 !== "string" || !b64) return null;
+  try {
+    const binario = atob(b64);
+    const bytes = Uint8Array.from(binario, (c) => c.charCodeAt(0));
+    if (typeof DecompressionStream === "undefined") return null;
+    const fluxo = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(fluxo).text();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O XML da NFSe autorizada, que a SEFIN devolve no 201 como
+ * `nfseXmlGZipB64` (o XML gzip + base64). Devolve null quando a resposta
+ * não traz o campo ou a decodificação falha — quem chama guarda, nesse
+ * caso, o DPS assinado que foi enviado (ver emitirNFSePeloProprio).
+ */
+export async function decodificarNfseAutorizada(corpoTexto: string): Promise<string | null> {
+  return decodificarCampoGzipBase64(corpoTexto, "nfseXmlGZipB64");
+}
+
+/**
+ * O procNFe da NFC-e autorizada: a NFe assinada que foi enviada + o
+ * protNFe que a SEFAZ devolveu no retEnviNFe. Sem protNFe na resposta
+ * (não devia acontecer numa autorização), devolve o XML assinado.
+ */
+export function montarProcNfce(xmlAssinado: string, corpoSoap: string): string {
+  const protNFe = corpoSoap.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? null;
+  if (!protNFe) return xmlAssinado;
+  const nfe = xmlAssinado.replace(/^\s*<\?xml[^?]*\?>\s*/, "");
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    nfe +
+    protNFe +
+    `</nfeProc>`
+  );
+}
+
+/**
+ * Interpreta a consulta da NFS-e Nacional (GET /nfse/{chave}). 200 com
+ * a NFSe (o mesmo gzip+base64 do 201) → autorizado, com o XML para
+ * guardar; 404 → a SEFAZ não encontrou a nota. Espelho do porteiro.
+ */
+export async function interpretarRespostaConsultaNfsePropria(
+  status: number,
+  corpoTexto: string,
+  chave: string,
+): Promise<RespostaEmissorProprio> {
+  if (status === 404) {
+    throw new EmissorProprioError(
+      "A SEFAZ não encontrou essa nota — ela pode não ter sido enviada, ou a chave está errada.",
+      status,
+    );
+  }
+  if (status !== 200) {
+    let dados: unknown = null;
+    try {
+      dados = JSON.parse(corpoTexto) as unknown;
+    } catch {
+      // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+    }
+    throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+  }
+  const xml = await decodificarNfseAutorizada(corpoTexto);
+  if (!xml || !xml.includes(chave)) {
+    throw new EmissorProprioError(
+      "A consulta voltou sem o XML da nota. Nada foi registrado.",
+      status,
+    );
+  }
+  return { status: "autorizado", chave_nfe: chave, chaveAcesso: chave, xmlAutorizado: xml };
+}
+
+/**
+ * Interpreta a consulta de protocolo da NFC-e (retConsSitNFe, SOAP).
+ * cStat 100 → autorizado, com a chave e o protocolo; 101 → cancelada
+ * (o mesmo status que a Focus devolve — a tela trata igual); outro
+ * cStat → erro com o xMotivo. Espelho do porteiro.
+ */
+export function interpretarRespostaConsultaNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "100" || cStat === "101") {
+    const nProt = textoEntreXml(corpoTexto, "nProt");
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ respondeu à consulta sem a chave da nota. Nada foi registrado.",
+        statusHttp,
+      );
+    }
+    return {
+      status: cStat === "100" ? "autorizado" : "cancelado",
+      chave_nfe: chNFe,
+      protocolo: nProt || undefined,
+      status_sefaz: cStat,
+      mensagem_sefaz: xMotivo,
+    };
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou a consulta da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou a consulta da NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+/**
+ * Interpreta o registro do evento de cancelamento da NFS-e Nacional
+ * (POST /nfse/{chave}/eventos). 200/201 com o evento registrado
+ * (`eventoXmlGZipB64`, com o 101101) → cancelado. Espelho do porteiro.
+ */
+export async function interpretarRespostaEventoNfsePropria(
+  status: number,
+  corpoTexto: string,
+  chave: string,
+): Promise<RespostaEmissorProprio> {
+  if (status !== 200 && status !== 201) {
+    let dados: unknown = null;
+    try {
+      dados = JSON.parse(corpoTexto) as unknown;
+    } catch {
+      // Corpo não-JSON: segue com null, e a mensagem genérica abaixo vale.
+    }
+    throw new EmissorProprioError(mensagemDeErroSefaz(dados, status), status, dados);
+  }
+  const xml = await decodificarCampoGzipBase64(corpoTexto, "eventoXmlGZipB64");
+  if (!xml || !xml.includes("101101") || !xml.includes(chave)) {
+    throw new EmissorProprioError(
+      "O cancelamento voltou sem o evento registrado. Confira a nota antes de tentar de novo.",
+      status,
+    );
+  }
+  return { status: "cancelado", chave_nfe: chave, chaveAcesso: chave };
+}
+
+/**
+ * Interpreta a recepção do evento de cancelamento da NFC-e
+ * (retEnvEvento, SOAP). cStat 135 → evento registrado e vinculado, a
+ * nota está cancelada; outro cStat → erro com o xMotivo. Espelho do
+ * porteiro.
+ */
+export function interpretarRespostaEventoNfcePropria(
+  corpoTexto: string,
+  statusHttp: number,
+): RespostaEmissorProprio {
+  const cStat = textoEntreXml(corpoTexto, "cStat");
+  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  if (cStat === "135") {
+    const chNFe = textoEntreXml(corpoTexto, "chNFe");
+    if (!chNFe) {
+      throw new EmissorProprioError(
+        "A SEFAZ registrou o cancelamento, mas a resposta veio sem a chave da nota.",
+        statusHttp,
+      );
+    }
+    return { status: "cancelado", chave_nfe: chNFe, status_sefaz: cStat, mensagem_sefaz: xMotivo };
+  }
+  if (cStat) {
+    throw new EmissorProprioError(
+      xMotivo
+        ? `A SEFAZ recusou o cancelamento da NFC-e (${cStat}): ${xMotivo}`
+        : `A SEFAZ recusou o cancelamento da NFC-e (cStat ${cStat}).`,
+      statusHttp,
+    );
+  }
+  throw new EmissorProprioError(
+    `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).`,
+    statusHttp,
+  );
+}
+
+function pacoteMtlsValido(pacote: unknown): pacote is PacoteMtlsEmissorProprio {
+  if (typeof pacote !== "object" || pacote === null) return false;
+  const p = pacote as Record<string, unknown>;
+  // O corpo pode ser vazio (a consulta da NFS-e é um GET, sem corpo); o
+  // resto tem que vir preenchido — e o método, quando vem, é GET ou POST.
+  if (p.metodo !== undefined && p.metodo !== "GET" && p.metodo !== "POST") return false;
+  if (typeof p.corpo !== "string") return false;
+  return ["certificadoPem", "chavePem", "url", "contentType"].every(
+    (campo) => typeof p[campo] === "string" && (p[campo] as string).length > 0,
+  );
+}
+
+function pacoteDeEnvioValido(pacote: unknown): pacote is PacoteDeEnvioEmissorProprio {
+  if (!pacoteMtlsValido(pacote)) return false;
+  const p = pacote as PacoteDeEnvioEmissorProprio;
+  return (
+    typeof p.xmlAssinado === "string" &&
+    p.xmlAssinado.length > 0 &&
+    typeof p.corpo === "string" &&
+    p.corpo.length > 0
+  );
+}
+
+/** Pede o pacote pronto ao porteiro (`preparar`) e confere se veio inteiro. */
+async function prepararEnvio(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<PacoteDeEnvioEmissorProprio> {
+  const pacote = await chamarEmissorProprio<PacoteDeEnvioEmissorProprio>(lojaId, pedido);
+  if (!pacoteDeEnvioValido(pacote)) {
+    throw new EmissorProprioError(
+      "O porteiro devolveu um pacote de envio incompleto — a nota não foi enviada. Tente de novo.",
+    );
+  }
+  return pacote;
+}
+
+/** Pede o pacote mTLS ao porteiro (`consultar`/`cancelar`) e confere se veio inteiro. */
+async function pedirPacoteMtls(
+  lojaId: string,
+  pedido: Omit<PedidoEmissorProprio, "loja_id">,
+): Promise<PacoteMtlsEmissorProprio> {
+  const pacote = await chamarEmissorProprio<PacoteMtlsEmissorProprio>(lojaId, pedido);
+  if (!pacoteMtlsValido(pacote)) {
+    throw new EmissorProprioError(
+      "O porteiro devolveu um pacote incompleto — nada foi enviado. Tente de novo.",
+    );
+  }
+  return pacote;
+}
+
+/** Manda o pacote pronto pelo mTLS, na ponte do processo principal. */
+async function enviarPacotePorMtls(
+  pacote: PacoteMtlsEmissorProprio,
+): Promise<RespostaMtlsEmissor> {
+  const ponte = typeof window !== "undefined" ? window.sakuraApp?.emissorMtlsEnviar : undefined;
+  if (!ponte) {
+    throw new EmissorProprioError(
+      "O envio pelo emissor próprio só funciona no programa instalado — o navegador não faz " +
+        "mTLS. Abra o SSACE no computador da loja para emitir a nota de teste.",
+    );
+  }
+  return ponte({
+    metodo: pacote.metodo,
+    url: pacote.url,
+    corpo: pacote.corpo,
+    contentType: pacote.contentType,
+    certificadoPem: pacote.certificadoPem,
+    chavePem: pacote.chavePem,
+  });
+}
+
+// O mesmo padrão do `aguardarAutorizacao()` de focusNfe.ts: a emissão é
+// assíncrona do lado da SEFAZ — consulta até sair de "processando", e se a
+// espera vencer sai com a `ref` (EsperaVencidaError), nunca com erro comum,
+// para ninguém emitir de novo e duplicar a nota.
+//
+// O caminho novo de emissão NÃO usa esta espera: o POST mTLS é síncrono e
+// a resposta da SEFAZ já traz o resultado. Ela continua exportada para o
+// fluxo de conferência manual ("Conferir de novo"), que pode voltar a
+// consultar em loop — e para não perder o padrão Focus de espera.
+export async function aguardarAutorizacaoPropria(
+  consultar: () => Promise<RespostaEmissorProprio>,
+  ref: string,
+  tentativas: number,
+): Promise<RespostaEmissorProprio> {
+  const intervaloMs = 3000;
+  let ultimaFalha: unknown = null;
+  for (let i = 0; i < tentativas; i++) {
+    try {
+      const resposta = await consultar();
+      if (resposta.status !== "processando_autorizacao") return resposta;
+      ultimaFalha = null;
+    } catch (erro) {
+      ultimaFalha = erro;
+      // O porteiro RECUSOU (sem permissão, por exemplo): esperar não muda
+      // nada. Sai já, mas ainda com a `ref`, pra conferir depois.
+      if (motivoDaRecusaPropria(erro)) break;
+    }
+    if (i < tentativas - 1) await aguardar(intervaloMs);
+  }
+  const motivo = ultimaFalha
+    ? "Não consegui conferir se a nota de teste saiu (a internet ou o servidor falhou). A nota já foi " +
+      "enviada e pode sair autorizada"
+    : "A SEFAZ está demorando mais que o normal pra responder. A nota de teste já foi enviada e " +
+      "deve sair autorizada em instantes";
+  throw new EsperaVencidaError(
+    `${motivo} — não emita de novo. Espere um pouco e clique em "Conferir de novo": quando ` +
+      "ela sair, o sistema registra aqui.",
+    ref,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// VALIDAÇÕES REAPROVEITADAS — as mesmas de focusNfe.ts, com as mesmas
+// mensagens: orçamento não emite, sem NCM não emite, documento do tomador
+// conferido (este último já vem dentro de montarCorpoNFSeNacional, que joga
+// erro antes de montar o corpo).
+// ---------------------------------------------------------------------------
+
+// Orçamento (#379) não tem número de OS e nunca emite nota: a nota é da
+// venda, e orçamento ainda não é venda.
+function numeroParaNotaPropria(ordem: { numero: number | null; status?: string }): number {
+  if (ordem.numero === null || ordem.status === "orcamento" || ordem.status === "recusado") {
+    throw new EmissorProprioError(
+      "Orçamento não emite nota fiscal: aprove o orçamento (ele vira OS) e fature antes.",
+    );
+  }
+  return ordem.numero;
+}
+
+// ---------------------------------------------------------------------------
+// EMITIR / CONSULTAR / CANCELAR
+//
+// O fluxo novo é síncrono (09/12/2026): `preparar` no porteiro → POST
+// mTLS pelo processo principal → a resposta da SEFAZ já traz o resultado,
+// interpretada aqui. Nada de polling de `consultar` no caminho de emissão
+// (o porteiro nem implementa `consultar`). O que falta para funcionar de
+// verdade: o certificado A1 de teste no cofre e a Edge Function publicada
+// — sem eles, o porteiro para na recusa e nada é enviado à SEFAZ.
+// ---------------------------------------------------------------------------
+
+const MENSAGEM_SEM_TOKEN =
+  "Token do Focus NFe não configurado — cadastre em Configurações → Dados fiscais da loja.";
+
+export async function emitirNFCePeloProprio(
+  dados: DadosEmissaoNFCe,
+  condicoes: CondicoesDoTeste,
+  opcoes: OpcoesEmissaoNFCe = {},
+): Promise<RespostaEmissorProprio> {
+  // Trava 1: no app, antes de montar qualquer coisa.
+  travarSeNaoForTeste(condicoes);
+  const { configuracaoFiscal, ordem } = dados;
+  const numero = numeroParaNotaPropria(ordem);
+  if (!configuracaoFiscal.focus_nfe_configurado) throw new EmissorProprioError(MENSAGEM_SEM_TOKEN);
+  // Nenhuma nota sai sem NCM (#655): a tela já avisa antes, e esta é a
+  // última trava, antes de pedir qualquer coisa ao porteiro.
+  const semNcm = dados.itens.find((item) => !item.peca.ncm?.trim());
+  if (semNcm) {
+    throw new EmissorProprioError(
+      `A peça "${semNcm.peca.descricao}" está sem NCM no cadastro: preencha pra sair na nota.`,
+    );
+  }
+
+  const lojaId = configuracaoFiscal.loja_id;
+  const ref = montarRefPropria(numero, "nfce");
+  // Sem destinatário = o mesmo corpo de `montarDestinatarioNFCe(null)`: só o
+  // cliente sai da nota; itens, pagamentos e totais são os mesmos.
+  const corpo = montarCorpoNFCe(opcoes.semDestinatario ? { ...dados, cliente: null } : dados);
+  // Numeração da NFC-e no protótipo: os últimos 9 dígitos do instante. Não
+  // é a numeração de verdade — a numeração por loja/serie tem que vir do
+  // servidor antes do primeiro envio real (risco R7 do levantamento: DPS
+  // duplicada = recusa; sem a Focus, quem conta somos nós).
+  const numeroNota = Number(String(Date.now()).slice(-9));
+  const xml = montarNfceXml(corpo, configuracaoFiscal, { serie: 1, numero: numeroNota });
+
+  const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfce", ref, xml });
+  const envio = await enviarPacotePorMtls(pacote);
+  const resposta = interpretarRespostaNfcePropria(envio.corpoTexto, envio.status);
+  // O XML para guardar: o procNFe (NFe assinada + protocolo da SEFAZ).
+  return { ...resposta, ref, numero: String(numeroNota), serie: "1", xmlAutorizado: montarProcNfce(pacote.xmlAssinado, envio.corpoTexto) };
+}
+
+export async function emitirNFSePeloProprio(
+  dados: DadosEmissaoNFSe,
+  condicoes: CondicoesDoTeste,
+): Promise<RespostaEmissorProprio> {
+  // Trava 1: no app, antes de montar qualquer coisa.
+  travarSeNaoForTeste(condicoes);
+  const { configuracaoFiscal, ordem } = dados;
+  const numero = numeroParaNotaPropria(ordem);
+  if (!configuracaoFiscal.focus_nfe_configurado) throw new EmissorProprioError(MENSAGEM_SEM_TOKEN);
+  if (!configuracaoFiscal.codigo_municipio) {
+    throw new EmissorProprioError(
+      "Código do município da loja não configurado — cadastre em Configurações → Dados " +
+        "fiscais da loja, seção \"Emissão de NFS-e\".",
+    );
+  }
+  // Em branco vale o 14.01; só o formato estranho para a nota.
+  if (!codigoTributacaoNacional(configuracaoFiscal.item_lista_servico || "14.01")) {
+    throw new EmissorProprioError(
+      "Item da lista de serviços (LC 116) da loja não configurado ou fora do formato \"14.01\" — " +
+        "cadastre em Configurações → Dados fiscais da loja, seção \"Emissão de NFS-e\".",
+    );
+  }
+  // A loja do Simples não manda a alíquota (ver `montarCorpoNFSeNacional`),
+  // então só a de fora do Simples precisa dela cadastrada.
+  if (configuracaoFiscal.regime_tributario !== "simples_nacional" && !configuracaoFiscal.aliquota_iss) {
+    throw new EmissorProprioError(
+      "Alíquota do ISS não configurada — cadastre em Configurações → Dados fiscais da loja, " +
+        "seção \"Emissão de NFS-e\". Sem ela a nota sairia com ISS zerado.",
+    );
+  }
+
+  const lojaId = configuracaoFiscal.loja_id;
+  const agora = new Date();
+  const ref = montarRefPropria(numero, "nfsen");
+  // Número da DPS: os milissegundos desde 1970 (13 dígitos; o campo aceita
+  // 15). Não se repete na mesma loja, que é o que o Ambiente Nacional confere
+  // (série + número + município + CNPJ) — mesma regra do caminho Focus.
+  const numeroDps = agora.getTime();
+  const corpo = montarCorpoNFSeNacional(dados, { agora, numeroDps });
+  // O montador garante versao="1.02" e indDest presente por conta própria:
+  // o protótipo NÃO depende do PR #1300/#1299 (que ainda não está na main).
+  const xml = montarDpsXml(corpo);
+
+  const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfsen", ref, xml });
+  const envio = await enviarPacotePorMtls(pacote);
+  const resposta = interpretarRespostaNfsePropria(envio.status, envio.corpoTexto);
+  // O XML para guardar: a NFSe autorizada que a SEFIN devolveu no 201;
+  // sem ela, o DPS assinado que foi enviado (o registro continua valendo,
+  // com a chave nas colunas da tabela).
+  const xmlAutorizado = (await decodificarNfseAutorizada(envio.corpoTexto)) ?? pacote.xmlAssinado;
+  return { ...resposta, ref, numero: String(numeroDps), xmlAutorizado };
+}
+
+/**
+ * Consulta a nota na SEFAZ, em duas partes como a emissão: o porteiro
+ * monta o pacote de consulta (GET /nfse/{chave} na NFS-e, SOAP
+ * consSitNFe na NFC-e) e o app envia pelo processo principal. A chave
+ * vem do registro da nota — sem ela no pedido, o porteiro lê da tabela.
+ */
+export async function consultarPeloProprio(
+  ref: string,
+  lojaId: string,
+  chave?: string,
+): Promise<RespostaEmissorProprio> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  const tipo = tipoPelaRefPropria(ref);
+  const pacote = await pedirPacoteMtls(lojaId, {
+    acao: "consultar",
+    tipo,
+    ref,
+    ...(chave ? { chave } : {}),
+  });
+  const envio = await enviarPacotePorMtls(pacote);
+  if (tipo === "nfsen") {
+    // A chave da consulta é a do pedido — ou a que está no endereço do
+    // pacote (GET /nfse/{chave}), que o porteiro montou.
+    const chaveConsulta = chave ?? pacote.url.split("/").pop() ?? "";
+    return interpretarRespostaConsultaNfsePropria(envio.status, envio.corpoTexto, chaveConsulta);
+  }
+  return interpretarRespostaConsultaNfcePropria(envio.corpoTexto, envio.status);
+}
+
+export async function cancelarPeloProprio(
+  ref: string,
+  justificativa: string,
+  lojaId: string,
+  opcoes: { chave?: string; protocolo?: string } = {},
+): Promise<RespostaEmissorProprio> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  const tipo = tipoPelaRefPropria(ref);
+  const pacote = await pedirPacoteMtls(lojaId, {
+    acao: "cancelar",
+    tipo,
+    ref,
+    justificativa,
+    ...(opcoes.chave ? { chave: opcoes.chave } : {}),
+    ...(opcoes.protocolo ? { protocolo: opcoes.protocolo } : {}),
+  });
+  const envio = await enviarPacotePorMtls(pacote);
+  if (tipo === "nfsen") {
+    const chaveCancelada = opcoes.chave ?? pacote.url.split("/nfse/")[1]?.split("/")[0] ?? "";
+    return interpretarRespostaEventoNfsePropria(envio.status, envio.corpoTexto, chaveCancelada);
+  }
+  return interpretarRespostaEventoNfcePropria(envio.corpoTexto, envio.status);
+}
+
+/**
+ * Baixa o XML guardado de uma nota do emissor próprio (o que o
+ * salvarArquivoEmitido subiu para o Storage). O DANFE o emissor próprio
+ * ainda não guarda — o porteiro recusa com `sem_arquivo`.
+ */
+export async function baixarPeloProprio(
+  ref: string,
+  lojaId: string,
+  arquivo: "xml" | "danfe",
+): Promise<Blob> {
+  if (!refPropriaValida(ref)) {
+    throw new EmissorProprioError("Referência da nota de teste inválida.");
+  }
+  const envelope = await pedirAoPorteiroProprio(lojaId, {
+    acao: "baixar",
+    tipo: tipoPelaRefPropria(ref),
+    ref,
+    arquivo,
+  });
+  if (!envelope.ok || !envelope.conteudo_base64) {
+    throw new EmissorProprioError(
+      `Não foi possível baixar o arquivo da nota (HTTP ${envelope.status})`,
+      envelope.status,
+    );
+  }
+  const bytes = Uint8Array.from(atob(envelope.conteudo_base64), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: envelope.tipo_conteudo ?? "application/octet-stream" });
+}
