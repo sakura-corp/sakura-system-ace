@@ -11,66 +11,24 @@
 >   Uma loja cliente não pode ler a margem dela aqui. Não é carregado sozinho: quando o assunto for
 >   empresa, sócios ou preço, adicionar esse repositório à sessão (`add_repo`) e ler lá.
 
-## 0. Quem está trabalhando? (ler antes de tudo)
+## 0. Antes de tudo (ler antes de tudo)
 
-A dona do projeto é a **Sofia** (conta do GitHub `caranovavidanova`), e o resto deste arquivo foi
-escrito pensando nela. **No começo de toda sessão, conferir quem é**: a conta do GitHub da sessão
+**Conferir quem está trabalhando**: a conta do GitHub da sessão
 (`mcp__github__get_me`, ou `gh api user --jq .login`) ou o e-mail do Git (`git config user.email`).
 Se não der pra saber, perguntar.
 
-**Logo depois, avisar as pendências da pessoa** (Sofia, 28/10/2026), em até 5 linhas e antes do
-pedido: as issues abertas com ela de responsável nos repositórios da `sakura-corp` que a sessão
-alcança, marcando as de leva **sem PR** (elas travam o "Pegar tarefa" do painel); os PRs dela com
-pedido de mudança ou CI vermelho; onde mencionaram ela sem resposta; e, pra Sofia, as issues com a
-etiqueta `sofia`. Nada pendente: uma linha só. Não deu pra consultar: dizer e seguir. É aviso, nunca
-tranca.
+**Abrir o caderno de quem está trabalhando**: o repositório privado `<usuário>/segundo-cerebro`
+(no Claude do PC, que não tem `add_repo`: a pasta `segundo-cerebro` na pasta do usuário, a que o
+Obsidian abre), só o da própria pessoa, e seguir o `CLAUDE.md` de lá, **a não ser que a tarefa diga
+`Second brain: não precisa`** (`docs/tarefas.md`). **Vale mesmo quando a primeira mensagem é uma
+pergunta curta**: abrir antes de responder. Se não abrir (não existe ainda, ou a sessão não
+alcança): avisar, dizer se dá ou não pra fazer a tarefa sem ele e **perguntar se a pessoa quer
+seguir**. É aviso, nunca tranca.
 
-**Depois, abrir o caderno de quem está trabalhando** (seção 1, item 4): `add_repo`, com escrita,
-de `<usuário>/segundo-cerebro` (no Claude do PC, que não tem `add_repo`: a pasta `segundo-cerebro`
-na pasta do usuário, a que o Obsidian abre), só o da própria pessoa, e seguir o `CLAUDE.md` de lá,
-**a não ser que a tarefa diga `Second brain: não precisa`** (`docs/tarefas.md`). **Vale mesmo quando a
-primeira mensagem é uma pergunta curta**: abrir antes de responder (em 2 sessões novas, #618 e #619,
-o caderno só abriu quando a pessoa perguntou). Se não abrir (não
-existe ainda, ou a sessão não alcança): avisar, dizer se dá ou não pra fazer a tarefa sem ele e
-**perguntar se a pessoa quer seguir**. É aviso, nunca tranca.
-
-**Quando NÃO é a Sofia** (a equipe; manual: `docs/equipe.md`), valem estas regras, e elas passam
-na frente de qualquer outra deste arquivo:
-- **Escopo**: os três (Gustavo, Lázaro e Tiago), **o programa das lojas**, com o mesmo acesso,
-  sempre contra o **Supabase de teste**, nunca o de uma loja (decidido em 19/10/2026; antes o
-  Gustavo era só o painel). Mudar isso é com a Sofia, e esta linha muda.
-- **Trabalha em branch e abre PR, mas nunca mescla.** Toda PR precisa da aprovação da
-  Sofia; revisão de colega não é exigida, só reserva quando ela estiver sem tokens (#1161; regra única:
-  `docs/revisao-cruzada.md`). **Antes de
-  pedir**, roda o `/code-review` e cola o resumo no PR (a revisão gasta a cota de quem fez).
-- **O Tiago tem três funções a mais** (Sofia, 27/10/2026; detalhe em `docs/equipe.md`, "As funções
-  do Tiago"): **escreve o rascunho das tarefas** (etiqueta `rascunho`; ela aprova); **lidera o
-  escritório** (o repositório privado `sakura-corp/escritorio`); e **o plantão**: quando a Sofia
-  avisar que a cota dela acabou, mescla PR **só de documentação**, com o CI verde, a
-  revisão do Claude colada. Programa das lojas, banco e publicar, nunca.
-- **Não publica, não libera e não mexe em banco.** Não dispara o Release, o "Liberar versão" nem o
-  "Atualizar o banco". Não roda SQL nem migration em Supabase de loja, produção **nem no de teste**:
-  migration nova vai no PR e a Sofia aplica (regra única: `docs/supabase-de-teste.md`, "Quem aplica migration").
-- **Não mexe em versão publicada, tag, senha (secret), cofre (environment), regra do repositório
-  (ruleset) nem configuração**, nem por um workflow novo ou modificado.
-- **Não substitui o "Onde parou"**, que é da Sofia. O andamento vai na descrição do PR (o do
-  painel, no `docs/painel.md` do `sakura-corp/escritorio`).
-- **Não adiciona à sessão o repositório privado `caranovavidanova/sakura-corp`** (preço, sócios,
-  contratos).
-- **Guiar passo a passo, com calma, em tudo que não for programar** (pedido da Sofia, 30/09):
-  instalar, rodar comando, testar no navegador, abrir PR, pedir revisão, clicar em qualquer tela.
-  Um passo por vez, dizendo onde clicar e o que deve aparecer, e esperando a pessoa confirmar
-  antes do próximo. Programar e ajustar código é com o Claude; o resto, a pessoa faz guiada.
-- **Quando a pessoa disser o nome ou o número de uma tarefa**: ler a issue inteira, explicar em
-  português simples o que ela é, o que o Claude vai fazer sozinho e o que a pessoa vai precisar
-  fazer, e só então começar (roteiro completo em `docs/equipe.md`, "Como começar uma tarefa").
-- Se a pessoa pedir alguma dessas coisas, explicar que é regra da Sofia e sugerir falar com ela.
-
-**Projetos secundários** (os repositórios privados da `sakura-corp` fora do SSACE; decidido em
-22/10/2026, #733): **só nos projetos secundários**, com a proposta aprovada, o Gusta cria as
-tarefas, abre e fecha as levas e mescla os PRs (CI verde e uma revisão do Claude antes). Cobrança,
-preço, contrato, domínio, publicar pra cliente de verdade e dado de cliente, nunca sem a Sofia.
-**No SSACE nada muda**: as regras acima valem inteiras. Fluxo e detalhe: `docs/projetos-secundarios.md`.
+**Quem é quem, papéis e as regras da equipe saíram deste arquivo.** O manual completo está no repositório privado `caranovavidanova/sakura-corp` (arquivo `EQUIPE.md`); o resumo de como contribuir está em
+`docs/equipe.md`; as fichas das pessoas estão no caderno `pessoas/`; as decisões de negócio do
+SSACE estão no caderno `projetos/ssace-decisoes.md`; os assuntos da empresa, no caderno `empresa/`.
+O aviso de pendências no começo da sessão está no caderno (`jeito/sessao-e-memoria.md`).
 
 ## Como esta memória funciona
 
@@ -88,18 +46,18 @@ pede**:
 | `docs/pendencias-e-futuro.md` | **"O que depende dela"**; o que não existe; a parte fiscal (playbook por loja nova) | ao planejar, e quando ela perguntar "o que falta?" |
 | `docs/operacao.md` | rodar, instalar empresa nova, **publicar/liberar**, backup, atualizar bancos, voltar versão | ao publicar, rodar migration ou instalar loja |
 | `docs/historico.md` | estado do Git e os "onde parou" antigos, do mais novo pro mais velho | quando precisar do detalhe de um marco |
-| `docs/visao.md` e `docs/comparativo-anexar.md` (moram no `sakura-corp/escritorio`, privado) | **pra onde o SSACE vai** e o concorrente Anexar × o que temos. **Plano e estratégia novos nascem no escritório**, nunca aqui: este repositório é público (Sofia, 11/11/2026) | ao planejar funcionalidade nova, falar do futuro ou de venda (abrir o escritório com `add_repo`; se a sessão não alcança, seguir sem e avisar) |
+| `docs/visao.md` e `docs/comparativo-anexar.md` (moram no `sakura-corp/escritorio`, privado) | **pra onde o SSACE vai** e o concorrente Anexar × o que temos. **Plano e estratégia novos nascem no escritório**, nunca aqui: este repositório é público (decidido em 11/11/2026) | ao planejar funcionalidade nova, falar do futuro ou de venda (abrir o escritório com `add_repo`; se a sessão não alcança, seguir sem e avisar) |
 | `docs/jeito-de-trabalhar.md` | **o método com o Claude**: skills, trancas, afazeres, a fila | ao mexer em skill, gatilho ou tarefa agendada, e na revisão do mês |
 | `docs/tarefas.md` | **o modelo único de tarefa**, as etiquetas, **a tabela de modelos** e o que fazer quando o modelo falha | ao escrever ou começar uma tarefa, e quando uma sessão falhar por modelo ou crédito |
 | `docs/projetos-secundarios.md` | **os projetos secundários**: o fluxo da proposta, quem faz o quê, as etiquetas | quando o assunto for projeto secundário ou proposta |
-| `docs/equipe.md` | **o manual de quem entra na equipe** (Windows e Mac) | quando quem trabalha não é a Sofia |
+| `docs/equipe.md` | **o guia curto de como contribuir** (o manual completo está no privado `caranovavidanova/sakura-corp`, arquivo `EQUIPE.md`) | quando quem trabalha não é a responsável pelo projeto |
 | `docs/supabase-de-teste.md` | **o banco de teste da equipe** e os dados de exemplo | ao mexer no banco de teste ou em `supabase/exemplo/` |
 | `docs/painel.md` | aviso: o painel da equipe mora no `sakura-corp/escritorio` | ao procurar o painel |
 | `MELHORIAS.md` | o guia de melhorias (TR-/TL-/FN-), 227 KB | só quando ela citar um item |
 
 **Referências antigas continuam valendo**: "item 33 da seção 6" é `docs/licoes.md`; a seção 5 é
 `docs/banco.md`, a 7 `docs/modulos.md`, a 8 `docs/pendencias-e-futuro.md`, a 9 `docs/operacao.md`.
-A seção 1 de antes de 18/10 (e o arquivo que nasceu dela em 17/10) está no caderno da Sofia.
+A seção 1 de antes de 18/10 (e o arquivo que nasceu dela em 17/10) está no caderno da responsável pelo projeto.
 
 **Como manter**: ao fim de cada sessão (skill `fechar`), **substituir** o "Onde parou" lá embaixo
 por um novo de **no máximo 8 linhas** e mover o antigo pro topo dos marcos em `docs/historico.md`.
@@ -114,25 +72,25 @@ nunca aqui.
 2. **Fora do código, um passo por vez**: onde clicar, o que deve aparecer, e esperar a pessoa
    confirmar antes do próximo.
 3. **Decisão estrutural** (arquitetura, biblioteca, modelagem): opções + recomendação, e esperar
-   o "sim" da Sofia. Construir em etapas pequenas, mostrando funcionando.
+   o "sim" da responsável pelo projeto. Construir em etapas pequenas, mostrando funcionando.
 4. **O caderno de quem está trabalhando**: o repositório privado `<usuário>/segundo-cerebro`, na
-   conta do GitHub da própria pessoa (o da Sofia: `caranovavidanova/segundo-cerebro`). É o
+   conta do GitHub da própria pessoa (o da responsável pelo projeto: `caranovavidanova/segundo-cerebro`). É o
    `CLAUDE.md` de lá que diz o jeito da pessoa; quando abrir está na seção 0. O que mudou no jeito
    dela é proposto no fim da sessão (skill `fechar`) e gravado direto lá, sem PR, depois do "confere".
 
 ## 2. O projeto em um parágrafo
 
-**Sakura Corp** é a empresa (aberta em 02/10/2026; os detalhes ficam no privado) por trás do
-**Sakura System**, uma linha de sistemas de gestão por nicho. O primeiro é o **SSACE — Sakura System AutoCenter Edition**, pra
-autocenters/borracharias: app desktop Windows (Electron + React + Vite + TypeScript + Tailwind v4),
-dados no Supabase (um projeto por empresa cliente; uma empresa pode ter várias lojas). Rodando de
-verdade na borracharia do pai dela ("Pneus Amigão", Araraquara), com NFC-e e NFS-e em produção via
-Focus NFe. Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em `docs/decisoes.md`.
+**Sakura System** é uma linha de sistemas de gestão por nicho. O primeiro é o **SSACE — Sakura
+System AutoCenter Edition**, pra autocenters/borracharias: app desktop Windows (Electron + React +
+Vite + TypeScript + Tailwind v4), dados no Supabase (um projeto por empresa cliente; uma empresa
+pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em
+`docs/decisoes.md`.
 
 ## 3. Regras que valem em toda sessão (o resto está em `docs/decisoes.md` e `docs/estrutura.md`)
 
 - **Git**: branch de trabalho → PR → **mesclar direto na `main`**, sem esperar aprovação (até existir
-  uma v1.0). **Só quando quem trabalha é a Sofia** (seção 0) **ou sessão com ordem escrita dela** (frase "Quem mescla" do `CLAUDE.md`); os outros abrem o PR e param. Depois, dizer a ela em português simples o que mudou e o que ela precisa fazer.
+  uma v1.0). **Só com ordem escrita da responsável pelo projeto** (seção 0); os outros abrem o PR e
+  param. Depois, dizer a ela em português simples o que mudou e o que ela precisa fazer.
 - **Migration nova**: idempotente (dropar o nome **final** do objeto antes de criar); termina com
   `insert into schema_versao (versao) values (N) on conflict do nothing;`; sobe
   `VERSAO_ESQUEMA_ESPERADA`; rodar `npm run gerar-instalacao`; ganha um
@@ -142,8 +100,8 @@ Focus NFe. Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em
   empresas" (ensaiar, depois aplicar). Exceção: migration que declara
   `-- versao-minima-do-programa: X`. Passo a passo em `docs/operacao.md`.
 - **Publicar ≠ liberar**: versão nasce no canal de teste; só chega nas lojas pelo workflow
-  "Liberar versão para todas as lojas". **Ela testa tudo de uma vez, no fim de semana** (23/10;
-  `docs/jeito-de-trabalhar.md`): no meio da semana, PR entra com CI verde e revisão do Claude. Não publicar nem liberar sem ela pedir. Desde 30/09 o
+  "Liberar versão para todas as lojas". **Teste de fim de semana** (23/10;
+  `docs/jeito-de-trabalhar.md`): no meio da semana, PR entra com CI verde e revisão do Claude. Não publicar nem liberar sem pedido dela. Desde 30/09 o
   Release, o Liberar e o Atualizar bancos **esperam a aprovação dela no GitHub** (cofre `lojas`):
   depois de disparar, avisar que ela precisa aprovar, **já com o link direto da rodada** (08/10:
   "cadê o link").
@@ -166,9 +124,9 @@ Focus NFe. Fase atual: preparar a venda pra outras empresas (fase 2). Detalhe em
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 25/11/2026: os 3 socorros da OS na loja (v0.9.61 liberada)
-- **Liberada pras lojas a v0.9.61** (25/11): busca pela medida do pneu (#1183), reabrir orçamento recusado (#1188, 0091), corrigir valor de OS ou venda faturada com a diferença no Caixa de hoje (#1192, 0092), serviço que não some na busca (#1189). Bancos das lojas e o `ssace-teste` na 0092.
-- **Regra da correção** (`docs/decisoes.md`): desce mais do que falta receber → abate e devolve o excesso numa correção só; a diferença entra no Caixa Diário com lucro e custo zero.
-- **Andando**: #1190 (fechar a OS passo a passo) traz a `main` e acerta a junção com a #1182, depois teste no programa; #1171 e #1174 renumeram pra 0093 e 0094 (#1185).
-- **Próximo**: #1195 (detalhes da correção: taxa no cartão, Receber com trava, textos); #1191 (3 detalhes de tela, leva 8); #1184 (comissão da diferença); #1186 (busca do topo pela medida).
-- **Com a Sofia**: conferir na loja, com o dono, uma correção numa OS sem nota e o Caixa do dia; aplicar a 0093 e a 0094 quando os PRs ficarem prontos. Seguem abertas a #1161 e a #1079.
+### 08/12/2026: Leva 8 em 78/91 (85,7%)
+- **Leva 8 em 78/91 (85,7%)**; PRs #1272, #1279, #1280, #1295, #1267 e #1268 em andamento.
+- **#1304 aprovado pela Bibi** (08/12): aguarda o teste no PC do Gustavo.
+- **A7 publicado** (08/12): a Bibi já mescla PRs com aprovação; teste de merge do #9 em andamento.
+- **NFS-e travada na Focus** (ticket 255824): validação do E1235 sem previsão.
+- **#1302 com CI em investigação.**

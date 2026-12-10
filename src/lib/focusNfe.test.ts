@@ -370,12 +370,12 @@ describe("montarCorpoNFSe", () => {
       ordem: { numero: 1 } as never,
       discriminacao: "Serviço",
       valorServicos: 100,
-      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "11.222.333/0001-81" }),
+      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-95" }),
       codigoMunicipioCliente: "3503208",
       configuracaoFiscal: configuracaoFiscal(),
     });
 
-    expect(corpo.tomador.cnpj).toBe("11222333000181");
+    expect(corpo.tomador.cnpj).toBe("12345678000195");
     expect(corpo.tomador.cpf).toBeUndefined();
   });
 });
@@ -476,10 +476,10 @@ describe("montarCorpoNFSeNacional", () => {
 
   it("tomador pessoa jurídica vai pelo CNPJ, sem CPF", () => {
     const corpo = montarCorpoNFSeNacional(
-      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "11.222.333/0001-81" }) }),
+      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-95" }) }),
       { agora, numeroDps: 1 },
     );
-    expect(corpo.cnpj_tomador).toBe("11222333000181");
+    expect(corpo.cnpj_tomador).toBe("12345678000195");
     expect(corpo).not.toHaveProperty("cpf_tomador");
   });
 
@@ -581,6 +581,30 @@ describe("montarCorpoNFSeNacional", () => {
       { agora, numeroDps: 1 },
     );
     expect(corpo.percentual_aliquota_relativa_municipio).toBe(5);
+  });
+
+  // #1299: o indDest é obrigatório no infDPS (NT 009), logo depois do tomador e
+  // antes do serviço. Sem ele as 3 emissões do teste do #1297 (CNPJ válido, CPF
+  // válido, documento com máscara) foram recusadas pelo esquema: "Element serv:
+  // This element is not expected. Expected is (indDest)". Os 3 casos levam o
+  // documento certo E o indDest; a nota sem tomador também leva.
+  it.each([
+    ["CNPJ válido", { tipo_pessoa: "juridica" as const, cpf_cnpj: "12345678000195" }, { cnpj_tomador: "12345678000195" }],
+    ["CPF válido", { cpf_cnpj: "12345678909" }, { cpf_tomador: "12345678909" }],
+    ["documento com máscara", { cpf_cnpj: "123.456.789-09" }, { cpf_tomador: "12345678909" }],
+    ["sem documento (sem tomador)", { cpf_cnpj: null }, {}],
+  ])("%s: manda o indicador_destinatario 0, o destinatário é o próprio tomador (#1299)", (_caso, cliente, tomador) => {
+    const corpo = montarCorpoNFSeNacional(dados({ cliente: clientePessoaFisica(cliente) }), { agora, numeroDps: 1 });
+    expect(corpo.indicador_destinatario).toBe(0);
+    expect(corpo).toMatchObject(tomador);
+  });
+
+  it("o indicador_destinatario vai também fora do Simples (#1299)", () => {
+    const corpo = montarCorpoNFSeNacional(
+      dados({ configuracaoFiscal: configuracaoFiscal({ regime_tributario: "lucro_presumido" }) }),
+      { agora, numeroDps: 1 },
+    );
+    expect(corpo.indicador_destinatario).toBe(0);
   });
 
   it("empresa fora do Simples sai como não optante, sem o regime do Simples", () => {

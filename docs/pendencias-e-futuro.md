@@ -23,15 +23,10 @@ Esta lista era de texto, e lista de texto envelhece. Agora **cada item é uma ta
   (#442, fechada em 05/11, PR #523) e a paginação de Clientes (#373, PR #984; as outras listas entram uma por vez). Os lotes de permissão no banco (#365 a #367), o token antigo da Focus
   (#368), o salto do Electron pra 40 (#385) e o operador no programa instalado (#482) foram feitos.
   O painel em tempo real (#355) saiu daqui: feito e testado ao vivo em 17/10.
-- **Assuntos da EMPRESA ficam no repositório privado** (`caranovavidanova/sakura-corp`), nunca aqui, e não
-  são detalhados neste arquivo. Os que continuam pendentes, só pelo nome: **a TFE; o capital; o Claude Team
-  (assinado em 19/10); a troca do plano da Focus antes do 2º CNPJ; o preço/mensalidade das lojas
-  novas; (os termos da equipe já foram assinados); a conversa com o contador sobre o dinheiro
-  que entrou; o que falta da LGPD (item 10: o registro de operações de tratamento e o que acontece
-  quando o contrato acaba; o contrato em si foi revisado em 12/10); e o que falta da abertura da empresa e da 1ª NFS-e da Pneus Amigão.** Pra tratar de qualquer um, adicionar o privado à sessão
-  (`add_repo`, com a autorização dela) e ler lá.
+- **Assuntos da EMPRESA ficam no repositório privado** (`caranovavidanova/sakura-corp`), nunca aqui.
+  Pra tratar de qualquer um, adicionar o privado à sessão (`add_repo`, com a autorização dela) e ler lá.
 - **O resumo da segunda de manhã** (A2 da #472) mora no `sakura-corp/escritorio` (escritorio#17, #28 e
-  #83); a rotina antiga, da conta do Team, foi pausada em 04/11/2026.
+  #83); a rotina antiga foi pausada em 04/11/2026.
 - **Assunto importante: segurança contra ataque e contra cópia do código** (ela, 17/10). Não precisa de
   tudo de uma vez, mas precisa de um caminho que cresce junto com o projeto. As fases propostas (o que
   fazer agora de graça, em 3 a 12 meses e depois de ~30 lojas) estão no item **B2** do plano de 17/10, no
@@ -54,9 +49,8 @@ privado, `EQUIPE.md`). Um no painel (o Gustavo) e dois no programa das lojas. A 
 1. **já**: a mensagem pros três (nome do e-mail, usuário do GitHub, Windows ou Mac, horas por
    semana), a cessão dela e a #470 (segredo barrado antes de sair do computador), **pronta antes
    de os novos começarem**;
-2. **contas, depois de 16/10**: e-mail da Sakura, Claude Team e **verificação em duas etapas
-   obrigatória na organização do GitHub** (antes de ligar, conferir que o Gustavo já usa: quem não
-   usa sai da organização na hora);
+2. **contas, depois de 16/10**: **verificação em duas etapas obrigatória na organização do GitHub**;
+   quem não usa sai da organização;
 3. **papéis**: o Termo de Colaboração, **o mesmo pra todos**, assinado **antes de ter acesso ao
    código** (o Gustavo assina junto); depois o memorando. Só então os dois novos são convidados;
 4. **o programa pronto pra equipe** (a parte do Claude ficou pronta em 16/10: `docs/equipe.md`, `docs/rascunhos/`,
@@ -132,7 +126,7 @@ cheque (só se uma loja pedir).
 
 ### 1. Parte fiscal: funcionando em produção desde 27/08/2026
 
-NFC-e (peça) e NFS-e (serviço) emitem de ponta a ponta pela Focus NFe, na conta dela. O caminho até
+NFC-e (peça) e NFS-e (serviço) emitem de ponta a ponta pela Focus NFe, na conta da empresa. O caminho até
 aqui está no histórico do Git; o que uma sessão nova precisa saber é isto:
 
 - **NFC-e**: CNPJ credenciado na SEFAZ-SP, CSC e ID Token de **produção** cadastrados na Focus.
@@ -282,6 +276,12 @@ cancelar e baixar (nota antiga do Giap continua indo pelo municipal).
 - **IBS e CBS** (`finalidade_emissao`, `consumidor_final`, `indicador_destinatario`,
   `ibs_cbs_situacao_tributaria`, `ibs_cbs_classificacao_tributaria`): **só obrigatórios em 2027**
   (as duas responderam igual). O programa segue sem mandar; os valores de 2027 ficam na #838.
+  **Exceção (12/2026, #1299)**: a NT 009 tirou o `indDest` (`indicador_destinatario`) do grupo IBSCBS e
+  pôs no `infDPS`, **obrigatório**, entre o tomador e o serviço (`DPS_v1.01.xsd` da produção restrita,
+  de 24/11/2026). Sem ele a homologação recusou as 3 notas do teste do #1297. O programa manda sempre
+  `0` ("o destinatário é o próprio tomador"). O `finNFSe` (`finalidade_emissao`) também é obrigatório
+  nesse esquema, mas não apareceu no erro (a Focus deve preencher o `0`); se a próxima recusa for ele,
+  é mandar `finalidade_emissao: 0` (o único valor).
 
 **Ainda em aberto** (com a contabilidade; o ensaio em homologação também mostra):
 1. O **código de tributação nacional**: o programa usa o item da LC 116 + desdobro `01`
@@ -395,14 +395,11 @@ aceita a combinação errada sem avisar.
 **Consequência pro site de assinatura (item 2)**: assinar pode ser instantâneo, emitir nota não.
 Por isso a loja só recebe o sistema quando ele já emite (Sofia, 29/10/2026). A parte C começa no
 contrato, e a entrega espera a primeira nota. Conduzir o bucket (C) junto com o cliente, por este
-playbook. **Uma conta só da Focus pra todas as lojas** (o
-porteiro já permite: é colar o mesmo token em cada loja, decisão comercial no privado) tira o C.1
-da mão do cliente, mas **não** o C.2, C.3 e C.4, que são no CNPJ dele.
+playbook. O porteiro já permite colar o mesmo token em cada loja.
 
 ### 2. Site externo de assinatura
 
-Cria a primeira conta de cada loja sozinho (hoje é manual, seção 9). Fica pra versão comercial
-(fase 3).
+Cria a primeira conta de cada loja sozinho (hoje é manual, seção 9).
 
 ### 3. Logo oficial
 
@@ -440,15 +437,12 @@ um WhatsApp (hoje o contato é só o e-mail dela).
 
 ### 10. ⚠️ Contrato e papéis de LGPD, antes da primeira venda pra terceiro (`TR-12.2`)
 
-Não é código. **O contrato com as lojas, com a cláusula de dados como anexo, foi revisado pelo advogado
-em 12/10/2026** (detalhe no privado; `ANTES-DA-PRIMEIRA-VENDA.md`, no topo). O texto de uma página
+Não é código. O texto de uma página
 está em **`ANTES-DA-PRIMEIRA-VENDA.md`**, na raiz: os seis pontos da cláusula de dados e o registro
 de operações de tratamento. Na LGPD **a loja é a controladora** dos dados dos clientes e **a
-operadora é a empresa dela** (a Sakura Corp, com CNPJ desde 02/10/2026; as contas dos serviços
-foram abertas no nome dela antes disso, e se precisam passar pra empresa é pergunta pro advogado). **Não escrever contrato por ela nem
+operadora é a empresa dela**. **Não escrever contrato por ela nem
 dar como aconselhamento jurídico.** O ponto mais fácil de esquecer: o que acontece quando o
-contrato acaba (cópia dos dados pra loja, exclusão do resto, e em quantos dias). **O contrato é de
-adesão** (termos aceitos pela loja, detalhe no privado). Ideia anotada, não pedida: o sistema
+contrato acaba (cópia dos dados pra loja, exclusão do resto, e em quantos dias). Ideia anotada, não pedida: o sistema
 mostrar os termos no primeiro login do admin e gravar o aceite.
 
 ### 11. Botão "Atualizar o banco de todas as empresas": feito (25/09/2026)
@@ -491,8 +485,7 @@ cofre `lojas`. O PR #447 faz:
 A `v0.9.51`, a versão de transição, saiu em 08/10 nos dois endereços e foi **liberada no mesmo
 dia**; o PC dela já atualizou por ela, e o link de baixar o instalador passou pro endereço novo.
 Fecha o furo do item 78 da seção 6 quando todos os computadores passarem da `0.9.51`.
-Fechar o código depois fica sendo só o plano Team e parar a cópia no endereço antigo (custo no
-privado; antes, a #442). **Cuidado barato até lá**: o Balcão no canal normal, pra versão de teste
+Fechar o código depois é só parar a cópia no endereço antigo (quando o custo dos minutos couber, #442). **Cuidado barato até lá**: o Balcão no canal normal, pra versão de teste
 só chegar no PC dela.
 
 ### 13. Painel da equipe (`docs/painel.md` do `sakura-corp/escritorio`)
@@ -568,6 +561,5 @@ e 8. Conferir a versão publicada nas releases do GitHub, nunca só por esta tab
 | 29/09 | Comparativo com o Anexar e o exemplo de DRE (privado). |
 | 29-30/09 | Repositório na organização **`sakura-corp`** (`v0.9.47`, só o endereço do atualizador). Senhas no Bitwarden, **cofres** `backup` e `lojas`, rulesets `main protegida` e `versões`, aprovação dela no Release, Liberar e Atualizar bancos. Seção 0 da memória, manual do painel e **leva 0** (#350 a #355). |
 | 01/10 | **Painel no ar** na Cloudflare e a tarefa 1 do Gustavo mesclada (PR #424). NFS-e que demorou na prefeitura: "Conferir de novo" e registrar pela referência (item 80 da seção 6); `v0.9.48`, só no teste. |
-| 02/10 | **A Sakura Corp tem CNPJ** (detalhes no privado). |
 | 03/10 | Cinco bugs de tela (#361, #362, #363, #417, #425) e a varredura `largura:telas` (item 81 da seção 6); `v0.9.49`, só no teste. |
-| 04-05/10 | **Electron 33 → 36** (`v0.9.50`, só no teste; no Balcão desde 05/10), a ferramenta `comparar:electron` (item 82 da seção 6) e o salto pra 40 aprovado no laboratório. Abertura da empresa: licenciamento emitido, certificado sendo destravado (privado). |
+| 04-05/10 | **Electron 33 → 36** (`v0.9.50`, só no teste; no Balcão desde 05/10), a ferramenta `comparar:electron` (item 82 da seção 6) e o salto pra 40 aprovado no laboratório. |
