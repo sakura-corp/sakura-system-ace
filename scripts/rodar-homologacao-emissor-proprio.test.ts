@@ -5,9 +5,21 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
+  DECLARACAO_XML_UTF8,
   HOSTS_HOMOLOGACAO,
+  MAX_TENTATIVAS_AUTOCORRECAO,
+  adicionarDeclaracaoUtf8,
+  autocorrecaoAtivada,
   classificarRecusa,
+  classificarRejeicaoAutocorrecao,
+  consertarFormatoCep,
+  consertarFormatoData,
+  consertarFormatoNumero,
+  consertarVersaoDps,
+  criarSessaoAutocorrecao,
+  decidirProximaAcao,
   decodificarGzipBase64,
+  extrairCodigoRejeicao,
   hostPermitido,
   interpretarRespostaConsultaNfce,
   interpretarRespostaConsultaNfse,
@@ -19,6 +31,8 @@ import {
   montarRelatorioTexto,
   montarResumo,
   prepararXml,
+  reordenarInfDps,
+  resumoAuditoriaAutocorrecao,
   travarSeBancoDeLoja,
   travarSeProducao,
   validarChaveNfse,
@@ -342,5 +356,232 @@ describe("montarResumo e montarRelatorioTexto — o formato que a Bibi mostra", 
     const texto = montarRelatorioTexto(resultado, CASOS);
     expect(texto).toMatch(/Urgente/);
     expect(texto).toMatch(/Nada muda em produção/);
+  });
+});
+
+// Autocorreção segura — espelho em JS puro de src/lib/autocorrecaoRejeicao.ts.
+// Mesmos casos do teste TS: só erro mecânico auto-conserta; fiscal nunca;
+// desconhecido não retenta; limite de 3; kill-switch; nunca inventa dado.
+
+function dpsTeste(opcoes = {}) {
+  const versao = opcoes.versao ?? "1.02";
+  const declaracao = opcoes.declaracao === false ? "" : DECLARACAO_XML_UTF8;
+  const cep = opcoes.cep ?? "14800000";
+  const dCompet = opcoes.dCompet ?? "2026-12-10";
+  const vServ = opcoes.vServ ?? "100.00";
+  const prest =
+    "<prest><CNPJ>12345678000195</CNPJ><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest>";
+  const serv =
+    "<serv><cServ><cTribNac>140101</cTribNac><cNBS>120013110</cNBS><xDescServ>Revisão de veículo</xDescServ></cServ></serv>";
+  const filhosOrdenados = [
+    "<tpAmb>2</tpAmb>",
+    "<dhEmi>2026-12-10T14:22:58-03:00</dhEmi>",
+    "<verAplic>SSACE</verAplic>",
+    "<serie>1</serie>",
+    "<nDPS>1765381378000</nDPS>",
+    `<dCompet>${dCompet}</dCompet>`,
+    "<tpEmit>1</tpEmit>",
+    "<finNFSe>0</finNFSe>",
+    "<cLocEmi>3503208</cLocEmi>",
+    prest,
+    `<toma><CPF>12345678909</CPF><xNome>Cliente Exemplo (TESTE)</xNome><end><endNac><CEP>${cep}</CEP></endNac></end></toma>`,
+    "<indDest>0</indDest>",
+    serv,
+    `<valores><vServ>${vServ}</vServ></valores>`,
+    "<IBSCBS><valores><trib><CST>410</CST><cClassTrib>410001</cClassTrib></trib></valores></IBSCBS>",
+  ];
+  const filhos = opcoes.ordemTrocada
+    ? [...filhosOrdenados.slice(0, 9), serv, prest, ...filhosOrdenados.slice(11)]
+    : filhosOrdenados;
+  return (
+    `${declaracao}<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="${versao}">` +
+    `<infDPS Id="DPS35032082123456780001510000000000000000001">${filhos.join("")}</infDPS></DPS>`
+  );
+}
+
+describe("autocorreção — consertos mecânicos", () => {
+  it("versão 1.00/1.01 vira 1.02; 1.02 não muda", () => {
+    expect(consertarVersaoDps(dpsTeste({ versao: "1.00" }))).toContain('versao="1.02"');
+    expect(consertarVersaoDps(dpsTeste({ versao: "1.01" }))).toContain('versao="1.02"');
+    const xml = dpsTeste();
+    expect(consertarVersaoDps(xml)).toBe(xml);
+  });
+
+  it("declaração UTF-8: adiciona quando falta, não duplica", () => {
+    const semDeclaracao = dpsTeste({ declaracao: false });
+    expect(adicionarDeclaracaoUtf8(semDeclaracao)).toBe(DECLARACAO_XML_UTF8 + semDeclaracao);
+    expect(adicionarDeclaracaoUtf8(dpsTeste())).toBe(dpsTeste());
+  });
+
+  it("ordem: reordena serv antes de prest; não muda quando certa; não toca filho desconhecido", () => {
+    const trocada = dpsTeste({ ordemTrocada: true });
+    const consertada = reordenarInfDps(trocada);
+    expect(consertada).not.toBe(trocada);
+    expect(consertada.indexOf("<prest>")).toBeLessThan(consertada.indexOf("<serv>"));
+    expect(reordenarInfDps(dpsTeste())).toBe(dpsTeste());
+    expect(reordenarInfDps(dpsTeste().replace("</infDPS>", "<campoNovo>1</campoNovo></infDPS>"))).toBe(
+      dpsTeste().replace("</infDPS>", "<campoNovo>1</campoNovo></infDPS>"),
+    );
+  });
+
+  it("formato: CEP, data e número mudam só o formato", () => {
+    expect(consertarFormatoCep(dpsTeste({ cep: "14800-000" }))).toContain("<CEP>14800000</CEP>");
+    expect(consertarFormatoData(dpsTeste({ dCompet: "10/12/2026" }))).toContain("<dCompet>2026-12-10</dCompet>");
+    expect(consertarFormatoNumero(dpsTeste({ vServ: "1.234,56" }))).toContain("<vServ>1234.56</vServ>");
+    const xml = dpsTeste();
+    expect(consertarFormatoCep(xml)).toBe(xml);
+    expect(consertarFormatoData(xml)).toBe(xml);
+    expect(consertarFormatoNumero(xml)).toBe(xml);
+  });
+});
+
+describe("autocorreção — classificarRejeicaoAutocorrecao", () => {
+  it("E1235 de versão é mecânico; motivo versao_dps do porteiro também", () => {
+    const xml = dpsTeste({ versao: "1.00" });
+    const c = classificarRejeicaoAutocorrecao({
+      detalhe: "E1235: Falha no esquema XML do DF-e. The Pattern constraint failed. TVerNFSe.",
+      xml,
+    });
+    expect(c.tipo).toBe("mecanico");
+    expect(c.conserto.id).toBe("versao-dps-1.00-para-1.02");
+    const c2 = classificarRejeicaoAutocorrecao({
+      motivo: "versao_dps",
+      detalhe: "A DPS precisa estar na versão 1.02 do leiaute.",
+      xml,
+    });
+    expect(c2.tipo).toBe("mecanico");
+  });
+
+  it("E1229 é mecânico (declaração UTF-8)", () => {
+    const xml = dpsTeste({ declaracao: false });
+    const c = classificarRejeicaoAutocorrecao({ detalhe: "E1229: encoding UTF-8 obrigatório.", xml });
+    expect(c.tipo).toBe("mecanico");
+    expect(c.conserto.id).toBe("declaracao-utf8");
+  });
+
+  it("E1235 de ordem é mecânico só quando a reordenação muda o XML", () => {
+    const c = classificarRejeicaoAutocorrecao({
+      detalhe: "E1235: The element 'serv' has invalid child element 'prest'.",
+      xml: dpsTeste({ ordemTrocada: true }),
+    });
+    expect(c.tipo).toBe("mecanico");
+    expect(c.conserto.id).toBe("ordem-infdps");
+    const c2 = classificarRejeicaoAutocorrecao({
+      detalhe: "E1235: The element 'serv' has invalid child element 'prest'.",
+      xml: dpsTeste(),
+    });
+    expect(c2.tipo).toBe("fiscal");
+    expect(c2.conserto).toBeNull();
+  });
+
+  it("E1235 de gIBSCBS com valores é fiscal, nunca mecânico", () => {
+    const xml = dpsTeste().replace("<IBSCBS><valores>", "<IBSCBS><valores><gIBSCBS><vBC>100.00</vBC></gIBSCBS>");
+    const c = classificarRejeicaoAutocorrecao({
+      detalhe: "E1235: The element 'valores' has invalid child element 'gIBSCBS'.",
+      xml,
+    });
+    expect(c.tipo).toBe("fiscal");
+    expect(c.conserto).toBeNull();
+    expect(c.sugestao).toMatch(/não envia valores/);
+  });
+
+  it("E0860/E0239/E0187/E0244/E0245 são fiscais, sem conserto", () => {
+    const casos = [
+      "E0860: É obrigatório informar cIndOp.",
+      "E0239: O tomador precisa ter endereço nacional.",
+      "E0187: O grupo do tomador é obrigatório.",
+      "E0244: Tomador inválido.",
+      "E0245: Tomador inválido.",
+    ];
+    for (const detalhe of casos) {
+      const c = classificarRejeicaoAutocorrecao({ detalhe, xml: dpsTeste() });
+      expect(c.tipo).toBe("fiscal");
+      expect(c.conserto).toBeNull();
+    }
+    const c = classificarRejeicaoAutocorrecao({
+      detalhe: "E0239: O tomador precisa ter endereço nacional.",
+      xml: dpsTeste(),
+    });
+    expect(c.sugestao).toMatch(/NUNCA inventar/);
+  });
+
+  it("código desconhecido não retenta", () => {
+    const c = classificarRejeicaoAutocorrecao({ detalhe: "E9999: Erro que nunca vimos.", xml: dpsTeste() });
+    expect(c.tipo).toBe("desconhecido");
+    expect(c.conserto).toBeNull();
+    expect(c.sugestao).toMatch(/não retentar/);
+  });
+
+  it("erro de transporte é mecânico e só reenvia", () => {
+    const c = classificarRejeicaoAutocorrecao({ detalhe: "A SEFAZ não respondeu em 30 segundos." });
+    expect(c.tipo).toBe("mecanico");
+    expect(c.conserto.id).toBe("reenvio-transporte");
+    expect(c.conserto.aplicarXml(dpsTeste())).toBe(dpsTeste());
+  });
+
+  it("extrairCodigoRejeicao: E1235 do detalhe, null sem código", () => {
+    expect(extrairCodigoRejeicao("E1235: Falha no esquema.")).toBe("E1235");
+    expect(extrairCodigoRejeicao("A SEFAZ não respondeu.")).toBeNull();
+  });
+});
+
+describe("autocorreção — decidirProximaAcao, limite, kill-switch e auditoria", () => {
+  it("retenta até 3 vezes e para na 4ª", () => {
+    const sessao = criarSessaoAutocorrecao();
+    for (let i = 1; i <= 3; i++) {
+      const c = classificarRejeicaoAutocorrecao({ detalhe: "E1235: TVerNFSe inválido.", xml: dpsTeste({ versao: "1.00" }) });
+      const d = decidirProximaAcao(sessao, c, dpsTeste({ versao: "1.00" }), { autocorrecaoLigada: true });
+      expect(d.acao).toBe("retentar");
+      expect(d.xml).toContain('versao="1.02"');
+    }
+    expect(sessao.tentativas.length).toBe(3);
+    const c = classificarRejeicaoAutocorrecao({ detalhe: "E1235: TVerNFSe inválido.", xml: dpsTeste({ versao: "1.00" }) });
+    const d = decidirProximaAcao(sessao, c, dpsTeste({ versao: "1.00" }), { autocorrecaoLigada: true });
+    expect(d.acao).toBe("parar");
+    expect(d.motivo).toMatch(/Limite de 3 tentativas/);
+    expect(MAX_TENTATIVAS_AUTOCORRECAO).toBe(3);
+  });
+
+  it("kill-switch desliga tudo e não registra tentativa", () => {
+    const sessao = criarSessaoAutocorrecao();
+    const c = classificarRejeicaoAutocorrecao({ detalhe: "E1235: TVerNFSe inválido.", xml: dpsTeste({ versao: "1.00" }) });
+    const d = decidirProximaAcao(sessao, c, dpsTeste({ versao: "1.00" }), { autocorrecaoLigada: false });
+    expect(d.acao).toBe("parar");
+    expect(d.motivo).toMatch(/kill-switch/);
+    expect(sessao.tentativas).toEqual([]);
+    expect(d.xml).toContain('versao="1.00"');
+  });
+
+  it("fiscal para sem tocar no XML; auditoria registra antes/depois, código e hora", () => {
+    const sessao = criarSessaoAutocorrecao();
+    const xml = dpsTeste();
+    const c = classificarRejeicaoAutocorrecao({
+      detalhe: "E0239: O tomador precisa ter endereço nacional.",
+      xml,
+    });
+    const d = decidirProximaAcao(sessao, c, xml, { autocorrecaoLigada: true });
+    expect(d.acao).toBe("parar");
+    expect(d.xml).toBe(xml);
+    expect(sessao.tentativas).toEqual([]);
+
+    const sessao2 = criarSessaoAutocorrecao();
+    const xml2 = dpsTeste({ versao: "1.00" });
+    const c2 = classificarRejeicaoAutocorrecao({ detalhe: "E1235: TVerNFSe inválido.", xml: xml2 });
+    decidirProximaAcao(sessao2, c2, xml2, { autocorrecaoLigada: true });
+    const t = sessao2.tentativas[0];
+    expect(t.codigo).toBe("E1235");
+    expect(t.consertoId).toBe("versao-dps-1.00-para-1.02");
+    expect(t.xmlAntes).toContain('versao="1.00"');
+    expect(t.xmlDepois).toContain('versao="1.02"');
+    expect(t.quando).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(resumoAuditoriaAutocorrecao(sessao2)).toMatch(/versao-dps-1.00-para-1.02/);
+    expect(resumoAuditoriaAutocorrecao(criarSessaoAutocorrecao())).toBe("");
+  });
+
+  it("autocorrecaoAtivada: ligada por padrão, off/0/false desligam", () => {
+    expect(autocorrecaoAtivada({})).toBe(true);
+    expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "off" })).toBe(false);
+    expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "0" })).toBe(false);
+    expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "false" })).toBe(false);
   });
 });

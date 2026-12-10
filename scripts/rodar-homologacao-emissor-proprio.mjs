@@ -252,6 +252,429 @@ export function classificarRecusa(caso, resposta) {
   return { ...base, status: "falhou", detalhe: `Recusado: ${erro}` };
 }
 
+// ---------------------------------------------------------------------------
+// AUTOCORREÇÃO SEGURA DE REJEIÇÕES — espelho em JS puro de
+// src/lib/autocorrecaoRejeicao.ts (o roteiro roda em Node direto e não
+// importa TS). Manter os dois iguais; os testes dos dois lados cobrem os
+// mesmos casos.
+//
+// Política (meio-termo, decisão da dona, 10/12/2026): auto-conserta SÓ
+// erro mecânico (versão do XML, encoding, ordem de campo, formato de dado,
+// erro transitório de transporte). Classificação fiscal (CST, cClassTrib,
+// CFOP, NCM, CEST, CSOSN, cIndOp, cNBS, regime, valores, tomador) NUNCA é
+// auto-consertada — só classificada, registrada, sugerida e alertada.
+// Travas: no máximo 3 tentativas por documento; todo auto-conserto vai
+// para a sessão (antes/depois, código, hora); EMISSOR_AUTOCORRECAO=off
+// desliga tudo; nunca inventa dado.
+// ---------------------------------------------------------------------------
+
+export const MAX_TENTATIVAS_AUTOCORRECAO = 3;
+export const VERSAO_DPS_CORRETA = "1.02";
+export const DECLARACAO_XML_UTF8 = '<?xml version="1.0" encoding="UTF-8"?>';
+
+/** Ordem canônica dos filhos diretos do infDPS (leiaute 1.02 restrita). */
+export const ORDEM_INF_DPS = [
+  "tpAmb",
+  "dhEmi",
+  "verAplic",
+  "serie",
+  "nDPS",
+  "dCompet",
+  "tpEmit",
+  "finNFSe",
+  "cLocEmi",
+  "prest",
+  "toma",
+  "indDest",
+  "serv",
+  "valores",
+  "IBSCBS",
+];
+
+/** DPS com versao 1.00/1.01 → 1.02 (só na tag raiz `<DPS ...>`). */
+export function consertarVersaoDps(xml) {
+  return xml.replace(/(<DPS[^>]*versao=")1\.0[01](")/, `$1${VERSAO_DPS_CORRETA}$2`);
+}
+
+/** Adiciona a declaração XML UTF-8 quando ela falta no início. */
+export function adicionarDeclaracaoUtf8(xml) {
+  if (xml.startsWith("<?xml")) return xml;
+  return DECLARACAO_XML_UTF8 + xml;
+}
+
+/** CEP com formatação (`12345-678`) → só dígitos (`12345678`). */
+export function consertarFormatoCep(xml) {
+  return xml.replace(/<CEP>([^<]*)<\/CEP>/g, (trecho, conteudo) => {
+    const digitos = conteudo.replace(/\D/g, "");
+    return digitos.length === 8 && digitos !== conteudo ? `<CEP>${digitos}</CEP>` : trecho;
+  });
+}
+
+/** Data em formato brasileiro dentro de dCompet/dhEmi → AAAA-MM-DD. */
+export function consertarFormatoData(xml) {
+  const trocar = (trecho, conteudo) => {
+    const m = conteudo.match(/^(\d{2})\/(\d{2})\/(\d{4})(.*)$/);
+    if (!m) return trecho;
+    const dia = Number(m[1]);
+    const mes = Number(m[2]);
+    if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return trecho;
+    return trecho.replace(conteudo, `${m[3]}-${m[2]}-${m[1]}${m[4]}`);
+  };
+  return xml
+    .replace(/<dCompet>([^<]*)<\/dCompet>/g, trocar)
+    .replace(/<dhEmi>([^<]*)<\/dhEmi>/g, trocar);
+}
+
+/** Número em formato brasileiro (`1.234,56` → `1234.56`), mesmo valor. */
+export function consertarFormatoNumero(xml) {
+  const tags = ["vServ", "vBC", "vDesc", "vOutro"];
+  const padrao = new RegExp(`<(${tags.join("|")})>([^<]*)</\\1>`, "g");
+  return xml.replace(padrao, (trecho, tag, conteudo) => {
+    const m = conteudo.match(/^(\d{1,3}(?:\.\d{3})*),(\d{2})$/);
+    if (!m) return trecho;
+    return `<${tag}>${m[1].replace(/\./g, "")}.${m[2]}</${tag}>`;
+  });
+}
+
+function dividirFilhosInfDps(xml) {
+  const inicio = xml.match(/<infDPS\b[^>]*>/);
+  if (!inicio || inicio.index === undefined) return null;
+  const fimAbertura = inicio.index + inicio[0].length;
+  const fim = xml.indexOf("</infDPS>", fimAbertura);
+  if (fim === -1) return null;
+  const dentro = xml.slice(fimAbertura, fim);
+  const filhos = [];
+  let i = 0;
+  while (i < dentro.length) {
+    const lt = dentro.indexOf("<", i);
+    if (lt === -1) break;
+    if (dentro.slice(i, lt).trim() !== "") return null;
+    if (dentro.startsWith("<!--", lt) || dentro.startsWith("<?", lt) || dentro.startsWith("<!", lt)) {
+      const fimEspecial = dentro.indexOf(dentro.startsWith("<!--", lt) ? "-->" : "?>", lt + 2);
+      if (fimEspecial === -1) return null;
+      i = fimEspecial + (dentro.startsWith("<!--", lt) ? 3 : 2);
+      continue;
+    }
+    if (dentro.startsWith("</", lt)) return null;
+    const gt = dentro.indexOf(">", lt);
+    if (gt === -1) return null;
+    const dentroTag = dentro.slice(lt + 1, gt);
+    const nome = dentroTag.split(/\s/)[0] ?? "";
+    if (!nome) return null;
+    if (dentroTag.endsWith("/")) {
+      filhos.push(dentro.slice(lt, gt + 1));
+      i = gt + 1;
+      continue;
+    }
+    let profundidade = 1;
+    let j = gt + 1;
+    while (j < dentro.length && profundidade > 0) {
+      const proximoLt = dentro.indexOf("<", j);
+      if (proximoLt === -1) break;
+      if (dentro.startsWith(`</${nome}`, proximoLt)) {
+        profundidade -= 1;
+        j = dentro.indexOf(">", proximoLt) + 1;
+      } else if (dentro.startsWith(`<${nome}`, proximoLt) && !dentro.startsWith(`</${nome}`, proximoLt)) {
+        const fimTag = dentro.indexOf(">", proximoLt);
+        if (fimTag === -1) break;
+        if (!dentro.slice(proximoLt + 1, fimTag).endsWith("/")) profundidade += 1;
+        j = fimTag + 1;
+      } else {
+        j = proximoLt + 1;
+      }
+    }
+    if (profundidade !== 0) return null;
+    filhos.push(dentro.slice(lt, j));
+    i = j;
+  }
+  if (dentro.slice(i).trim() !== "") return null;
+  return { abertura: xml.slice(0, fimAbertura), filhos, fechamento: xml.slice(fim) };
+}
+
+function nomeDoFilho(filhoXml) {
+  return filhoXml.match(/^<([A-Za-z0-9_]+)/)?.[1] ?? "";
+}
+
+/** Reordena os filhos do infDPS para a ordem canônica; não toca em filho desconhecido. */
+export function reordenarInfDps(xml) {
+  const dividido = dividirFilhosInfDps(xml);
+  if (!dividido) return xml;
+  const nomes = dividido.filhos.map(nomeDoFilho);
+  if (nomes.some((n) => !ORDEM_INF_DPS.includes(n))) return xml;
+  const ordem = new Map(ORDEM_INF_DPS.map((n, i) => [n, i]));
+  const ordenado = dividido.filhos
+    .map((filho, i) => ({ filho, indice: ordem.get(nomes[i]) ?? 99, posicao: i }))
+    .sort((a, b) => a.indice - b.indice || a.posicao - b.posicao)
+    .map((e) => e.filho);
+  const jaOrdenado = ordenado.every((f, i) => f === dividido.filhos[i]);
+  if (jaOrdenado) return xml;
+  return dividido.abertura + ordenado.join("") + dividido.fechamento;
+}
+
+/** Extrai o código (E1235, E0860...) do detalhe, quando houver. */
+export function extrairCodigoRejeicao(detalhe) {
+  return detalhe.match(/\b(E\d{4})\b/)?.[1] ?? null;
+}
+
+const CONSERTO_REENVIO_TRANSPORTE = {
+  id: "reenvio-transporte",
+  descricao: "Erro transitório de transporte (timeout/5xx) — reenviar o mesmo pacote.",
+  aplicarXml: (xml) => xml,
+};
+
+const CONSERTO_VERSAO_DPS = {
+  id: "versao-dps-1.00-para-1.02",
+  descricao: "DPS na versão 1.00/1.01 — a Produção Restrita só aceita 1.02.",
+  aplicarXml: consertarVersaoDps,
+};
+
+const CONSERTO_DECLARACAO_UTF8 = {
+  id: "declaracao-utf8",
+  descricao: "Declaração XML UTF-8 faltando — a SEFIN exige a declaração.",
+  aplicarXml: adicionarDeclaracaoUtf8,
+};
+
+const CONSERTO_ORDEM_INF_DPS = {
+  id: "ordem-infdps",
+  descricao: "Ordem dos filhos do infDPS fora do esquema — reordenar para o leiaute 1.02.",
+  aplicarXml: reordenarInfDps,
+};
+
+const CONSERTO_FORMATO_CEP = {
+  id: "formato-cep",
+  descricao: "CEP com formatação — o esquema aceita só os 8 dígitos.",
+  aplicarXml: consertarFormatoCep,
+};
+
+const CONSERTO_FORMATO_DATA = {
+  id: "formato-data",
+  descricao: "Data em formato brasileiro — o esquema aceita só AAAA-MM-DD.",
+  aplicarXml: consertarFormatoData,
+};
+
+const CONSERTO_FORMATO_NUMERO = {
+  id: "formato-numero",
+  descricao: "Número em formato brasileiro — o esquema aceita só ponto decimal.",
+  aplicarXml: consertarFormatoNumero,
+};
+
+const PADRAO_TRANSPORTE =
+  /timeout|não respondeu|nao respondeu|ECONNRESET|ECONNREFUSED|socket hang up|falha no envio|HTTP 5\d\d|erro 5\d\d|temporariamente indisponível/i;
+
+function mecanico(conserto, codigo, sugestao) {
+  return { tipo: "mecanico", codigo, sugestao, conserto };
+}
+
+function fiscal(codigo, sugestao) {
+  return { tipo: "fiscal", codigo, sugestao, conserto: null };
+}
+
+function desconhecido(codigo, detalhe) {
+  return {
+    tipo: "desconhecido",
+    codigo,
+    sugestao:
+      `Código de rejeição desconhecido (${codigo ?? "sem código"}) — não retentar. ` +
+      `Ler o detalhe e decidir com um humano: ${detalhe}`,
+    conserto: null,
+  };
+}
+
+/**
+ * Classifica uma rejeição do emissor próprio (espelho de
+ * classificarRejeicao() de src/lib/autocorrecaoRejeicao.ts).
+ */
+export function classificarRejeicaoAutocorrecao({ codigo: codigoInformado, detalhe, motivo, xml }) {
+  const texto = detalhe ?? "";
+  const xmlAtual = xml ?? "";
+  const codigo = codigoInformado ?? extrairCodigoRejeicao(texto);
+
+  if (motivo === "versao_dps") {
+    return mecanico(
+      CONSERTO_VERSAO_DPS,
+      "E1235",
+      "A DPS estava na versão 1.00/1.01 e a Produção Restrita só aceita 1.02 — consertado automaticamente (só a versão do leiaute, nada fiscal).",
+    );
+  }
+
+  if (PADRAO_TRANSPORTE.test(texto)) {
+    return mecanico(
+      CONSERTO_REENVIO_TRANSPORTE,
+      codigo,
+      "Erro transitório de transporte — reenviar o mesmo pacote (nada muda no documento).",
+    );
+  }
+
+  if (codigo === "E1229" || /E1229|encoding|UTF-8/i.test(texto)) {
+    return mecanico(
+      CONSERTO_DECLARACAO_UTF8,
+      codigo ?? "E1229",
+      "A SEFIN exige a declaração XML UTF-8 — adicionada automaticamente (só o cabeçalho, nada fiscal).",
+    );
+  }
+
+  if (codigo === "E1235") {
+    if (/gIBSCBS/i.test(texto) && /vBC|valores/i.test(texto)) {
+      return fiscal(
+        codigo,
+        "A DPS não envia valores de IBS/CBS (só declara CST/cClassTrib) — os valores são calculados pela SEFAZ e voltam na nota autorizada. Tirar o grupo de valores do XML e reenviar (decisão humana, não automática).",
+      );
+    }
+    if (/TVerNFSe|vers[aã]o/i.test(texto) || consertarVersaoDps(xmlAtual) !== xmlAtual) {
+      return mecanico(
+        CONSERTO_VERSAO_DPS,
+        codigo,
+        "O esquema recusou a versão do leiaute — consertado automaticamente para 1.02 (só a versão, nada fiscal).",
+      );
+    }
+    if (/invalid child element|fora de ordem|ordem/i.test(texto)) {
+      if (reordenarInfDps(xmlAtual) !== xmlAtual) {
+        return mecanico(
+          CONSERTO_ORDEM_INF_DPS,
+          codigo,
+          "Elemento fora de ordem no infDPS — reordenado automaticamente para o leiaute 1.02 (só a ordem, nada fiscal).",
+        );
+      }
+      return fiscal(
+        codigo,
+        "O esquema recusou um elemento do infDPS, mas a ordem já está certa — o problema é de estrutura (grupo que não deveria estar ali ou campo faltando). Conferir o elemento citado no detalhe com um humano; nada de conserto automático.",
+      );
+    }
+    if (/CEP/i.test(texto) && consertarFormatoCep(xmlAtual) !== xmlAtual) {
+      return mecanico(
+        CONSERTO_FORMATO_CEP,
+        codigo,
+        "CEP com formatação — consertado automaticamente para só os 8 dígitos (mesmo CEP, só o formato).",
+      );
+    }
+    if (/dCompet|dhEmi|data/i.test(texto) && consertarFormatoData(xmlAtual) !== xmlAtual) {
+      return mecanico(
+        CONSERTO_FORMATO_DATA,
+        codigo,
+        "Data em formato brasileiro — consertada automaticamente para AAAA-MM-DD (mesma data, só o formato).",
+      );
+    }
+    if (/vServ|vBC|valor/i.test(texto) && consertarFormatoNumero(xmlAtual) !== xmlAtual) {
+      return mecanico(
+        CONSERTO_FORMATO_NUMERO,
+        codigo,
+        "Número em formato brasileiro — consertado automaticamente para ponto decimal (mesmo valor, só o formato).",
+      );
+    }
+    const tentativas = [CONSERTO_VERSAO_DPS, CONSERTO_DECLARACAO_UTF8, CONSERTO_ORDEM_INF_DPS];
+    for (const conserto of tentativas) {
+      if (conserto.aplicarXml(xmlAtual) !== xmlAtual) {
+        return mecanico(conserto, codigo, `E1235 sem detalhe específico — aplicado o conserto mecânico ${conserto.id} (só leiaute, nada fiscal).`);
+      }
+    }
+    return fiscal(
+      codigo,
+      "O esquema recusou a DPS e nenhum conserto mecânico se aplica — o problema é de estrutura do documento. Conferir o detalhe com um humano; nada de conserto automático.",
+    );
+  }
+
+  if (codigo === "E0860") {
+    return fiscal(
+      codigo,
+      "Com CST de tributação, a SEFAZ exige cIndOp na DPS. O cIndOp vem da tabela de parametrização por (serviço, regime) — conferir com o contador qual código descreve a operação (onde o serviço acontece) e completar a tabela. Nunca chutar o código.",
+    );
+  }
+
+  if (codigo === "E0239") {
+    return fiscal(
+      codigo,
+      "O cIndOp atual exige tomador identificado com endereço nacional. Ou o cIndOp está errado para a operação (conferir com o contador — ex.: serviço no estabelecimento do prestador tem incidência no prestador), ou falta o endereço real do tomador. NUNCA inventar endereço — só dado real do cadastro.",
+    );
+  }
+
+  if (codigo === "E0187") {
+    return fiscal(
+      codigo,
+      "O cIndOp informado exige o grupo do tomador na DPS. Conferir com o contador se o cIndOp está certo para a operação; se estiver, completar o tomador com dado real do cadastro. NUNCA inventar tomador.",
+    );
+  }
+
+  if (codigo === "E0244" || codigo === "E0245") {
+    return fiscal(
+      codigo,
+      "A SEFAZ recusou os dados do tomador. Conferir o tomador com dado real do cadastro (documento e endereço) — nunca inventar dado. Se o tomador é fictício de teste, trocar por um dado de teste válido.",
+    );
+  }
+
+  if (codigo) {
+    return desconhecido(codigo, texto);
+  }
+  return desconhecido(null, texto);
+}
+
+/** Kill-switch: EMISSOR_AUTOCORRECAO=off (ou 0/false/não) desliga o auto-conserto. */
+export function autocorrecaoAtivada(env = process.env) {
+  const valor = String(env?.EMISSOR_AUTOCORRECAO ?? "").trim().toLowerCase();
+  return valor !== "off" && valor !== "0" && valor !== "false" && valor !== "nao" && valor !== "não";
+}
+
+export function criarSessaoAutocorrecao() {
+  return { tentativas: [], encerrada: false, motivoEncerramento: null };
+}
+
+/**
+ * Decide o próximo passo depois de uma rejeição classificada (espelho de
+ * decidirProximaAcao() de src/lib/autocorrecaoRejeicao.ts). Registra a
+ * tentativa na sessão (antes/depois, código, hora) quando retenta.
+ */
+export function decidirProximaAcao(sessao, classificacao, xmlAtual, opcoes = {}) {
+  const encerrar = (motivo) => {
+    sessao.encerrada = true;
+    sessao.motivoEncerramento = motivo;
+    return { acao: "parar", xml: xmlAtual, motivo };
+  };
+
+  if (sessao.encerrada) {
+    return { acao: "parar", xml: xmlAtual, motivo: sessao.motivoEncerramento ?? "Sessão encerrada." };
+  }
+  const ligada = opcoes.autocorrecaoLigada ?? autocorrecaoAtivada();
+  if (!ligada) {
+    return encerrar("Autocorreção desligada pelo kill-switch (EMISSOR_AUTOCORRECAO=off).");
+  }
+  if (sessao.tentativas.length >= MAX_TENTATIVAS_AUTOCORRECAO) {
+    return encerrar(`Limite de ${MAX_TENTATIVAS_AUTOCORRECAO} tentativas atingido — parar e alertar.`);
+  }
+  if (classificacao.tipo !== "mecanico" || !classificacao.conserto) {
+    return encerrar(
+      classificacao.tipo === "fiscal"
+        ? `Rejeição fiscal (${classificacao.codigo ?? "sem código"}) — não auto-consertar. ${classificacao.sugestao}`
+        : `Rejeição desconhecida (${classificacao.codigo ?? "sem código"}) — não retentar. ${classificacao.sugestao}`,
+    );
+  }
+  const conserto = classificacao.conserto;
+  const xmlNovo = conserto.aplicarXml(xmlAtual);
+  if (xmlNovo === xmlAtual && conserto.id !== CONSERTO_REENVIO_TRANSPORTE.id) {
+    return encerrar(`O conserto ${conserto.id} não muda o XML — o problema não é mecânico. ${classificacao.sugestao}`);
+  }
+  sessao.tentativas.push({
+    tentativa: sessao.tentativas.length + 1,
+    codigo: classificacao.codigo,
+    consertoId: conserto.id,
+    xmlAntes: xmlAtual,
+    xmlDepois: xmlNovo,
+    quando: new Date().toISOString(),
+  });
+  return {
+    acao: "retentar",
+    xml: xmlNovo,
+    motivo: `Tentativa ${sessao.tentativas.length}: conserto ${conserto.id} aplicado. ${classificacao.sugestao}`,
+  };
+}
+
+/** Formata a trilha de auditoria da sessão para o relatório (sem o XML, só o resumo). */
+export function resumoAuditoriaAutocorrecao(sessao) {
+  if (!sessao.tentativas.length) return "";
+  const partes = sessao.tentativas.map(
+    (t) => `tentativa ${t.tentativa}: ${t.consertoId} (${t.codigo ?? "sem código"}, ${t.quando})`,
+  );
+  return ` Autocorreção aplicada — ${partes.join("; ")}.`;
+}
+
 export function montarResumo(resultados) {
   const falhas = resultados.filter((r) => r.status === "falhou");
   const passou = falhas.length === 0;
@@ -634,6 +1057,78 @@ export function interpretarRespostaEventoNfce(corpoTexto, statusHttp) {
   return { ok: false, erro: `A SEFAZ respondeu sem o esperado (HTTP ${statusHttp}).` };
 }
 
+/**
+ * Uma tentativa de emissão: o porteiro prepara (valida + assina) e este
+ * script faz o POST mTLS. Devolve a classificação de entrada (ok/erro/
+ * motivo) e os dados da SEFAZ quando autorizou. Sem auto-correção aqui —
+ * quem decide retentar é o loop do `emitir` em main(). Uma falha ao
+ * chamar o porteiro vira erro de transporte (retentável), em vez de
+ * derrubar o script.
+ */
+async function tentarEmitir({ supabaseUrl, token, anonKey, hostsPermitidos, pedido, tipo }) {
+  let preparado;
+  try {
+    preparado = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
+      metodo: "POST",
+      corpo: { ...pedido, acao: "preparar" },
+      token,
+      anonKey,
+    });
+  } catch (erro) {
+    return {
+      entradaClassificacao: {
+        ok: false,
+        erro: erro instanceof Error ? erro.message : "falha ao chamar o porteiro",
+        motivo: "sefaz_fora",
+      },
+      dadosSefaz: null,
+    };
+  }
+  const pacote = preparado.ok ? preparado.dados?.dados : null;
+  if (!pacote?.url || !pacote?.corpo || !pacote?.certificadoPem || !pacote?.chavePem) {
+    // O porteiro recusou (sem CSC, sem assinatura, etc.): classifica
+    // como antes, sem tocar na SEFAZ.
+    return {
+      entradaClassificacao: {
+        ok: false,
+        erro: preparado.dados?.erro,
+        motivo: preparado.dados?.motivo,
+      },
+      dadosSefaz: null,
+    };
+  }
+  let envio = null;
+  let entradaClassificacao;
+  try {
+    envio = await enviarMtls({
+      url: pacote.url,
+      corpo: pacote.corpo,
+      contentType: pacote.contentType,
+      certificadoPem: pacote.certificadoPem,
+      chavePem: pacote.chavePem,
+      hostsPermitidos,
+    });
+  } catch (erro) {
+    entradaClassificacao = {
+      ok: false,
+      erro: erro instanceof Error ? erro.message : "falha no envio mTLS",
+      motivo: "sefaz_fora",
+    };
+  }
+  if (!envio) return { entradaClassificacao, dadosSefaz: null };
+  const interpretado =
+    tipo === "nfsen"
+      ? interpretarRespostaNfse(envio.status, envio.corpoTexto)
+      : interpretarRespostaNfce(envio.corpoTexto, envio.status);
+  if (interpretado.ok) {
+    return { entradaClassificacao: { ok: true }, dadosSefaz: interpretado };
+  }
+  return {
+    entradaClassificacao: { ok: false, erro: interpretado.erro, motivo: "recusa_sefaz" },
+    dadosSefaz: null,
+  };
+}
+
 async function main() {
   const args = new Set(process.argv.slice(2));
   const seco = args.has("--dry-run");
@@ -761,54 +1256,51 @@ async function main() {
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
     // funcione. O certificado e a chave vêm no pacote e só vivem na
     // memória desta execução (nunca em log, relatório ou arquivo).
+    //
+    // Autocorreção segura (meio-termo): quando a rejeição é erro
+    // mecânico, conserta o XML e retenta — no máximo 3 auto-consertos
+    // por documento (1ª emissão + até 3 retentativas). Rejeição fiscal
+    // ou desconhecida para na hora, com a sugestão no detalhe — nada de
+    // conserto automático nesses casos. O kill-switch
+    // EMISSOR_AUTOCORRECAO=off desliga o auto-conserto por completo.
     let entradaClassificacao;
     let dadosSefaz = null;
     if (caso.acao === "emitir") {
-      const preparado = await chamar(`${supabaseUrl}/functions/v1/emissor-proprio`, {
-        metodo: "POST",
-        corpo: { ...pedido, acao: "preparar" },
-        token,
-        anonKey,
-      });
-      const pacote = preparado.ok ? preparado.dados?.dados : null;
-      if (!pacote?.url || !pacote?.corpo || !pacote?.certificadoPem || !pacote?.chavePem) {
-        // O porteiro recusou (sem CSC, sem assinatura, etc.): classifica
-        // como antes, sem tocar na SEFAZ.
-        entradaClassificacao = {
-          ok: false,
-          erro: preparado.dados?.erro,
-          motivo: preparado.dados?.motivo,
-        };
-      } else {
-        let envio = null;
-        try {
-          envio = await enviarMtls({
-            url: pacote.url,
-            corpo: pacote.corpo,
-            contentType: pacote.contentType,
-            certificadoPem: pacote.certificadoPem,
-            chavePem: pacote.chavePem,
-            hostsPermitidos,
-          });
-        } catch (erro) {
-          entradaClassificacao = {
-            ok: false,
-            erro: erro instanceof Error ? erro.message : "falha no envio mTLS",
-            motivo: "sefaz_fora",
-          };
+      const sessao = criarSessaoAutocorrecao();
+      const ligada = autocorrecaoAtivada();
+      let xmlAtual = pedido.xml;
+      for (let tentativa = 1; tentativa <= MAX_TENTATIVAS_AUTOCORRECAO + 1; tentativa++) {
+        const resultado = await tentarEmitir({
+          supabaseUrl,
+          token,
+          anonKey,
+          hostsPermitidos,
+          pedido: { ...pedido, xml: xmlAtual },
+          tipo,
+        });
+        entradaClassificacao = resultado.entradaClassificacao;
+        dadosSefaz = resultado.dadosSefaz;
+        if (entradaClassificacao.ok) break;
+        const classificacao = classificarRejeicaoAutocorrecao({
+          detalhe: entradaClassificacao.erro ?? "",
+          motivo: entradaClassificacao.motivo ?? null,
+          xml: xmlAtual,
+        });
+        const decisao = decidirProximaAcao(sessao, classificacao, xmlAtual, { autocorrecaoLigada: ligada });
+        if (decisao.acao === "parar") {
+          entradaClassificacao.sugestaoAutocorrecao = classificacao.sugestao;
+          entradaClassificacao.motivoParada = decisao.motivo;
+          break;
         }
-        if (envio) {
-          const interpretado =
-            tipo === "nfsen"
-              ? interpretarRespostaNfse(envio.status, envio.corpoTexto)
-              : interpretarRespostaNfce(envio.corpoTexto, envio.status);
-          if (interpretado.ok) {
-            dadosSefaz = interpretado;
-            entradaClassificacao = { ok: true };
-          } else {
-            entradaClassificacao = { ok: false, erro: interpretado.erro, motivo: "recusa_sefaz" };
-          }
+        // Reenvio de transporte: espera (backoff) antes de retentar.
+        if (classificacao.conserto?.id === "reenvio-transporte") {
+          await new Promise((r) => setTimeout(r, 2000 * sessao.tentativas.length));
         }
+        xmlAtual = decisao.xml;
+      }
+      // A trilha de auditoria vai para o detalhe do caso.
+      if (sessao.tentativas.length) {
+        entradaClassificacao.auditoriaAutocorrecao = resumoAuditoriaAutocorrecao(sessao);
       }
     } else {
       // Consultar/cancelar, em duas partes como o `emitir`: o porteiro
@@ -870,6 +1362,13 @@ async function main() {
       }
     }
     const classificado = classificarRecusa(caso, entradaClassificacao);
+    // Trilha de auditoria e sugestão da autocorreção vão para o detalhe.
+    if (entradaClassificacao.auditoriaAutocorrecao) {
+      classificado.detalhe += entradaClassificacao.auditoriaAutocorrecao;
+    }
+    if (entradaClassificacao.sugestaoAutocorrecao) {
+      classificado.detalhe += ` Sugestão: ${entradaClassificacao.sugestaoAutocorrecao}`;
+    }
     // H5: a chave devolvida é conferida (série da DPS nas posições 41–45).
     if (caso.id === "H5" && classificado.status === "passou" && dadosSefaz?.chaveAcesso) {
       const validacao = validarChaveNfse(dadosSefaz.chaveAcesso, 1);
