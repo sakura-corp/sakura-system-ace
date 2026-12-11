@@ -171,7 +171,12 @@ export function DetalhesFields({
               <Botao
                 tamanho="pequeno"
                 variante="secundario"
-                onClick={() => setValue("km_entrada", String(ultimoKm), { shouldDirty: true })}
+                onClick={() => {
+                  setValue("km_entrada", String(ultimoKm), { shouldDirty: true });
+                  // O botão some ao preencher: o foco volta pro campo, senão
+                  // cai no topo da página (clique a clique, 11/12/2026).
+                  campoKmRef.current?.focus();
+                }}
               >
                 usar a última ({ultimoKm.toLocaleString("pt-BR")})
               </Botao>
