@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, session, shell } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import https from "node:https";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -683,6 +684,121 @@ aoPedidoDaTela("gerar-pdf-da-nota", async (html: unknown) => {
   } catch (erro) {
     logErroDaTela(`PDF da nota: ${String(erro).slice(0, 200)}`);
     throw new Error("não deu pra montar o PDF neste computador");
+  }
+});
+
+// --- Envio mTLS do emissor próprio ----------------------------------------
+//
+// O Supabase Edge Runtime (Deno) não oferece mTLS que funcione
+// (`Deno.createHttpClient` falha por dentro, conferido em homologação
+// 09/12/2026), então quem faz o POST mTLS é quem chama, em Node.js: o
+// app SSACE, com o `https` nativo. O porteiro (`preparar`) valida, assina
+// e devolve o pacote pronto (URL, corpo, contentType, certificado e chave
+// em PEM); aqui só acontece o transporte, e a resposta crua da SEFAZ
+// volta pra tela interpretar.
+//
+// O certificado e a chave vivem só na memória desta chamada: nunca vão
+// pra disco, pra log, nem pra resposta de erro — nem o corpo do envio.
+// O endereço é conferido por lista de permissão (só os dois hosts de
+// homologação da SEFAZ): nada de produção, nada de outro host, mesmo que
+// a tela peça.
+
+const HOSTS_SEFAZ_HOMOLOGACAO = new Set([
+  "sefin.producaorestrita.nfse.gov.br",
+  "homologacao.nfce.fazenda.sp.gov.br",
+]);
+
+const TEMPO_LIMITE_MTLS_MS = 30_000;
+
+interface PedidoMtlsEmissor {
+  // GET só na consulta da NFS-e (GET /nfse/{chave}); todo o resto é POST.
+  metodo?: "GET" | "POST";
+  url: string;
+  corpo: string;
+  contentType: string;
+  certificadoPem: string;
+  chavePem: string;
+}
+
+function pedidoMtlsValido(pedido: unknown): pedido is PedidoMtlsEmissor {
+  if (typeof pedido !== "object" || pedido === null) return false;
+  const p = pedido as Record<string, unknown>;
+  return (
+    (p.metodo === undefined || p.metodo === "GET" || p.metodo === "POST") &&
+    typeof p.url === "string" &&
+    p.url.length > 0 &&
+    typeof p.corpo === "string" &&
+    typeof p.contentType === "string" &&
+    p.contentType.length > 0 &&
+    typeof p.certificadoPem === "string" &&
+    p.certificadoPem.length > 0 &&
+    typeof p.chavePem === "string" &&
+    p.chavePem.length > 0
+  );
+}
+
+function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
+  status: number;
+  corpoTexto: string;
+}> {
+  return new Promise((resolve, reject) => {
+    let alvo: URL;
+    try {
+      alvo = new URL(pedido.url);
+    } catch {
+      reject(new Error("Endereço de envio inválido."));
+      return;
+    }
+    if (alvo.protocol !== "https:" || !HOSTS_SEFAZ_HOMOLOGACAO.has(alvo.hostname)) {
+      reject(new Error(`Host de envio não permitido: ${alvo.hostname}`));
+      return;
+    }
+    const metodo = pedido.metodo ?? "POST";
+    const requisicao = https.request(
+      alvo,
+      {
+        method: metodo,
+        cert: pedido.certificadoPem,
+        key: pedido.chavePem,
+        headers:
+          metodo === "GET"
+            ? {}
+            : {
+                "Content-Type": pedido.contentType,
+                "Content-Length": Buffer.byteLength(pedido.corpo),
+              },
+        timeout: TEMPO_LIMITE_MTLS_MS,
+      },
+      (resposta) => {
+        let texto = "";
+        resposta.setEncoding("utf8");
+        resposta.on("data", (parte) => {
+          texto += parte;
+        });
+        resposta.on("end", () => resolve({ status: resposta.statusCode ?? 0, corpoTexto: texto }));
+      },
+    );
+    requisicao.on("timeout", () => {
+      requisicao.destroy(new Error("A SEFAZ não respondeu em 30 segundos."));
+    });
+    requisicao.on("error", (erro) => {
+      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}`));
+    });
+    requisicao.end(pedido.corpo);
+  });
+}
+
+aoPedidoDaTela("emissor:mtls-enviar", async (pedido: unknown) => {
+  if (!pedidoMtlsValido(pedido)) {
+    throw new Error("Pacote de envio inválido: faltam endereço, corpo ou certificado.");
+  }
+  try {
+    return await enviarMtlsEmissor(pedido);
+  } catch (erro) {
+    // Só a frase do erro vai pro log — nunca o certificado, a chave ou o
+    // corpo do envio.
+    logErroDaTela(`mTLS do emissor próprio: ${String(erro).slice(0, 200)}`);
+    throw erro instanceof Error ? erro : new Error("Não consegui falar com a SEFAZ.");
   }
 });
 

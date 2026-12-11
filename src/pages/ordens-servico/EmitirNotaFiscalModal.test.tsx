@@ -48,6 +48,10 @@ const cadastrarPecaDoItem = vi.fn();
 const emitirNFCe = vi.fn();
 const emitirNFSe = vi.fn();
 const consultarNFCe = vi.fn();
+const emitirNFCePeloProprio = vi.fn();
+const emitirNFSePeloProprio = vi.fn();
+const consultarPeloProprio = vi.fn();
+const lojaTemEmissorProprioTesteHabilitado = vi.fn();
 const salvarArquivoEmitido = vi.fn();
 vi.mock("@/lib/pecas", () => ({
   buscarDadosFiscaisDasPecas: (...a: unknown[]) => buscarDadosFiscaisDasPecas(...a),
@@ -89,7 +93,22 @@ const buscarConfiguracaoFiscal = vi.fn();
 vi.mock("@/lib/configuracoes", () => ({
   buscarConfiguracaoFiscal: (...a: unknown[]) => buscarConfiguracaoFiscal(...a),
   confirmarAliquotaCompetencia: vi.fn(),
+  lojaTemEmissorProprioTesteHabilitado: (...a: unknown[]) =>
+    lojaTemEmissorProprioTesteHabilitado(...a),
 }));
+vi.mock("@/lib/emissorProprio", async () => {
+  // O toggle e a ref própria são as regras de verdade, não cópias; só o
+  // envio/consulta é de mentira (o porteiro não é chamado da tela).
+  const real = await vi.importActual<typeof import("@/lib/emissorProprio")>("@/lib/emissorProprio");
+  return {
+    EMISSOR_PADRAO: real.EMISSOR_PADRAO,
+    emissorEfetivo: real.emissorEfetivo,
+    refPropriaValida: real.refPropriaValida,
+    emitirNFCePeloProprio: (...a: unknown[]) => emitirNFCePeloProprio(...a),
+    emitirNFSePeloProprio: (...a: unknown[]) => emitirNFSePeloProprio(...a),
+    consultarPeloProprio: (...a: unknown[]) => consultarPeloProprio(...a),
+  };
+});
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ operador: { id: "op" }, lojaAtual: { id: "loja-1" } }),
 }));
@@ -158,6 +177,7 @@ beforeEach(() => {
   salvarArquivoEmitido.mockReset();
   clienteDaOrdem.mockReturnValue({ id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null });
   buscarConfiguracaoFiscal.mockResolvedValue(configuracao(true));
+  lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(false);
   listarPecasJanela.mockResolvedValue([pecaComNcm]);
   buscarDadosFiscaisDasPecas.mockImplementation(async (ids: string[]) =>
     [pecaComNcm, pecaSemNcm, pecaNova, palhetaDoCadastro].filter((p) => ids.includes(p.id)),
@@ -995,5 +1015,47 @@ describe("EmitirNotaFiscalModal — código da cidade da NFS-e vazio parecia pre
     montarNFSe();
     await campoCidade();
     expect(screen.queryByText(/Cidade no cadastro do cliente/)).not.toBeInTheDocument();
+  });
+});
+
+describe("EmitirNotaFiscalModal — toggle do emissor próprio (frente C, protótipo)", () => {
+  it("loja sem liberação: o toggle nem aparece", async () => {
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByRole("button", { name: "Confirmar emissão" });
+    expect(screen.queryByText("Emissor (teste)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Próprio (homologação)" })).not.toBeInTheDocument();
+  });
+
+  it("loja liberada em homologação: os dois botões aparecem e o padrão é a Focus", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByText("Emissor (teste)");
+    expect(screen.getByRole("button", { name: "Focus (homologação)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Próprio (homologação)" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/Teste no banco de teste\. Nada daqui vale como nota fiscal de verdade\./)).toBeInTheDocument();
+  });
+
+  it("em produção o toggle não aparece, mesmo com a loja liberada", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByRole("button", { name: "Confirmar emissão" });
+    expect(screen.queryByText("Emissor (teste)")).not.toBeInTheDocument();
+  });
+
+  it("com Próprio escolhido, emitir vai pelo emissor próprio e não pela Focus", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    emitirNFCePeloProprio.mockResolvedValue({ status: "autorizado", numero: "10", ref: "os51-nfce-proprio-1" });
+    const { user } = montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+
+    await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+    await user.click(confirmar());
+
+    await waitFor(() => expect(emitirNFCePeloProprio).toHaveBeenCalledTimes(1));
+    expect(emitirNFCe).not.toHaveBeenCalled();
+    expect(emitirNFCePeloProprio.mock.calls[0][1]).toEqual({
+      ambiente: "homologacao",
+      testeLiberado: true,
+    });
   });
 });
