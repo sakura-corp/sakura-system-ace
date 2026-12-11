@@ -26,6 +26,10 @@ export function CaixaPage() {
   // segue um dia com sentido, e o campo volta pro dia do Caixa ao sair dele.
   const [diaDigitando, setDiaDigitando] = useState<string | null>(null);
   const ultimaTecla = useRef("");
+  // O dia que o Caixa mostrava quando a digitação começou: sair do campo
+  // com o ano pela metade volta pra ele, não pra um dia intermediário que
+  // a digitação soltou no caminho (clique a clique, 11/12/2026).
+  const diaAntesDeDigitar = useRef<string | null>(null);
   const [movimentos, setMovimentos] = useState<MovimentoCaixa[]>([]);
   // Custo de cada OS que aparece nos lançamentos, calculado pelo banco
   // (`custo_das_ordens`): o Caixa não lê o cadastro de peças (#366).
@@ -161,14 +165,37 @@ export function CaixaPage() {
               const escolhido = e.target.value;
               if (!escolhido) return;
               const hoje = hojeLocal();
-              if (!diaComSentido(escolhido, hoje) && /^\d$/.test(ultimaTecla.current)) {
+              // Digitando, o campo espera terminar: o Chromium solta um dia
+              // válido a cada segmento (mês, dia, ano pela metade), e seguir
+              // cada um fazia o Caixa passear por dias intermediários — e
+              // sair do campo com um dia futuro digitado caía num deles, em
+              // vez de hoje (clique a clique, 11/12/2026). Quem decide é a
+              // saída do campo, abaixo. Calendário e seta não são dígito:
+              // valem na hora, com a trava de hoje.
+              if (/^\d$/.test(ultimaTecla.current)) {
+                if (diaDigitando === null) diaAntesDeDigitar.current = dia;
                 setDiaDigitando(escolhido);
                 return;
               }
               setDiaDigitando(null);
+              diaAntesDeDigitar.current = null;
               setDia(diaAteHoje(escolhido, hoje));
             }}
-            onBlur={() => setDiaDigitando(null)}
+            onBlur={() => {
+              if (diaDigitando === null) return;
+              const hoje = hojeLocal();
+              if (diaComSentido(diaDigitando, hoje)) {
+                setDia(diaDigitando);
+              } else if (/^\d{4}-\d{2}-\d{2}$/.test(diaDigitando) && diaDigitando > hoje) {
+                // Dia futuro digitado inteiro vira hoje (#1258).
+                setDia(hoje);
+              } else {
+                // Ano pela metade: volta pro dia que o Caixa mostrava.
+                setDia(diaAntesDeDigitar.current ?? dia);
+              }
+              setDiaDigitando(null);
+              diaAntesDeDigitar.current = null;
+            }}
             className="sakura-campo sakura-campo-filtro"
           />
         </label>

@@ -233,16 +233,37 @@ describe("Caixa: o que a revisão pegou", () => {
     fireEvent.change(campo, { target: { value: "0002-01-15" } });
     expect(campo).toHaveValue("0002-01-15");
     expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
-    // Terminado o ano, o Caixa vai pro dia.
+    // Terminado o ano, sair do campo leva o Caixa pro dia.
     fireEvent.keyDown(campo, { key: diaDeAntes[3] });
     fireEvent.change(campo, { target: { value: diaDeAntes } });
     expect(campo).toHaveValue(diaDeAntes);
+    fireEvent.blur(campo);
     expect(screen.getByText("Nenhum lançamento neste dia")).toBeInTheDocument();
     // Saindo do campo com o ano pela metade, ele volta pro dia do Caixa.
     fireEvent.keyDown(campo, { key: "2" });
     fireEvent.change(campo, { target: { value: "0002-01-15" } });
     fireEvent.blur(campo);
     expect(campo).toHaveValue(diaDeAntes);
+  });
+
+  it("dia futuro digitado segmento a segmento volta pra hoje ao sair do campo", async () => {
+    // Clique a clique (11/12/2026): digitar amanhã soltava dias válidos
+    // intermediários (mês, dia, ano pela metade) e sair do campo caía num
+    // deles, em vez de hoje. Digitando, o Caixa espera; na saída, decide.
+    const hojeNaTela = new Date().toLocaleDateString("sv-SE");
+    const amanha = new Date(Date.now() + DIA).toLocaleDateString("sv-SE");
+    renderizar(<CaixaPage />);
+    await screen.findByText("Nenhum lançamento hoje");
+    const campo = screen.getByLabelText("Dia");
+    for (const parcial of [`${hojeNaTela.slice(0, 8)}01`, amanha]) {
+      fireEvent.keyDown(campo, { key: "1" });
+      fireEvent.change(campo, { target: { value: parcial } });
+    }
+    expect(campo).toHaveValue(amanha);
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
+    fireEvent.blur(campo);
+    expect(campo).toHaveValue(hojeNaTela);
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
   });
 
   it("lançar olhando outro dia volta pra hoje, onde o lançamento entrou", async () => {
