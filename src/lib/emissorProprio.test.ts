@@ -588,10 +588,11 @@ describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
 
   function soapAutorizado() {
     return (
-      `<soap:Envelope><retEnviNFe><cStat>100</cStat>` +
-      `<xMotivo>Autorizado o uso da NF-e</xMotivo>` +
-      `<protNFe><infProt><nProt>135260000000001</nProt>` +
-      `<chNFe>${CHAVE_NFCE}</chNFe></infProt></protNFe>` +
+      `<soap:Envelope><retEnviNFe><cStat>104</cStat>` +
+      `<xMotivo>Lote processado</xMotivo>` +
+      `<protNFe versao="4.00"><infProt><nProt>135260000000001</nProt>` +
+      `<chNFe>${CHAVE_NFCE}</chNFe><cStat>100</cStat>` +
+      `<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe>` +
       `</retEnviNFe></soap:Envelope>`
     );
   }
@@ -696,7 +697,7 @@ describe("emitir pelo próprio — preparar + mTLS (09/12/2026)", () => {
     expect(resposta.status).toBe("autorizado");
     expect(resposta.xmlAutorizado).toContain("<nfeProc");
     expect(resposta.xmlAutorizado).toContain("<NFe>assinado</NFe>");
-    expect(resposta.xmlAutorizado).toContain("<protNFe>");
+    expect(resposta.xmlAutorizado).toContain("<protNFe versao=\"4.00\">");
     expect(resposta.xmlAutorizado).toContain("<nProt>135260000000001</nProt>");
   });
 
@@ -1063,6 +1064,18 @@ describe("interpretar a resposta da SEFAZ — espelho do porteiro", () => {
         200,
       ),
     ).toThrow(/sem o protocolo/);
+  });
+
+  it("NFC-e: lote 104 com protNFe 100 é autorizado (o cStat da nota manda)", () => {
+    const r = interpretarRespostaNfcePropria(
+      `<retEnviNFe><cStat>104</cStat><xMotivo>Lote processado</xMotivo>` +
+        `<protNFe versao="4.00"><infProt><chNFe>${"3".repeat(44)}</chNFe>` +
+        `<nProt>135260000000001</nProt><cStat>100</cStat>` +
+        `<xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></retEnviNFe>`,
+      200,
+    );
+    expect(r.status).toBe("autorizado");
+    expect(r.protocolo).toBe("135260000000001");
   });
 
   it("NFC-e: sem cStat nenhum é erro com o HTTP", () => {
