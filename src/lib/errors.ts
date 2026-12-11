@@ -273,8 +273,18 @@ function quedaDeRede(erro: unknown, profundidade: number): boolean {
   return typeof e.message === "string" && FRASE_DE_QUEDA.test(e.message.trim());
 }
 
+/**
+ * O Supabase recusa o e-mail interno do operador (`usuario@sakura.local`,
+ * src/lib/auth.ts) quando o usuário tem espaço, acento ou símbolo, em inglês
+ * (#1195). A tela de Operadores já recusa antes de salvar
+ * (src/schemas/operador.ts); isto é a rede de baixo.
+ */
+export const MENSAGEM_USUARIO_INVALIDO =
+  "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).";
+
 function traduzir(mensagem: string, codigo?: unknown): string {
   if (/violates row-level security policy/.test(mensagem)) return MENSAGEM_SEM_PERMISSAO;
+  if (/Unable to validate email address/i.test(mensagem)) return MENSAGEM_USUARIO_INVALIDO;
   if (/\bdeadlock detected\b/.test(mensagem)) return MENSAGEM_TRAVAMENTO_MUTUO;
   if (bancoAtrasDoPrograma() && ehObjetoQueFalta(codigo, mensagem)) return MENSAGEM_BANCO_DESATUALIZADO;
   return traduzirTrava(mensagem) ?? mensagem;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acertosDaCorrecao,
   diferencaDaCorrecao,
+  contaAbatidaNaCorrecao,
   manterOTotal,
   motivoParaNaoTrocar,
   pecasQueFicamNegativas,
@@ -11,6 +12,7 @@ import {
   textoDoAcerto,
   totalConfere,
   totalDaLista,
+  valorPagoDaOrdem,
   type ItemDaTroca,
 } from "./trocaFaturada";
 
@@ -159,7 +161,9 @@ describe("pecasQueFicamNegativas", () => {
 describe("motivoParaNaoTrocar", () => {
   it("só OS faturada, só gerente, sem nota", () => {
     expect(motivoParaNaoTrocar({ faturada: false, gerente: true, temNota: false })).not.toBeNull();
-    expect(motivoParaNaoTrocar({ faturada: true, gerente: false, temNota: false })).toMatch(/gerente/);
+    expect(motivoParaNaoTrocar({ faturada: true, gerente: false, temNota: false })).toMatch(
+      /Só o gerente corrige a OS \(peça, serviço ou valor\)/,
+    );
     expect(motivoParaNaoTrocar({ faturada: true, gerente: true, temNota: true })).toMatch(/nota fiscal/);
     expect(motivoParaNaoTrocar({ faturada: true, gerente: true, temNota: false })).toBeNull();
   });
@@ -386,5 +390,46 @@ describe("diferença de correção anterior ainda a receber (achado da revisão,
     expect(
       textoDoAcerto({ acerto: "conta_aberta", diferenca: -80, hoje, aReceberDeCorrecoes: 80 }).replace(/\s/g, " "),
     ).toBe("Abate R$ 80,00 da diferença que ainda está a receber de uma correção anterior. Nada sai do Caixa.");
+  });
+});
+
+describe("valorPagoDaOrdem (#1195)", () => {
+  it("soma as entradas e tira a devolução da correção", () => {
+    expect(
+      valorPagoDaOrdem([
+        { tipo: "entrada", valor: 100.1 },
+        { tipo: "entrada", valor: 50.2 },
+        { tipo: "saida", valor: 30.3 },
+      ]),
+    ).toBe(120);
+  });
+  it("sem movimento, não há valor", () => {
+    expect(valorPagoDaOrdem([])).toBeNull();
+  });
+});
+
+describe("contaAbatidaNaCorrecao (#1195)", () => {
+  const abatida = {
+    origem: "correcao" as "correcao" | "faturamento" | undefined,
+    status: "recebido" as "recebido" | "pendente",
+    valor: 0,
+    caixa_movimento_id: null as string | null,
+    descricao: "Diferença da correção da OS 30 (abatida na correção)",
+  };
+  it("reconhece a conta zerada pela correção e tira o nome do documento", () => {
+    expect(contaAbatidaNaCorrecao(abatida)).toBe("Abatida na correção da OS 30");
+    expect(
+      contaAbatidaNaCorrecao({ ...abatida, descricao: "Diferença da correção da Venda 12 (abatida na correção)" }),
+    ).toBe("Abatida na correção da Venda 12");
+  });
+  it("sem o nome na descrição, o texto curto", () => {
+    expect(contaAbatidaNaCorrecao({ ...abatida, descricao: "outra coisa" })).toBe("Abatida na correção");
+  });
+  it("conta de verdade não é abatida", () => {
+    expect(contaAbatidaNaCorrecao({ ...abatida, valor: 10 })).toBeNull();
+    expect(contaAbatidaNaCorrecao({ ...abatida, status: "pendente" })).toBeNull();
+    expect(contaAbatidaNaCorrecao({ ...abatida, origem: "faturamento" })).toBeNull();
+    expect(contaAbatidaNaCorrecao({ ...abatida, origem: undefined })).toBeNull();
+    expect(contaAbatidaNaCorrecao({ ...abatida, caixa_movimento_id: "m1" })).toBeNull();
   });
 });

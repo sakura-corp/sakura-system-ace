@@ -429,6 +429,15 @@ Quatro coisas que valem saber:
     receber"; paga e desceu: "Devolver agora"; ou o atalho "Manter o total", que vira desconto nos
     itens), e o rodapé diz o que vai lançar. A diferença entra no Caixa de HOJE; trava só o caixa
     de hoje fechado. Nota emitida leva ao "Cancelar nota". Regras em `src/schemas/trocaFaturada.ts`.
+    **Desde a #1195 (migration `0099`)**: "Cliente paga agora" no cartão grava a taxa da
+    maquininha e o "Cartão a receber" como o faturamento (à vista, 1x; a janela não pergunta
+    parcelas); o banco só aceita as formas que o programa conhece; a Entrada e a Devolução ficam
+    ligadas à linha do histórico (`correcao_id`) e o Caixa/Painel reconhecem o acerto por ela, não
+    pelo texto; o histórico guarda todas as contas mexidas. Em Contas a Receber, "Receber" é uma
+    chamada só ao banco (`receber_conta_receber`): se uma correção mudou ou zerou a conta no meio,
+    recusa e pede pra atualizar a tela. A conta zerada pela correção aparece como "Abatida na
+    correção da OS N" (sem "recebido R$ 0,00") em Contas a Receber e na ficha do cliente, e a
+    garantia mostra o valor pago já descontada a devolução.
   - **Não tem "Remover"** — só editar. Um item lançado por engano ainda precisa ser transformado em
     outro item pela edição; excluir de vez não foi construído (não foi pedido, e teria a mesma
     conversa de estoque/nota). Fácil de acrescentar depois, se fizer falta.

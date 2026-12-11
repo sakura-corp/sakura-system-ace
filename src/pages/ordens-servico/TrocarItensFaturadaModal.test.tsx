@@ -367,6 +367,8 @@ describe("TrocarItensFaturadaModal", () => {
     await mudarPreco(user, "350");
     await irParaOAcerto(user);
     expect(screen.getByText(/comissão.*já foi paga/i)).toBeInTheDocument();
+    // #1195: o aviso cita a tarefa que ainda vai recalcular a comissão da diferença.
+    expect(screen.getByText(/tarefa #1184/)).toBeInTheDocument();
   });
 
   it("caixa de hoje fechado: avisa e não deixa corrigir", async () => {

@@ -13,7 +13,11 @@ import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
 import { avisar } from "@/lib/avisoQueSome";
 import { listarClientesParaEscolha } from "@/lib/clientes";
 import { buscarConfiguracaoPix } from "@/lib/configuracoes";
-import { criarContaReceber, listarContasReceber, receberConta } from "@/lib/contasReceber";
+import {
+  criarContaReceber,
+  listarContasReceber,
+  receberConta,
+} from "@/lib/contasReceber";
 import { diaBrasileiro, hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import {
@@ -52,6 +56,8 @@ import {
   SeloDoVencimento,
 } from "@/pages/contas-pagar/SeloDoVencimento";
 import { situacaoDoVencimento } from "@/pages/contas-pagar/vencimento";
+import { Selo } from "@/components/Selo";
+import { contaAbatidaNaCorrecao } from "@/schemas/trocaFaturada";
 import { ContaReceberForm } from "./ContaReceberForm";
 import { ReceberContaModal } from "./ReceberContaModal";
 
@@ -69,7 +75,8 @@ export function ContasReceberPage() {
   // Sem o módulo Clientes a lista vem pela janela estreita (migration 0068).
   const podeVerCadastro = temPermissao(operador, "clientes");
   // A ficha do cliente (#393) pede Clientes ou Ordens de Serviço.
-  const podeAbrirFichaDoCliente = podeVerCadastro || temPermissao(operador, "ordens_servico");
+  const podeAbrirFichaDoCliente =
+    podeVerCadastro || temPermissao(operador, "ordens_servico");
   const navigate = useNavigate();
   const [contas, setContas] = useState<ContaReceber[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -77,13 +84,20 @@ export function ContasReceberPage() {
   const [erroDaCarga, setErroDaCarga] = useState<string | null>(null);
   const [erroDaAcao, setErroDaAcao] = useState<string | null>(null);
   const [mostrarFormulario, setMostrarFormulario] = useState(false);
-  const [contaRecebendo, setContaRecebendo] = useState<ContaReceber | null>(null);
-  const [modelosWhatsapp, setModelosWhatsapp] = useState<Record<string, string>>({});
+  const [contaRecebendo, setContaRecebendo] = useState<ContaReceber | null>(
+    null,
+  );
+  const [modelosWhatsapp, setModelosWhatsapp] = useState<
+    Record<string, string>
+  >({});
   // O Pix da loja (#456). Sem ele (ou se não deu pra ler) a cobrança sai como sempre.
-  const [configuracaoPix, setConfiguracaoPix] = useState<ConfiguracaoPix | null>(null);
+  const [configuracaoPix, setConfiguracaoPix] =
+    useState<ConfiguracaoPix | null>(null);
   // Quando cada conta teve a última cobrança ABERTA no WhatsApp (migration 0052):
   // responde o "já falei com essa pessoa?".
-  const [ultimasCobrancas, setUltimasCobrancas] = useState<Map<string, string>>(new Map());
+  const [ultimasCobrancas, setUltimasCobrancas] = useState<Map<string, string>>(
+    new Map(),
+  );
   const [busca, setBusca] = useState("");
   const [mes, setMes] = useState<MesDoFiltro>(() => mesDoDia(hojeLocal()));
   const [situacao, setSituacao] = useState<Situacao>("todas");
@@ -102,13 +116,14 @@ export function ContasReceberPage() {
     setCarregando(true);
     setErroDaCarga(null);
     try {
-      const [listaContas, listaClientes, modelos, cobrancas, pix] = await Promise.all([
-        listarContasReceber(carga.lojaId),
-        listarClientesParaEscolha(podeVerCadastro),
-        listarModelosWhatsapp(carga.lojaId),
-        ultimasMensagensPorReferencia(carga.lojaId, "cobranca"),
-        buscarConfiguracaoPix(carga.lojaId),
-      ]);
+      const [listaContas, listaClientes, modelos, cobrancas, pix] =
+        await Promise.all([
+          listarContasReceber(carga.lojaId),
+          listarClientesParaEscolha(podeVerCadastro),
+          listarModelosWhatsapp(carga.lojaId),
+          ultimasMensagensPorReferencia(carga.lojaId, "cobranca"),
+          buscarConfiguracaoPix(carga.lojaId),
+        ]);
       if (!carga.aindaEhAtual()) return;
       setContas(listaContas);
       setClientes(listaClientes);
@@ -168,7 +183,10 @@ export function ContasReceberPage() {
     await carregar();
   }
 
-  async function handleConfirmarRecebimento(valorRecebido: number, formaPagamento: string) {
+  async function handleConfirmarRecebimento(
+    valorRecebido: number,
+    formaPagamento: string,
+  ) {
     if (!contaRecebendo || !operador) return;
     await receberConta({
       conta: contaRecebendo,
@@ -183,7 +201,9 @@ export function ContasReceberPage() {
 
   function abrirOrdem(conta: ContaReceber) {
     if (!conta.ordem_servico_id) return;
-    navigate("/ordens-servico", { state: { abrirOrdemId: conta.ordem_servico_id } });
+    navigate("/ordens-servico", {
+      state: { abrirOrdemId: conta.ordem_servico_id },
+    });
   }
 
   function textoDaCobranca(conta: ContaReceber): string {
@@ -216,9 +236,13 @@ export function ContasReceberPage() {
     try {
       await abrirConversaWhatsapp(telefone, textoDaCobranca(conta));
       if (!lojaAtual) return;
-      registrarMensagemAberta(lojaAtual.id, "cobranca", conta.id, telefone ?? null, operador?.id ?? null).then(
-        carregar,
-      );
+      registrarMensagemAberta(
+        lojaAtual.id,
+        "cobranca",
+        conta.id,
+        telefone ?? null,
+        operador?.id ?? null,
+      ).then(carregar);
     } catch (err) {
       console.error("Erro ao abrir o WhatsApp:", err);
       setErroDaAcao(mensagemDeErro(err));
@@ -226,22 +250,35 @@ export function ContasReceberPage() {
   }
 
   const hoje = hojeLocal();
-  const atrasadas = useMemo(() => resumoDasAtrasadas(contas, hoje), [contas, hoje]);
+  const atrasadas = useMemo(
+    () => resumoDasAtrasadas(contas, hoje),
+    [contas, hoje],
+  );
   const doMes = useMemo(() => resumoDoMes(contas, mes), [contas, mes]);
-  const meses = useMemo(() => mesesParaEscolher(contas, hoje, mes), [contas, hoje, mes]);
-  const quantasAtrasadasNoMes = useMemo(() => resumoDasAtrasadas(contasDoMes(contas, mes), hoje).quantas, [contas, mes, hoje]);
+  const meses = useMemo(
+    () => mesesParaEscolher(contas, hoje, mes),
+    [contas, hoje, mes],
+  );
+  const quantasAtrasadasNoMes = useMemo(
+    () => resumoDasAtrasadas(contasDoMes(contas, mes), hoje).quantas,
+    [contas, mes, hoje],
+  );
   const atrasadasDeOutrosMeses = atrasadas.quantas - quantasAtrasadasNoMes;
   // Com texto na busca, ela procura em TODOS os meses (o cliente com conta em
   // dezembro, buscado em novembro, não pode dar "nada encontrado").
   const buscando = busca.trim() !== "";
 
   const visiveis = useMemo(() => {
-    const filtradas = contasDoMes(contas, buscando ? TODOS_OS_MESES : mes).filter((conta) => {
+    const filtradas = contasDoMes(
+      contas,
+      buscando ? TODOS_OS_MESES : mes,
+    ).filter((conta) => {
       if (situacao === "recebidas" && conta.status !== "recebido") return false;
       if (situacao === "pendentes" && conta.status !== "pendente") return false;
       if (
         situacao === "atrasadas" &&
-        (conta.status !== "pendente" || situacaoDoVencimento(conta.vencimento, hoje) !== "atrasada")
+        (conta.status !== "pendente" ||
+          situacaoDoVencimento(conta.vencimento, hoje) !== "atrasada")
       )
         return false;
       return casaComABusca([conta.cliente?.nome, conta.descricao], busca);
@@ -254,11 +291,16 @@ export function ContasReceberPage() {
   function verAtrasadas(devolverFoco = false) {
     setMes(TODOS_OS_MESES);
     setSituacao("atrasadas");
-    if (devolverFoco) requestAnimationFrame(() => document.getElementById(idDoFiltroDoMes)?.focus());
+    if (devolverFoco)
+      requestAnimationFrame(() =>
+        document.getElementById(idDoFiltroDoMes)?.focus(),
+      );
   }
 
   function linhaDaConta(conta: ContaReceber) {
     const recebida = conta.status === "recebido";
+    // Conta zerada por uma correção (#1195): não entrou dinheiro, então nada de "Recebida" nem R$ 0,00.
+    const abatida = contaAbatidaNaCorrecao(conta);
     const ultimaCobranca = ultimasCobrancas.get(conta.id);
     const nomeDoCliente = conta.cliente?.nome ?? "Sem cliente";
 
@@ -266,19 +308,37 @@ export function ContasReceberPage() {
     // Sem o módulo Clientes o telefone não chega (a janela da migration 0068
     // só tem o nome): o "Cobrar" diria "cadastro sem telefone", que é mentira.
     if (!recebida && podeVerCadastro) {
-      mais.push({ rotulo: "Cobrar no WhatsApp", aoClicar: () => cobrar(conta) });
+      mais.push({
+        rotulo: "Cobrar no WhatsApp",
+        aoClicar: () => cobrar(conta),
+      });
     }
     if (conta.ordem_servico_id) {
       mais.push({ rotulo: "Abrir a OS", aoClicar: () => abrirOrdem(conta) });
     }
-    if (podeAbrirFichaDoCliente && conta.cliente_id && !ehConsumidor(conta.cliente_id)) {
-      mais.push({ rotulo: "Abrir a ficha do cliente", aoClicar: () => navigate(`/clientes/${conta.cliente_id}`) });
+    if (
+      podeAbrirFichaDoCliente &&
+      conta.cliente_id &&
+      !ehConsumidor(conta.cliente_id)
+    ) {
+      mais.push({
+        rotulo: "Abrir a ficha do cliente",
+        aoClicar: () => navigate(`/clientes/${conta.cliente_id}`),
+      });
     }
 
     const detalhe = (
       <>
         <DiaNaLinhaDeBaixo vencimento={conta.vencimento} rotulo="previsto" />
-        {recebida && <DiaDaQuitacao rotulo="recebida" quando={conta.data_recebimento} hoje={hoje} />}
+        {abatida && <span>{abatida}</span>}
+        {abatida && " · "}
+        {recebida && !abatida && (
+          <DiaDaQuitacao
+            rotulo="recebida"
+            quando={conta.data_recebimento}
+            hoje={hoje}
+          />
+        )}
         {conta.descricao}
         {!recebida && ultimaCobranca && (
           <>
@@ -286,7 +346,8 @@ export function ContasReceberPage() {
             <Dica texto="O sistema só sabe que a conversa foi aberta — se a mensagem foi mesmo enviada, só você sabe.">
               <span className="cursor-default">
                 {/* Data COM hora (timestamptz): o `new Date` está certo aqui (#1005). */}
-                cobrado em {new Date(ultimaCobranca).toLocaleDateString("pt-BR")}
+                cobrado em{" "}
+                {new Date(ultimaCobranca).toLocaleDateString("pt-BR")}
               </span>
             </Dica>
           </>
@@ -300,30 +361,47 @@ export function ContasReceberPage() {
         descricao={`a conta ${conta.descricao}`}
         detalhe={detalhe}
         lado={
-          <LadoDaConta
-            vencimento={conta.vencimento}
-            valor={conta.valor}
-            semMais={mais.length === 0}
-            selo={
-              recebida ? (
-                <SeloDeQuitada palavra="Recebida" />
-              ) : (
-                <SeloDoVencimento vencimento={conta.vencimento} hoje={hoje} />
-              )
-            }
-            acao={
-              !recebida && (
-                <Botao
-                  variante="secundario"
-                  tamanho="medio"
-                  onClick={() => setContaRecebendo(conta)}
-                  aria-label={`Receber — a conta ${conta.descricao}`}
-                >
-                  Receber
-                </Botao>
-              )
-            }
-          />
+          abatida ? (
+            // Mesmas colunas do LadoDaConta, sem o valor: não entrou dinheiro (#1195).
+            <div className="flex items-center gap-4">
+              <span className="hidden w-24 text-right text-corpo text-texto-2 tabular-nums @3xl:block">
+                {diaBrasileiro(conta.vencimento)}
+              </span>
+              <span className="w-32" />
+              <span className="flex w-36 justify-start">
+                <Selo tipo="neutro" palavra="Abatida" />
+              </span>
+              <span className="w-24" />
+              {mais.length === 0 && (
+                <span aria-hidden="true" className="w-10 shrink-0" />
+              )}
+            </div>
+          ) : (
+            <LadoDaConta
+              vencimento={conta.vencimento}
+              valor={conta.valor}
+              semMais={mais.length === 0}
+              selo={
+                recebida ? (
+                  <SeloDeQuitada palavra="Recebida" />
+                ) : (
+                  <SeloDoVencimento vencimento={conta.vencimento} hoje={hoje} />
+                )
+              }
+              acao={
+                !recebida && (
+                  <Botao
+                    variante="secundario"
+                    tamanho="medio"
+                    onClick={() => setContaRecebendo(conta)}
+                    aria-label={`Receber — a conta ${conta.descricao}`}
+                  >
+                    Receber
+                  </Botao>
+                )
+              }
+            />
+          )
         }
         mais={mais}
       />
@@ -343,13 +421,22 @@ export function ContasReceberPage() {
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <BotaoVoltar />
           <div className="min-w-0">
-            <h1 className="text-titulo font-semibold text-texto">Contas a Receber</h1>
+            <h1 className="text-titulo font-semibold text-texto">
+              Contas a Receber
+            </h1>
             <p className="text-corpo text-texto-2">
-              Criadas sozinhas ao faturar uma OS “a receber”, ou lançadas à mão pra cobrança fora de OS.
+              Criadas sozinhas ao faturar uma OS “a receber”, ou lançadas à mão
+              pra cobrança fora de OS.
             </p>
           </div>
         </div>
-        <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)} className="shrink-0">
+        <Botao
+          variante="principal"
+          tamanho="grande"
+          icone={<Plus />}
+          onClick={() => setMostrarFormulario(true)}
+          className="shrink-0"
+        >
           Nova conta
         </Botao>
       </header>
@@ -368,16 +455,24 @@ export function ContasReceberPage() {
         />
       )}
 
-      {temContas && !buscando && mes !== TODOS_OS_MESES && situacao !== "atrasadas" && atrasadasDeOutrosMeses > 0 && (
-        <p className="flex flex-wrap items-center gap-x-2 text-corpo text-texto-2">
-          {atrasadasDeOutrosMeses === 1
-            ? "Tem 1 conta atrasada de outro mês, fora desta lista."
-            : `Tem ${atrasadasDeOutrosMeses} contas atrasadas de outros meses, fora desta lista.`}
-          <Botao variante="fantasma" tamanho="pequeno" onClick={() => verAtrasadas(true)}>
-            Ver as atrasadas
-          </Botao>
-        </p>
-      )}
+      {temContas &&
+        !buscando &&
+        mes !== TODOS_OS_MESES &&
+        situacao !== "atrasadas" &&
+        atrasadasDeOutrosMeses > 0 && (
+          <p className="flex flex-wrap items-center gap-x-2 text-corpo text-texto-2">
+            {atrasadasDeOutrosMeses === 1
+              ? "Tem 1 conta atrasada de outro mês, fora desta lista."
+              : `Tem ${atrasadasDeOutrosMeses} contas atrasadas de outros meses, fora desta lista.`}
+            <Botao
+              variante="fantasma"
+              tamanho="pequeno"
+              onClick={() => verAtrasadas(true)}
+            >
+              Ver as atrasadas
+            </Botao>
+          </p>
+        )}
 
       <div className="@container min-w-0">
         <MoldeLista
@@ -400,14 +495,24 @@ export function ContasReceberPage() {
           filtros={
             temContas && (
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-                <FiltroDoMes id={idDoFiltroDoMes} meses={meses} valor={mes} aoMudar={setMes} />
+                <FiltroDoMes
+                  id={idDoFiltroDoMes}
+                  meses={meses}
+                  valor={mes}
+                  aoMudar={setMes}
+                />
                 <Chips
                   rotulo="Situação"
                   valor={situacao}
-                  aoEscolher={(nova) => (nova === "atrasadas" ? verAtrasadas() : setSituacao(nova))}
+                  aoEscolher={(nova) =>
+                    nova === "atrasadas" ? verAtrasadas() : setSituacao(nova)
+                  }
                   opcoes={[
                     { valor: "todas", nome: "Todas" },
-                    { valor: "atrasadas", nome: `Atrasadas (${atrasadas.quantas})` },
+                    {
+                      valor: "atrasadas",
+                      nome: `Atrasadas (${atrasadas.quantas})`,
+                    },
                     { valor: "pendentes", nome: "A receber" },
                     { valor: "recebidas", nome: "Recebidas" },
                   ]}
@@ -420,10 +525,20 @@ export function ContasReceberPage() {
           filtroAtivo={temContas && situacao !== "todas"}
           aoLimparFiltros={() => setSituacao("todas")}
           vazio={{
-            frase: contas.length === 0 ? "Nenhuma conta a receber ainda." : "Nenhuma conta neste mês.",
-            acao: { rotulo: "Cadastrar conta", aoClicar: () => setMostrarFormulario(true) },
+            frase:
+              contas.length === 0
+                ? "Nenhuma conta a receber ainda."
+                : "Nenhuma conta neste mês.",
+            acao: {
+              rotulo: "Cadastrar conta",
+              aoClicar: () => setMostrarFormulario(true),
+            },
           }}
-          erro={erroDaCarga ? { mensagem: erroDaCarga, tentarDeNovo: carregar } : undefined}
+          erro={
+            erroDaCarga
+              ? { mensagem: erroDaCarga, tentarDeNovo: carregar }
+              : undefined
+          }
         />
       </div>
 

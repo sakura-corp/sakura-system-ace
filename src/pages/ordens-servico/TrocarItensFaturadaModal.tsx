@@ -615,7 +615,8 @@ export function TrocarItensFaturadaModal({
           {situacao?.comissaoDoPeriodoPaga && (
             <AvisoDeAtencao>
               A comissão do período desta OS já foi paga. Corrigir os itens muda a comissão que ela
-              deveria ter dado: confira com quem fecha a comissão antes de confirmar.
+              deveria ter dado: confira com quem fecha a comissão antes de confirmar. A comissão da
+              diferença que fica a receber ainda não é recalculada (tarefa #1184).
             </AvisoDeAtencao>
           )}
 
