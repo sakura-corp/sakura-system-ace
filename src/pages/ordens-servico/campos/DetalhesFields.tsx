@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { FieldErrors, UseFormRegister, UseFormSetValue, UseFormWatch } from "react-hook-form";
 import {
   AvisoNoCampo,
@@ -55,6 +55,8 @@ export function DetalhesFields({
   // Os avisos da km (#1106), da tabela de conferências (#1105): a que falta
   // e a menor que a da última passagem. Aparecem só depois de sair do campo.
   const registroKm = register("km_entrada");
+  // Pra onde o foco volta depois de "o painel foi trocado" (#1294).
+  const campoKmRef = useRef<HTMLInputElement | null>(null);
   const avisoAoSairDaKm = useAvisoAoSair();
   const idDoAvisoDaKm = useId();
   // "O painel foi trocado" vale pra esta OS (guardado neste computador); na
@@ -140,6 +142,10 @@ export function DetalhesFields({
             type="number"
             inputMode="numeric"
             {...registroKm}
+            ref={(el) => {
+              registroKm.ref(el);
+              campoKmRef.current = el;
+            }}
             onChange={(e) => {
               avisoAoSairDaKm.aoDigitar();
               return registroKm.onChange(e);
@@ -178,7 +184,7 @@ export function DetalhesFields({
             frase={fraseDaKm.frase}
             acao={
               fraseDaKm.regra === "km_menor"
-                ? { rotulo: "o painel foi trocado", aoClicar: painelFoiTrocado }
+                ? { rotulo: "o painel foi trocado", aoClicar: painelFoiTrocado, focoVoltaPara: campoKmRef }
                 : undefined
             }
           />
