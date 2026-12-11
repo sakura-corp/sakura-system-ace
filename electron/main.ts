@@ -666,7 +666,8 @@ async function gerarPdfDoHtml(html: string): Promise<Uint8Array> {
       return janela.webContents.printToPDF({
         pageSize: "A4",
         printBackground: true,
-        margins: { marginType: "default" },
+        // Sem `margins`: o padrão do Electron já é a margem "default" (1 cm).
+        // O `marginType` saiu dos tipos do Electron 44.
       });
     };
     return new Uint8Array(await Promise.race([gerar(), desistir]));
