@@ -104,7 +104,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     descricao:
       "Aparece em Clientes, no filtro de quem não vem há meses. Chama de volta quem já comprou e parou de aparecer.",
     marcadores: ["{cliente}", "{loja}", "{veiculo}"],
-    // Texto aprovado pela Sofia em 17/10/2026 (tarefa #455).
+    // Texto aprovado pela dona em 17/10/2026 (tarefa #455).
     padrao:
       "Oi {cliente}, tudo bem? Aqui é da {loja}.\n" +
       "Faz um tempinho que você não passa por aqui. Que tal dar uma olhada no {veiculo}? " +
@@ -116,7 +116,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     descricao:
       "Aparece em Clientes, na lista de Retornos. Avisa o cliente que já está na hora de refazer um serviço, como a troca de óleo ou o alinhamento.",
     marcadores: ["{cliente}", "{loja}", "{servico}", "{veiculo}", "{placa}"],
-    // Texto aprovado pela Sofia em 10/11/2026 (tarefa #381).
+    // Texto aprovado pela dona em 10/11/2026 (tarefa #381).
     padrao:
       "Oi {cliente}, tudo bem? Aqui é da {loja}. " +
       "Pelo nosso controle, já está na hora de fazer {servico} no {veiculo} ({placa}). " +
@@ -140,7 +140,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     descricao:
       "Aparece na ordem de serviço faturada e na venda de balcão faturada, no botão Avaliação, e só quando a loja tem o link de avaliação configurado (campo acima). Pede ao cliente que deixe a avaliação no Google; um clique por cliente, nada é enviado sozinho.",
     marcadores: ["{cliente}", "{loja}", "{link_avaliacao}"],
-    // Texto aprovado pela Sofia em 22/10/2026 (tarefa #459).
+    // Texto aprovado pela dona em 22/10/2026 (tarefa #459).
     padrao:
       "Oi, {cliente}! Obrigado por escolher a {loja}. " +
       "Se puder, deixa sua avaliação no Google, ajuda muito a gente: {link_avaliacao}",
@@ -165,7 +165,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     padrao:
       "Resumo da {loja}, {periodo}:\n" +
       "Recebido: {vendas}\n" +
-      "Lucro: {lucro}\n" +
+      "Ganho: {lucro}\n" +
       "Ticket médio: {ticket}\n" +
       "OS abertas: {os_abertas}\n" +
       `Contas a pagar vencidas ou vencendo em até ${DIAS_DE_CONTAS_VENCENDO} dias: {contas_vencendo}\n` +
@@ -177,7 +177,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     descricao:
       "Aparece na Central do dia, na linha do pacote da contabilidade (do dia 1 ao 7), no botão Abrir conversa, e só quando a loja tem o contato da contabilidade com WhatsApp (campo acima). A conversa abre com a mensagem pronta; o pacote .zip você anexa; nada é enviado sozinho.",
     marcadores: ["{contador}", "{loja}", "{mes}"],
-    // Texto aprovado pela Sofia em 10/11/2026 (tarefa #383).
+    // Texto aprovado pela dona em 10/11/2026 (tarefa #383).
     padrao:
       "Oi, {contador}! Aqui é da {loja}. Segue o pacote das notas de {mes} (XML e PDF). " +
       "O extrato do banco eu mando até o dia 10. Qualquer coisa, é só chamar.",

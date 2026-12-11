@@ -12,9 +12,11 @@ import { STATUS_LABEL, type StatusOS } from "@/types/os";
  * | concluída (falta faturar) | amarelo, "Concluída"    |
  * | faturada                | verde, "Faturada"         |
  * | orçamento               | cinza, "Orçamento"        |
- * | recusado                | cinza, "Recusado"         |
+ * | recusado                | vermelho, "Recusado"      |
  *
- * As palavras vêm de `STATUS_LABEL`, a mesma fonte do resto do programa.
+ * As palavras vêm de `STATUS_LABEL`, a mesma fonte do resto do programa, e as
+ * cores são as do `SeloDaOrdem` da lista de OS (#1097: "o mesmo selo da lista
+ * de OS"): azul em andamento, amarelo concluída, vermelho recusado (#1091).
  *
  * Aqui "faturada" é verde, e não amarela como na lista de OS (que sabe das
  * notas fiscais e diz "falta nota"): as fichas só leem o status da OS, não as
@@ -32,7 +34,7 @@ export function SeloDoStatusDaOrdem({ status }: { status: StatusOS }) {
     case "faturada":
       return <Selo tipo="ok" palavra={palavra} />;
     case "recusado":
-      return <Selo tipo="neutro" palavra={palavra} icone={CircleX} />;
+      return <Selo tipo="perigo" palavra={palavra} icone={CircleX} />;
     default:
       return <Selo tipo="neutro" palavra={palavra} />;
   }

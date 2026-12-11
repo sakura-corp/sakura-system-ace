@@ -1,8 +1,16 @@
 import { Trash2 } from "lucide-react";
-import { useId, useState } from "react";
-import type { UseFormRegister, UseFormSetValue, UseFormWatch } from "react-hook-form";
+import { useId, useRef, useState, type ChangeEvent, type FocusEvent, type ReactNode } from "react";
+import type { UseFormRegister, UseFormRegisterReturn, UseFormSetValue, UseFormWatch } from "react-hook-form";
+import {
+  AvisoNoCampo,
+  avisoDispensado,
+  dispensarAviso,
+  useAvisoAoSair,
+} from "@/components/AvisoNoCampo";
 import { Combobox } from "@/components/Combobox";
 import { avisoPecaSemCusto, avisoSaldoInsuficiente } from "@/schemas/avisosOrdemServico";
+import { ocorrenciasDaRegra } from "@/schemas/conferencia";
+import type { MapaCusto } from "@/schemas/metricasCaixa";
 import {
   paraDisplayNumero,
   totalItensFormulario,
@@ -41,7 +49,145 @@ interface ItemOSRowProps {
    * peça do cadastro.
    */
   permitePecaAvulsa?: boolean;
+  /**
+   * O custo das peças do cadastro, pra avisar "abaixo do custo" (#1106). Só
+   * chega pra quem tem o módulo Estoque (`useCustosDoLucro`): sem ele, null, e
+   * o aviso cala (o custo nunca sai da janela de peças, #366).
+   */
+  custoPeca?: MapaCusto | null;
   onRemover: () => void;
+}
+
+function numeroDoCampo(valor: string | undefined): number {
+  const numero = Number(valor ?? "");
+  return Number.isFinite(numero) ? numero : 0;
+}
+
+/**
+ * Os avisos de uma linha de peça (#1106), na peça `AvisoNoCampo`: o estoque
+ * que fica negativo, a peça sem custo e a peça abaixo do custo (com "não
+ * avisar de novo pra esta peça", guardado neste computador). Saem da frente
+ * enquanto a pessoa digita a quantidade, o preço ou o desconto, e voltam ao
+ * sair do campo. Usado pela OS e pela venda de balcão.
+ */
+export function useAvisosDaLinha({
+  pecaId,
+  descricao,
+  quantidade,
+  preco,
+  desconto,
+  custo,
+  avisoEstoque,
+  avisoSemCusto,
+}: {
+  pecaId: string | null;
+  descricao: string;
+  quantidade: string;
+  preco: string;
+  desconto: string;
+  /** Custo da unidade; null = não se sabe (o aviso de abaixo do custo cala). */
+  custo: number | null;
+  avisoEstoque: string | null;
+  avisoSemCusto: string | null;
+}) {
+  const linha = useAvisoAoSair(true);
+  const idEstoque = useId();
+  const idSemCusto = useId();
+  const idAbaixo = useId();
+  const [dispensadoAgora, setDispensadoAgora] = useState<string | null>(null);
+  // Pra onde o foco volta depois de "não avisar de novo" (#1294): o preço.
+  const campoPrecoRef = useRef<HTMLInputElement | null>(null);
+  const chave = pecaId ? `abaixo_do_custo:${pecaId}` : null;
+  const dispensado = chave != null && (dispensadoAgora === chave || avisoDispensado(chave));
+
+  // A conta (e a frase) é da tabela de conferências (#1105), em centavos.
+  const abaixo =
+    custo != null && !dispensado
+      ? (ocorrenciasDaRegra("abaixo_do_custo", {
+          veiculo_id: null,
+          km_entrada: null,
+          itens: [
+            {
+              id: "linha",
+              tipo: "peca",
+              descricao,
+              peca_id: pecaId,
+              quantidade: numeroDoCampo(quantidade),
+              preco_unitario: numeroDoCampo(preco),
+              desconto: numeroDoCampo(desconto),
+              preco_custo: custo,
+            },
+          ],
+        })[0]?.frase ?? null)
+      : null;
+
+  const estoque = linha.mostrar ? avisoEstoque : null;
+  const semCusto = linha.mostrar ? avisoSemCusto : null;
+  const abaixoVisivel = linha.mostrar ? abaixo : null;
+
+  function juntar(...ids: (string | false | null)[]) {
+    const lista = ids.filter(Boolean).join(" ");
+    return lista || undefined;
+  }
+
+  /** Junta os do `register` com os do aviso (os dois precisam rodar). */
+  function campo(
+    registro: UseFormRegisterReturn,
+    descrito: string | undefined,
+    guardarEm?: { current: HTMLInputElement | null },
+  ) {
+    return {
+      ...registro,
+      ref: (el: HTMLInputElement | null) => {
+        registro.ref(el);
+        if (guardarEm) guardarEm.current = el;
+      },
+      onChange: (e: ChangeEvent<HTMLInputElement>) => {
+        linha.aoDigitar();
+        return registro.onChange(e);
+      },
+      onBlur: (e: FocusEvent<HTMLInputElement>) => {
+        linha.aoSair();
+        return registro.onBlur(e);
+      },
+      "aria-describedby": descrito,
+    };
+  }
+
+  const avisos: ReactNode = (
+    <>
+      {estoque && <AvisoNoCampo id={idEstoque} frase={estoque} />}
+      {semCusto && <AvisoNoCampo id={idSemCusto} frase={semCusto} />}
+      {abaixoVisivel && (
+        <AvisoNoCampo
+          id={idAbaixo}
+          frase={abaixoVisivel}
+          acao={
+            chave
+              ? {
+                  rotulo: "não avisar de novo pra esta peça",
+                  aoClicar: () => {
+                    dispensarAviso(chave);
+                    setDispensadoAgora(chave);
+                  },
+                  focoVoltaPara: campoPrecoRef,
+                  // O botão fica antes dos campos da linha (TabelaDeItens).
+                  atalhoShiftTab: false,
+                }
+              : undefined
+          }
+        />
+      )}
+    </>
+  );
+
+  return {
+    avisos,
+    campoQuantidade: (registro: UseFormRegisterReturn) => campo(registro, juntar(estoque && idEstoque)),
+    campoPreco: (registro: UseFormRegisterReturn) =>
+      campo(registro, juntar(semCusto && idSemCusto, abaixoVisivel && idAbaixo), campoPrecoRef),
+    campoDesconto: (registro: UseFormRegisterReturn) => campo(registro, juntar(abaixoVisivel && idAbaixo)),
+  };
 }
 
 /**
@@ -61,6 +207,7 @@ export function ItemOSRow({
   saldoPorPeca,
   saldoCarregado,
   permitePecaAvulsa = false,
+  custoPeca = null,
   onRemover,
 }: ItemOSRowProps) {
   const tipo = watch(`itens.${index}.tipo`);
@@ -114,6 +261,28 @@ export function ItemOSRow({
       : null;
   const avisoCusto = avisoPecaSemCusto(pecaEscolhida);
   const semDescricao = (servicoEhAvulso || pecaEhAvulsa) && descricao.trim() === "";
+
+  // O custo da unidade, quando se sabe: a peça avulsa do orçamento tem o
+  // digitado; a do cadastro, o do Estoque (só pra quem vê custo).
+  const custoAvulsa = item?.custo_unitario?.trim() ? Number(item.custo_unitario) : null;
+  const custoDaLinha =
+    tipo !== "peca"
+      ? null
+      : pecaEhAvulsa
+        ? Number.isFinite(custoAvulsa) ? custoAvulsa : null
+        : pecaId
+          ? (custoPeca?.get(pecaId) ?? null)
+          : null;
+  const avisosDaLinha = useAvisosDaLinha({
+    pecaId: tipo === "peca" && pecaId ? pecaId : null,
+    descricao,
+    quantidade: item?.quantidade ?? "",
+    preco: item?.preco_unitario ?? "",
+    desconto: item?.desconto ?? "",
+    custo: custoDaLinha,
+    avisoEstoque,
+    avisoSemCusto: avisoCusto,
+  });
 
   const detalhe = aberto && (
     <div className="space-y-3 rounded-xl bg-poco p-3">
@@ -205,8 +374,7 @@ export function ItemOSRow({
       descricao={descricao || <span className="text-texto-2">Sem descrição ainda</span>}
       avisos={
         <>
-          {avisoEstoque && <AvisoDaLinha>{avisoEstoque}</AvisoDaLinha>}
-          {avisoCusto && <AvisoDaLinha>{avisoCusto}</AvisoDaLinha>}
+          {avisosDaLinha.avisos}
           {semDescricao && (
             <AvisoDaLinha>Escreva a descrição: item sem descrição não é salvo.</AvisoDaLinha>
           )}
@@ -218,7 +386,7 @@ export function ItemOSRow({
           min="0.01"
           step="0.01"
           aria-label={`Quantidade de ${nome}`}
-          {...register(`itens.${index}.quantidade`)}
+          {...avisosDaLinha.campoQuantidade(register(`itens.${index}.quantidade`))}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }
@@ -228,7 +396,7 @@ export function ItemOSRow({
           min="0"
           step="0.01"
           aria-label={`Preço de ${nome}`}
-          {...register(`itens.${index}.preco_unitario`)}
+          {...avisosDaLinha.campoPreco(register(`itens.${index}.preco_unitario`))}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }
@@ -238,7 +406,7 @@ export function ItemOSRow({
           min="0"
           step="0.01"
           aria-label={`Desconto de ${nome}`}
-          {...register(`itens.${index}.desconto`)}
+          {...avisosDaLinha.campoDesconto(register(`itens.${index}.desconto`))}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }

@@ -8,7 +8,7 @@
 -- empresa (depende da faixa do faturamento) e quem sabe é a contabilidade, não
 -- o sistema. Até aqui o programa mandava 0 fixo, provisório.
 --
--- A DECISÃO (Sofia, 04/11/2026). Uma coluna nos Dados fiscais da loja:
+-- A DECISÃO (a dona, 04/11/2026). Uma coluna nos Dados fiscais da loja:
 --   • `percentual_tributos_simples`, de 0 a 100, com duas casas — a mesma
 --     precisão da `aliquota_iss` (0048);
 --   • opcional: vazio manda 0 na nota, pra não travar a emissão de quem

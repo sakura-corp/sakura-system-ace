@@ -405,3 +405,15 @@ describe("ProdutosSection — excluir pela janela do programa (#1093)", () => {
     confirmar.mockRestore();
   });
 });
+
+describe("ProdutosSection — o cartão do mínimo diz o que conta (#1239)", () => {
+  // A conta é a do `precisaComprar`: a peça exatamente no mínimo já é hora de
+  // comprar. O nome do cartão passa a dizer isso ("No mínimo ou abaixo").
+  it("peça com mínimo 2 e saldo 2: o cartão se chama 'No mínimo ou abaixo' e conta ela", () => {
+    montar([umaPeca({ id: "a", descricao: "Pneu no limite", estoque_minimo: 2 })], undefined, new Map([["a", 2]]));
+    const titulo = screen.getByText("No mínimo ou abaixo", { selector: "p" });
+    const cartao = titulo.closest("[data-cartao-numero]")!;
+    expect(cartao.textContent).toContain("1 peça");
+    expect(screen.queryByText(/Abaixo do mínimo/)).toBeNull();
+  });
+});

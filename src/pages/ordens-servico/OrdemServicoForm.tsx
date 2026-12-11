@@ -1,7 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { OrdemParaKmDoVeiculo } from "@/lib/ordensServico";
 import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { temPermissao } from "@/types/operador";
 import { AvisoRascunho } from "@/components/AvisoRascunho";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { LinkCliente } from "@/components/LinkCliente";
@@ -65,6 +68,20 @@ import type { NotaFiscalArquivo } from "@/types/notaFiscal";
 import type { TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
 import { TrocarItensFaturadaModal, type ConfirmacaoDaCorrecao } from "./TrocarItensFaturadaModal";
+import { Conferencia } from "@/components/Conferencia";
+import { conferir, lerKm, type Ocorrencia } from "@/schemas/conferencia";
+import { osParaConferir } from "./conferenciaDaOrdem";
+import { irAteOCampo } from "./irAteOCampo";
+
+/**
+ * "Precisa" desliga o "Salvar e continuar" da lista de conferências (#1107)?
+ *
+ * Ainda não: a saída ("liberar mesmo assim", com motivo, e o "pedir
+ * liberação") é a #1108. Sem ela, uma OS sem km por odômetro quebrado não
+ * fecharia nunca, e validação sem saída é tranca (item 33 de
+ * `docs/licoes.md`). A #1108 liga isto junto com o liberar.
+ */
+const PRECISA_TRAVA_O_ENCERRAR = false;
 
 /** As duas janelas do orçamento aberto (#1091): aprovar e recusar. */
 export type JanelaDoOrcamento = "aprovar" | "recusar";
@@ -98,6 +115,11 @@ interface OrdemServicoFormProps {
   ) => Promise<void>;
   onEditarItem: (item: ItemOS, patch: PatchItemOS) => Promise<void>;
   onEncerrar: (ordem: OrdemServico) => Promise<void>;
+  /**
+   * Grava só a km, sem fechar a OS: a km digitada na lista de conferências
+   * (#1107), logo antes do encerrar. Sem ela, a km vai pelo `onSalvarEdicao`.
+   */
+  onSalvarKm?: (ordem: OrdemServico, km: number) => Promise<void>;
   /**
    * Cadastro rápido feito de dentro da OS. As duas devolvem o id do registro
    * criado pra que o formulário já deixe ele escolhido — sair da OS pra
@@ -266,12 +288,19 @@ export function OrdemServicoForm({
   trocas = [],
   onReceber,
   avisoCarroPronto,
+  onSalvarKm,
 }: OrdemServicoFormProps) {
   const [janelaTroca, setJanelaTroca] = useState(false);
   const [cancelandoNota, setCancelandoNota] = useState(false);
   const [canceladasAqui, setCanceladasAqui] = useState<ReadonlySet<string>>(new Set());
   const [erro, setErro] = useState<string | null>(null);
   const [encerrando, setEncerrando] = useState(false);
+  // A lista de conferências do passo "conferir" (#1107). A km digitada nela
+  // fica só aqui até o "Salvar e continuar": o "Voltar" deixa a OS como estava.
+  const [conferindo, setConferindo] = useState(false);
+  const [kmDaConferencia, setKmDaConferencia] = useState<string | null>(null);
+  const [erroDaConferencia, setErroDaConferencia] = useState<string | null>(null);
+  const cartaoRef = useRef<HTMLDivElement>(null);
   // A janela de aprovar ou de recusar o orçamento (#1091). Só abre sozinha
   // quando o orçamento ainda pode ser aprovado (ou recusado).
   const [janelaOrcamento, setJanelaOrcamento] = useState<JanelaDoOrcamento | null>(() => {
@@ -333,11 +362,40 @@ export function OrdemServicoForm({
     passoVisto === null || passoVisto === "conferir" ? "detalhes" : "fechamento";
   const [erroAviso, setErroAviso] = useState<string | null>(null);
 
+  // O que falta receber das correções (#1233): só a OS faturada, e só quando
+  // o passo "Receber" está à vista. Quem soma é o `buscarSituacaoDaCorrecao`
+  // (o mesmo número da janela "Corrigir a OS"). Guardado com a OS de onde veio:
+  // o valor de uma OS nunca aparece em outra.
+  const navigate = useNavigate();
+  const { operador } = useAuth();
+  const podeAbrirContasAReceber = temPermissao(operador, "contas_receber");
+  const [aReceberDaCorrecao, setAReceberDaCorrecao] = useState<{ ordem: OrdemServico; valor: number } | null>(null);
+  const buscarSituacaoRef = useRef(buscarSituacaoDaCorrecao);
+  buscarSituacaoRef.current = buscarSituacaoDaCorrecao;
+  const veReceberDaFaturada = ordemExistente?.status === "faturada" && passoVisto === "receber";
+  useEffect(() => {
+    const buscar = buscarSituacaoRef.current;
+    if (!veReceberDaFaturada || !ordemExistente || !buscar) return;
+    let valeAinda = true;
+    buscar(ordemExistente)
+      .then((situacao) => {
+        if (valeAinda) setAReceberDaCorrecao({ ordem: ordemExistente, valor: situacao.aReceberDeCorrecoes });
+      })
+      .catch((err) => {
+        // É um aviso a mais, não uma trava: sem o número, o passo fica como era.
+        console.error("Erro ao buscar o que falta receber da correção:", err);
+      });
+    return () => {
+      valeAinda = false;
+    };
+  }, [veReceberDaFaturada, ordemExistente]);
+
   const {
     register,
     control,
     watch,
     setValue,
+    getValues,
     reset,
     handleSubmit,
     formState: { errors, isSubmitting, isDirty },
@@ -352,7 +410,10 @@ export function OrdemServicoForm({
   const rascunho = useRascunho(
     `rascunho-${modoOrcamento ? "orcamento" : "os"}-${ordemExistente?.id ?? "nova"}`,
     watch,
-    reset,
+    // Restaurar mantém os valores de quando a tela abriu como referência: o
+    // rascunho conta como alteração sem salvar, e o "Salvar alterações" (que
+    // só aparece com `isDirty`, #1238) aparece pra gravar.
+    (valores) => reset(valores, { keepDefaultValues: true }),
   );
 
   const itensExistentes = ordemExistente?.itens ?? [];
@@ -462,15 +523,54 @@ export function OrdemServicoForm({
     }
   }
 
-  async function handleEncerrar() {
-    if (!ordemExistente) return;
+  function abrirConferencia() {
     setErro(null);
+    setErroDaConferencia(null);
+    setKmDaConferencia(null);
+    setConferindo(true);
+  }
+
+  function voltarDaConferencia() {
+    // Nada gravado nem apagado: a km digitada na lista é esquecida, e o resto
+    // da OS fica como estava.
+    setConferindo(false);
+    setKmDaConferencia(null);
+    setErroDaConferencia(null);
+  }
+
+  function irAteDaConferencia(oc: Ocorrencia) {
+    voltarDaConferencia();
+    // Depois de a janela fechar: ao fechar, o Modal devolve o foco ao botão
+    // que a abriu, e isso desfaria o foco no campo.
+    setTimeout(() => irAteOCampo(cartaoRef.current, oc), 0);
+  }
+
+  // "Salvar e continuar": grava a km consertada na lista (se houver) e encerra.
+  async function continuarDaConferencia() {
+    if (!ordemExistente) return;
+    setErroDaConferencia(null);
     setEncerrando(true);
     try {
-      await onEncerrar(ordemExistente);
+      let ordemParaEncerrar = ordemExistente;
+      if (kmDaConferencia !== null) {
+        const km = lerKm(kmDaConferencia);
+        if (onSalvarKm && km != null) {
+          await onSalvarKm(ordemExistente, km);
+          // Gravada: a km entra no campo da OS como o valor salvo (sem "alteração sem salvar").
+          reset({ ...getValues(), km_entrada: kmDaConferencia });
+        } else {
+          setValue("km_entrada", kmDaConferencia, { shouldDirty: true });
+          await onSalvarEdicao(ordemExistente.id, paraCamposComuns(getValues()), []);
+        }
+        rascunho.limpar();
+        ordemParaEncerrar = { ...ordemExistente, km_entrada: km };
+      }
+      await onEncerrar(ordemParaEncerrar);
+      setConferindo(false);
     } catch (err) {
       console.error("Erro ao encerrar ordem de serviço:", err);
-      setErro(mensagemDeErro(err));
+      setErroDaConferencia(mensagemDeErro(err));
+    } finally {
       setEncerrando(false);
     }
   }
@@ -560,14 +660,14 @@ export function OrdemServicoForm({
     veiculos: VeiculoFormulario[],
   ) {
     const { clienteId, veiculoId } = await onCadastrarCliente(cliente, veiculos);
-    setValue("cliente_id", clienteId, { shouldValidate: true });
-    setValue("veiculo_id", veiculoId ?? "");
+    setValue("cliente_id", clienteId, { shouldValidate: true, shouldDirty: true });
+    setValue("veiculo_id", veiculoId ?? "", { shouldDirty: true });
     setCadastroRapido(null);
   }
 
   async function cadastrarVeiculoRapido(veiculo: VeiculoFormulario) {
     const veiculoId = await onCadastrarVeiculo(watch("cliente_id"), veiculo);
-    setValue("veiculo_id", veiculoId);
+    setValue("veiculo_id", veiculoId, { shouldDirty: true });
     setCadastroRapido(null);
   }
 
@@ -630,11 +730,8 @@ export function OrdemServicoForm({
     }
     switch (passoVisto) {
       case "conferir":
-        return {
-          rotulo: encerrando ? "Encerrando..." : "Encerrar e receber",
-          aoClicar: () => void handleEncerrar(),
-          ocupado: encerrando,
-        };
+        // Antes de encerrar, a lista do que falta (#1107).
+        return { rotulo: "Encerrar e receber", aoClicar: abrirConferencia };
       case "receber":
         return onReceber
           ? {
@@ -717,7 +814,10 @@ export function OrdemServicoForm({
               Concluir sem avisar
             </Botao>
           )}
-          {aba === "detalhes" && !ehRecusado && (
+          {/* Numa OS que já existe, o "Salvar alterações" só aparece com algo
+              digitado e ainda não salvo (#1238): depois de "Corrigir a OS",
+              que grava sozinha, ele aparecia sem nada pra salvar. */}
+          {aba === "detalhes" && !ehRecusado && (!ordemExistente || isDirty) && (
             <Botao
               variante={acaoDoPasso && !encerrarEspera ? "secundario" : "principal"}
               tamanho="grande"
@@ -752,7 +852,7 @@ export function OrdemServicoForm({
 
   return (
     <>
-    <div className="space-y-6 sakura-card p-6 shadow-sm">
+    <div ref={cartaoRef} className="space-y-6 sakura-card p-6 shadow-sm">
     <form
       onSubmit={handleSubmit(aoSubmeter)}
       onFocus={(e: FocusEvent<HTMLFormElement>) => manterAcimaDaBarra(e.target)}
@@ -975,6 +1075,7 @@ export function OrdemServicoForm({
             saldoPorPeca={saldoPorPeca}
             saldoCarregado={saldoCarregado}
             permitePecaAvulsa={modoOrcamento}
+            custoPeca={custoPeca}
             buscaRef={buscaRef}
           />
         </div>
@@ -1000,6 +1101,18 @@ export function OrdemServicoForm({
           erroAviso={erroAviso}
           onItensMudaram={onItensMudaram}
           aoAdiantarGarantia={() => setPassoEscolhido("garantia")}
+          aReceberDaCorrecao={
+            aReceberDaCorrecao?.ordem === ordemExistente ? aReceberDaCorrecao.valor : 0
+          }
+          // Abre Contas a Receber só com as contas desta OS (#1252); o número vai pro aviso.
+          aoAbrirContasAReceber={
+            podeAbrirContasAReceber
+              ? () =>
+                  navigate("/contas-receber", {
+                    state: { ordemServicoId: ordemExistente.id, ordemServicoNumero: ordemExistente.numero },
+                  })
+              : undefined
+          }
         />
       )
     )}
@@ -1108,6 +1221,30 @@ export function OrdemServicoForm({
         </div>
       </Modal>
     )}
+    {conferindo && ordemExistente && (
+      <Conferencia
+        resultado={conferir(
+          osParaConferir({
+            ordem: ordemExistente,
+            veiculoId: watch("veiculo_id"),
+            kmEntrada: kmDaConferencia ?? watch("km_entrada"),
+            pecas,
+            custoPeca,
+            custoServico,
+          }),
+          "encerrar",
+        )}
+        travarComPrecisa={PRECISA_TRAVA_O_ENCERRAR}
+        continuando={encerrando}
+        erro={erroDaConferencia}
+        consertoNaLinha={(oc) =>
+          oc.regra === "km_faltando" ? <ConsertoDaKm aoUsar={setKmDaConferencia} /> : null
+        }
+        onIrAte={irAteDaConferencia}
+        onVoltar={voltarDaConferencia}
+        onContinuar={() => void continuarDaConferencia()}
+      />
+    )}
     {cancelandoNota && notaDaFaixa && (
       <CancelarNotaModal
         arquivo={notaDaFaixa}
@@ -1173,5 +1310,59 @@ export function OrdemServicoForm({
       />
     )}
     </>
+  );
+}
+
+/**
+ * A km digitada dentro da lista de conferências (#1107): o conserto na linha
+ * do "Falta a quilometragem". "Usar" (ou Enter) passa a km pra lista, o item
+ * sai dela, e ela só é gravada no "Salvar e continuar".
+ */
+function ConsertoDaKm({ aoUsar }: { aoUsar: (km: string) => void }) {
+  const [texto, setTexto] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const idDoErro = useId();
+  function usar() {
+    const km = lerKm(texto);
+    if (km == null || km <= 0) {
+      setErro("Digite a quilometragem do painel, só com números (ex.: 84.200).");
+      return;
+    }
+    aoUsar(String(km));
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Quilometragem"
+          placeholder="Ex.: 84.200"
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setErro(null);
+          }}
+          onKeyDown={(e) => {
+            // A janela não tem <form>: o Enter usa, como o botão.
+            if (e.key === "Enter") {
+              e.preventDefault();
+              usar();
+            }
+          }}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? idDoErro : undefined}
+          className={`min-w-0 flex-1 ${inputClasse}`}
+        />
+        <Botao tamanho="medio" onClick={usar}>
+          Usar
+        </Botao>
+      </div>
+      {erro && (
+        <p id={idDoErro} className="text-rotulo text-perigo">
+          {erro}
+        </p>
+      )}
+    </div>
   );
 }

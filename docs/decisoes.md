@@ -16,34 +16,27 @@ direto que ela acompanha é o Anexar (`docs/comparativo-anexar.md`, que mora no 
 
 **Pra onde o produto vai** (a visão dela, 12/10/2026): `docs/visao.md` (mora no `sakura-corp/escritorio`, privado).
 
-### Plano de expansão (definido por ela)
+### Plano de expansão
 
-Três fases, nessa ordem, sem pressa de pular etapa:
+O plano de expansão mora no `sakura-corp/escritorio`, privado (`docs/visao.md`, "O plano de
+expansão").
 
-1. **A borracharia do pai dela** ("Pneus Amigão", Araraquara): **feito e em uso real**. Usar de
-   verdade é como ela acha os bugs que só aparecem no dia a dia e descobre o que faz falta.
-   Cadastro, OS, estoque, caixa, contas, comissões e venda de balcão rodam lá, com **NFC-e e NFS-e
-   emitidas em produção pela Focus NFe** (item 1 da seção 8). A atualização chega sozinha
-   (canal de teste e "Liberar", seção 9).
-2. **Mais 2 ou 3 lojas de conhecidos do pai dela, também em Araraquara**: **é a fase atual**
-   (preparar a venda). Duas empresas estão pra entrar: a de um amigo do pai, com 2 lojas, e outra
-   com 1 loja. **Elas usam outro sistema, que exporta planilhas** (12/10; não se sabe ainda se
-   exporta tudo): por isso a importação (#457) subiu pra onda 1 de `docs/visao.md` (mora no `sakura-corp/escritorio`, privado). **Cada empresa (dono diferente) tem o próprio projeto Supabase**, totalmente
-   isolado; várias lojas da mesma empresa usam o multi-loja dentro do mesmo projeto (seção 5). Um
-   instalador só serve qualquer empresa: cada computador escolhe a conexão na primeira abertura
-   ("Conexão com o banco", seção 7). **Pra começar a usar, nada de código**: cada empresa segue o
-   `INSTALAR-LOJA-NOVA.md`, e a empresa de 2 lojas é um banco só (a 2ª loja nasce em
-   Configurações → Lojas). A parte fiscal vem depois, por CNPJ (playbook no item 1 da seção 8).
-   **Recomendado antes da primeira loja de terceiro** (25/09): o contrato e a LGPD (item 10 da
-   seção 8), os lotes de permissão que faltam no banco (item 1 da seção 6), a parte 2 do porteiro
-   e o Electron atualizado (em andamento desde 03/10, item 14 da seção 8). O que um dono de 2 lojas deve pedir e **não existe**: ver as
-   lojas somadas, transferir peça entre elas, preço diferente por loja (seção 5, "Fora de
-   escopo"); esperar ele pedir. **Preço, custo e contrato ficam no repositório privado
-   `caranovavidanova/sakura-corp`.**
-3. **As ~30 lojas de autocenter que o pai dela conhece**: já envolve **outros estados e cidades**,
-   e a emissão fiscal muda com isso (ICMS por estado, ISS e portal por município): não assumir que
-   o que funciona na Pneus Amigão serve sem ajuste. É aí que entram o site de assinatura (item 2 da
-   seção 8) e a decisão de centralizar custos. Não adiantar esse trabalho sem ela pedir.
+### Regras pra empresa e loja nova
+
+- **Cada empresa (dono diferente) tem o próprio projeto Supabase**, totalmente isolado; várias
+  lojas da mesma empresa usam o multi-loja dentro do mesmo projeto (seção 5). Um instalador só
+  serve qualquer empresa: cada computador escolhe a conexão na primeira abertura ("Conexão com o
+  banco", seção 7).
+- **Pra começar a usar, nada de código**: cada empresa segue o `INSTALAR-LOJA-NOVA.md`, e uma
+  empresa com mais de uma loja é um banco só (a outra loja nasce em Configurações → Lojas). A
+  parte fiscal vem depois, por CNPJ (playbook no item 1 da seção 8).
+- **Antes da primeira loja de terceiro**: o contrato e a LGPD (item 10 da seção 8), os lotes de
+  permissão que faltam no banco, a parte 2 do porteiro e o Electron atualizado.
+- **O que não existe pra quem tem mais de uma loja** (ver as lojas somadas, transferir peça entre
+  elas, preço diferente por loja): seção 5, "Fora de escopo"; esperar pedirem.
+- **Loja de outro estado ou cidade**: a emissão fiscal muda (ICMS por estado, ISS e portal por
+  município); não assumir que o que funciona na Pneus Amigão serve sem ajuste.
+- **Preço, custo e contrato ficam no repositório privado `caranovavidanova/sakura-corp`.**
 
 ### Identidade visual (como está hoje)
 
@@ -98,23 +91,7 @@ Três fases, nessa ordem, sem pressa de pular etapa:
     `find /root/.claude/uploads -type f`. Se não chegou, recriar à mão e mostrar renderizado antes
     de aplicar.
 
-### Apresentação comercial (25/09/2026)
-
-O pai dela pediu uma apresentação pra oferecer o sistema aos amigos donos de autocenter. São 17
-slides, num artifact **privado dela** no claude.ai
-(`https://claude.ai/artifact/Qgrq6KjoAJigmSXHouXien`), com um roteiro de fala nas anotações de
-cada slide. A matéria-prima é o `apresentacao/levantamento-do-sistema.md` (o que o sistema
-oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas saem do
-`apresentacao/fotografar-telas-dos-slides.mjs`, com os dados de exemplo ("Auto Center Modelo").
-**As regras dela pra qualquer versão futura**:
-- formal, em slides, **sem preço**;
-- **sem citar a Pneus Amigão pelo nome** (vira "uma autocenter em operação");
-- **sem o "Importar por foto"**, **sem a flor de cerejeira** na capa e no encerramento, e **sem
-  contato** no último slide (até ela pedir);
-- **só prometer o que é verdade hoje**: conferir slide a slide contra o sistema antes de mandar
-  (ex: a habilitação fiscal "pode levar algumas semanas"; "atualizações automáticas", sem "já
-  testadas em operação"). O quadro "Sem contratos paralelos" só vale enquanto a infraestrutura
-  continuar na conta dela.
+**Apresentação comercial: as regras do material de venda ficam no repositório privado `caranovavidanova/sakura-corp`.**
 
 ## 3. Decisões técnicas já tomadas (não reabrir sem motivo forte)
 
@@ -132,6 +109,7 @@ oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas
 | Versionamento | SemVer. O que cada versão trouxe fica em "Empacotamento" (seção 7); o `CHANGELOG.md` parou na `0.9.2` | Só lançar versão testada |
 | Lint | ESLint 9 (flat config) só com `rules-of-hooks` + `exhaustive-deps`, mais a trava de fuso (item 48 da seção 6) | O plugin de hooks v7 traz regras experimentais que reprovariam o padrão "buscar ao abrir a tela" usado em todas as páginas |
 | Autenticação | Supabase Auth (e-mail e senha); o operador digita só o **usuário**, e o app monta `usuario@sakura.local` por baixo | Login rápido. Limitações na seção 6 |
+| Recarregar a página (30/11, #1234) | **Recarregar = sair, de propósito**: o login fica só na memória (`persistSession: false`). No navegador de teste o F5 tira do login; **no programa não há F5**: sem o menu da janela (`Menu.setApplicationMenu(null)`), F5, Ctrl+R e Ctrl+Shift+R não fazem nada. Conferido em 30/11 no programa montado (0.9.61), logado no Supabase de teste, com teclas de verdade do Windows no Início, no Caixa e numa OS | PC da loja é dividido: cada abertura pede login (decisão de segurança dela). O programa só recarrega sozinho ao trocar a conexão, ao entrar/sair da demonstração e no "Tentar de novo" do "perfil não carregou" |
 
 ### Segurança e permissões
 
@@ -139,7 +117,7 @@ oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas
 |---|---|---|
 | Permissão por módulo | Checada **na tela** e, aos poucos, **no banco**, tabela por tabela (`TR-04.1`): RH (`0056`), Contas a Pagar/Receber (`0061`) e Caixa (`0062`), Clientes e veículos (`0069`) e Peças e estoque (`0074`) já exigem o módulo. OS (`0076`) está escrita e espera os computadores na 0.9.56 | Começou só na tela por rapidez; o banco entra por lotes, cada um com decisão dela. Item 1 da seção 6 |
 | RLS das tabelas de negócio | Exige **login** e acesso à loja em todas; nas tabelas dos lotes acima, exige também o módulo, com "portas estreitas" pra quem precisa de um pedaço (ex: faturar OS lança no Caixa) | O risco mudou com a venda pra terceiros; o reforço começou por dinheiro e RH |
-| Token da Focus NFe (25/09, `TR-04.2`) | Mora num **cofre** no banco (`segredos_fiscais_loja`, sem policy nenhuma), e quem usa é o **porteiro**, a Edge Function `focus-nfe`: confere quem pede e só **repassa** a nota que o programa montou. A tela só sabe SE a loja tem token | O token emite e cancela nota no CNPJ da loja e ia até o computador de todo operador. **Tabela, não secret da função**: secret é um por projeto (empresa), e duas lojas com CNPJs diferentes precisam de dois tokens. **Repassar, não remontar**: remontar seria mais uma conta de dinheiro divergindo entre dois lugares. Item 71 da seção 6 |
+| Token da Focus NFe (25/09, `TR-04.2`) | O token da Focus NFe mora num cofre no banco (`segredos_fiscais_loja`, sem policy nenhuma), e quem usa é o porteiro, a Edge Function `focus-nfe`: confere quem pede e só repassa a nota que o programa montou. A tela só sabe SE a loja tem token | Item 71 da seção 6 |
 | Chave da IA (leitura de nota por foto) | Só como secret da Edge Function `ler-notas-fiscais`, nunca no app instalado | Ninguém com acesso ao computador vê a chave |
 | Segredos das automações (30/09) | Em **cofres** (environments): `backup` (só `main`) e `lojas` (só `main` + aprovação dela). Valores guardados no Bitwarden dela | Um workflow rodado da branch de um colaborador não recebe segredo de cofre restrito à `main` (item 78 da seção 6) |
 | Mudanças na `main` (30/09) | Ruleset **`main protegida`**: PR + 1 aprovação, sem apagar nem force push; Repository admin (ela) isento | Colaborador não mescla sozinho |
@@ -151,10 +129,10 @@ oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas
 |---|---|---|
 | Fluxo de Git (até existir uma v1.0) | **Quando é ela**: branch de trabalho → PR → **mesclar direto na `main`**, sem esperar aprovação, e depois dizer a ela em português simples o que mudou e o que ela precisa fazer. **Quando é outra pessoa da equipe**: abre o PR, pede a revisão dela e para (seção 0 do `PROJETO_STATUS.md`) | Pedido dela. Revisitar quando existir uma v1.0 |
 | Endereço do repositório (29/09) | `sakura-corp/sakura-system-ace`, na organização dela (transferido da conta pessoal) | Base pra equipe. O endereço antigo redireciona, inclusive pro atualizador; por isso **nunca criar um `sakura-system-ace` na conta pessoal dela** |
-| Repositório público ou privado (29/09; 08/10) | **Continua público** por enquanto ("sem custo a mais no momento"). Em 08/10 ela escolheu **deixar o terreno pronto sem pagar**: as versões passam a morar no `sakura-corp/ssace-versoes` (público, só ela escreve) a partir da `0.9.51` | Separar já fecha o furo do item 78 da seção 6, de graça. Fechar o código depois é só o plano Team e parar a cópia no endereço antigo (`docs/operacao.md`, "Onde as versões moram"), quando o custo dos minutos couber (#442) |
+| Repositório público ou privado (29/09; 08/10) | Continua público por enquanto ("sem custo a mais no momento"). As versões moram no `sakura-corp/ssace-versoes` (público, só ela escreve) a partir da `0.9.51` | Separar já fecha o furo do item 78 da seção 6, de graça |
 | Painel da equipe (29-30/09) | Pasta `painel/` neste repositório, React + Vite, na Cloudflare (Worker + Durable Object, plano grátis), login por GitHub App só pra membros da `sakura-corp`, dados das issues (sem banco próprio), tempo real por webhook | Decisões dela; tudo em `docs/painel.md`. Financeiro/DRE depois, **fora do GitHub** (banco privado). (Desde 04/11/2026, #814, o painel mora no `sakura-corp/escritorio`) |
 | Site de apresentação (28/08) | Pasta `site/`, **HTML e CSS puros, sem build**, pra publicar na Vercel com Root Directory = `site` | Uma página só não justifica outro `node_modules`, e ela consegue editar um texto sem rodar nada. **Parado por decisão dela** (item 9 da seção 8) |
-| Preço no site (28/08) | Mostrar **o que está incluído, sem valor** (escolha dela) | A venda é pra conhecidos do pai dela, e o valor pode variar caso a caso |
+| Preço no site (28/08) | O site de apresentação mostra o que está incluído, sem valor | |
 
 ### Instalação, atualização e lojas
 
@@ -168,14 +146,14 @@ oferece, marcado como usado na loja, pronto ou com porém), e as fotos das telas
 | Instalação de empresa nova | Um arquivo SQL único (`supabase/instalacao/instalacao-completa.sql`, gerado por `npm run gerar-instalacao`) + o checklist `supabase/instalacao/INSTALAR-LOJA-NOVA.md` | Colar as migrations uma por uma era o maior risco da venda: pular uma não dá erro na hora, só quebra depois na tela. Itens 36 e 37 da seção 6 |
 | Multi-loja: um projeto Supabase pode servir 2+ lojas | Tabela de junção `operador_lojas` (muitos-pra-muitos) + `usuario` único **na empresa toda**, não por loja | Um dono pode ter acesso a várias lojas; usuário global evita seletor de loja no login. Seção 5 |
 | Multi-loja: o que é compartilhado e o que é por loja | Compartilhado: `clientes`/`veiculos`, `pecas`, `servicos`, as categorias, `fornecedores`. Por loja: estoque, caixa, OS, contas, notas fiscais, funcionários, `pedidos_compra` e as configurações | Pedido dela: catálogo único pra empresa (sem recadastro duplicado; cliente de duas lojas com histórico único) |
-| Quem paga a infraestrutura das lojas clientes (28/08) | **Tudo na conta dela**: Supabase, Anthropic e Focus NFe. O dono da loja não cria conta em serviço nenhum | Decisão dela. Justifica a mensalidade e permite dar suporte de verdade; em troca, o dado dos clientes fica sob responsabilidade dela, daí o backup obrigatório |
-| Plano do Supabase das lojas clientes (28/08, corrigido em 10/09) | **Pro desde a primeira venda**. A cobrança é **por organização**: US$ 25 com o 1º projeto e ~US$ 10 por projeto a mais | O grátis não guarda cópia automática, aceita no máximo 2 projetos por organização e pausa o projeto depois de 1 semana sem uso. Plano de organizações e valores no repositório privado |
-| Leitor de nota fiscal por IA nas lojas novas (27/09) | **Fica fora das primeiras versões**: não se instala a Edge Function nem a chave da Anthropic nelas | Decisão dela: quer trabalhar melhor esse recurso depois. Tira um passo da instalação e um custo por loja. O código continua no app |
+| Quem paga a infraestrutura das lojas clientes (28/08) | As lojas clientes não criam conta em serviço nenhum: banco, IA e emissão fiscal são providos centralmente | O backup é obrigatório |
+| Plano do Supabase das lojas clientes (28/08, corrigido em 10/09) | O projeto de cada loja cliente usa o plano Pro do Supabase desde a primeira venda | O plano gratuito não guarda cópia automática, aceita no máximo 2 projetos por organização e pausa o projeto sem uso |
+| Leitor de nota fiscal por IA nas lojas novas (27/09) | O leitor de nota fiscal por IA não é instalado nas lojas novas; o código continua no app | |
 | Cadastro mensal da alíquota da NFS-e no portal da prefeitura (26/09) | **Responsabilidade da contabilidade de cada empresa**; o sistema só lembra (faixa no Início, o mês inteiro, só em loja que emite NFS-e) | É cadastro no site da prefeitura, por CNPJ, sem API. Em loja de terceiro, trocar o texto da faixa (Configurações → Dados fiscais) pra dizer a quem avisar |
 | Venda de balcão (26/09, `FN-09`, migration `0064`) | Uma OS marcada `tipo = 'venda_balcao'`, **não** um PDV à parte. Cliente que não se identifica vira o cliente fixo **"Consumidor"** (UUID `…c000`); o número é o **mesmo contador** das OS | Reaproveita estoque, caixa, NFC-e e garantia. "Consumidor" foi escolha dela (cliente opcional mexeria em ~20 telas e quebraria a versão anterior). Contador compartilhado pra "OS 3" e "Venda 3" nunca existirem juntas na loja. Seção 7, "Ordens de Serviço" |
 | Onde guardar o financeiro do painel (19/10, #652) | **Cloudflare D1**, não um Supabase novo | O painel já mora na Cloudflare: sem conta nem chave nova, cópia de segurança de 30 dias. Sem RLS: quem vê o quê é decidido no worker, que já confere o login (a equipe recebe só os totais, #654). O plano grátis do Supabase pausaria o projeto sem uso |
 | Margem da peça (29/10, #791/#835) | Na **lista do Estoque**, a "Margem" é **sobre a venda**, (venda − custo) ÷ venda. O **cadastro** continua calculando o preço **sobre o custo**, com o nome "Acréscimo sobre o custo %" | "Margem" pro dono de loja e pro contador é sobre a venda; mudar a conta do cadastro mudaria o preço de toda peça nova de quem já digita "20%" |
-| Quando a loja recebe o sistema (29/10, escritorio#56) | **Só quando ele já está pronto e emitindo nota**: a parte fiscal é passo da instalação, antes de liberar o acesso; não existe "2ª ativação" | Decisão dela. Assinar pode ser instantâneo, emitir nota não (depende de terceiros): a parte C do playbook começa no contrato, e a entrega espera a primeira nota. `loja-nova` e `INSTALAR-LOJA-NOVA.md` seguem essa ordem |
-| Onde sai a primeira nota de produção da loja nova (04/11, #862) | **No computador da Sofia** (ou no da loja, sem dar os logins), **numa venda real combinada com a loja, com ela junto** | A loja ainda não recebeu o programa quando sai a primeira nota (a entrega espera a nota). O prazo da parte fiscal fica "dias a semanas" |
+| Quando a loja recebe o sistema (29/10, escritorio#56) | A parte fiscal é passo da instalação, antes de liberar o acesso; não existe "2ª ativação" | `INSTALAR-LOJA-NOVA.md` segue essa ordem |
+| Onde sai a primeira nota de produção da loja nova (04/11, #862) | A primeira nota de produção sai numa venda real combinada com a loja, antes da entrega do programa | |
 | Cancelar nota fiscal (29/10, #507) | **Não estorna** estoque nem Caixa sozinho | Cancelar é o caminho pra corrigir uma OS (cancela, corrige, emite de novo); estornar contaria em dobro. Quem estorna é a Devolução (#399) |
 | Corrigir com registro (24/11, #1180 a #1182) | **Tudo que já foi fechado tem como corrigir ou reabrir**, com motivo, o antes e o depois, e quem/quando no histórico do próprio documento (o "Histórico da OS", tabela `ordens_servico_trocas` com a coluna `tipo`). **Dinheiro nunca reescreve o passado**: a diferença entra no Caixa do dia da correção; a trava é só o caixa de hoje fechado. Devolução ligada a OS conta como "recebido a menos", não como despesa. Na correção de valor (#1182, 25/11): nota fiscal emitida continua bloqueando; se o total desce mais do que ainda falta receber de uma correção anterior, abate a conta e **devolve o excesso numa correção só**, e a conta que zera fica encerrada (não é apagada); a Entrada e a Devolução da correção entram no Caixa Diário com **lucro e custo zero** (o lucro da OS fica no dia da fatura, já com os itens novos) | Princípio da Sofia: "tudo tem que ser bem editável", nada de beco sem saída. Uma regra só em vez de uma tela por caso. **Adiado** (aplicar depois, cada um vira tarefa só com ela): lançamento do Caixa, baixa de conta a receber por engano, nota de compra (XML) errada, comissão já paga, orçamento aprovado por engano, motivo e histórico no "Desfazer fechamento" do Caixa |

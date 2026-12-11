@@ -10,9 +10,7 @@
  *   erro nelas não apaga o resto nem vira "Sem acesso" (#389);
  * - período sem venda: frase + botão que volta pro mês.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hojeLocal } from "@/lib/datas";
-import { periodoDoAtalho } from "@/schemas/relacoes";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 import type { ItemOS, OrdemServico } from "@/types/os";
@@ -39,7 +37,12 @@ vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 // A aba DRE (#388) lê categorias e taxas à parte; a conta é a `montarDre` de verdade.
 const carregarDadosDoDre = vi.fn();
-vi.mock("@/lib/relatorios", () => ({ carregarDadosDoDre: (...a: unknown[]) => carregarDadosDoDre(...a) }));
+// A aba De onde vieram (#1022) lê os clientes à parte.
+const listarClientesDaOrigem = vi.fn();
+vi.mock("@/lib/relatorios", () => ({
+  carregarDadosDoDre: (...a: unknown[]) => carregarDadosDoDre(...a),
+  listarClientesDaOrigem: (...a: unknown[]) => listarClientesDaOrigem(...a),
+}));
 vi.mock("@/lib/configuracoes", () => ({ buscarConfiguracaoFiscal: async () => null }));
 
 const LOJA = { id: "loja-a", nome: "Loja Centro", cidade: null, uf: null, ativo: true, criado_em: "" };
@@ -88,20 +91,31 @@ function ordem(dia: string, cliente: string, itens: ItemOS[]): OrdemServico {
   } as unknown as OrdemServico;
 }
 
+// O relógio fica parado num dia do meio do mês (#1248): no dia 1º, "Este mês"
+// e "Hoje" são o mesmo período e a tela marca o mais curto ("Hoje"); no dia 1º
+// de janeiro, "Este ano" também. Com o relógio de verdade, o teste reprovava
+// todo dia 1º.
+const HOJE = "2026-11-18";
 // Dois meses: este (Pneu, 1.000 vendidos, 400 de sobra) e o passado (Palheta, 200 e 150).
-const MES_PASSADO = periodoDoAtalho("mes_passado", hojeLocal()).de.slice(0, 8) + "10";
 const DOIS_MESES = [
-  ordem(hojeLocal(), "João", [item("Pneu", 1000, 600)]),
-  ordem(MES_PASSADO, "Maria", [item("Palheta", 200, 50)]),
+  ordem(HOJE, "João", [item("Pneu", 1000, 600)]),
+  ordem("2026-10-10", "Maria", [item("Palheta", 200, 50)]),
 ];
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   operador = { id: "op", admin: true, permissoes: [] };
   listarContasPagar.mockReset().mockResolvedValue([]);
   listarContasReceber.mockReset().mockResolvedValue([]);
   listarMovimentosCaixa.mockReset().mockResolvedValue([]);
   listarOrdens.mockReset().mockResolvedValue([]);
   carregarDadosDoDre.mockReset().mockResolvedValue({ categorias: [], taxas: [] });
+  listarClientesDaOrigem.mockReset().mockResolvedValue([]);
 });
 
 function cartao(nome: string): HTMLElement {
@@ -282,5 +296,42 @@ describe("RelatoriosPage: a aba DRE (#388)", () => {
     await user.click(await screen.findByRole("tab", { name: "DRE" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/Não deu pra carregar as relações/);
     expect(screen.queryByRole("heading", { name: "DRE" })).toBeNull();
+  });
+});
+
+describe("RelatoriosPage: a aba De onde vieram (#1022)", () => {
+  const COM_ORIGEM = [
+    { ...ordem(HOJE, "João", [item("Pneu", 1000, 600)]), origem: "google", origem_detalhe: "Anúncio" },
+    ordem(HOJE, "Ana", [item("Válvula", 50, 10)]),
+    { ...ordem("2026-10-10", "Maria", [item("Palheta", 200, 50)]), origem: "indicacao" },
+  ] as OrdemServico[];
+
+  it("a aba mostra cada origem no período lá de cima; trocar o período muda os números", async () => {
+    listarOrdens.mockResolvedValue(COM_ORIGEM);
+    const { user } = renderizar(<RelatoriosPage />);
+    await screen.findByRole("heading", { name: "Sobra das OS" });
+    expect(listarClientesDaOrigem).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("tab", { name: "De onde vieram" }));
+    const tabela = await screen.findByRole("table", { name: "Quanto cada origem trouxe" });
+    expect(within(tabela).getByRole("row", { name: /Google/ })).toHaveTextContent(/R\$\s1\.000,00/);
+    expect(within(tabela).getByRole("row", { name: /Não informado/ })).toHaveTextContent(/R\$\s50,00/);
+    expect(within(tabela).queryByRole("row", { name: /Indicação/ })).toBeNull();
+    expect(listarClientesDaOrigem).toHaveBeenCalledTimes(1);
+
+    await user.click(chip("Mês passado"));
+    const doMesPassado = await screen.findByRole("table", { name: "Quanto cada origem trouxe" });
+    expect(within(doMesPassado).getByRole("row", { name: /Indicação/ })).toHaveTextContent(/R\$\s200,00/);
+    expect(within(doMesPassado).queryByRole("row", { name: /Google/ })).toBeNull();
+  });
+
+  it("sem o módulo Clientes: a aba abre e não busca os clientes", async () => {
+    operador = { id: "op", admin: false, permissoes: ["relatorios"] };
+    listarOrdens.mockResolvedValue(COM_ORIGEM);
+    const { user } = renderizar(<RelatoriosPage />);
+    await user.click(await screen.findByRole("tab", { name: "De onde vieram" }));
+    await screen.findByRole("table", { name: "Quanto cada origem trouxe" });
+    expect(screen.getByText(/clientes novos aparece pra quem tem acesso a clientes/i)).toBeInTheDocument();
+    expect(listarClientesDaOrigem).not.toHaveBeenCalled();
   });
 });

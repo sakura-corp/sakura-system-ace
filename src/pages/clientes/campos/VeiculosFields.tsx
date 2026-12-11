@@ -96,7 +96,7 @@ export function useVeiculosDoCliente({
   }
 
   const lista = (
-    <Secao titulo="Veículos">
+    <Secao>
       <div ref={listaRef}>
       {visiveis.length === 0 ? (
         <div className="flex flex-col items-start gap-4 rounded-xl border border-dashed border-linha-forte px-6 py-6">

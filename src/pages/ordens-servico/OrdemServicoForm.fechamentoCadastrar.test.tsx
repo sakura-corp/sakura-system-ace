@@ -71,6 +71,9 @@ vi.mock("@/lib/configuracoes", () => ({
     focus_nfe_ambiente: "homologacao",
   }),
   confirmarAliquotaCompetencia: vi.fn(),
+  // O modal lê a liberação do teste do emissor próprio ao carregar; sem
+  // ela no mock, a janela nem abre (frente C).
+  lojaTemEmissorProprioTesteHabilitado: async () => false,
   buscarTextoGarantia: async () => "",
 }));
 vi.mock("@/contexts/AuthContext", () => ({
@@ -192,7 +195,10 @@ describe("OS faturada, aba Fechamento: Cadastrar agora → Salvar peça (#1130)"
 
     await user.click(screen.getByRole("button", { name: "Salvar peça" }));
 
-    const rodape = screen.getByTestId("rodape-peca");
+    // Na janela, o erro e o "Salvar peça" ficam no rodapé fixo dela (#1125).
+    const janela = screen.getByRole("dialog", { name: "Cadastrar peça" });
+    const rodape = janela.querySelector<HTMLElement>("[data-modal-rodape]")!;
+    expect(within(rodape).getByRole("button", { name: "Salvar peça" })).toBeInTheDocument();
     expect(await within(rodape).findByRole("alert")).toHaveTextContent(/recusou a peça/);
     expect(onSalvarEdicao).not.toHaveBeenCalled();
   });

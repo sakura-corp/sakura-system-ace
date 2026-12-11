@@ -141,7 +141,7 @@ describe("acharPecasParecidas", () => {
     expect(r).toEqual([]);
   });
 
-  // #708 (Sofia, 23/10): lado diferente é peça diferente, como R13 × R14.
+  // #708 (a dona, 23/10): lado diferente é peça diferente, como R13 × R14.
   it("amortecedor LE x LD NÃO é parecido: lado diferente é peça diferente", () => {
     const r = acharPecasParecidas(peca({ descricao: "Amortecedor dianteiro LE" }), [
       peca({ id: "ld", descricao: "Amortecedor dianteiro LD" }),
@@ -170,6 +170,41 @@ describe("acharPecasParecidas", () => {
     expect(r[0]?.motivo).toBe("nome");
   });
 
+  // #1240: jeitos de escrever o lado que a lista não conhecia.
+  it.each([
+    ["L.E", "L.D"],
+    ["L/E", "L/D"],
+    ["l. e.", "l. d."],
+    ["ESQ", "LD"],
+    ["esq.", "direito"],
+    ["lado esq", "lado direito"],
+  ])("'%s' x '%s' NÃO é parecido pelo nome: lado diferente", (esquerdo, direito) => {
+    const r = acharPecasParecidas(peca({ descricao: `Amortecedor dianteiro ${esquerdo}` }), [
+      peca({ id: "d", descricao: `Amortecedor dianteiro ${direito}` }),
+    ]);
+    expect(r).toEqual([]);
+  });
+
+  it.each([
+    ["L.E", "LE"],
+    ["ESQ", "esquerdo"],
+    ["L/D", "LD"],
+  ])("'%s' x '%s' é o mesmo lado: continua parecido", (um, outro) => {
+    const r = acharPecasParecidas(peca({ descricao: `Amortecedor dianteiro ${um}` }), [
+      peca({ id: "x", descricao: `Amortecedor dianteiro ${outro}` }),
+    ]);
+    expect(r[0]?.motivo).toBe("nome");
+  });
+
+  // Revisão da #1240: "dir" em autopeça é quase sempre DIREÇÃO ("Terminal dir").
+  // Se contasse como lado direito, "Terminal dir LE" viraria "os dois lados".
+  it("'dir' (direção) não é lado: 'Terminal dir LE' x 'Terminal dir LD' continua separado", () => {
+    const r = acharPecasParecidas(peca({ descricao: "Terminal dir LE" }), [
+      peca({ id: "d", descricao: "Terminal dir LD" }),
+    ]);
+    expect(r).toEqual([]);
+  });
+
   it("lado diferente com o mesmo código continua avisando pelo código", () => {
     const r = acharPecasParecidas(peca({ descricao: "Amortecedor dianteiro LE", codigo_interno: "AM-1" }), [
       peca({ id: "ld", descricao: "Amortecedor dianteiro LD", codigo_interno: "am-1" }),
@@ -177,7 +212,7 @@ describe("acharPecasParecidas", () => {
     expect(r[0]?.motivo).toBe("codigo_interno");
   });
 
-  // #708 (Sofia, 23/10): o índice de carga e velocidade do pneu não conta como medida.
+  // #708 (a dona, 23/10): o índice de carga e velocidade do pneu não conta como medida.
   it("pneu com e sem o índice de carga (82T) é parecido", () => {
     const r = acharPecasParecidas(peca({ descricao: "Pneu 175/70 R14 82T" }), [
       peca({ id: "p", descricao: "Pneu 175/70 R14" }),
@@ -186,7 +221,7 @@ describe("acharPecasParecidas", () => {
     expect(r[0].motivo).toBe("nome");
   });
 
-  // Sofia, 07/11: carga diferente é pneu diferente; só "com × sem índice" avisa.
+  // A dona, 07/11: carga diferente é pneu diferente; só "com × sem índice" avisa.
   it("pneu 82T x 86T NÃO é parecido: índice de carga diferente é pneu diferente", () => {
     const r = acharPecasParecidas(peca({ descricao: "Pneu 175/70 R14 82T" }), [
       peca({ id: "p", descricao: "Pneu 175/70 R14 86T" }),

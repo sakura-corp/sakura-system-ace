@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronDown, ChevronUp, Info, TriangleAlert } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Botao } from "@/components/Botao";
 import { CartaoNumero } from "@/components/CartaoNumero";
 import { Selo } from "@/components/Selo";
@@ -19,7 +19,10 @@ import {
   compararComPagamento,
   jaPagoEmOutrosPeriodos,
   pagamentoDoPeriodo,
+  type ComparacaoComPagamento,
+  type JaPagoEmOutroPeriodo,
 } from "@/schemas/comissoesPagas";
+import { contaDaComissao } from "@/schemas/contaDaComissao";
 import type { ComissaoFechamento } from "@/types/comissaoFechamento";
 import { Aviso } from "@/components/Aviso";
 import {
@@ -100,10 +103,6 @@ export function ComissoesSection({
 
   const totais = totaisComissoes(linhas);
   const colunaLucroSomaMais = colunaLucroSomaMaisQueOTotal(linhas);
-  const semPercentual = linhas.filter(
-    (linha) => linha.funcionarioId !== SEM_FUNCIONARIO && linha.percentual === null,
-  );
-  const semDono = linhas.find((linha) => linha.funcionarioId === SEM_FUNCIONARIO);
 
   // Pagamento registrado pra EXATAMENTE este período, e o que mudou desde ele.
   // Inclui quem pagou-se no período mas não tem mais OS nele (a linha sumiu
@@ -126,9 +125,17 @@ export function ComissoesSection({
     .map((l) => ({ linha: l, jaPago: jaPagoEmOutrosPeriodos(l, pagamentos, dataInicio, dataFim) }))
     .filter((x) => x.jaPago.valor !== 0);
 
+  // A divergência de quem não tem mais linha no período (as OS saíram dele):
+  // sem linha pra ficar do lado, vai em cima da tabela. As outras ficam na
+  // linha do funcionário (#1099: cada aviso ao lado do que ele fala).
+  const idsDasLinhas = new Set(linhas.map((l) => l.funcionarioId));
+  const divergenciasSemLinha = divergencias.filter(
+    (d) => !d.pagamento.funcionario_id || !idsDasLinhas.has(d.pagamento.funcionario_id),
+  );
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label className="flex items-center gap-2 text-corpo text-texto-2">
           De:
           <span className="w-44">
@@ -151,24 +158,21 @@ export function ComissoesSection({
             />
           </span>
         </label>
+        {/* O parágrafo de antes virou esta frase; o resto (o que é lucro, o
+            serviço sem custo) está no "?" de cada cartão. */}
+        <p className="text-rotulo text-texto-2">Conta só OS já faturada, pela data do faturamento.</p>
       </div>
-
-      <p className="text-rotulo text-texto-2">
-        Conta só OS já faturada, pela data do faturamento. A comissão é calculada sobre o lucro
-        (venda − custo), na porcentagem do cadastro de cada funcionário. Serviço sem custo
-        cadastrado fica de fora: a comissão sai sobre o lucro das peças.
-      </p>
 
       <div className="grid grid-cols-3 gap-4">
         <CartaoNumero
-          titulo="Lucro do período"
-          explicacao="O que sobrou das OS já faturadas no período: a venda menos o custo cadastrado. Serviço sem custo cadastrado fica de fora."
+          titulo="Base da comissão no período"
+          explicacao="O que sobrou das OS já faturadas no período: a venda menos o custo cadastrado. É sobre ela que a comissão é calculada. Serviço sem custo cadastrado fica de fora: a comissão sai só sobre as peças."
         >
           <Valor valor={totais.lucro} />
         </CartaoNumero>
         <CartaoNumero
           titulo="Total de comissões"
-          explicacao="A soma da comissão de todos os funcionários no período, na porcentagem do cadastro de cada um."
+          explicacao="A soma da comissão de todos os funcionários no período: a base da comissão (venda − custo) na porcentagem do cadastro de cada um."
         >
           <Valor valor={totais.comissao} />
         </CartaoNumero>
@@ -180,77 +184,9 @@ export function ComissoesSection({
         </CartaoNumero>
       </div>
 
-      {/* #876: o dono soma a coluna "Lucro gerado" e dá mais que o lucro do
-          período. A conta está certa — só faltava dizer por quê. Só quando é
-          verdade. Estava dentro do cartão do lucro; com o cartão de número
-          (que só leva o valor), a frase ficou logo abaixo dos três cartões. */}
-      {colunaLucroSomaMais && (
-        <Aviso tipo="info">
-          A coluna "Lucro gerado" soma mais porque o lucro de um item conta pra quem vendeu a OS e
-          pra quem fez o item.
-        </Aviso>
-      )}
-
-      {totais.comissaoAReceber > 0 && (
-        <Aviso tipo="atencao">
-          {formatarMoeda(totais.comissaoAReceber)} dessa comissão vem de valor que o cliente ainda
-          não pagou: OS faturada como "a receber depois" ou diferença de correção a receber.
-        </Aviso>
-      )}
-
-      {totais.itensSemCusto > 0 && (
-        <Aviso tipo="atencao">
-          {totais.itensSemCusto === 1
-            ? "1 item vendido no período está sem preço de custo cadastrado"
-            : `${totais.itensSemCusto} itens vendidos no período estão sem preço de custo cadastrado`}
-          . Eles entram como lucro cheio, então a comissão sai maior que a real — vale conferir o
-          cadastro dessas peças/serviços antes de pagar.
-        </Aviso>
-      )}
-
-      {semPercentual.length > 0 && (
-        <Aviso tipo="atencao">
-          Sem porcentagem de comissão cadastrada:{" "}
-          {semPercentual.map((linha) => linha.nome).join(", ")}. A comissão deles fica em zero até
-          preencher o campo "Comissão (%)" no cadastro do funcionário.
-        </Aviso>
-      )}
-
-      {semDono && (
-        <Aviso tipo="atencao">
-          {formatarMoeda(semDono.lucroTotal)} de lucro ficou sem
-          dono no período — OS sem vendedor escolhido, ou item sem técnico. Esse valor não gera
-          comissão pra ninguém.
-        </Aviso>
-      )}
-
-      {divergencias.map(({ pagamento, comparacao }) => (
+      {divergenciasSemLinha.map(({ pagamento, comparacao }) => (
         <Aviso key={pagamento.id} tipo="atencao">
-          <p className="font-medium">
-            A comissão de {pagamento.funcionario_nome} mudou depois do pagamento de{" "}
-            {diaBrasileiro(pagamento.data_pagamento)}.
-          </p>
-          <p>
-            Foi paga com base em {formatarMoeda(comparacao.congelado)}; recalculada hoje dá{" "}
-            {formatarMoeda(comparacao.recalculado)} ({comparacao.diferenca > 0 ? "+" : "−"}
-            {formatarMoeda(Math.abs(comparacao.diferenca))}). Alguma OS desse período foi editada depois:
-          </p>
-          <ul className="mt-1 list-inside list-disc text-rotulo">
-            {comparacao.mudancas.map((m) => (
-              <li key={`${m.numero}-${m.papel}`}>
-                {nomeOrdem(m.numero, m.tipo)} ({m.papel === "vendedor" ? "vendedor" : "técnico"}):{" "}
-                {m.antes === null ? "entrou no período" : formatarMoeda(m.antes)} →{" "}
-                {m.agora === null ? "saiu do período" : formatarMoeda(m.agora)}
-              </li>
-            ))}
-          </ul>
-        </Aviso>
-      ))}
-
-      {jaPagosEmOutros.map(({ linha, jaPago }) => (
-        <Aviso key={linha.funcionarioId} tipo="atencao">
-          {formatarMoeda(jaPago.valor)} da comissão de {linha.nome} neste período vem de OS que já
-          entraram num pagamento anterior (OS {jaPago.numeros.join(", ")}). Confira antes de pagar de novo.
+          <Divergencia pagamento={pagamento} comparacao={comparacao} />
         </Aviso>
       ))}
 
@@ -267,10 +203,10 @@ export function ComissoesSection({
                 <thead>
                   <tr>
                     <th>Funcionário</th>
-                    <th className="text-right">Comissão</th>
+                    <th className="text-right">%</th>
                     <th className="text-right">Vendeu</th>
-                    <th className="text-right">Lucro gerado</th>
-                    <th className="text-right">A pagar</th>
+                    <th className="text-right">Base da comissão</th>
+                    <th className="text-right">Comissão</th>
                     <th>Pagamento</th>
                     <th>
                       <span className="sr-only">Detalhes</span>
@@ -284,6 +220,10 @@ export function ComissoesSection({
                       linha={linha}
                       aberta={abertoId === linha.funcionarioId}
                       pagamento={pagamentoDoPeriodo(pagamentos, linha.funcionarioId, dataInicio, dataFim)}
+                      jaPagoEmOutros={
+                        jaPagosEmOutros.find((x) => x.linha.funcionarioId === linha.funcionarioId)?.jaPago
+                      }
+                      divergencia={divergencias.find((d) => d.pagamento.funcionario_id === linha.funcionarioId)}
                       onPagar={() => setPagando(linha)}
                       onRecibo={setRecibo}
                       onAlternar={() =>
@@ -295,6 +235,16 @@ export function ComissoesSection({
               </table>
             </div>
           </div>
+          {/* #876: o dono soma a coluna "Lucro gerado" e dá mais que o lucro do
+              período. A conta está certa — só faltava dizer por quê, e só
+              quando é verdade. Fica embaixo da tabela de que fala. */}
+          {colunaLucroSomaMais && (
+            <p className="mt-2 flex items-start gap-1.5 text-rotulo text-texto-2">
+              <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              A coluna "Base da comissão" soma mais que a base do período porque um item conta
+              pra quem vendeu a OS e pra quem fez o item.
+            </p>
+          )}
         </section>
       )}
 
@@ -327,11 +277,85 @@ export function ComissoesSection({
   );
 }
 
+type DivergenciaDoPagamento = {
+  pagamento: ComissaoFechamento;
+  comparacao: ComparacaoComPagamento;
+};
+
+/** A comissão mudou depois de paga: a OS e os dois valores (mostrar, nunca esconder). */
+export function Divergencia({ pagamento, comparacao }: DivergenciaDoPagamento) {
+  return (
+    <>
+      <p className="font-medium">
+        A comissão de {pagamento.funcionario_nome} mudou depois do pagamento de{" "}
+        {diaBrasileiro(pagamento.data_pagamento)}.
+      </p>
+      <p>
+        Foi paga com base em {formatarMoeda(comparacao.congelado)}; recalculada hoje dá{" "}
+        {formatarMoeda(comparacao.recalculado)} ({comparacao.diferenca > 0 ? "+" : "−"}
+        {formatarMoeda(Math.abs(comparacao.diferenca))}). Alguma OS desse período foi editada depois:
+      </p>
+      <ul className="mt-1 list-inside list-disc text-rotulo">
+        {comparacao.mudancas.map((m) => (
+          <li key={`${m.numero}-${m.papel}`}>
+            {nomeOrdem(m.numero, m.tipo)} ({m.papel === "vendedor" ? "vendedor" : "técnico"}):{" "}
+            {m.antes === null ? "entrou no período" : formatarMoeda(m.antes)} →{" "}
+            {m.agora === null ? "saiu do período" : formatarMoeda(m.agora)}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** Um aviso que virou frase (#1099): ícone, palavra e a cor de atenção, do lado do que ele fala. */
+export function FraseDeAtencao({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-start gap-1.5 text-rotulo font-normal text-atencao">
+      <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <span>
+        <span className="sr-only">Atenção: </span>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** As frases de uma linha da tabela: só as que são verdade pra ela. */
+function frasesDaLinha(
+  linha: ComissaoFuncionario,
+  jaPagoEmOutros: JaPagoEmOutroPeriodo | undefined,
+): string[] {
+  const conta = contaDaComissao(linha, null);
+  const frases: string[] = [];
+  if (linha.funcionarioId === SEM_FUNCIONARIO) {
+    frases.push(
+      `${formatarMoeda(linha.lucroTotal)} de lucro ficou sem dono (OS sem vendedor escolhido, ou item sem técnico): não gera comissão pra ninguém.`,
+    );
+  } else if (linha.percentual === null) {
+    frases.push('Sem porcentagem: a comissão fica em zero até preencher "Comissão (%)" no cadastro.');
+  }
+  if (conta.comissaoAReceber > 0) {
+    frases.push(`${formatarMoeda(conta.comissaoAReceber)} vem de valor que o cliente ainda não pagou.`);
+  }
+  if (conta.temItemSemCusto) {
+    frases.push("Tem item sem preço de custo: entra inteiro na base e a comissão sai maior.");
+  }
+  if (jaPagoEmOutros && jaPagoEmOutros.valor !== 0) {
+    frases.push(
+      `${formatarMoeda(jaPagoEmOutros.valor)} já entrou num pagamento anterior (OS ${jaPagoEmOutros.numeros.join(", ")}). Confira antes de pagar de novo.`,
+    );
+  }
+  return frases;
+}
+
 function LinhaFuncionario({
   linha,
   aberta,
   onAlternar,
   pagamento,
+  jaPagoEmOutros,
+  divergencia,
   onPagar,
   onRecibo,
 }: {
@@ -339,12 +363,18 @@ function LinhaFuncionario({
   aberta: boolean;
   onAlternar: () => void;
   pagamento: ComissaoFechamento | null;
+  jaPagoEmOutros?: JaPagoEmOutroPeriodo;
+  divergencia?: DivergenciaDoPagamento;
   onPagar: () => void;
   onRecibo: (p: ComissaoFechamento) => void;
 }) {
+  const frases = frasesDaLinha(linha, jaPagoEmOutros);
   return (
     <>
-      <tr>
+      {/* Com frase, a linha não tem borda embaixo: a frase vem logo abaixo,
+          na largura toda da tabela, e é dela (#1099). Dentro da célula do
+          nome, ela espremia a coluna e a tabela passava da janela em 1024. */}
+      <tr className={frases.length > 0 ? "[&>td]:!border-b-0" : undefined}>
         <td className="font-medium text-texto">{linha.nome}</td>
         <td className="text-right">
           {linha.percentual === null ? (
@@ -353,9 +383,9 @@ function LinhaFuncionario({
             `${linha.percentual}%`
           )}
         </td>
-        <td className="text-right">{formatarMoeda(linha.vendidoTotal)}</td>
-        <td className="text-right">{formatarMoeda(linha.lucroTotal)}</td>
-        <td className="text-right font-semibold text-texto">{formatarMoeda(linha.comissaoTotal)}</td>
+        <td className="text-right tabular-nums">{formatarMoeda(linha.vendidoTotal)}</td>
+        <td className="text-right tabular-nums">{formatarMoeda(linha.lucroTotal)}</td>
+        <td className="text-right font-semibold text-texto tabular-nums">{formatarMoeda(linha.comissaoTotal)}</td>
         <td>
           {linha.funcionarioId === SEM_FUNCIONARIO ? (
             <span className="text-texto-2">—</span>
@@ -387,6 +417,26 @@ function LinhaFuncionario({
           </Botao>
         </td>
       </tr>
+      {frases.length > 0 && (
+        <tr>
+          <td colSpan={7} className="!h-auto !pt-0 !pb-3">
+            <span className="flex flex-col gap-1">
+              {frases.map((frase) => (
+                <FraseDeAtencao key={frase}>{frase}</FraseDeAtencao>
+              ))}
+            </span>
+          </td>
+        </tr>
+      )}
+      {divergencia && (
+        <tr>
+          <td colSpan={7} className="!h-auto !py-3">
+            <Aviso tipo="atencao">
+              <Divergencia pagamento={divergencia.pagamento} comparacao={divergencia.comparacao} />
+            </Aviso>
+          </td>
+        </tr>
+      )}
       {aberta && (
         <tr>
           <td colSpan={7} className="!h-auto bg-poco !py-4">
@@ -424,7 +474,7 @@ function BlocoDoPapel({
         {titulo}
         {papel.ordens.length > 0 && (
           <span className="ml-2 font-normal text-texto-2">
-            {formatarMoeda(papel.lucro)} de lucro · {formatarMoeda(papel.comissao)} de comissão
+            {formatarMoeda(papel.lucro)} de base · {formatarMoeda(papel.comissao)} de comissão
           </span>
         )}
       </h3>
@@ -441,7 +491,7 @@ function BlocoDoPapel({
               <th className="w-[14%] py-1 font-medium">Data</th>
               <th className="w-[26%] py-1 font-medium">Cliente</th>
               <th className="w-[14%] py-1 text-right font-medium">Vendido</th>
-              <th className="w-[14%] py-1 text-right font-medium">Lucro</th>
+              <th className="w-[14%] py-1 text-right font-medium">Base</th>
               <th className="py-1 text-right font-medium">Comissão</th>
             </tr>
           </thead>

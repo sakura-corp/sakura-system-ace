@@ -70,29 +70,53 @@ describe("GarantiasPage", () => {
     ]);
   });
 
-  it("cada linha tem um selo com a palavra: 'Dentro do prazo' ou 'Vencida'", async () => {
+  it("cada linha tem um selo com a palavra: 'Dentro do prazo', 'Vence logo' ou 'Vencida'", async () => {
     montar();
     expect(await screen.findByText("Bateria 60Ah")).toBeInTheDocument();
-    const linhaNoPrazo = screen.getByText("Bateria 60Ah").closest("tr")!;
+    const linhaNoPrazo = screen.getByText("Bateria 60Ah").closest("li")!;
     expect(within(linhaNoPrazo).getByText("Dentro do prazo").closest("[data-selo]")).toHaveAttribute(
       "data-selo",
       "ok",
     );
-    const linhaVencida = screen.getByText("Pastilha de freio").closest("tr")!;
+    const linhaVencida = screen.getByText("Pastilha de freio").closest("li")!;
     expect(within(linhaVencida).getByText("Vencida").closest("[data-selo]")).toHaveAttribute(
       "data-selo",
       "perigo",
     );
+    // O destaque da linha é quando vence, contra hoje.
+    expect(linhaNoPrazo).toHaveTextContent("Vence em 355 dias");
+    expect(linhaVencida).toHaveTextContent(/Venceu há \d+ dias/);
+  });
+
+  it("vence nos próximos 30 dias: amarelo, 'Vence logo'", async () => {
+    listarItensComGarantia.mockResolvedValue([item("4", "Amortecedor", 85, 90, null)]);
+    montar();
+    const linha = (await screen.findByText("Amortecedor")).closest("li")!;
+    expect(within(linha).getByText("Vence logo").closest("[data-selo]")).toHaveAttribute("data-selo", "atencao");
+    expect(linha).toHaveTextContent("Vence em 5 dias");
+  });
+
+  it("a garantia que vence mais cedo vem primeiro; as vencidas vão pro fim", async () => {
+    montar();
+    await screen.findByText("Bateria 60Ah");
+    const nomes = () =>
+      within(screen.getByRole("list", { name: "Garantias" }))
+        .getAllByRole("listitem")
+        .map((li) => li.querySelector("span.font-medium")?.textContent);
+    // Pneu vence em 175 dias, Bateria em 355; a Pastilha já venceu.
+    expect(nomes()).toEqual(["Pneu 175/70", "Bateria 60Ah", "Pastilha de freio"]);
+    await userEvent.setup().click(screen.getByRole("button", { name: /Dentro do prazo \(2\)/ }));
+    expect(nomes()).toEqual(["Pneu 175/70", "Bateria 60Ah"]);
   });
 
   it("as abas contam e filtram", async () => {
     montar();
     await screen.findByText("Bateria 60Ah");
-    expect(screen.getByRole("button", { name: "Todos (3)" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Dentro do prazo (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Todos \(3\)/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Dentro do prazo \(2\)/ })).toBeInTheDocument();
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Vencida (1)" }));
-    expect(screen.getByRole("button", { name: "Vencida (1)" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(screen.getByRole("button", { name: /Vencidas \(1\)/ }));
+    expect(screen.getByRole("button", { name: /Vencidas \(1\)/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("Pastilha de freio")).toBeInTheDocument();
     expect(screen.queryByText("Bateria 60Ah")).not.toBeInTheDocument();
   });
@@ -102,9 +126,9 @@ describe("GarantiasPage", () => {
     montar();
     expect(await screen.findByRole("button", { name: "RTA-4B71" })).toBeInTheDocument();
     // Sem veículo na OS: um traço, nunca um botão vazio.
-    const semVeiculo = screen.getByText("Pneu 175/70").closest("tr")!;
-    expect(within(semVeiculo).queryByRole("button")).not.toBeInTheDocument();
-    expect(within(semVeiculo).getByText("—", { selector: "td" })).toBeInTheDocument();
+    const semVeiculo = screen.getByText("Pneu 175/70").closest("li")!;
+    expect(within(semVeiculo).queryByRole("button", { name: /-/ })).not.toBeInTheDocument();
+    expect(semVeiculo).toHaveTextContent("Sem veículo");
   });
 
   it("quem só tem Garantias vê a placa como texto, sem atalho que daria 'sem permissão'", async () => {
@@ -119,6 +143,22 @@ describe("GarantiasPage", () => {
     listarItensComGarantia.mockResolvedValue([]);
     montar();
     expect(await screen.findByText(/Defina o prazo de garantia no cadastro do produto/)).toBeInTheDocument();
+  });
+
+  it("aba sem nada diz o que apareceria ali, em vez da tela em branco", async () => {
+    listarItensComGarantia.mockResolvedValue([item("2", "Pastilha de freio", 400, 90, null)]);
+    montar();
+    await screen.findByText("Pastilha de freio");
+    await userEvent.setup().click(screen.getByRole("button", { name: /Dentro do prazo \(0\)/ }));
+    expect(screen.getByText("Nenhuma garantia dentro do prazo.")).toBeInTheDocument();
+  });
+
+  it("a busca acha pelo cliente, pelo produto ou pela placa", async () => {
+    montar();
+    await screen.findByText("Bateria 60Ah");
+    await userEvent.setup().type(screen.getByRole("searchbox", { name: "Buscar garantia" }), "qns");
+    expect(screen.getByText("Pastilha de freio")).toBeInTheDocument();
+    expect(screen.queryByText("Bateria 60Ah")).not.toBeInTheDocument();
   });
 
   it("erro ao carregar: a faixa de erro fica na tela, com o aviso de alerta", async () => {

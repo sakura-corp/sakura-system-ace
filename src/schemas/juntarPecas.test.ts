@@ -4,6 +4,7 @@ import fc from "fast-check";
 import type { Peca } from "@/types/peca";
 import { acharPecasParecidas, type PecaComparavel } from "./pecaParecida";
 import {
+  AVISO_LADOS_OPOSTOS,
   avisoDoCusto,
   CAMPOS_JUNTAVEIS,
   camposDaQueSai,
@@ -217,7 +218,7 @@ describe("avisoDoCusto (#721)", () => {
 
   it("custos diferentes: avisa que as OS antigas das duas passam a usar o custo que fica", () => {
     expect(semNbsp(avisoDoCusto(peca({ preco_custo: 100 }), peca({ preco_custo: 80 }), { preco_custo: "fica" }))).toBe(
-      "As duas peças têm preço de custo diferente (R$ 100,00 e R$ 80,00). O lucro e a comissão " +
+      "As duas peças têm preço de custo diferente (R$ 100,00 e R$ 80,00). A sobra e a comissão " +
         "das OS antigas usam o custo atual da peça: depois de juntar, as OS das duas passam a usar R$ 100,00.",
     );
   });
@@ -230,7 +231,7 @@ describe("avisoDoCusto (#721)", () => {
 
   it("uma sem custo: diz isso em vez de R$ 0,00", () => {
     expect(semNbsp(avisoDoCusto(peca({ preco_custo: 100 }), peca(), { preco_custo: "fica" }))).toBe(
-      "As duas peças têm preço de custo diferente (R$ 100,00 e sem preço de custo). O lucro e a comissão " +
+      "As duas peças têm preço de custo diferente (R$ 100,00 e sem preço de custo). A sobra e a comissão " +
         "das OS antigas usam o custo atual da peça: depois de juntar, as OS das duas passam a usar R$ 100,00.",
     );
   });
@@ -390,7 +391,7 @@ describe("previaDaJuntada — a frase", () => {
     }).frase;
   }
 
-  it("é exatamente o exemplo da Sofia", () => {
+  it("é exatamente o exemplo da dona", () => {
     expect(frase({ os: 12, compras: 3, contagens: 1 })).toBe(
       "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam pra Pneu 175/70 R13 Pirelli.",
     );
@@ -486,6 +487,86 @@ describe("paresSuspeitos", () => {
     const r = paresSuspeitos(pecas);
     expect(ids(r)).toEqual(["c1+c2", "a1+a2"]);
     expect(r[0].semelhanca).toBeGreaterThan(r[1].semelhanca);
+  });
+
+  // #1240: LE × LD nunca é sugestão pelo nome; pelo mesmo código, o par fica
+  // na lista (código repetido é erro de cadastro), mas marcado pra conferir.
+  it("LE x LD sem código igual não vira par", () => {
+    const pecas = [
+      peca({ id: "le", descricao: "Amortecedor dianteiro LE" }),
+      peca({ id: "ld", descricao: "Amortecedor dianteiro L.D" }),
+    ];
+    expect(paresSuspeitos(pecas)).toEqual([]);
+  });
+
+  // #1240, o caso visto no banco de teste: a peça SEM lado parecia com a LE e
+  // com a LD. Juntar os dois pares, um depois do outro, misturava os lados.
+  it("peça sem lado parecida com a LE e com a LD: nenhum dos dois pares é sugerido", () => {
+    const pecas = [
+      peca({ id: "x", descricao: "Amortecedor dianteiro (exemplo)", codigo_interno: "EX-005" }),
+      peca({ id: "ld", descricao: "Amortecedor dianteiro LD" }),
+      peca({ id: "le", descricao: "Amortecedor dianteiro LE" }),
+    ];
+    expect(paresSuspeitos(pecas)).toEqual([]);
+  });
+
+  it("peça sem lado parecida só com a LE: o par continua (o nome decide, #708)", () => {
+    const pecas = [
+      peca({ id: "x", descricao: "Amortecedor dianteiro (exemplo)" }),
+      peca({ id: "le", descricao: "Amortecedor dianteiro LE" }),
+    ];
+    expect(ids(paresSuspeitos(pecas))).toEqual(["le+x"]);
+  });
+
+  it("peça sem lado com LE e LD: o par pelo código continua (com a marca, se for o caso)", () => {
+    const pecas = [
+      peca({ id: "x", descricao: "Amortecedor dianteiro", codigo_barras: "789" }),
+      peca({ id: "le", descricao: "Amortecedor dianteiro LE", codigo_barras: "789" }),
+      peca({ id: "ld", descricao: "Amortecedor dianteiro LD" }),
+    ];
+    const r = paresSuspeitos(pecas);
+    expect(ids(r)).toEqual(["le+x"]);
+    expect(r[0].motivo).toBe("codigo_barras");
+    expect(r[0].ladosOpostos).toBe(false); // a "x" não diz lado
+  });
+
+  it("'Terminal dir LE' x 'Terminal dir LD' com o mesmo código: marcado com lados opostos ('dir' é direção)", () => {
+    const pecas = [
+      peca({ id: "le", descricao: "Terminal dir LE", codigo_interno: "T-1" }),
+      peca({ id: "ld", descricao: "Terminal dir LD", codigo_interno: "T-1" }),
+    ];
+    expect(paresSuspeitos(pecas)[0]?.ladosOpostos).toBe(true);
+  });
+
+  it.each(["codigo_barras", "codigo_interno"] as const)(
+    "LE x LD com o mesmo %s continua na lista, marcado com lados opostos",
+    (campo) => {
+      const pecas = [
+        peca({ id: "le", descricao: "Amortecedor dianteiro LE", [campo]: "AM-1" }),
+        peca({ id: "ld", descricao: "Amortecedor dianteiro LD", [campo]: "AM-1" }),
+      ];
+      const r = paresSuspeitos(pecas);
+      expect(r).toHaveLength(1);
+      expect(r[0].motivo).toBe(campo);
+      expect(r[0].ladosOpostos).toBe(true);
+    },
+  );
+
+  it("mesmo lado (ou sem lado) com o mesmo código: sem a marca de lados opostos", () => {
+    const pecas = [
+      peca({ id: "1", descricao: "Amortecedor dianteiro LE", codigo_barras: "789" }),
+      peca({ id: "2", descricao: "Amortecedor dianteiro esquerdo", codigo_barras: "789" }),
+      peca({ id: "3", descricao: "Amortecedor dianteiro", codigo_barras: "789" }),
+    ];
+    const r = paresSuspeitos(pecas);
+    expect(r).toHaveLength(3);
+    expect(r.every((p) => p.ladosOpostos === false)).toBe(true);
+  });
+
+  it("o aviso dos lados opostos diz pra conferir o código", () => {
+    expect(AVISO_LADOS_OPOSTOS).toBe(
+      "Mesmo código, mas uma é lado esquerdo e a outra direito: confira o código antes de juntar.",
+    );
   });
 
   it("três peças iguais dão três pares, sem repetir", () => {

@@ -12,8 +12,9 @@ import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 // O caminho dentro do portal muda de município pra município. A loja pode
 // escrever o dela em Configurações → Dados fiscais, e aí o que vale é o texto
 // dela. Em branco, vale o PADRÃO da cidade da loja (pelo código IBGE): o
-// caminho do portal de Araraquara (Giap) só pra loja de Araraquara, e pras
-// outras um texto geral (#876 — antes o de Araraquara aparecia pra todas).
+// caminho do portal da prefeitura (Giap) só pra loja da cidade configurada
+// pelo código IBGE abaixo, e pras outras um texto geral (#876 — antes aquele
+// caminho aparecia pra todas).
 export const CODIGO_IBGE_ARARAQUARA = "3503208";
 
 export const PASSO_A_PASSO_ALIQUOTA_ARARAQUARA = [

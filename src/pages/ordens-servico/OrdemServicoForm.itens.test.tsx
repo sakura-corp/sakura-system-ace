@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import { OrdemServicoForm } from "./OrdemServicoForm";
+import { paraValoresFormulario } from "@/schemas/ordemServico";
 import type { Cliente } from "@/types/cliente";
 import type { Funcionario } from "@/types/funcionario";
 import type { ItemOS, OrdemServico } from "@/types/os";
@@ -236,7 +237,7 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     expect(within(rodape()).getByText(/Peças\s*R\$\s*400,00/)).toBeInTheDocument();
     expect(within(rodape()).getByText(/Serviços\s*R\$\s*60,00/)).toBeInTheDocument();
     // 460 − (250 + 20) = 190
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/▲.*R\$\s*190,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/▲.*R\$\s*190,00/));
   });
 
   it("prejuízo aparece com o sinal de menos e a seta pra baixo", async () => {
@@ -245,14 +246,14 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     const { user } = montar();
     await user.type(busca(), "7891111111111{Enter}"); // vende 400, custa 500
 
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/▼.*−.*R\$\s*100,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/▼.*−.*R\$\s*100,00/));
   });
 
   it("sem a permissão do Estoque, o lucro de uma peça 'aparece ao salvar'", async () => {
     const { user } = montar();
     await user.type(busca(), "7891111111111{Enter}");
 
-    expect(within(rodape()).getByText(/lucro previsto: aparece ao salvar/)).toBeInTheDocument();
+    expect(within(rodape()).getByText(/sobra prevista: aparece ao salvar/)).toBeInTheDocument();
     expect(listarPecas).not.toHaveBeenCalled();
   });
 
@@ -262,13 +263,13 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
 
     expect(buscarCustoDasOrdens).toHaveBeenCalledWith(["os-1"]);
     // 800 de venda − 500 de custo = 300
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/R\$\s*300,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/R\$\s*300,00/));
   });
 
   it("item corrigido recarrega a OS: até o custo novo chegar, o lucro diz 'calculando', nunca o número velho", async () => {
     buscarCustoDasOrdens.mockResolvedValueOnce(new Map([["os-1", { custo: 500, completo: true }]]));
     const { rerender } = montar({ ordemExistente: ordemComPneus() });
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/R\$\s*300,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/R\$\s*300,00/));
 
     // A OS volta do banco com 3 pneus; o custo novo ainda não chegou.
     buscarCustoDasOrdens.mockReturnValueOnce(new Promise(() => {}));
@@ -295,7 +296,7 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
       />,
     );
     // 1200 de venda − 500 do custo VELHO daria 700, um lucro que não existe.
-    expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/calculando/);
+    expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/calculando/);
     expect(rodape()).not.toHaveTextContent(/700,00/);
   });
 
@@ -304,19 +305,20 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     buscarCustoDasOrdens.mockRejectedValue(new Error("sem rede"));
     montar({ ordemExistente: ordemComPneus() });
 
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto: custo não informado/)).toBeInTheDocument());
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista: custo não informado/)).toBeInTheDocument());
     expect(erro).toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Salvar alterações" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Encerrar e receber" })).toBeInTheDocument();
   });
 
   // Desde a trilha do fechamento (#1088), o "Encerrar OS" é o botão do passo
   // "conferir" ("Encerrar e receber"), embaixo à direita. Um laranja só: sem
-  // nada mudado, é ele; com alteração sem salvar, é o "Salvar" (e o encerrar
-  // espera, pra não perder o que foi mudado).
-  it("só um botão laranja: sem alteração, o Encerrar e receber; o Salvar fica discreto", () => {
+  // nada mudado, é ele (e o "Salvar alterações" nem aparece, #1238); com
+  // alteração sem salvar, é o "Salvar" (e o encerrar espera, pra não perder o
+  // que foi mudado).
+  it("só um botão laranja: sem alteração, o Encerrar e receber, e nada de Salvar", () => {
     montar({ ordemExistente: ordemComPneus() });
     expect(screen.getByRole("button", { name: "Encerrar e receber" }).className).toMatch(/bg-acao/);
-    expect(screen.getByRole("button", { name: "Salvar alterações" }).className).not.toMatch(/bg-acao/);
+    expect(screen.queryByRole("button", { name: "Salvar alterações" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Encerrar OS" })).toBeNull();
   });
 
@@ -327,5 +329,94 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     const encerrar = screen.getByRole("button", { name: "Encerrar e receber" });
     expect(encerrar).toBeDisabled();
     expect(encerrar.className).not.toMatch(/bg-acao/);
+  });
+});
+
+// #1238: depois de "Corrigir a OS" (que já grava tudo sozinha), o "Salvar
+// alterações" aparecia sem nada pra salvar. Numa OS que já existe ele só
+// aparece com algo digitado e ainda não salvo.
+describe("OrdemServicoForm — o Salvar alterações só com algo pra salvar (#1238)", () => {
+  const props = {
+    clientes, pecas, servicos, funcionarios, funcionarioAtualId: "func-1", ordens: [],
+    saldoPorPeca: new Map([["peca-1", 10], ["peca-2", 10]]), saldoCarregado: true,
+    onSalvarNova: vi.fn(), onSalvarEdicao: vi.fn(), onEditarItem: vi.fn(), onEncerrar: vi.fn(),
+    onCadastrarCliente: vi.fn(), onCadastrarVeiculo: vi.fn(), onCancelar: vi.fn(),
+  };
+  const salvarAlteracoes = () => screen.queryByRole("button", { name: "Salvar alterações" });
+  const problema = () => document.querySelector('textarea[name="descricao_problema"]') as HTMLTextAreaElement;
+
+  it("a OS volta do banco depois de uma correção: nada de Salvar; ao mudar um campo, ele aparece", async () => {
+    const { user, rerender } = montar({ ordemExistente: ordemComPneus() });
+    expect(salvarAlteracoes()).toBeNull();
+
+    // A correção grava e a tela recebe a OS de novo, já corrigida.
+    const corrigida = ordemComPneus();
+    corrigida.itens = corrigida.itens!.map((item) => ({ ...item, quantidade: 1 }));
+    rerender(<OrdemServicoForm {...props} ordemExistente={corrigida} />);
+    expect(salvarAlteracoes()).toBeNull();
+
+    await user.type(problema(), "barulho na roda");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+    expect(salvarAlteracoes()!.className).toMatch(/bg-acao/);
+  });
+
+  it("restaurar um rascunho conta como algo pra salvar: o Salvar aparece", async () => {
+    // O rascunho é o retrato do formulário, com a observação mudada.
+    const retrato = { ...paraValoresFormulario(ordemComPneus(), "func-1"), descricao_problema: "chiado no freio" };
+    localStorage.setItem("rascunho-os-os-1", JSON.stringify(retrato));
+
+    const { user } = montar({ ordemExistente: ordemComPneus() });
+    expect(salvarAlteracoes()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Restaurar" }));
+    expect(problema().value).toBe("chiado no freio");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("OS nova continua com o Abrir ordem de serviço, mesmo sem nada digitado", () => {
+    montar();
+    expect(screen.getByRole("button", { name: "Abrir ordem de serviço" })).toBeInTheDocument();
+  });
+});
+
+// Revisão do #1257: o cliente, o veículo, o "usar" do KM, o vendedor e a
+// origem mudam por setValue; sem marcar alteração, o "Salvar alterações" não
+// aparecia e a troca não tinha como ser gravada.
+describe("OrdemServicoForm — trocar cliente, veículo ou KM conta como alteração (#1238)", () => {
+  const clientesComCarros = [
+    {
+      id: "cliente-1", nome: "Maria da Silva", tipo_pessoa: "fisica",
+      veiculos: [
+        { id: "veic-1", placa: "ABC1D23", marca: "Fiat", modelo: "Uno", km_atual: 50000 },
+        { id: "veic-2", placa: "XYZ9K88", marca: "VW", modelo: "Gol", km_atual: 80000 },
+      ],
+    },
+    { id: "cliente-2", nome: "João Pereira", tipo_pessoa: "fisica", veiculos: [] },
+  ] as unknown as Cliente[];
+  const salvarAlteracoes = () => screen.queryByRole("button", { name: "Salvar alterações" });
+  const osComVeiculo = () => ({ ...ordemComPneus(), veiculo_id: "veic-1" }) as OrdemServico;
+  const escolher = async (user: ReturnType<typeof montar>["user"], indice: number, rotulo: string | RegExp) => {
+    await user.click(screen.getAllByRole("combobox")[indice]);
+    await user.click(screen.getByRole("button", { name: rotulo }));
+  };
+
+  it("trocar o veículo pelo combobox mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await escolher(user, 1, /XYZ9K88/);
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("trocar o cliente mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await escolher(user, 0, "João Pereira");
+    expect(salvarAlteracoes()).toBeInTheDocument();
+  });
+
+  it("o \"usar\" do KM mostra o Salvar alterações", async () => {
+    const { user } = montar({ clientes: clientesComCarros, ordemExistente: osComVeiculo() });
+    expect(salvarAlteracoes()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "usar a última (50.000)" }));
+    expect(salvarAlteracoes()).toBeInTheDocument();
   });
 });

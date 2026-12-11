@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { criarCategoria, excluirCategoria } from "@/lib/categorias";
 import { mensagemDeErro } from "@/lib/errors";
 import { BotaoDeLista } from "./pecas";
@@ -16,6 +17,7 @@ export function CategoriasSection({ categorias, onSalvo }: CategoriasSectionProp
   const [nome, setNome] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const { confirmar, janela } = useConfirmar();
 
   async function handleAdicionar(e: React.FormEvent) {
     e.preventDefault();
@@ -35,7 +37,14 @@ export function CategoriasSection({ categorias, onSalvo }: CategoriasSectionProp
   }
 
   async function handleExcluir(id: string) {
-    if (!confirm("Excluir esta categoria? Produtos nela ficam sem categoria.")) return;
+    const categoria = categorias.find((c) => c.id === id);
+    const confirmado = await confirmar({
+      acao: "Excluir a categoria",
+      item: categoria?.nome,
+      explicacao: "Produtos nela ficam sem categoria.",
+      botao: "Excluir categoria",
+    });
+    if (!confirmado) return;
     setErro(null);
     try {
       await excluirCategoria(id);
@@ -84,6 +93,7 @@ export function CategoriasSection({ categorias, onSalvo }: CategoriasSectionProp
           ))}
         </div>
       )}
+      {janela}
     </>
   );
 }

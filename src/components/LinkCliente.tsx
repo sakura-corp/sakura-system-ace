@@ -9,7 +9,7 @@ import { ehConsumidor } from "@/types/cliente";
  *
  * Vira texto comum, sem atalho, quando:
  *   - `podeAbrir` é falso: quem está na tela não tem Clientes nem Ordens de
- *     Serviço, e a ficha pede um dos dois (decidido pela Sofia em 10/11/2026,
+ *     Serviço, e a ficha pede um dos dois (decidido pela dona em 10/11/2026,
  *     item 2 da #393) — um botão que leva a "sem acesso" só confunde. Quem
  *     calcula é a tela, que já sabe quem está nela (o formulário de OS nem lê
  *     o login: quem o vê já tem Ordens de Serviço);

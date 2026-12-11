@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A nota do cliente à mão depois de faturar (pedido da Sofia, 15/11; decidido
+ * A nota do cliente à mão depois de faturar (pedido da dona, 15/11; decidido
  * por ela em 16/11; visual novo, tarefa 7):
  *   • OS faturada que ainda falta nota: o próximo passo da linha é "Emitir
  *     nota", e o "Avisar" vai pro "Mais ações";
@@ -126,10 +126,18 @@ beforeAll(() => {
   URL.createObjectURL = () => "blob:pdf";
   URL.revokeObjectURL = () => undefined;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 // A trava de <form> dentro de <form> (#1130): este arquivo não usa o @/testes/tela.
 vigiarFormDentroDeForm();
 beforeEach(() => {
+  // O relógio fica parado em novembro/2026 (#1248): a OS de exemplo é de
+  // 02/11 e a lista abre no filtro "Este mês"; com o relógio de verdade, ela
+  // sumia da lista a partir de dezembro.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   itens = [PECA];
   notas = [];
 });

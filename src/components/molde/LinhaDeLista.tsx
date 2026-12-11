@@ -72,6 +72,11 @@ export type PropsDaLinhaDeLista = NomeDaLinha & {
   acao?: AcaoDaLinhaDoMolde;
   /** O que vai pro "⋯". Vazio: o botão de três pontos nem aparece. */
   mais?: ItemDoMais[];
+  /**
+   * A linha que a pessoa veio procurar (a nota da Central do dia, #856): fundo
+   * e borda de atenção, e `aria-current` pro leitor de tela.
+   */
+  destacada?: boolean;
 };
 
 export function LinhaDeLista({
@@ -83,6 +88,7 @@ export function LinhaDeLista({
   aoAbrir,
   acao,
   mais = [],
+  destacada = false,
 }: PropsDaLinhaDeLista) {
   // O tipo garante: nome que não é texto vem com a descrição.
   const comoChama = descricao ?? String(nome);
@@ -97,7 +103,13 @@ export function LinhaDeLista({
   );
 
   return (
-    <li className="flex min-h-16 min-w-0 items-center gap-4 border-b border-linha px-4 py-2 last:border-b-0">
+    <li
+      aria-current={destacada ? "true" : undefined}
+      data-destacada={destacada ? "true" : undefined}
+      className={`flex min-h-16 min-w-0 items-center gap-4 border-b border-linha px-4 py-2 last:border-b-0 ${
+        destacada ? "bg-atencao/[0.12] ring-2 ring-inset ring-atencao" : ""
+      }`.trim()}
+    >
       {inicio && <div className="flex shrink-0 items-center">{inicio}</div>}
 
       {aoAbrir ? (

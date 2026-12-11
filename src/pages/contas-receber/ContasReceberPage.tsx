@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { AvisoDeErro } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
@@ -23,6 +23,7 @@ import {
   ultimasMensagensPorReferencia,
 } from "@/lib/modelosWhatsapp";
 import { abrirConversaWhatsapp } from "@/lib/whatsapp";
+import { contaDoPedido, lerPedidoReceberConta, type PedidoReceberConta } from "@/schemas/centralDoDia";
 import {
   casaComABusca,
   contasDoMes,
@@ -56,6 +57,23 @@ import { ReceberContaModal } from "./ReceberContaModal";
 
 type Situacao = "todas" | "atrasadas" | "pendentes" | "recebidas";
 
+/** O pedido da OS faturada (#1252): mostrar só as contas desta OS. */
+interface PedidoContasDaOrdem {
+  ordemServicoId: string;
+  ordemServicoNumero: number | null;
+}
+
+/** Lê o `state` da navegação; qualquer coisa fora do formato vira "sem pedido". */
+function lerPedidoContasDaOrdem(state: unknown): PedidoContasDaOrdem | null {
+  if (typeof state !== "object" || state === null) return null;
+  const { ordemServicoId, ordemServicoNumero } = state as Record<string, unknown>;
+  if (typeof ordemServicoId !== "string" || ordemServicoId === "") return null;
+  return {
+    ordemServicoId,
+    ordemServicoNumero: typeof ordemServicoNumero === "number" ? ordemServicoNumero : null,
+  };
+}
+
 /**
  * Contas a Receber no molde de lista da leva 8 (#1094), igual a Contas a
  * Pagar: o número que decide (a soma das atrasadas) contra o total do mês, a
@@ -88,6 +106,12 @@ export function ContasReceberPage() {
   const [situacao, setSituacao] = useState<Situacao>("todas");
   // Só a carga mais nova mexe na tela (#927).
   const { comecar, dadosSaoDaLoja } = useCargaMaisNova(lojaAtual?.id);
+  const location = useLocation();
+  // O "Receber" da Central do dia (#856) pede pra abrir a janela de uma conta.
+  const [pedido, setPedido] = useState<PedidoReceberConta | null>(null);
+  // O "Receber em Contas a Receber" da OS faturada (#1252) pede só as contas
+  // daquela OS. Vive só aqui: sair da tela ou recarregar volta a lista de sempre.
+  const [ordemDoFiltro, setOrdemDoFiltro] = useState<PedidoContasDaOrdem | null>(null);
 
   async function carregar() {
     const carga = comecar(lojaAtual?.id);
@@ -124,9 +148,46 @@ export function ContasReceberPage() {
   useEffect(() => {
     // O erro de uma ação da loja de antes não fica em cima da lista da loja nova.
     setErroDaAcao(null);
+    // O filtro da OS é da loja de antes: na loja nova, a lista de sempre (#1252).
+    // (Ao abrir a tela isto roda antes do efeito que lê o pedido da OS.)
+    setOrdemDoFiltro(null);
     carregar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lojaAtual?.id]);
+
+  // Guarda o pedido e limpa o `state` na hora (mesmo jeito da OS): voltar pra
+  // esta tela depois não abre a janela de novo.
+  useEffect(() => {
+    const novo = lerPedidoReceberConta(location.state);
+    const daOrdem = lerPedidoContasDaOrdem(location.state);
+    if (!novo && !daOrdem) return;
+    if (novo) setPedido(novo);
+    if (daOrdem) {
+      setOrdemDoFiltro(daOrdem);
+      setBusca("");
+      setSituacao("todas");
+    }
+    navigate(location.pathname, { replace: true, state: null });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.key]);
+
+  // Com a lista carregada, abre a janela da conta DESTA carga (o valor e a
+  // situação de agora, não os que a Central tinha). Já recebida ou sumida:
+  // fica a lista normal e um aviso, nunca tranca.
+  useEffect(() => {
+    if (!pedido || carregando) return;
+    // A carga falhou: o pedido é esquecido (o "Tentar de novo" não abre a
+    // janela de surpresa bem depois).
+    if (erroDaCarga) {
+      setPedido(null);
+      return;
+    }
+    if (!dadosSaoDaLoja) return;
+    setPedido(null);
+    const destino = contaDoPedido(contas, pedido.receberContaId, "recebida");
+    if ("abrir" in destino) setContaRecebendo(destino.abrir);
+    else avisar(destino.aviso);
+  }, [pedido, carregando, dadosSaoDaLoja, contas, erroDaCarga]);
 
   async function handleCadastrar(conta: NovaContaReceber) {
     if (!lojaAtual) return;
@@ -204,6 +265,15 @@ export function ContasReceberPage() {
   const buscando = busca.trim() !== "";
 
   const visiveis = useMemo(() => {
+    // As contas da OS pedida: de qualquer mês e em qualquer situação (#1252).
+    if (ordemDoFiltro) {
+      const daOrdem = contas.filter(
+        (conta) =>
+          conta.ordem_servico_id === ordemDoFiltro.ordemServicoId &&
+          casaComABusca([conta.cliente?.nome, conta.descricao], busca),
+      );
+      return ordenarParaALista(daOrdem, hoje);
+    }
     const filtradas = contasDoMes(contas, buscando ? TODOS_OS_MESES : mes).filter((conta) => {
       if (situacao === "recebidas" && conta.status !== "recebido") return false;
       if (situacao === "pendentes" && conta.status !== "pendente") return false;
@@ -215,14 +285,23 @@ export function ContasReceberPage() {
       return casaComABusca([conta.cliente?.nome, conta.descricao], busca);
     });
     return ordenarParaALista(filtradas, hoje);
-  }, [contas, mes, situacao, busca, buscando, hoje]);
+  }, [contas, mes, situacao, busca, buscando, hoje, ordemDoFiltro]);
 
   // Vindo de um botão que some depois do clique, o foco vai pro filtro de mês.
   const idDoFiltroDoMes = useId();
+  function focarNoFiltroDoMes() {
+    requestAnimationFrame(() => document.getElementById(idDoFiltroDoMes)?.focus());
+  }
+  function limparFiltros(devolverFoco = false) {
+    setOrdemDoFiltro(null);
+    setSituacao("todas");
+    if (devolverFoco) focarNoFiltroDoMes();
+  }
   function verAtrasadas(devolverFoco = false) {
+    setOrdemDoFiltro(null);
     setMes(TODOS_OS_MESES);
     setSituacao("atrasadas");
-    if (devolverFoco) requestAnimationFrame(() => document.getElementById(idDoFiltroDoMes)?.focus());
+    if (devolverFoco) focarNoFiltroDoMes();
   }
 
   function linhaDaConta(conta: ContaReceber) {
@@ -336,7 +415,23 @@ export function ContasReceberPage() {
         />
       )}
 
-      {temContas && !buscando && mes !== TODOS_OS_MESES && situacao !== "atrasadas" && atrasadasDeOutrosMeses > 0 && (
+      {ordemDoFiltro && (
+        <div className="flex flex-wrap items-center gap-x-2 text-corpo text-texto-2">
+          <p role="status">
+            {ordemDoFiltro.ordemServicoNumero !== null
+              ? `Mostrando as contas da OS nº ${ordemDoFiltro.ordemServicoNumero}.`
+              : "Mostrando as contas desta OS."}
+          </p>
+          {/* Lista vazia: o "Limpar os filtros" da própria lista já aparece. */}
+          {visiveis.length > 0 && (
+            <Botao variante="fantasma" tamanho="pequeno" onClick={() => limparFiltros(true)}>
+              Limpar os filtros
+            </Botao>
+          )}
+        </div>
+      )}
+
+      {temContas && !ordemDoFiltro && !buscando && mes !== TODOS_OS_MESES && situacao !== "atrasadas" && atrasadasDeOutrosMeses > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 text-corpo text-texto-2">
           {atrasadasDeOutrosMeses === 1
             ? "Tem 1 conta atrasada de outro mês, fora desta lista."
@@ -365,8 +460,9 @@ export function ContasReceberPage() {
                 }
               : undefined
           }
+          // Com o filtro da OS, mês e situação não valem: somem até ele sair.
           filtros={
-            temContas && (
+            temContas && !ordemDoFiltro && (
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
                 <FiltroDoMes id={idDoFiltroDoMes} meses={meses} valor={mes} aoMudar={setMes} />
                 <Chips
@@ -385,8 +481,8 @@ export function ContasReceberPage() {
           }
           // Sem contas, os filtros nem aparecem: a situação esquecida ligada não
           // pode trocar o "Nenhuma conta" por "Limpar os filtros".
-          filtroAtivo={temContas && situacao !== "todas"}
-          aoLimparFiltros={() => setSituacao("todas")}
+          filtroAtivo={temContas && (situacao !== "todas" || ordemDoFiltro !== null)}
+          aoLimparFiltros={() => limparFiltros()}
           vazio={{
             frase: contas.length === 0 ? "Nenhuma conta a receber ainda." : "Nenhuma conta neste mês.",
             acao: { rotulo: "Cadastrar conta", aoClicar: () => setMostrarFormulario(true) },

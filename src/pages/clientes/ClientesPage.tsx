@@ -1,16 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { BotaoWhatsapp } from "@/components/BotaoWhatsapp";
 import { Dica } from "@/components/Dica";
-import { ErroDeCarga } from "@/components/ErroDeCarga";
+import { Chips } from "@/components/Chips";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
+import { LinhaDeLista } from "@/components/molde/LinhaDeLista";
+import { MoldeLista } from "@/components/molde/MoldeLista";
 import { LinkCliente } from "@/components/LinkCliente";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
-import { useRolarAteOFormulario } from "@/hooks/useRolarAteOFormulario";
-import { useListaPaginada, type OrdemDaLista } from "@/hooks/useListaPaginada";
+import { useListaPaginada } from "@/hooks/useListaPaginada";
 import {
   atualizarCliente,
+  buscarCliente,
   COLUNAS_DA_LISTA_DE_CLIENTES,
   criarCliente,
   excluirCliente,
@@ -38,13 +43,13 @@ import { preencherModelo } from "@/schemas/whatsapp";
 import type { Cliente, NovoCliente, VeiculoFormulario } from "@/types/cliente";
 import { temPermissao } from "@/types/operador";
 import { AvisoDeErro } from "@/components/Aviso";
+import { ErroDeCarga } from "@/components/ErroDeCarga";
 import { ClienteForm } from "./ClienteForm";
-import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { ImportarClientesModal } from "./ImportarClientesModal";
 import { RetornosLista } from "./RetornosLista";
 import { VeiculosDoClienteModal } from "./VeiculosDoClienteModal";
 
-/** Padrão do filtro "sumiram" — decisão da Sofia, 17/10/2026 (tarefa #455). */
+/** Padrão do filtro "sumiram" — decisão da dona, 17/10/2026 (tarefa #455). */
 const MESES_PADRAO = 6;
 
 const ORDEM_PADRAO = { coluna: "nome" as const, crescente: true };
@@ -67,9 +72,15 @@ export function ClientesPage() {
   const [todosClientes, setTodosClientes] = useState<Cliente[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [formulario, setFormulario] = useState<"novo" | Cliente | null>(null);
-  const caixaDoFormulario = useRolarAteOFormulario(
-    formulario === "novo" ? "novo" : (formulario?.id ?? null),
-  );
+  // A ficha do cliente manda abrir a edição (state.editarClienteId); salvar ou
+  // cancelar uma edição que veio de lá volta pra ficha.
+  const [veioDaFicha, setVeioDaFicha] = useState(false);
+  // Buscando o cliente que a ficha pediu pra editar: a tela espera nele, sem
+  // a lista (um "Novo cliente" clicado no meio seria trocado pela edição).
+  const [abrindoDaFicha, setAbrindoDaFicha] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { confirmar, janela: janelaDeConfirmar } = useConfirmar();
   const [veiculosDe, setVeiculosDe] = useState<Cliente | null>(null);
   const [importando, setImportando] = useState(false);
 
@@ -150,10 +161,25 @@ export function ClientesPage() {
     };
   }, [soSumidos, lojaId]);
 
-  function handleLigarSumidos(ligar: boolean) {
-    if (ligar) setVerRetornos(false);
-    setSoSumidos(ligar);
-    if (ligar && ordens === null) carregarSumidos();
+  const visao: VisaoDaLista = soSumidos ? "sumiram" : verRetornos ? "retornos" : "todos";
+
+  function handleVisao(nova: VisaoDaLista) {
+    setVerRetornos(nova === "retornos");
+    setSoSumidos(nova === "sumiram");
+    if (nova === "sumiram" && ordens === null) carregarSumidos();
+  }
+
+  // Os quatro jeitos de ordenar vêm do banco: o `trocarOrdem` do hook inverte a
+  // coluna que já está ordenada, e uma coluna nova começa crescente.
+  function escolherOrdem(valor: string) {
+    const [coluna, sentido] = valor.split("-") as [ColunaDaListaDeClientes, "asc" | "desc"];
+    const crescente = sentido === "asc";
+    if (lista.ordem.coluna !== coluna) {
+      lista.trocarOrdem(coluna);
+      if (!crescente) lista.trocarOrdem(coluna);
+    } else if (lista.ordem.crescente !== crescente) {
+      lista.trocarOrdem(coluna);
+    }
   }
 
   function textoDoChamado(cliente: Cliente, veiculo: string | null): string {
@@ -181,20 +207,65 @@ export function ClientesPage() {
     }
   }
 
+  // A ficha pediu pra editar um cliente: busca só ele no banco (a lista da tela
+  // é paginada, ele pode não estar nela; baixar o cadastro inteiro pra achar
+  // um era lento em loja grande), abre o formulário e limpa o pedido, pra não
+  // abrir de novo a cada carga (mesmo jeito da OS, em OrdensServicoPage).
+  const pedidoDaFicha = (location.state as { editarClienteId?: string } | null)?.editarClienteId;
+  const pedidoAtendido = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pedidoDaFicha || pedidoAtendido.current === pedidoDaFicha) return;
+    pedidoAtendido.current = pedidoDaFicha;
+    navigate(location.pathname, { replace: true, state: null });
+    setAbrindoDaFicha(true);
+    buscarCliente(pedidoDaFicha)
+      .then((achado) => {
+        if (!achado) {
+          setErro("Não achei esse cliente. Ele pode ter sido excluído.");
+          return;
+        }
+        setVeioDaFicha(true);
+        setFormulario(achado);
+      })
+      .catch((err) => {
+        console.error("Erro ao abrir o cliente pra editar:", err);
+        setErro(mensagemDeErro(err));
+      })
+      .finally(() => setAbrindoDaFicha(false));
+  }, [pedidoDaFicha, navigate, location.pathname]);
+
+  function fecharFormulario() {
+    setFormulario(null);
+    if (veioDaFicha) {
+      setVeioDaFicha(false);
+      navigate(-1);
+    }
+  }
+
   async function handleSalvar(cliente: NovoCliente, veiculos: VeiculoFormulario[]) {
     if (formulario && formulario !== "novo") {
       await atualizarCliente(formulario.id, cliente, veiculos);
     } else {
       await criarCliente(cliente, veiculos);
     }
-    setFormulario(null);
-    await carregar();
+    // Veio da ficha: a tela volta pra ela, e recarregar esta lista seria
+    // uma consulta jogada fora (a ficha busca o cliente de novo ao abrir).
+    const voltaPraFicha = veioDaFicha;
+    fecharFormulario();
+    if (!voltaPraFicha) await carregar();
   }
 
-  async function handleExcluir(id: string) {
-    if (!confirm("Excluir este cliente?")) return;
+  async function handleExcluir(cliente: Cliente) {
+    const sim = await confirmar({
+      acao: "Excluir o cliente",
+      item: cliente.nome,
+      explicacao: "Ele sai do cadastro, junto com os veículos. Isso não tem volta.",
+      botao: "Excluir cliente",
+    });
+    if (!sim) return;
+    setErro(null);
     try {
-      await excluirCliente(id);
+      await excluirCliente(cliente.id);
       await carregar();
     } catch (err) {
       console.error("Erro ao excluir cliente:", err);
@@ -207,6 +278,92 @@ export function ClientesPage() {
     }
   }
 
+  function linhaDoCliente(cliente: Cliente) {
+    return (
+      <LinhaDeLista
+        nome={cliente.nome}
+        detalhe={detalheDoCliente(cliente)}
+        aoAbrir={() => navigate(`/clientes/${cliente.id}`)}
+        mais={[
+          ...(cliente.veiculos && cliente.veiculos.length > 0
+            ? [{ rotulo: "Ver veículos", aoClicar: () => setVeiculosDe(cliente) }]
+            : []),
+          { rotulo: "Editar", aoClicar: () => setFormulario(cliente) },
+          { rotulo: "Excluir cliente", perigosa: true, aoClicar: () => void handleExcluir(cliente) },
+        ]}
+      />
+    );
+  }
+
+  if (abrindoDaFicha) {
+    return (
+      <p role="status" className="text-corpo text-texto-2">
+        Abrindo o cadastro do cliente…
+      </p>
+    );
+  }
+
+  // Cadastro em página própria: com o formulário aberto, a tela é só ele.
+  if (formulario) {
+    return (
+      // key: sem ela, trocar de cliente mantinha os valores do anterior
+      // (defaultValues só valem na montagem); salvar gravava o cliente A por
+      // cima do B (#969).
+      <ClienteForm
+        key={formulario === "novo" ? "novo" : formulario.id}
+        clienteExistente={formulario === "novo" ? undefined : formulario}
+        onSalvar={handleSalvar}
+        onCancelar={fecharFormulario}
+      />
+    );
+  }
+
+  // Os filtros: a visão (Todos, Sumiram, Retornos), e ao lado dela o que
+  // pertence a ela (a ordem da lista, ou os meses dos que sumiram).
+  const filtros = temClientes && (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      <Chips
+        rotulo="Mostrar"
+        valor={visao}
+        aoEscolher={handleVisao}
+        opcoes={[
+          { valor: "todos", nome: "Todos" },
+          { valor: "sumiram", nome: "Sumiram" },
+          { valor: "retornos", nome: "Retornos" },
+        ]}
+      />
+      {visao === "todos" && (
+        <select
+          aria-label="Ordenar"
+          value={`${lista.ordem.coluna}-${lista.ordem.crescente ? "asc" : "desc"}`}
+          onChange={(e) => escolherOrdem(e.target.value)}
+          className="sakura-campo sakura-campo-filtro !h-10 !w-48"
+        >
+          <option value="nome-asc">Nome (A a Z)</option>
+          <option value="nome-desc">Nome (Z a A)</option>
+          <option value="cidade-asc">Cidade (A a Z)</option>
+          <option value="cidade-desc">Cidade (Z a A)</option>
+        </select>
+      )}
+      {visao === "sumiram" && (
+        <label className="flex items-center gap-2 text-corpo text-texto-2">
+          sem vir há mais de
+          <input
+            type="number"
+            min="1"
+            max="120"
+            step="1"
+            value={textoMeses}
+            onChange={(e) => setTextoMeses(e.target.value)}
+            aria-label="Meses sem vir"
+            className="sakura-campo sakura-campo-filtro !w-20"
+          />
+          meses
+        </label>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -217,105 +374,24 @@ export function ClientesPage() {
             <p className="text-corpo text-texto-2">Cadastro de clientes e veículos</p>
           </div>
         </div>
-        {!formulario && (
-          <div className="flex items-center gap-3">
-            {operador?.admin && (
-              <Botao onClick={() => setImportando(true)}>Importar planilha</Botao>
-            )}
-            <Botao variante="principal" onClick={() => setFormulario("novo")}>
-              + Novo cliente
-            </Botao>
-          </div>
-        )}
-      </header>
-
-      {formulario && (
-        <div ref={caixaDoFormulario} className="scroll-mt-4">
-          {/* key: a tabela fica na tela com o formulário aberto (só o cartão dos
-              "sumidos" some), e sem ela trocar de canetinha mantinha os valores
-              do anterior (defaultValues só valem na montagem); salvar gravava o
-              cliente A por cima do B (#969). */}
-          <ClienteForm
-            key={formulario === "novo" ? "novo" : formulario.id}
-            clienteExistente={formulario === "novo" ? undefined : formulario}
-            onSalvar={handleSalvar}
-            onCancelar={() => setFormulario(null)}
-          />
+        <div className="flex items-center gap-3">
+          {operador?.admin && <Botao onClick={() => setImportando(true)}>Importar planilha</Botao>}
+          <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
+            Novo cliente
+          </Botao>
         </div>
-      )}
+      </header>
 
       {erro && <AvisoDeErro>{erro}</AvisoDeErro>}
 
-      {/* A lista não carregou: o erro e o "Tentar de novo", e nunca o "Nenhum
-          cliente cadastrado" junto (#1017). O que já estava na tela fica. */}
-      {lista.erro && !soSumidos && !verRetornos && (
-        <ErroDeCarga mensagem={lista.erro} tentarDeNovo={lista.recarregar} />
+      {visao !== "todos" && filtros}
+      {soSumidos && (
+        <p className="text-rotulo text-texto-2">
+          Conta as OS e vendas de balcão faturadas das lojas que você acessa.
+        </p>
       )}
 
-      {temClientes && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          {/* A busca vem primeiro: é o que se faz todo dia no balcão. O filtro
-              dos que sumiram (uma vez por mês, no máximo) ficou ao lado dela,
-              em vez de num cartão de largura inteira em cima. */}
-          {!soSumidos && !verRetornos && (
-            <input
-              type="search"
-              value={lista.busca}
-              onChange={(e) => lista.setBusca(e.target.value)}
-              placeholder="Buscar por nome, telefone ou CPF/CNPJ"
-              aria-label="Buscar cliente"
-              className="sakura-campo sakura-campo-filtro max-w-md flex-1 basis-72"
-            />
-          )}
-          {!formulario && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label className="flex items-center gap-2 text-corpo">
-                <input
-                  type="checkbox"
-                  checked={soSumidos}
-                  onChange={(e) => handleLigarSumidos(e.target.checked)}
-                  className="h-4 w-4 rounded"
-                />
-                <span className="text-texto">Só os clientes que sumiram:</span>
-              </label>
-              <label className="flex items-center gap-2 text-corpo text-texto-2">
-                sem vir há mais de
-                <input
-                  type="number"
-                  min="1"
-                  max="120"
-                  step="1"
-                  value={textoMeses}
-                  onChange={(e) => setTextoMeses(e.target.value)}
-                  aria-label="Meses sem vir"
-                  className="sakura-campo sakura-campo-filtro !w-20"
-                />
-                meses
-              </label>
-              <label className="flex items-center gap-2 text-corpo">
-                <input
-                  type="checkbox"
-                  checked={verRetornos}
-                  onChange={(e) => {
-                    setVerRetornos(e.target.checked);
-                    if (e.target.checked) setSoSumidos(false);
-                  }}
-                  className="h-4 w-4 rounded"
-                />
-                <span className="text-texto">Retornos: quem deve voltar pra um serviço</span>
-              </label>
-            </div>
-          )}
-          {soSumidos && !formulario && (
-            <p className="w-full text-rotulo text-texto-2">
-              Conta as OS e vendas de balcão faturadas das lojas que você acessa.
-            </p>
-          )}
-        </div>
-      )}
-
-      {(lista.carregando && lista.linhas.length === 0 && !soSumidos && !verRetornos) ||
-      (soSumidos && carregandoSumidos) ? (
+      {soSumidos && carregandoSumidos ? (
         <p className="text-corpo text-texto-2">Carregando...</p>
       ) : verRetornos ? (
         <RetornosLista />
@@ -395,90 +471,58 @@ export function ClientesPage() {
             </div>
           </div>
         )
-      ) : lista.total === 0 && lista.erro ? null : lista.total === 0 ? (
-        <p className="text-corpo text-texto-2">
-          {lista.buscaDaTela
-            ? `Nenhum cliente encontrado com "${lista.buscaDaTela}".`
-            : "Nenhum cliente cadastrado ainda."}
-        </p>
       ) : (
         <div className="space-y-3">
-          <div
-            className={`sakura-card overflow-hidden ${lista.carregando ? "opacity-60" : ""}`}
-            aria-busy={lista.carregando}
-          >
-            <div className="overflow-x-auto">
-              <table className="sakura-tabela">
-                <thead>
-                  <tr>
-                    <CabecalhoOrdenavel
-                      coluna="nome"
-                      rotulo="Nome"
-                      ordem={lista.ordem}
-                      aoClicar={lista.trocarOrdem}
-                    />
-                    <th>Telefone</th>
-                    <CabecalhoOrdenavel
-                      coluna="cidade"
-                      rotulo="Cidade/UF"
-                      ordem={lista.ordem}
-                      aoClicar={lista.trocarOrdem}
-                    />
-                    <th>
-                      <span className="sr-only">Ações</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lista.linhas.map((cliente) => (
-                    <tr key={cliente.id}>
-                      <td>
-                        <LinkCliente clienteId={cliente.id} nome={cliente.nome} podeAbrir />
-                      </td>
-                      <td className="whitespace-nowrap">{cliente.telefone || "—"}</td>
-                      <td>{cliente.cidade ? `${cliente.cidade}/${cliente.uf ?? ""}` : "—"}</td>
-                      <td className="text-right">
-                        <AcoesDaLinha
-                          descricao={`o cliente ${cliente.nome}`}
-                          acoes={[
-                            ...(cliente.veiculos && cliente.veiculos.length > 0
-                              ? [
-                                  {
-                                    tipo: "texto" as const,
-                                    rotulo: "Ver veículos",
-                                    aoClicar: () => setVeiculosDe(cliente),
-                                  },
-                                ]
-                              : []),
-                            { tipo: "editar", aoClicar: () => setFormulario(cliente) },
-                            {
-                              tipo: "menu",
-                              rotulo: "Excluir cliente",
-                              perigosa: true,
-                              aoClicar: () => handleExcluir(cliente.id),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* Recarregar falhou com linhas na tela (#1017): elas ficam, e o
+              erro com o "Tentar de novo" aparece em cima. Sem linhas, o erro
+              é o do próprio molde. */}
+          {lista.erro && lista.linhas.length > 0 && (
+            <ErroDeCarga mensagem={lista.erro} tentarDeNovo={lista.recarregar} />
+          )}
+          <MoldeLista
+            rotulo="Clientes"
+            estado={
+              lista.erro && lista.linhas.length === 0
+                ? "erro"
+                : lista.carregando && lista.linhas.length === 0
+                  ? "carregando"
+                  : "pronto"
+            }
+            erro={lista.erro ? { mensagem: lista.erro, tentarDeNovo: lista.recarregar } : undefined}
+            itens={lista.linhas}
+            chave={(cliente) => cliente.id}
+            linha={linhaDoCliente}
+            busca={
+              temClientes
+                ? {
+                    valor: lista.busca,
+                    aoMudar: lista.setBusca,
+                    rotulo: "Buscar cliente",
+                    dica: "Nome, telefone ou CPF/CNPJ",
+                  }
+                : undefined
+            }
+            filtros={filtros}
+            vazio={{
+              frase: "Nenhum cliente cadastrado ainda.",
+              acao: { rotulo: "Novo cliente", aoClicar: () => setFormulario("novo") },
+            }}
+          />
+          {lista.total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-corpo text-texto-2">
+                Mostrando {numero(lista.primeira)} a {numero(lista.ultima)} de {numero(lista.total)}
+              </p>
+              <div className="flex gap-2">
+                <Botao onClick={lista.anterior} disabled={!lista.temAnterior}>
+                  Anterior
+                </Botao>
+                <Botao onClick={lista.proxima} disabled={!lista.temProxima}>
+                  Próxima
+                </Botao>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-corpo text-texto-2">
-              Mostrando {numero(lista.primeira)} a {numero(lista.ultima)} de {numero(lista.total)}
-            </p>
-            <div className="flex gap-2">
-              <Botao onClick={lista.anterior} disabled={!lista.temAnterior}>
-                Anterior
-              </Botao>
-              <Botao onClick={lista.proxima} disabled={!lista.temProxima}>
-                Próxima
-              </Botao>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -489,6 +533,8 @@ export function ClientesPage() {
       {importando && operador?.admin && (
         <ImportarClientesModal onFechar={() => setImportando(false)} onConcluido={carregar} />
       )}
+
+      {janelaDeConfirmar}
     </div>
   );
 }
@@ -497,33 +543,15 @@ function numero(n: number): string {
   return n.toLocaleString("pt-BR");
 }
 
-/** Um cabeçalho que ordena a tabela inteira (no banco) ao ser clicado. */
-function CabecalhoOrdenavel({
-  coluna,
-  rotulo,
-  ordem,
-  aoClicar,
-}: {
-  coluna: ColunaDaListaDeClientes;
-  rotulo: string;
-  ordem: OrdemDaLista<ColunaDaListaDeClientes>;
-  aoClicar: (coluna: ColunaDaListaDeClientes) => void;
-}) {
-  const ativa = ordem.coluna === coluna;
-  return (
-    <th aria-sort={ativa ? (ordem.crescente ? "ascending" : "descending") : "none"}>
-      <Dica texto={`Ordenar por ${rotulo}`}>
-        <button
-          type="button"
-          onClick={() => aoClicar(coluna)}
-          className="inline-flex items-center gap-1 font-semibold hover:text-texto"
-        >
-          {rotulo}
-          <span aria-hidden="true" className={ativa ? "text-texto" : "opacity-40"}>
-            {ativa && !ordem.crescente ? "▼" : "▲"}
-          </span>
-        </button>
-      </Dica>
-    </th>
-  );
+type VisaoDaLista = "todos" | "sumiram" | "retornos";
+
+/** Telefone · cidade/UF · veículos: o que confirma de quem é a linha. */
+function detalheDoCliente(cliente: Cliente): string {
+  const cidade = cliente.cidade ? (cliente.uf ? `${cliente.cidade}/${cliente.uf}` : cliente.cidade) : null;
+  // Sem placa, vale "marca modelo"; mais de 2 carros: o primeiro e quantos mais.
+  const carros = (cliente.veiculos ?? [])
+    .map((v) => v.placa || [v.marca, v.modelo].filter(Boolean).join(" "))
+    .filter(Boolean);
+  const veiculos = carros.length > 2 ? `${carros[0]} +${carros.length - 1}` : carros.join(", ");
+  return [cliente.telefone, cidade, veiculos].filter(Boolean).join(" · ");
 }

@@ -6,7 +6,7 @@
  *
  * Quem junta de verdade é o banco (RPC `juntar_pecas`), numa transação só.
  * Este arquivo só prepara a pergunta e mostra a resposta antes, pela regra da
- * Sofia: o sistema NUNCA junta sozinho. Ele lista os pares suspeitos (a regra
+ * dona: o sistema NUNCA junta sozinho. Ele lista os pares suspeitos (a regra
  * de `pecaParecida.ts`, a mesma do cadastro), a pessoa abre um par, vê o que
  * vai acontecer e confirma. Quando as duas peças têm preço, código ou dado
  * fiscal diferente, ela escolhe campo por campo; nada é escolhido "no
@@ -26,6 +26,7 @@ import {
   prepararPeca,
   type MotivoParecida,
   type PecaComparavel,
+  type PecaPreparada,
 } from "./pecaParecida";
 
 /**
@@ -182,7 +183,7 @@ export function avisoDoCusto(
   const final = vazio(depois) ? "ficar sem preço de custo" : `usar ${custo(depois)}`;
   return (
     `As duas peças têm preço de custo diferente (${custo(fica.preco_custo)} e ${custo(sai.preco_custo)}). ` +
-    "O lucro e a comissão das OS antigas usam o custo atual da peça: " +
+    "A sobra e a comissão das OS antigas usam o custo atual da peça: " +
     `depois de juntar, as OS das duas passam a ${final}.`
   );
 }
@@ -306,7 +307,7 @@ function emLista(partes: string[]): string {
 }
 
 /**
- * A frase da Sofia: "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam
+ * A frase da dona: "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam
  * pra Pneu 175/70 R13 Pirelli." O estoque é o total de todas as lojas; o
  * detalhe por loja fica na tabela. Movimento de estoque não entra no texto (é
  * o estoque, já dito na primeira parte).
@@ -386,6 +387,21 @@ export interface ParSuspeito<T> {
   b: T;
   motivo: MotivoParecida;
   semelhanca: number;
+  /**
+   * Uma diz lado esquerdo e a outra direito (#1240). Pelo nome isso nunca vira
+   * par; pelo mesmo código, vira (código repetido é erro de cadastro que alguém
+   * precisa ver), e a tela mostra `AVISO_LADOS_OPOSTOS`.
+   */
+  ladosOpostos: boolean;
+}
+
+/** O aviso do par com o mesmo código em lados opostos (a dona, 30/11, #1240). */
+export const AVISO_LADOS_OPOSTOS =
+  "Mesmo código, mas uma é lado esquerdo e a outra direito: confira o código antes de juntar.";
+
+/** Uma diz só esquerdo e a outra só direito ("de", que diz os dois, não conta). */
+function ladosOpostos(a: PecaPreparada, b: PecaPreparada): boolean {
+  return (a.lado === "e" && b.lado === "d") || (a.lado === "d" && b.lado === "e");
 }
 
 /** Do mais forte pro mais fraco: código de barras, código interno, nome. */
@@ -459,12 +475,14 @@ export function paresSuspeitos<T extends PecaComparavel & { id: string }>(
         const achada = compararPreparadas(preparadas[i], preparadas[j]);
         if (achada) {
           const { motivo, semelhanca } = achada;
-          pares.push({ a: pecas[i], b: pecas[j], motivo, semelhanca, i, j });
+          const opostos = ladosOpostos(preparadas[i], preparadas[j]);
+          pares.push({ a: pecas[i], b: pecas[j], motivo, semelhanca, ladosOpostos: opostos, i, j });
         }
       }
     }
   }
-  return pares
+  const semMistura = semMisturarLados(pares, preparadas);
+  return semMistura
     .sort(
       (x, y) =>
         ORDEM_MOTIVO[x.motivo] - ORDEM_MOTIVO[y.motivo] ||
@@ -472,7 +490,47 @@ export function paresSuspeitos<T extends PecaComparavel & { id: string }>(
         x.i - y.i ||
         x.j - y.j,
     )
-    .map(({ a, b, motivo, semelhanca }) => ({ a, b, motivo, semelhanca }));
+    .map(({ a, b, motivo, semelhanca, ladosOpostos }) => ({ a, b, motivo, semelhanca, ladosOpostos }));
+}
+
+/**
+ * O caso do banco de teste (#1240): "Amortecedor dianteiro" (sem lado) parecia
+ * pelo nome com o "… LE" E com o "… LD". Cada par sozinho segue a #708 (só uma
+ * diz o lado: o nome decide), mas juntar os dois, um depois do outro, mistura
+ * esquerdo e direito numa peça só. Então: quando a peça sem lado casa com
+ * peças dos dois lados (pelo nome ou pelo código), os pares PELO NOME dela com
+ * peças de lado saem da lista (não dá pra saber qual lado ela é). Par pelo
+ * código continua. Só vale aqui, na lista de
+ * juntar: o aviso do cadastro não muda.
+ */
+function semMisturarLados<P extends { motivo: MotivoParecida; i: number; j: number }>(
+  pares: P[],
+  preparadas: PecaPreparada[],
+): P[] {
+  // Pra cada peça sem lado, os lados das peças com que ela casou (por qualquer
+  // motivo: se o código diz que ela é a LE e o nome a junta com a LD, também mistura).
+  const ladosDaSemLado = new Map<number, Set<string>>();
+  const pelaPecaSemLado = (par: P): [number, string] | null => {
+    const li = preparadas[par.i].lado;
+    const lj = preparadas[par.j].lado;
+    if (li === "" && (lj === "e" || lj === "d")) return [par.i, lj];
+    if (lj === "" && (li === "e" || li === "d")) return [par.j, li];
+    return null;
+  };
+  for (const par of pares) {
+    const achado = pelaPecaSemLado(par);
+    if (!achado) continue;
+    const [semLado, lado] = achado;
+    const lados = ladosDaSemLado.get(semLado) ?? new Set<string>();
+    lados.add(lado);
+    ladosDaSemLado.set(semLado, lados);
+  }
+  // Só sai o par PELO NOME; o par pelo código fica (código repetido alguém precisa ver).
+  return pares.filter((par) => {
+    if (par.motivo !== "nome") return true;
+    const achado = pelaPecaSemLado(par);
+    return !achado || (ladosDaSemLado.get(achado[0])?.size ?? 0) < 2;
+  });
 }
 
 /** Os dígitos depois do milissegundo ("…00.123456" → 456), que o `Date` joga fora. */

@@ -6,15 +6,22 @@
  */
 import { render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
+
 
 const listarClientes = vi.fn();
 vi.mock("@/lib/clientes", () => ({ listarClientes: (...a: unknown[]) => listarClientes(...a) }));
 const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+// A barra de rolagem própria (AreaRolavel) mede com ResizeObserver, que o jsdom
+// não tem. Desde a #1101 as listas do pátio e do calendário ficam sempre
+// dentro dela.
+vi.mock("@/components/AreaRolavel", () => ({
+  AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
 let movimentosDoBanco: unknown[] = [];
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => movimentosDoBanco,
@@ -56,7 +63,17 @@ function montar() {
   );
 }
 
+const HOJE_DO_TESTE = new Date(2026, 10, 18, 12, 0);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  // O relógio fica parado num dia de novembro/2026 (#1248): o calendário, o
+  // pátio e as OS do dia mudam com o mês, e o teste não pode mudar junto.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(HOJE_DO_TESTE);
   movimentosDoBanco = [];
   contasDoBanco = [];
   abrirWhatsappSemNumero.mockReset().mockResolvedValue(undefined);
@@ -86,88 +103,46 @@ describe("PainelPage — permissão pro cadastro de clientes", () => {
 // Serviço. Sem ele, o Início nem pede as OS e os dois blocos de OS somem
 // (não ficam com "—"); o resto da tela continua.
 describe("PainelPage — permissão pra OS", () => {
-  it("sem o módulo OS: NÃO chama listarOrdens e os blocos 'OS abertas' e 'Veículos no pátio' somem", async () => {
+  it("sem o módulo OS: NÃO chama listarOrdens e os blocos 'No pátio agora' e 'Hoje até agora' somem", async () => {
     operador = { id: "op", admin: false, permissoes: ["clientes"] };
     montar();
     await waitFor(() => expect(listarClientes).toHaveBeenCalled());
     await screen.findByText(/Início|Painel|Calendário/i);
     expect(listarOrdens).not.toHaveBeenCalled();
-    expect(screen.queryByText("OS abertas")).toBeNull();
-    expect(screen.queryByText("Veículos no pátio")).toBeNull();
+    expect(screen.queryByRole("region", { name: "No pátio agora" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Hoje até agora" })).toBeNull();
   });
 
-  it("com o módulo OS: chama listarOrdens e mostra os dois blocos", async () => {
+  it("com o módulo OS: chama listarOrdens e mostra o pátio e o 'Hoje até agora'", async () => {
     operador = { id: "op", admin: false, permissoes: ["ordens_servico"] };
     montar();
     await waitFor(() => expect(listarOrdens).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText("OS abertas")).toBeTruthy();
-    expect(screen.getByText("Veículos no pátio")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "No pátio agora" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Hoje até agora" })).toBeTruthy();
   });
 });
 
-// #397: o botão "Resumo pro dono" só pra quem tem Caixa ou Relações (a mesma
-// regra dos cartões de dinheiro). Linha que a pessoa não pode ver sai do texto.
-describe("PainelPage — resumo pro dono", () => {
-  const hoje = new Date();
-  const agora = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 0, 30).toISOString();
-
+// #1101: o "Resumo pro dono" saiu do Início (já mora em Relações e no fim do
+// fechamento do caixa). Quem tem Caixa ou Relações também não vê o botão.
+describe("PainelPage — o resumo pro dono não está mais no Início", () => {
   it("sem Caixa e sem Relações: o botão não aparece", async () => {
     operador = { id: "op", admin: false, permissoes: ["ordens_servico", "contas_pagar"] };
     montar();
     await waitFor(() => expect(listarOrdens).toHaveBeenCalled());
-    await screen.findByText("OS abertas");
+    await screen.findByRole("region", { name: "No pátio agora" });
     expect(screen.queryByText("Resumo pro dono:")).toBeNull();
     expect(screen.queryByRole("button", { name: "Este mês" })).toBeNull();
   });
 
-  it("só com Caixa: aparece, e o texto vem sem contas a pagar e sem OS", async () => {
-    operador = { id: "op", admin: false, permissoes: ["caixa"] };
-    movimentosDoBanco = [
-      { id: "m1", loja_id: "loja-a", data: agora, ordem_servico_id: null, tipo: "entrada", forma_pagamento: "pix", valor: 250, descricao: null, categoria_id: null },
-    ];
-    const { getByRole } = montar();
-    const botao = await waitFor(() => getByRole("button", { name: "Este mês" }));
-    botao.click();
-    await waitFor(() => expect(abrirWhatsappSemNumero).toHaveBeenCalledTimes(1));
-    const texto = String(abrirWhatsappSemNumero.mock.calls[0][0]).replace(/\u00a0/g, " ");
-    expect(texto).toContain("Loja Centro");
-    expect(texto).toContain("este mês");
-    expect(texto).toContain("Recebido: R$ 250,00");
-    expect(texto).not.toMatch(/Contas a pagar|OS abertas|Fechamento do caixa/);
-  });
-
-  it("com Relações também aparece, e Hoje usa os números do dia", async () => {
-    operador = { id: "op", admin: false, permissoes: ["relatorios"] };
-    // Um lançamento de hoje e um de outro dia do mês (no dia 1º, um do mês
-    // passado): "Hoje" só pode somar o de hoje.
-    const outroDia =
-      hoje.getDate() > 1
-        ? new Date(hoje.getFullYear(), hoje.getMonth(), 1, 12)
-        : new Date(hoje.getFullYear(), hoje.getMonth() - 1, 15, 12);
-    movimentosDoBanco = [
-      { id: "m1", loja_id: "loja-a", data: agora, ordem_servico_id: null, tipo: "entrada", forma_pagamento: "pix", valor: 40, descricao: null, categoria_id: null },
-      { id: "m2", loja_id: "loja-a", data: outroDia.toISOString(), ordem_servico_id: null, tipo: "entrada", forma_pagamento: "pix", valor: 1000, descricao: null, categoria_id: null },
-    ];
-    const { getByRole } = montar();
-    const botao = await waitFor(() => getByRole("button", { name: "Hoje" }));
-    botao.click();
-    await waitFor(() => expect(abrirWhatsappSemNumero).toHaveBeenCalledTimes(1));
-    const texto = String(abrirWhatsappSemNumero.mock.calls[0][0]).replace(/\u00a0/g, " ");
-    expect(texto).toMatch(/hoje \(\d{2}\/\d{2}\/\d{4}\)/);
-    expect(texto).toContain("Recebido: R$ 40,00");
-  });
-
-  it("busca os dados de novo na hora do clique (o Início não recarrega sozinho)", async () => {
-    operador = { id: "op", admin: false, permissoes: ["caixa"] };
-    movimentosDoBanco = [];
-    const { getByRole } = montar();
-    const botao = await waitFor(() => getByRole("button", { name: "Hoje" }));
-    // Uma venda feita em outro computador depois que o Início abriu.
-    movimentosDoBanco = [
-      { id: "m9", loja_id: "loja-a", data: agora, ordem_servico_id: null, tipo: "entrada", forma_pagamento: "pix", valor: 77, descricao: null, categoria_id: null },
-    ];
-    botao.click();
-    await waitFor(() => expect(abrirWhatsappSemNumero).toHaveBeenCalledTimes(1));
-    expect(String(abrirWhatsappSemNumero.mock.calls[0][0]).replace(/\u00a0/g, " ")).toContain("Recebido: R$ 77,00");
+  it("com Caixa e com Relações: também não aparece", async () => {
+    operador = { id: "op", admin: false, permissoes: ["caixa", "relatorios"] };
+    montar();
+    await waitFor(() => expect(listarClientes).not.toHaveBeenCalled());
+    await screen.findByText(/Visão geral da loja/);
+    await waitFor(() => expect(screen.queryByText("Carregando...")).toBeNull());
+    expect(screen.queryByText("Resumo pro dono:")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Este mês" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Hoje" })).toBeNull();
+    expect(abrirWhatsappSemNumero).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,8 @@ export const contaPagarFormSchema = z.object({
   categoria_id: z.string(),
   recorrente: z.boolean(),
   recorrente_ate: z.string(),
+  /** "" = sem fornecedor (conta de luz, aluguel). Escolhido da lista, nunca digitado (#1229). */
+  fornecedor_id: z.string(),
 });
 
 export type ContaPagarFormValues = z.infer<typeof contaPagarFormSchema>;
@@ -19,6 +21,7 @@ export const contaPagarFormVazio: ContaPagarFormValues = {
   categoria_id: "",
   recorrente: false,
   recorrente_ate: "",
+  fornecedor_id: "",
 };
 
 export function paraNovaContaPagar(valores: ContaPagarFormValues): NovaContaPagar {
@@ -32,5 +35,6 @@ export function paraNovaContaPagar(valores: ContaPagarFormValues): NovaContaPaga
     // — evita ficar um valor esquecido caso o operador preencha e depois
     // desmarque "Conta mensal recorrente" sem limpar o campo.
     recorrente_ate: valores.recorrente ? valores.recorrente_ate || null : null,
+    fornecedor_id: valores.fornecedor_id || null,
   };
 }

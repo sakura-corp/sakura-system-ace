@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * #1204 (teste da Sofia, 25/11): emitindo a nota pelo passo "Nota fiscal" da
+ * #1204 (teste da dona, 25/11): emitindo a nota pelo passo "Nota fiscal" da
  * trilha, a faixa da OS continuava oferecendo "Corrigir a OS" (que é só pra
  * OS sem nota) até fechar e abrir a OS de novo. Nesse intervalo dava pra
  * corrigir o valor de uma OS que já tinha nota.
@@ -131,7 +131,10 @@ describe("OrdemServicoForm — a faixa depois de emitir a nota na OS (#1204)", (
     listarArquivosDasOrdens.mockRejectedValue(new Error("sem rede"));
     await user.click(screen.getByRole("button", { name: "Cancelar a nota" }));
     await user.type(screen.getByPlaceholderText(/nota emitida por engano, valor errado/), "nota emitida por engano");
-    await user.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar nota" }));
+    // A última pergunta, com qual nota: só depois dela a nota é cancelada.
+    expect(cancelarArquivoEmitido).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Sim, cancelar a nota" }));
     expect(cancelarArquivoEmitido).toHaveBeenCalledOnce();
     expect(onNotaCancelada).toHaveBeenCalledOnce();
 

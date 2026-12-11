@@ -199,6 +199,8 @@ describe("VendaBalcaoForm", () => {
     expect(screen.queryByText("A receber depois")).not.toBeInTheDocument();
     expect(screen.getByText(/Venda no Consumidor é recebida na hora/)).toBeInTheDocument();
 
+    // A forma começa vazia (#1106): quem recebe escolhe.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
     await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
     // A pergunta de antes de fechar é a janela do programa, não mais o confirm() (#1088).
     await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
@@ -274,14 +276,14 @@ describe("VendaBalcaoForm", () => {
     const { user, busca } = montar();
     await user.type(busca, "7891234567890{Enter}7891234567890{Enter}"); // 2 × (35 − 18)
 
-    expect(await screen.findByText(/lucro previsto/)).toHaveTextContent(/▲.*R\$\s*34,00/);
+    expect(await screen.findByText(/sobra prevista/)).toHaveTextContent(/▲.*R\$\s*34,00/);
   });
 
   it("sem a permissão do Estoque, o lucro 'aparece ao salvar' (o custo não chega)", async () => {
     const { user, busca } = montar();
     await user.type(busca, "7891234567890{Enter}");
 
-    expect(screen.getByText(/lucro previsto: aparece ao salvar/)).toBeInTheDocument();
+    expect(screen.getByText(/sobra prevista: aparece ao salvar/)).toBeInTheDocument();
     expect(listarPecas).not.toHaveBeenCalled();
   });
 

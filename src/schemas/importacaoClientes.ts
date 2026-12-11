@@ -3,7 +3,7 @@
  * linha antes de gravar.
  *
  * Função pura: não fala com o banco (quem já está cadastrado chega pronto em
- * `CadastroExistente`) nem com a tela. Decisão da Sofia: só CSV, e "já existe"
+ * `CadastroExistente`) nem com a tela. Decisão da dona: só CSV, e "já existe"
  * só pula — nunca muda o cadastro de quem já está lá.
  *
  * Decisões desta parte (a gravação e a tela leem daqui):

@@ -1,7 +1,16 @@
+import { useId, useRef, useState } from "react";
 import type { FieldErrors, UseFormRegister, UseFormSetValue, UseFormWatch } from "react-hook-form";
+import {
+  AvisoNoCampo,
+  avisoDispensado,
+  dispensarAviso,
+  useAvisoAoSair,
+} from "@/components/AvisoNoCampo";
+import { Botao } from "@/components/Botao";
 import { CampoOrigem } from "@/components/CampoOrigem";
 import { Combobox } from "@/components/Combobox";
-import { avisoKmMenor, ultimoKmConhecido } from "@/schemas/avisosOrdemServico";
+import { ultimoKmConhecido } from "@/schemas/avisosOrdemServico";
+import { ocorrenciasDaRegra } from "@/schemas/conferencia";
 import { origemSugerida } from "@/schemas/origemCliente";
 import type { OrdemServicoFormValues } from "@/schemas/ordemServico";
 import type { Cliente } from "@/types/cliente";
@@ -42,17 +51,38 @@ export function DetalhesFields({
   const veiculosDoCliente = clienteEscolhido?.veiculos ?? [];
 
   const ultimoKm = ultimoKmConhecido(veiculoId, veiculosDoCliente, ordens, ordemAtualId);
-  const avisoKm = avisoKmMenor(kmDigitado, ultimoKm);
+
+  // Os avisos da km (#1106), da tabela de conferências (#1105): a que falta
+  // e a menor que a da última passagem. Aparecem só depois de sair do campo.
+  const registroKm = register("km_entrada");
+  // Pra onde o foco volta depois de "o painel foi trocado" (#1294).
+  const campoKmRef = useRef<HTMLInputElement | null>(null);
+  const avisoAoSairDaKm = useAvisoAoSair();
+  const idDoAvisoDaKm = useId();
+  // "O painel foi trocado" vale pra esta OS (guardado neste computador); na
+  // OS nova, que ainda não tem id, vale enquanto ela estiver aberta.
+  const chaveDoPainel = ordemAtualId ? `km_menor:${ordemAtualId}` : null;
+  const [painelTrocadoAgora, setPainelTrocadoAgora] = useState(false);
+  const painelTrocado = painelTrocadoAgora || (chaveDoPainel != null && avisoDispensado(chaveDoPainel));
+  function painelFoiTrocado() {
+    if (chaveDoPainel) dispensarAviso(chaveDoPainel);
+    setPainelTrocadoAgora(true);
+  }
+  const conferenciaDaKm = { veiculo_id: veiculoId || null, km_entrada: kmDigitado, ultimo_km: ultimoKm, itens: [] };
+  const fraseDaKm = avisoAoSairDaKm.mostrar
+    ? (ocorrenciasDaRegra("km_faltando", conferenciaDaKm)[0] ??
+      (painelTrocado ? undefined : ocorrenciasDaRegra("km_menor", conferenciaDaKm)[0]))
+    : undefined;
 
   function escolherCliente(novoClienteId: string) {
-    setValue("cliente_id", novoClienteId, { shouldValidate: true });
+    setValue("cliente_id", novoClienteId, { shouldValidate: true, shouldDirty: true });
 
     // Cliente com um carro só não deveria exigir uma segunda escolha — é o
     // caso da esmagadora maioria, e cada campo a menos no balcão conta
     // (item TR-02.5 do guia: não pedir de novo o que o sistema já sabe).
     // Com dois ou mais, escolher por conta própria seria adivinhação.
     const veiculos = clientes.find((c) => c.id === novoClienteId)?.veiculos ?? [];
-    setValue("veiculo_id", veiculos.length === 1 ? veiculos[0].id : "");
+    setValue("veiculo_id", veiculos.length === 1 ? veiculos[0].id : "", { shouldDirty: true });
   }
 
   return (
@@ -77,7 +107,7 @@ export function DetalhesFields({
             rotulo: `${veiculo.placa} — ${veiculo.marca ?? ""} ${veiculo.modelo ?? ""}`,
           }))}
           valor={veiculoId}
-          onMudar={(v) => setValue("veiculo_id", v)}
+          onMudar={(v) => setValue("veiculo_id", v, { shouldDirty: true })}
           desabilitado={!clienteId}
           opcaoVazia="Sem veículo vinculado"
           placeholder="Sem veículo vinculado"
@@ -89,36 +119,6 @@ export function DetalhesFields({
         />
       </Campo>
 
-      {/* A referência de KM e o aviso ficam FORA do <label> do campo: um
-          <button> dentro de um <label> é HTML inválido, e o clique nele
-          acabaria rebatendo no próprio input. */}
-      <div className="flex flex-col gap-1">
-        <Campo label="KM de entrada">
-          <input type="number" {...register("km_entrada")} className={inputClasse} />
-        </Campo>
-
-        {/* O KM anterior aparece como referência, e só entra no campo se
-            alguém clicar em "usar" — de propósito. Preencher sozinho
-            pareceria um atalho, mas o KM de entrada é o do painel do carro
-            HOJE: aceitar o valor antigo no automático estragaria justamente
-            o histórico que esse campo existe pra formar. */}
-        {ultimoKm != null && (
-          <p className="text-rotulo text-texto-2">
-            Última passagem: {ultimoKm.toLocaleString("pt-BR")} km
-            {kmDigitado.trim() === "" && (
-              <button
-                type="button"
-                onClick={() => setValue("km_entrada", String(ultimoKm))}
-                className="ml-2 font-medium text-acao-clara hover:underline"
-              >
-                usar
-              </button>
-            )}
-          </p>
-        )}
-        {avisoKm && <p className="text-rotulo text-atencao">{avisoKm}</p>}
-      </div>
-
       <Campo label="Vendedor / atendente">
         <Combobox
           tamanho="filtro"
@@ -127,10 +127,74 @@ export function DetalhesFields({
             rotulo: funcionario.nome,
           }))}
           valor={watch("vendedor_id")}
-          onMudar={(v) => setValue("vendedor_id", v)}
+          onMudar={(v) => setValue("vendedor_id", v, { shouldDirty: true })}
           placeholder="Selecione o vendedor"
         />
       </Campo>
+
+      {/* A km fica logo abaixo do veículo (#1106): é dele que ela fala.
+          A referência e o aviso ficam FORA do <label> do campo: um <button>
+          dentro de um <label> é HTML inválido, e o clique nele acabaria
+          rebatendo no próprio input. */}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Campo label="KM de entrada">
+          <input
+            type="number"
+            inputMode="numeric"
+            {...registroKm}
+            ref={(el) => {
+              registroKm.ref(el);
+              campoKmRef.current = el;
+            }}
+            onChange={(e) => {
+              avisoAoSairDaKm.aoDigitar();
+              return registroKm.onChange(e);
+            }}
+            onBlur={(e) => {
+              avisoAoSairDaKm.aoSair();
+              return registroKm.onBlur(e);
+            }}
+            aria-describedby={fraseDaKm ? idDoAvisoDaKm : undefined}
+            className={inputClasse}
+          />
+        </Campo>
+
+        {/* O KM anterior aparece como referência, e só entra no campo se
+            alguém clicar em "usar a última" — de propósito. Preencher sozinho
+            pareceria um atalho, mas o KM de entrada é o do painel do carro
+            HOJE: aceitar o valor antigo no automático estragaria justamente
+            o histórico que esse campo existe pra formar. */}
+        {ultimoKm != null && (
+          <div className="flex flex-wrap items-center gap-2 text-rotulo text-texto-2">
+            <span>Última passagem: {ultimoKm.toLocaleString("pt-BR")} km</span>
+            {kmDigitado.trim() === "" && (
+              <Botao
+                tamanho="pequeno"
+                variante="secundario"
+                onClick={() => {
+                  setValue("km_entrada", String(ultimoKm), { shouldDirty: true });
+                  // O botão some ao preencher: o foco volta pro campo, senão
+                  // cai no topo da página (clique a clique, 11/12/2026).
+                  campoKmRef.current?.focus();
+                }}
+              >
+                usar a última ({ultimoKm.toLocaleString("pt-BR")})
+              </Botao>
+            )}
+          </div>
+        )}
+        {fraseDaKm && (
+          <AvisoNoCampo
+            id={idDoAvisoDaKm}
+            frase={fraseDaKm.frase}
+            acao={
+              fraseDaKm.regra === "km_menor"
+                ? { rotulo: "o painel foi trocado", aoClicar: painelFoiTrocado, focoVoltaPara: campoKmRef }
+                : undefined
+            }
+          />
+        )}
+      </div>
 
       {/* "De onde veio" DESTA vez (#1021). Na OS/orçamento novo, já vem com
           a do cliente; na edição, mostra a gravada na OS (sem sugestão). */}
@@ -139,7 +203,7 @@ export function DetalhesFields({
         registroDetalhe={register("origem_detalhe")}
         sugestao={ordemAtualId ? undefined : origemSugerida(clienteEscolhido)}
         origemAtual={watch("origem")}
-        onSugerir={(origem) => setValue("origem", origem)}
+        onSugerir={(origem) => setValue("origem", origem, { shouldDirty: true })}
       />
 
       <Campo label="Observação" className="col-span-2">

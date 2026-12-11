@@ -218,7 +218,7 @@ export const DIAS_DE_ANTECEDENCIA = 7;
 
 /**
  * Até quantos dias de atraso o retorno aparece nos "Atrasados" sem pedir
- * (12 meses; decisão da Sofia na revisão do #987). Sem corte, um intervalo de
+ * (12 meses; decisão da dona na revisão do #987). Sem corte, um intervalo de
  * 180 dias traria todo carro que um dia fez o serviço e nunca voltou.
  */
 export const ATRASO_MAXIMO_PADRAO = 365;

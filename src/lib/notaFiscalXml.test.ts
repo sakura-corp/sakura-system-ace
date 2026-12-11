@@ -14,8 +14,10 @@ import {
   type OsDoRecibo,
 } from "./notaFiscalXml";
 
+// XML SINTÉTICO no formato da confirmação da Giap: CNPJ, lote, RPS, código de
+// verificação e link são inventados (o repositório é público).
 const XML_CONFIRMACAO_GIAP = `<?xml version="1.0"?>
-<nfeResposta><notaFiscal><numeroNota>10</numeroNota><numeroRps>2</numeroRps><loteRps>108320147</loteRps><codigoVerificacao>3499756VTP</codigoVerificacao><link>https://araraquara.giap.com.br/ords/pma/f?p=616:116</link><cnpjPrestador>66217744000170</cnpjPrestador><dataEmissaoRPS>27/08/2026</dataEmissaoRPS><dataEmissaoNF>27/08/2026</dataEmissaoNF><statusEmissao>200</statusEmissao><messages>Nota emitida com sucesso!</messages></notaFiscal></nfeResposta>`;
+<nfeResposta><notaFiscal><numeroNota>42</numeroNota><numeroRps>7</numeroRps><loteRps>000000123</loteRps><codigoVerificacao>EXEMPLO0001</codigoVerificacao><link>https://cidade-exemplo.giap.com.br/nfse/consulta</link><cnpjPrestador>12345678000190</cnpjPrestador><dataEmissaoRPS>15/01/2026</dataEmissaoRPS><dataEmissaoNF>15/01/2026</dataEmissaoNF><statusEmissao>200</statusEmissao><messages>Nota emitida com sucesso!</messages></notaFiscal></nfeResposta>`;
 
 const CHAVE_NFCE = "35261112345678000100650010000042181012345678";
 const QR_NFCE =
@@ -144,25 +146,25 @@ function textoVisivel(html: string): string {
   return (doc.body.textContent ?? "").replace(/\u00a0/g, " ");
 }
 
-describe("interpretarXmlNotaFiscal — confirmação Giap (Araraquara)", () => {
+describe("interpretarXmlNotaFiscal — confirmação Giap (XML sintético)", () => {
   it("reconhece o formato de confirmação (sem itens/valores) e extrai o link do documento oficial", () => {
     const dados = interpretarXmlNotaFiscal(XML_CONFIRMACAO_GIAP, "nfse");
 
     expect(dados.reconhecido).toBe(true);
-    expect(dados.numero).toBe("10");
-    expect(dados.chaveAcesso).toBe("3499756VTP");
-    expect(dados.protocolo).toBe("Lote 108320147 · RPS 2");
-    expect(dados.emitente?.documento).toBe("66217744000170");
+    expect(dados.numero).toBe("42");
+    expect(dados.chaveAcesso).toBe("EXEMPLO0001");
+    expect(dados.protocolo).toBe("Lote 000000123 · RPS 7");
+    expect(dados.emitente?.documento).toBe("12345678000190");
     expect(dados.itens).toEqual([]);
     expect(dados.total).toBeNull();
-    expect(dados.linkOficial).toBe("https://araraquara.giap.com.br/ords/pma/f?p=616:116");
+    expect(dados.linkOficial).toBe("https://cidade-exemplo.giap.com.br/nfse/consulta");
   });
 
   it("monta o recibo com o link do documento oficial em vez de uma tabela de itens vazia", () => {
     const dados = interpretarXmlNotaFiscal(XML_CONFIRMACAO_GIAP, "nfse");
     const html = montarHtmlVisualNotaFiscal(dados);
 
-    expect(html).toContain("araraquara.giap.com.br");
+    expect(html).toContain("cidade-exemplo.giap.com.br");
     expect(html).toContain("Ver documento oficial completo");
     expect(html).not.toContain("<table>");
   });
@@ -401,7 +403,7 @@ describe("interpretarXmlNotaFiscal — NFC-e", () => {
 
 describe("recibo — achados da revisão final", () => {
   it("Giap: a data dd/mm/aaaa sai como veio (05/11 não vira 11/05)", () => {
-    const xml = XML_CONFIRMACAO_GIAP.replace(/27\/08\/2026/g, "05/11/2026");
+    const xml = XML_CONFIRMACAO_GIAP.replace(/15\/01\/2026/g, "05/11/2026");
     const texto = textoVisivel(montarHtmlVisualNotaFiscal(interpretarXmlNotaFiscal(xml, "nfse")));
     expect(texto).toContain("05/11/2026");
     expect(texto).not.toContain("11/05/2026");
@@ -419,7 +421,7 @@ describe("recibo — achados da revisão final", () => {
     expect(texto).not.toContain("Fulano Cadastro");
   });
 
-  it("NFC-e sem cliente no XML: também não mostra o telefone do cadastro (pedido da Sofia, 18/11)", () => {
+  it("NFC-e sem cliente no XML: também não mostra o telefone do cadastro (pedido da dona, 18/11)", () => {
     const xml = xmlNfce().replace(/<dest>.*<\/dest>/, "");
     const texto = textoVisivel(
       montarHtmlVisualNotaFiscal(interpretarXmlNotaFiscal(xml, "nfe"), contexto({ os: os() })),
@@ -444,7 +446,7 @@ describe("recibo — achados da revisão final", () => {
 
   it("Giap: link que não é da prefeitura (https *.giap.com.br) não vira link clicável", () => {
     const xml = XML_CONFIRMACAO_GIAP.replace(
-      "https://araraquara.giap.com.br/ords/pma/f?p=616:116",
+      "https://cidade-exemplo.giap.com.br/nfse/consulta",
       "javascript:alert(1)",
     );
     const html = montarHtmlVisualNotaFiscal(interpretarXmlNotaFiscal(xml, "nfse"));

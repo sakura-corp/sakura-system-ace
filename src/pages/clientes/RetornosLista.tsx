@@ -112,7 +112,7 @@ export function RetornosLista() {
     // A conta olha as OS da empresa toda (o carro pode ter voltado em outra
     // loja), mas cada loja só vê o retorno cuja última OS foi feita nela: o
     // "avisado em" é da loja, e assim o cliente não recebe duas mensagens
-    // (decisão da Sofia, 16/11/2026).
+    // (decisão da dona, 16/11/2026).
     const daLoja = new Set(ordens.filter((o) => o.loja_id === lojaId).map((o) => o.id));
     const previstos = retornosPrevistos(ordens, servicos, hoje, donos).filter((r) => daLoja.has(r.ordemId));
     return listaDeRetornos(previstos, clientes, hoje, { mostrarAntigos });

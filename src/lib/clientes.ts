@@ -27,6 +27,22 @@ export async function listarClientes(): Promise<Cliente[]> {
   return clientes as unknown as Cliente[];
 }
 
+/**
+ * Um cliente só, com os veículos, pra abrir a edição dele (o "Editar cliente"
+ * da ficha). `null` quando ele não existe mais. O Consumidor final fica de
+ * fora, como no `listarClientes`: ele não se edita pela tela de Clientes.
+ */
+export async function buscarCliente(id: string): Promise<Cliente | null> {
+  const { data, error } = await supabase
+    .from("clientes")
+    .select("*, veiculos(*)")
+    .eq("id", id)
+    .neq("id", CLIENTE_CONSUMIDOR_ID)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as unknown as Cliente | null) ?? null;
+}
+
 /** As colunas que a pessoa pode ordenar na lista de Clientes. */
 export type ColunaDaListaDeClientes = "nome" | "cidade";
 export const COLUNAS_DA_LISTA_DE_CLIENTES: readonly ColunaDaListaDeClientes[] = ["nome", "cidade"];

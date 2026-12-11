@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { Dica } from "@/components/Dica";
 import { Selo } from "@/components/Selo";
 import {
@@ -37,6 +38,7 @@ export function ComputadoresSection() {
   const [esteId, setEsteId] = useState<string | null>(null);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const { confirmar, janela } = useConfirmar();
   const hoje = new Date();
   const versaoDeste =
     typeof window !== "undefined" ? (window.sakuraApp?.version ?? null) : null;
@@ -62,13 +64,13 @@ export function ComputadoresSection() {
   }, []);
 
   async function handleEsquecer(computador: Computador) {
-    if (
-      !confirm(
-        `Esquecer "${nomeDoComputador(computador)}"? Ele sai da lista. Se alguém entrar nele de novo, ele volta sozinho.`,
-      )
-    ) {
-      return;
-    }
+    const confirmado = await confirmar({
+      acao: "Esquecer o computador",
+      item: nomeDoComputador(computador),
+      explicacao: "Ele sai da lista. Se alguém entrar nele de novo, ele volta sozinho.",
+      botao: "Esquecer computador",
+    });
+    if (!confirmado) return;
     setErro(null);
     try {
       await esquecerComputador(computador.id);
@@ -236,6 +238,7 @@ export function ComputadoresSection() {
           </div>
         </>
       )}
+      {janela}
     </>
   );
 }

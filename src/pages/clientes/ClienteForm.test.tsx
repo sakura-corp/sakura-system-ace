@@ -32,7 +32,7 @@ function clienteComUmVeiculo(): Cliente {
     id: "cliente-1",
     nome: "Maria da Silva",
     tipo_pessoa: "fisica",
-    cpf_cnpj: "123.456.789-00",
+    cpf_cnpj: "123.456.789-09",
     telefone: "16 99999-0000",
     email: null,
     cep: null,
@@ -263,12 +263,12 @@ describe("ClienteForm — validação e tipo de pessoa", () => {
     // operador procurar um campo "CNPJ" que não existe.
     const { user } = montar();
     expect(screen.getByLabelText(/Nome completo/)).toBeInTheDocument();
-    expect(screen.getByLabelText("CPF")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^CPF/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Pessoa jurídica/ }));
 
     expect(screen.getByLabelText(/Razão social/)).toBeInTheDocument();
-    expect(screen.getByLabelText("CNPJ")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^CNPJ/)).toBeInTheDocument();
   });
 
   it("converte ano e km pra número, e deixa nulo o que ficou em branco", async () => {

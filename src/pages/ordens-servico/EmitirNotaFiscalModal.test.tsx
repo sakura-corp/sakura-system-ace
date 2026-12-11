@@ -29,6 +29,14 @@
  *    nota" por referência digitada não sabe o que foi mandado e não guarda.
  * 11. A NFS-e leva o resumo da OS na discriminação (uma linha por serviço) e
  *     o valor dos serviços não muda (#1040).
+ * 12. NFS-e: o campo do código da cidade vazio não mostra a cidade do
+ *     cliente dentro dele (parecia preenchido); o exemplo é um código e a
+ *     cidade do cadastro aparece embaixo, como ajuda (#1237).
+ * 13. Nota pendente sobrevive ao fechar da janela (referência guardada neste
+ *     computador): reabrir volta pro "Conferir de novo" com a mesma
+ *     referência, a conferência automática reconhece a autorização tardia e
+ *     registra, rejeição definitiva libera emitir de novo com o motivo, e
+ *     falha de consulta nunca libera (defeito de 11/12/2026).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
@@ -45,6 +53,10 @@ const cadastrarPecaDoItem = vi.fn();
 const emitirNFCe = vi.fn();
 const emitirNFSe = vi.fn();
 const consultarNFCe = vi.fn();
+const emitirNFCePeloProprio = vi.fn();
+const emitirNFSePeloProprio = vi.fn();
+const consultarPeloProprio = vi.fn();
+const lojaTemEmissorProprioTesteHabilitado = vi.fn();
 const salvarArquivoEmitido = vi.fn();
 vi.mock("@/lib/pecas", () => ({
   buscarDadosFiscaisDasPecas: (...a: unknown[]) => buscarDadosFiscaisDasPecas(...a),
@@ -86,7 +98,22 @@ const buscarConfiguracaoFiscal = vi.fn();
 vi.mock("@/lib/configuracoes", () => ({
   buscarConfiguracaoFiscal: (...a: unknown[]) => buscarConfiguracaoFiscal(...a),
   confirmarAliquotaCompetencia: vi.fn(),
+  lojaTemEmissorProprioTesteHabilitado: (...a: unknown[]) =>
+    lojaTemEmissorProprioTesteHabilitado(...a),
 }));
+vi.mock("@/lib/emissorProprio", async () => {
+  // O toggle e a ref própria são as regras de verdade, não cópias; só o
+  // envio/consulta é de mentira (o porteiro não é chamado da tela).
+  const real = await vi.importActual<typeof import("@/lib/emissorProprio")>("@/lib/emissorProprio");
+  return {
+    EMISSOR_PADRAO: real.EMISSOR_PADRAO,
+    emissorEfetivo: real.emissorEfetivo,
+    refPropriaValida: real.refPropriaValida,
+    emitirNFCePeloProprio: (...a: unknown[]) => emitirNFCePeloProprio(...a),
+    emitirNFSePeloProprio: (...a: unknown[]) => emitirNFSePeloProprio(...a),
+    consultarPeloProprio: (...a: unknown[]) => consultarPeloProprio(...a),
+  };
+});
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ operador: { id: "op" }, lojaAtual: { id: "loja-1" } }),
 }));
@@ -155,6 +182,7 @@ beforeEach(() => {
   salvarArquivoEmitido.mockReset();
   clienteDaOrdem.mockReturnValue({ id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null });
   buscarConfiguracaoFiscal.mockResolvedValue(configuracao(true));
+  lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(false);
   listarPecasJanela.mockResolvedValue([pecaComNcm]);
   buscarDadosFiscaisDasPecas.mockImplementation(async (ids: string[]) =>
     [pecaComNcm, pecaSemNcm, pecaNova, palhetaDoCadastro].filter((p) => ids.includes(p.id)),
@@ -401,7 +429,7 @@ describe("EmitirNotaFiscalModal — peça que não pode sair na nota (#655)", ()
     expect(screen.getByText(/estoque inicial não entrou \(sem internet\)/)).toBeInTheDocument();
   });
 
-  // Revisão da Sofia (PR #717), ponto 2: o aviso de peça parecida (#653) não
+  // Revisão da dona (PR #717), ponto 2: o aviso de peça parecida (#653) não
   // levava a lugar nenhum aqui, e o único jeito era cadastrar a duplicada.
   it("peça parecida: escolher a que já existe liga o item a ela, sem cadastrar outra", async () => {
     listarPecasJanela.mockResolvedValue([pecaComNcm, palhetaDoCadastro]);
@@ -670,7 +698,7 @@ describe("EmitirNotaFiscalModal — SEFAZ não reconheceu o destinatário (#1112
     // O "Confirmar emissão" só repetiria a recusa, e o link da nota que "já
     // saiu na Focus" não tem nada a ver com o caso.
     expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/A nota já saiu na Focus NFe/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A nota já foi emitida/)).not.toBeInTheDocument();
     // Um botão laranja só.
     expect(document.querySelectorAll("button.bg-acao")).toHaveLength(1);
   });
@@ -838,7 +866,7 @@ describe("EmitirNotaFiscalModal — SEFAZ não reconheceu o destinatário (#1112
     expect(botaoSemCliente()).not.toBeInTheDocument();
     expect(screen.queryByText("Detalhe da SEFAZ")).not.toBeInTheDocument();
     expect(confirmar()).toBeEnabled();
-    expect(screen.getByText(/A nota já saiu na Focus NFe/)).toBeInTheDocument();
+    expect(screen.getByText(/A nota já foi emitida/)).toBeInTheDocument();
   });
 });
 
@@ -859,35 +887,87 @@ describe("EmitirNotaFiscalModal — nota já enviada nunca volta pro emitir (not
     expect(screen.getByText(new RegExp(REF))).toBeInTheDocument();
   });
 
-  it("nota autorizada que não foi registrada: Conferir de novo registra, sem emitir outra", async () => {
+  it("nota autorizada que não foi registrada: a conferência automática registra, sem emitir outra", async () => {
     emitirNFCe.mockResolvedValue(autorizada);
     salvarArquivoEmitido.mockRejectedValueOnce(new Error("Failed to fetch")).mockResolvedValue(undefined);
     consultarNFCe.mockResolvedValue(autorizada);
     const { user, onEmitido } = montar(pneu());
     await user.click(await screen.findByRole("button", { name: "Confirmar emissão" }));
 
-    const conferir = await screen.findByRole("button", { name: "Conferir de novo" });
-    expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
-    expect(screen.getByText(/autorizada.*não emita de novo/i)).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(REF))).toBeInTheDocument();
-    expect(onEmitido).not.toHaveBeenCalled();
-
-    await user.click(conferir);
+    // Sem clique nenhum: a referência pendente é conferida sozinha, a nota
+    // autorizada é registrada e o "Confirmar emissão" nunca volta.
     await waitFor(() => expect(onEmitido).toHaveBeenCalledTimes(1));
     expect(salvarArquivoEmitido).toHaveBeenCalledTimes(2);
     expect(consultarNFCe).toHaveBeenCalledWith(REF, "loja-1");
     expect(emitirNFCe).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
   });
 
   it("registrar pela referência e o registro falha: fica no Conferir de novo, sem o emitir", async () => {
     consultarNFCe.mockResolvedValue(autorizada);
     salvarArquivoEmitido.mockRejectedValue(new Error("Failed to fetch"));
     const { user } = montar(pneu());
-    await user.click(await screen.findByRole("button", { name: /já saiu na Focus NFe/ }));
+    await user.click(await screen.findByRole("button", { name: /já foi emitida/ }));
     await user.type(screen.getByPlaceholderText(/os51-nfce-/), REF);
     await user.click(screen.getByRole("button", { name: "Registrar esta nota" }));
 
     expect(await screen.findByRole("button", { name: "Conferir de novo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    expect(emitirNFCe).not.toHaveBeenCalled();
+  });
+
+  // Defeito de 11/12/2026: a nota autorizou depois da demora, a janela foi
+  // fechada e reabrir oferecia emitir de novo (referência nova = nota dupla).
+  it("pendente guardada: reabrir volta pro Conferir de novo, sem o emitir", async () => {
+    const { guardarNotaPendente } = await import("@/lib/notaPendente");
+    guardarNotaPendente("loja-1", "os-1", "NFC-e", REF);
+    consultarNFCe.mockResolvedValue({ status: "processando_autorizacao", ref: REF });
+    montar(pneu());
+
+    expect(await screen.findByRole("button", { name: "Conferir de novo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    expect(screen.getByText(new RegExp(REF))).toBeInTheDocument();
+    // A conferência automática pergunta pela MESMA referência, sem clique.
+    await waitFor(() => expect(consultarNFCe).toHaveBeenCalledWith(REF, "loja-1"));
+    expect(emitirNFCe).not.toHaveBeenCalled();
+  });
+
+  it("autorizada depois da demora: a conferência automática registra e esquece a pendente", async () => {
+    const { guardarNotaPendente, lerNotaPendente } = await import("@/lib/notaPendente");
+    guardarNotaPendente("loja-1", "os-1", "NFC-e", REF);
+    consultarNFCe.mockResolvedValue(autorizada);
+    salvarArquivoEmitido.mockResolvedValue(undefined);
+    const { onEmitido } = montar(pneu());
+
+    await waitFor(() => expect(onEmitido).toHaveBeenCalledTimes(1));
+    expect(salvarArquivoEmitido).toHaveBeenCalledTimes(1);
+    expect(emitirNFCe).not.toHaveBeenCalled();
+    expect(lerNotaPendente("loja-1", "os-1", "NFC-e", 51)).toBeNull();
+  });
+
+  it("rejeição definitiva na conferência: esquece a pendente e o emitir volta, com o motivo", async () => {
+    const { guardarNotaPendente, lerNotaPendente } = await import("@/lib/notaPendente");
+    guardarNotaPendente("loja-1", "os-1", "NFC-e", REF);
+    consultarNFCe.mockResolvedValue({
+      status: "erro_autorizacao",
+      ref: REF,
+      mensagem_sefaz: "Rejeição: nota recusada pela prefeitura",
+    });
+    montar(pneu());
+
+    expect(await screen.findByRole("button", { name: "Confirmar emissão" })).toBeInTheDocument();
+    expect(screen.getByText(/nota recusada pela prefeitura/)).toBeInTheDocument();
+    expect(lerNotaPendente("loja-1", "os-1", "NFC-e", 51)).toBeNull();
+  });
+
+  it("falha de consulta na conferência automática não libera emitir de novo", async () => {
+    const { guardarNotaPendente } = await import("@/lib/notaPendente");
+    guardarNotaPendente("loja-1", "os-1", "NFC-e", REF);
+    consultarNFCe.mockRejectedValue(new Error("Erro de autenticação na comunicação com a Prefeitura."));
+    montar(pneu());
+
+    expect(await screen.findByRole("button", { name: "Conferir de novo" })).toBeInTheDocument();
+    await waitFor(() => expect(consultarNFCe).toHaveBeenCalledWith(REF, "loja-1"));
     expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
     expect(emitirNFCe).not.toHaveBeenCalled();
   });
@@ -940,12 +1020,99 @@ describe("EmitirNotaFiscalModal — NFS-e guarda o valor que foi na nota (#1142)
     const { consultarNFSe } = await import("@/lib/focusNfe");
     vi.mocked(consultarNFSe).mockResolvedValue(autorizada);
     salvarArquivoEmitido.mockResolvedValue(undefined);
-    await user.click(await screen.findByRole("button", { name: /já saiu na Focus NFe/ }));
+    await user.click(await screen.findByRole("button", { name: /já foi emitida/ }));
     await user.type(screen.getByPlaceholderText(/os51-nfse-/), REF);
     await user.click(screen.getByRole("button", { name: "Registrar esta nota" }));
 
     await waitFor(() => expect(salvarArquivoEmitido).toHaveBeenCalledTimes(1));
     expect((salvarArquivoEmitido.mock.calls[0][0] as { valores: unknown }).valores).toBeNull();
     expect(emitirNFSe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EmitirNotaFiscalModal — código da cidade da NFS-e vazio parecia preenchido (#1237)", () => {
+  const montarNFSe = () =>
+    renderizar(
+      <EmitirNotaFiscalModal ordem={ordem(itens1237())} tipoNota="NFS-e" onFechar={vi.fn()} onEmitido={vi.fn()} />,
+    );
+  const itens1237 = () => [
+    {
+      id: "s-1", ordem_servico_id: "os-1", tipo: "servico", peca_id: null, servico_id: "s1", tecnico_id: null,
+      descricao: "Alinhamento", quantidade: 1, preco_unitario: 80, desconto: 0, custo_unitario: null,
+    },
+  ];
+  const campoCidade = () =>
+    screen.findByRole("textbox", { name: "Código da cidade do cliente (IBGE)" }) as Promise<HTMLInputElement>;
+
+  it("cliente sem código: o campo fica vazio com um código de exemplo, e a cidade aparece embaixo", async () => {
+    clienteDaOrdem.mockReturnValue({
+      id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null, codigo_municipio: null,
+      cidade: "Araraquara", uf: "SP",
+    });
+    montarNFSe();
+    const campo = await campoCidade();
+    expect(campo).toHaveValue("");
+    expect(campo.placeholder).toBe("Ex.: 3550308");
+    expect(campo.placeholder).not.toMatch(/Araraquara/);
+    expect(campo).toBeRequired();
+    expect(campo).toHaveAccessibleDescription("Cidade no cadastro do cliente: Araraquara/SP");
+  });
+
+  it("cliente com código no cadastro: o campo continua vindo preenchido", async () => {
+    clienteDaOrdem.mockReturnValue({
+      id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null, codigo_municipio: "3503208",
+      cidade: "Araraquara", uf: "SP",
+    });
+    montarNFSe();
+    await waitFor(async () => expect(await campoCidade()).toHaveValue("3503208"));
+  });
+
+  it("cliente sem cidade no cadastro: não mostra a ajuda vazia", async () => {
+    clienteDaOrdem.mockReturnValue({ id: "c1", nome: "Maria", tipo_pessoa: "fisica", cpf_cnpj: null });
+    montarNFSe();
+    await campoCidade();
+    expect(screen.queryByText(/Cidade no cadastro do cliente/)).not.toBeInTheDocument();
+  });
+});
+
+describe("EmitirNotaFiscalModal — toggle do emissor próprio (frente C, protótipo)", () => {
+  it("loja sem liberação: o toggle nem aparece", async () => {
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByRole("button", { name: "Confirmar emissão" });
+    expect(screen.queryByText("Emissor (teste)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Próprio (homologação)" })).not.toBeInTheDocument();
+  });
+
+  it("loja liberada em homologação: os dois botões aparecem e o padrão é a Focus", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByText("Emissor (teste)");
+    expect(screen.getByRole("button", { name: "Focus (homologação)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Próprio (homologação)" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText(/Teste no banco de teste\. Nada daqui vale como nota fiscal de verdade\./)).toBeInTheDocument();
+  });
+
+  it("em produção o toggle não aparece, mesmo com a loja liberada", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+    montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+    await screen.findByRole("button", { name: "Confirmar emissão" });
+    expect(screen.queryByText("Emissor (teste)")).not.toBeInTheDocument();
+  });
+
+  it("com Próprio escolhido, emitir vai pelo emissor próprio e não pela Focus", async () => {
+    lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+    emitirNFCePeloProprio.mockResolvedValue({ status: "autorizado", numero: "10", ref: "os51-nfce-proprio-1" });
+    const { user } = montar([item("i1", "Pneu 175/70 R13", "peca-1")]);
+
+    await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+    await user.click(confirmar());
+
+    await waitFor(() => expect(emitirNFCePeloProprio).toHaveBeenCalledTimes(1));
+    expect(emitirNFCe).not.toHaveBeenCalled();
+    expect(emitirNFCePeloProprio.mock.calls[0][1]).toEqual({
+      ambiente: "homologacao",
+      testeLiberado: true,
+    });
   });
 });
