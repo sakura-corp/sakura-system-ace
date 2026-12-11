@@ -140,9 +140,9 @@ describe("BlocoCurvaABC", () => {
 
   it("por lucro: a peça sem custo informado vai pro C, fora da conta", async () => {
     const { user } = desenhar();
-    await user.click(screen.getByRole("button", { name: "Por lucro" }));
+    await user.click(screen.getByRole("button", { name: "Por sobra" }));
 
-    expect(screen.getByRole("button", { name: "Por lucro" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Por sobra" })).toHaveAttribute("aria-pressed", "true");
     const tabela = await abrirATabela(user);
     const farol = within(tabela).getByRole("row", { name: /Farol/ });
     expect(within(farol).getByLabelText("Curva C")).toBeInTheDocument();
