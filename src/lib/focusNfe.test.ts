@@ -237,13 +237,13 @@ describe("montarCorpoNFCe", () => {
       cliente: clientePessoaFisica({
         tipo_pessoa: "juridica",
         nome: "Transportadora Exemplo Ltda",
-        cpf_cnpj: "12.345.678/0001-90",
+        cpf_cnpj: "12.345.678/0001-95",
       }),
       pagamentos: [{ formaPagamento: "dinheiro", valor: 250 }],
       configuracaoFiscal: configuracaoFiscal(),
     });
 
-    expect(corpo.cnpj_destinatario).toBe("12345678000190");
+    expect(corpo.cnpj_destinatario).toBe("12345678000195");
     expect(corpo.nome_destinatario).toBe("Transportadora Exemplo Ltda");
     // O suporte da Focus NFe (03/09/2026) foi explícito: 9 = não contribuinte,
     // e a inscrição estadual do destinatário não vai de jeito nenhum.
@@ -293,7 +293,7 @@ describe("montarCorpoNFCe", () => {
           id: CLIENTE_CONSUMIDOR_ID,
           nome: "Consumidor",
           tipo_pessoa,
-          cpf_cnpj: tipo_pessoa === "fisica" ? "123.456.789-09" : "12.345.678/0001-90",
+          cpf_cnpj: tipo_pessoa === "fisica" ? "123.456.789-09" : "12.345.678/0001-95",
         }),
         pagamentos: [{ formaPagamento: "dinheiro", valor: 250 }],
         configuracaoFiscal: configuracaoFiscal(),
