@@ -194,6 +194,57 @@ describe("Caixa: o que a revisão pegou", () => {
     expect(screen.queryByRole("button", { name: "Fechar o caixa de hoje" })).not.toBeInTheDocument();
   });
 
+  it("a data do dia não passa de hoje, e voltar dias continua funcionando (#1258)", async () => {
+    const hojeNaTela = new Date().toLocaleDateString("sv-SE");
+    const amanha = new Date(Date.now() + DIA).toLocaleDateString("sv-SE");
+    renderizar(<CaixaPage />);
+    await screen.findByText("Nenhum lançamento hoje");
+    const campo = screen.getByLabelText("Dia");
+    // A seta do calendário e do teclado param no `max`.
+    expect(campo).toHaveAttribute("max", hojeNaTela);
+    // Digitado (ou colado) um dia futuro, o campo fica em hoje.
+    fireEvent.change(campo, { target: { value: amanha } });
+    expect(campo).toHaveValue(hojeNaTela);
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
+    // Voltar pra um dia passado continua valendo.
+    fireEvent.change(campo, { target: { value: diaDeAntes } });
+    expect(campo).toHaveValue(diaDeAntes);
+    expect(screen.getByText("Nenhum lançamento neste dia")).toBeInTheDocument();
+  });
+
+  it("a seta do campo Dia não escapa pro ano 0001: volta pra hoje (#1287)", async () => {
+    const hojeNaTela = new Date().toLocaleDateString("sv-SE");
+    renderizar(<CaixaPage />);
+    await screen.findByText("Nenhum lançamento hoje");
+    const campo = screen.getByLabelText("Dia");
+    // A seta pra cima, em hoje, dá a volta no ano e o campo solta 0001.
+    fireEvent.keyDown(campo, { key: "ArrowUp" });
+    fireEvent.change(campo, { target: { value: `0001${hojeNaTela.slice(4)}` } });
+    expect(campo).toHaveValue(hojeNaTela);
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
+  });
+
+  it("um ano sendo digitado espera terminar, e o Caixa não sai do dia (#1287)", async () => {
+    renderizar(<CaixaPage />);
+    await screen.findByText("Nenhum lançamento hoje");
+    const campo = screen.getByLabelText("Dia");
+    // No meio do ano digitado, o campo mostra o que se digitou e o Caixa fica em hoje.
+    fireEvent.keyDown(campo, { key: "2" });
+    fireEvent.change(campo, { target: { value: "0002-01-15" } });
+    expect(campo).toHaveValue("0002-01-15");
+    expect(screen.getByText("Nenhum lançamento hoje")).toBeInTheDocument();
+    // Terminado o ano, o Caixa vai pro dia.
+    fireEvent.keyDown(campo, { key: diaDeAntes[3] });
+    fireEvent.change(campo, { target: { value: diaDeAntes } });
+    expect(campo).toHaveValue(diaDeAntes);
+    expect(screen.getByText("Nenhum lançamento neste dia")).toBeInTheDocument();
+    // Saindo do campo com o ano pela metade, ele volta pro dia do Caixa.
+    fireEvent.keyDown(campo, { key: "2" });
+    fireEvent.change(campo, { target: { value: "0002-01-15" } });
+    fireEvent.blur(campo);
+    expect(campo).toHaveValue(diaDeAntes);
+  });
+
   it("lançar olhando outro dia volta pra hoje, onde o lançamento entrou", async () => {
     const { user } = renderizar(<CaixaPage />);
     await screen.findByText("Nenhum lançamento hoje");
