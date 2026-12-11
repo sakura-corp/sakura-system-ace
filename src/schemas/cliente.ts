@@ -47,18 +47,15 @@ const clienteFormObjeto = z.object({
 
 /**
  * O esquema do formulário de cliente. O CPF/CNPJ é o que vai na nota
- * (#1296): vazio pode, mas o que for digitado precisa ter o tamanho e o
- * dígito certos e bater com o tipo marcado.
- *
- * `salvo` é o que já estava gravado no cliente que se edita: se o documento
- * e o tipo não mudaram, não trava o salvar (cliente antigo com CPF de mentira,
- * tipo "123.456.789-00", ainda pode ganhar um carro ou trocar o telefone). A
- * tela mostra o aviso (`avisoDocumentoSalvo`), e a nota fiscal é que para,
- * com o motivo.
+ * (#1296): vazio pode (só avisa, decisão da dona em 11/12/2026), mas o que
+ * for digitado precisa ter o tamanho e o dígito certos e bater com o tipo
+ * marcado — inclusive no cliente antigo que já veio errado do banco:
+ * salvar qualquer alteração exige corrigir o documento antes (a barrada é
+ * no cadastro, não na hora de emitir). A tela mostra o aviso
+ * (`avisoDocumentoSalvo`) antes da tentativa de salvar.
  */
-export function criarClienteFormSchema(salvo?: Pick<Cliente, "cpf_cnpj" | "tipo_pessoa">) {
+export function criarClienteFormSchema() {
   return clienteFormObjeto.superRefine((valores, ctx) => {
-    if (salvo && documentoNaoMudou(valores, salvo)) return;
     const erro = erroDocumentoNoCadastro(valores.cpf_cnpj, valores.tipo_pessoa);
     if (erro) ctx.addIssue({ code: "custom", path: ["cpf_cnpj"], message: erro });
   });
