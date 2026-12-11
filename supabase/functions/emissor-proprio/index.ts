@@ -399,11 +399,6 @@ function base64ParaArrayBuffer(b64: string): ArrayBuffer {
   return base64ParaBytes(b64).buffer as ArrayBuffer;
 }
 
-async function sha256Base64(dados: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", dados as unknown as BufferSource);
-  return bytesParaBase64(new Uint8Array(digest));
-}
-
 /** DER em base64 -> PEM com o rótulo dado. */
 export function derB64ParaPem(b64: string, rotulo: string): string {
   const limpo = b64.replace(/\s/g, "");
