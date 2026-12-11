@@ -930,10 +930,13 @@ describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
     expect(signedInfoLiteral).toBe(canonSignedInfo);
   });
 
-  it("assina a NFC-e (infNFe) do mesmo jeito", async () => {
+  it("assina a NFC-e (infNFe) com RSA-SHA1, como o esquema PL_009 exige", async () => {
     const assinado = await assinarXml(NFCE_DE_TESTE, SEGREDO_TESTE);
     expect(assinado).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
     expect(assinado.indexOf("<Signature")).toBeGreaterThan(assinado.indexOf("</infNFe>"));
+    // SHA-256 aqui é rejeição 225 na SEFAZ (provado em 11/12/2026).
+    expect(assinado).toContain('Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"');
+    expect(assinado).toContain('Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"');
     expect(assinado).toContain("<DigestValue>");
     expect(assinado).toContain("<SignatureValue>");
   });
@@ -1246,7 +1249,7 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
     expect(chaveDaNfce(NFCE_DE_TESTE)).toBe("");
   });
 
-  it("monta o infNFeSupl com o hash SHA-1 da chave + CSC, depois da assinatura", async () => {
+  it("monta o infNFeSupl com o hash SHA-1 dos parâmetros + CSC, antes da assinatura", async () => {
     const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE);
     const comQr = await montarInfNFeSupl(assinado, CSC_TESTE);
     expect(comQr).not.toBeNull();
@@ -1254,7 +1257,7 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
     const hashEsperado = Buffer.from(
       await crypto.subtle.digest(
         "SHA-1",
-        new TextEncoder().encode(`${CHAVE_NFCE_TESTE}${CSC_TESTE.codigo}`),
+        new TextEncoder().encode(`${CHAVE_NFCE_TESTE}|2|2|1${CSC_TESTE.codigo}`),
       ),
     ).toString("hex").toUpperCase();
     expect(xml).toContain(
@@ -1263,11 +1266,10 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
     expect(xml).toContain(
       "<urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave>",
     );
-    // O infNFeSupl fica depois da Signature e antes do </NFe>; a assinatura
-    // é irmã do infNFe (filha da raiz NFe) — o digest não muda.
-    expect(xml.indexOf("<Signature")).toBeGreaterThan(xml.indexOf("</infNFe>"));
+    // Ordem do esquema TNFe: infNFe, infNFeSupl, Signature. Supl depois
+    // da assinatura é rejeição 225 na SEFAZ (provado em 11/12/2026).
     expect(xml.indexOf("<infNFeSupl>")).toBeGreaterThan(xml.indexOf("</infNFe>"));
-    expect(xml.indexOf("</infNFeSupl>")).toBeLessThan(xml.indexOf("</NFe>"));
+    expect(xml.indexOf("</infNFeSupl>")).toBeLessThan(xml.indexOf("<Signature"));
   });
 
   it("sem chave no XML: null", async () => {

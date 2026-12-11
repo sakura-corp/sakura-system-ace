@@ -625,9 +625,11 @@ export function montarNfceXml(
         `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
         `<cClassTrib>${escaparXml(item.ibs_cbs_classificacao_tributaria)}</cClassTrib>` +
         `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
-        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
         `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
         `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
+        // Ordem do esquema NT 2025.002: vBC, gIBSUF, gIBSMun, vIBS, gCBS.
+        `<vIBS>${(Number(item.ibs_uf_valor) + Number(item.ibs_mun_valor)).toFixed(2)}</vIBS>` +
+        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
         `</gIBSCBS></IBSCBS>` +
         `</imposto></det>`
       );
@@ -852,8 +854,10 @@ export function interpretarRespostaNfcePropria(
   corpoTexto: string,
   statusHttp: number,
 ): RespostaEmissorProprio {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  // O cStat do lote (104) vem antes; o da nota é o de dentro do protNFe.
+  const prot = corpoTexto.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(prot, "cStat");
+  const xMotivo = textoEntreXml(prot, "xMotivo");
   if (cStat === "100" || cStat === "150") {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");

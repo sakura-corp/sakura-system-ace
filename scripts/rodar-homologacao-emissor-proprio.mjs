@@ -186,26 +186,31 @@ function partesDataSP(agora) {
  * {{CLOCEMI}} — código IBGE do município emissor (do cadastro da loja).
  * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
  */
-export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000" }) {
+export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "" }) {
   // O elemento nDPS não aceita zeros à esquerda (TSNumDPS): sai o inteiro
   // puro. O Id do infDPS é que carrega o número preenchido em 15 posições
   // (montarIdInfDps já preenche).
   const nDps = String(agora);
-  const nNf = String(agora).slice(-9);
+  // nNF não aceita zero à esquerda no esquema (pattern [1-9][0-9]{0,8}):
+  // o número vem do relógio e pode começar com 0 — rejeição 225 provada
+  // em 11/12/2026. A chave preenche com zeros de qualquer jeito.
+  const nNf = String(agora).slice(-9).replace(/^0+/, "") || "1";
+  const cNf = String(agora).slice(-8);
   const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
+  const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
   const { data, hora } = partesDataSP(agora);
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
+    .replaceAll("{{IE_LOJA}}", ie)
     .replaceAll("{{CLOCEMI}}", cLocEmi)
     .replaceAll("{{DHEMI}}", `${data}T${hora}-03:00`)
     .replaceAll("{{DCOMPET}}", data)
     .replaceAll("{{NDPS}}", nDps)
     .replaceAll("{{ID_INFDPS}}", montarIdInfDps({ cnpj, serie: 1, numero: nDps, cLocEmi }))
     .replaceAll("{{NNF}}", nNf)
-    .replaceAll(
-      "{{CHAVE_NFCE}}",
-      montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: String(agora).slice(-8), anoMes }),
-    );
+    .replaceAll("{{CNF}}", cNf)
+    .replaceAll("{{CDV}}", chaveNfce.slice(-1))
+    .replaceAll("{{CHAVE_NFCE}}", chaveNfce);
 }
 
 /**
@@ -918,8 +923,13 @@ function textoEntreXml(xml, tag) {
  * documentada nos dois lugares.
  */
 export function interpretarRespostaNfce(corpoTexto, statusHttp) {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  // O cStat do lote (104 = lote processado) vem antes do protNFe; o
+  // resultado da nota é o cStat de dentro do protNFe (100/150 autorizado,
+  // outro = rejeição da nota). Ler o primeiro cStat reprova nota boa —
+  // provado em 11/12/2026.
+  const prot = corpoTexto.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(prot, "cStat");
+  const xMotivo = textoEntreXml(prot, "xMotivo");
   if (cStat === "100" || cStat === "150") {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
@@ -1197,7 +1207,7 @@ async function main() {
 
   // Trava 1: o ambiente vem do cadastro da loja, nunca do pedido.
   const fiscais = await chamar(
-    `${supabaseUrl}/rest/v1/configuracoes_fiscais_loja?loja_id=eq.${encodeURIComponent(lojaId)}&select=cnpj,focus_nfe_ambiente,codigo_municipio`,
+    `${supabaseUrl}/rest/v1/configuracoes_fiscais_loja?loja_id=eq.${encodeURIComponent(lojaId)}&select=cnpj,focus_nfe_ambiente,codigo_municipio,inscricao_estadual`,
     { token, anonKey },
   );
   if (!fiscais.ok || !fiscais.dados?.[0]) {
@@ -1211,6 +1221,8 @@ async function main() {
   }
   // O município emissor vem do cadastro da loja (o mesmo do Id e do
   // cLocEmi/cLocPrestacao dos casos). Sem cadastro, vale o da loja de teste.
+  // A IE do emitente vem do cadastro (IE fictícia é rejeição 209).
+  const ieLoja = String(fiscais.dados[0].inscricao_estadual ?? "").replace(/\D/g, "");
   const municipioBruto = String(fiscais.dados[0].codigo_municipio ?? "").replace(/\D/g, "");
   const cLocEmi = municipioBruto ? municipioBruto.padStart(7, "0") : "3503208";
 
@@ -1244,7 +1256,7 @@ async function main() {
     const ref = caso.id === "H4" || caso.id === "H5" ? refH2 : `os${osExemplo}-${tipo}-proprio-${agora}`;
     const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
     if (caso.acao === "emitir") {
-      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora, cLocEmi });
+      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja });
     }
     if (caso.acao === "cancelar") {
       pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";

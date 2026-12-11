@@ -606,6 +606,10 @@ const NS_XMLDSIG = "http://www.w3.org/2000/09/xmldsig#";
 const ALG_C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 const ALG_RSA_SHA256 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
 const ALG_SHA256 = "http://www.w3.org/2001/04/xmlenc#sha256";
+// A NFC-e (infNFe/infEvento) exige RSA-SHA1 no esquema (valor fixo no XSD
+// PL_009): assinar com SHA-256 é rejeição 225. A NFS-e nacional usa SHA-256.
+const ALG_RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
+const ALG_SHA1 = "http://www.w3.org/2000/09/xmldsig#sha1";
 const ALG_ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
 
 /**
@@ -634,8 +638,12 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
   const alvo = encontrarElemento(raiz, nomeElemento);
   if (!alvo) throw new Error(`Não achei o elemento ${nomeElemento} no XML.`);
 
+  const nfce = nomeElemento === "infNFe" || nomeElemento === "infEvento";
+  const hashNome = nfce ? "SHA-1" : "SHA-256";
   const canonAlvo = canonicalizar(alvo, new Set());
-  const digest = await sha256Base64(new TextEncoder().encode(canonAlvo));
+  const digest = bytesParaBase64(
+    new Uint8Array(await crypto.subtle.digest(hashNome, new TextEncoder().encode(canonAlvo))),
+  );
 
   // O SignedInfo já é escrito na forma canônica (tags explícitas, um
   // atributo por elemento, xmlns no ápice) — o parse + canonicalizar
@@ -643,13 +651,13 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
   const signedInfo =
     `<SignedInfo xmlns="${NS_XMLDSIG}">` +
     `<CanonicalizationMethod Algorithm="${ALG_C14N}"></CanonicalizationMethod>` +
-    `<SignatureMethod Algorithm="${ALG_RSA_SHA256}"></SignatureMethod>` +
+    `<SignatureMethod Algorithm="${nfce ? ALG_RSA_SHA1 : ALG_RSA_SHA256}"></SignatureMethod>` +
     `<Reference URI="#${id}">` +
     `<Transforms>` +
     `<Transform Algorithm="${ALG_ENVELOPED}"></Transform>` +
     `<Transform Algorithm="${ALG_C14N}"></Transform>` +
     `</Transforms>` +
-    `<DigestMethod Algorithm="${ALG_SHA256}"></DigestMethod>` +
+    `<DigestMethod Algorithm="${nfce ? ALG_SHA1 : ALG_SHA256}"></DigestMethod>` +
     `<DigestValue>${digest}</DigestValue>` +
     `</Reference></SignedInfo>`;
 
@@ -657,7 +665,7 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
   const chave = await crypto.subtle.importKey(
     "pkcs8",
     base64ParaArrayBuffer(cred.chavePkcs8DerB64),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    { name: "RSASSA-PKCS1-v1_5", hash: hashNome },
     false,
     ["sign"],
   );
@@ -844,9 +852,12 @@ const URL_CONSULTA_NFCE_HOMOLOGACAO = "https://www.homologacao.nfce.fazenda.sp.g
 
 /**
  * Monta o <infNFeSupl> (QR Code) da NFC-e, padrão NF-e 4.00, e o insere
- * como último filho da NFe — DEPOIS da assinatura, que cobre só o
- * infNFe. O QR Code é `chave|2|tpAmb|idCSC|hash`, com o hash = SHA-1
- * (hex, maiúsculo) da chave + CSC. Null = sem chave no XML.
+ * entre o </infNFe> e a <Signature> — a ordem do esquema TNFe é infNFe,
+ * infNFeSupl, Signature (supl depois da assinatura é rejeição 225). A
+ * assinatura cobre só o infNFe, então inserir o supl não muda o digest.
+ * O QR Code é `chave|2|tpAmb|idCSC|hash`, com o hash = SHA-1 (hex,
+ * maiúsculo) de tudo antes dele (`chave|2|2|idCSC`) + CSC, e o idCSC
+ * como inteiro (sem zeros à esquerda). Null = sem chave no XML.
  */
 export async function montarInfNFeSupl(
   xmlAssinado: string,
@@ -854,11 +865,17 @@ export async function montarInfNFeSupl(
 ): Promise<string | null> {
   const chave = chaveDaNfce(xmlAssinado);
   if (!chave) return null;
-  const hash = await sha1Hex(`${chave}${csc.codigo}`);
-  const qrCode = `${URL_QRCODE_NFCE_HOMOLOGACAO}?p=${chave}|2|2|${csc.id}|${hash}`;
+  const idCsc = String(Number.parseInt(csc.id, 10) || csc.id);
+  const parametros = `${chave}|2|2|${idCsc}`;
+  const hash = await sha1Hex(`${parametros}${csc.codigo}`);
+  const qrCode = `${URL_QRCODE_NFCE_HOMOLOGACAO}?p=${parametros}|${hash}`;
   const supl =
     `<infNFeSupl><qrCode>${qrCode}</qrCode>` +
     `<urlChave>${URL_CONSULTA_NFCE_HOMOLOGACAO}</urlChave></infNFeSupl>`;
+  const assinatura = xmlAssinado.indexOf("<Signature");
+  if (assinatura !== -1) {
+    return xmlAssinado.slice(0, assinatura) + supl + xmlAssinado.slice(assinatura);
+  }
   const fechamento = "</NFe>";
   const idx = xmlAssinado.lastIndexOf(fechamento);
   if (idx === -1) return null;
@@ -949,8 +966,10 @@ function interpretarRespostaAutorizacaoNfce(
   texto: string,
   statusHttp: number,
 ): { status: number; dados: unknown } {
-  const cStat = textoEntre(texto, "cStat");
-  const xMotivo = textoEntre(texto, "xMotivo");
+  // O cStat do lote (104) vem antes; o da nota é o de dentro do protNFe.
+  const prot = texto.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? texto;
+  const cStat = textoEntre(prot, "cStat");
+  const xMotivo = textoEntre(prot, "xMotivo");
   if (cStat === "100" || cStat === "150") {
     const nProt = textoEntre(texto, "nProt");
     const chNFe = textoEntre(texto, "chNFe");
