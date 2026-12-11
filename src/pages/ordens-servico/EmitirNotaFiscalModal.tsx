@@ -41,6 +41,7 @@ import {
 } from "@/lib/emissorProprio";
 import type { EmissorNota } from "@/types/emissorProprio";
 import { salvarArquivoEmitido } from "@/lib/notasFiscais";
+import { guardarNotaPendente, lerNotaPendente, limparNotaPendente } from "@/lib/notaPendente";
 import { cadastrarPecaDoItem } from "@/lib/ordensServico";
 import { AVISO_PECA_SOBROU } from "./escolhasAvulsas";
 import { buscarDadosFiscaisDasPecas, listarPecasJanela } from "@/lib/pecas";
@@ -181,8 +182,17 @@ export function EmitirNotaFiscalModal({
   const [erroPreview, setErroPreview] = useState("");
   // Nota enviada cuja resposta não chegou a tempo (ver EsperaVencidaError).
   // Enquanto ela existe, o botão de emitir some: emitir de novo daria duas
-  // notas pra mesma venda.
-  const [refPendente, setRefPendente] = useState<string | null>(null);
+  // notas pra mesma venda. A referência fica guardada neste computador
+  // (lib/notaPendente.ts): fechar a janela não a apaga, e reabrir volta pro
+  // "Conferir de novo" com a MESMA referência, nunca pro "Confirmar emissão".
+  const [refPendente, setRefPendente] = useState<string | null>(() =>
+    lerNotaPendente(ordem.loja_id, ordem.id, tipoNota, ordem.numero),
+  );
+  function definirRefPendente(ref: string | null) {
+    setRefPendente(ref);
+    if (ref) guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref);
+    else limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
+  }
   const [conferindo, setConferindo] = useState(false);
   // Pra nota que saiu na Focus NFe com esta janela já fechada: registra pela
   // referência que aparece no painel dela.
@@ -481,7 +491,7 @@ export function EmitirNotaFiscalModal({
       await concluirEmissao(resposta);
       setRecusaDoDestinatario(null);
     } catch (err) {
-      if (err instanceof EsperaVencidaError) setRefPendente(err.ref);
+      if (err instanceof EsperaVencidaError) definirRefPendente(err.ref);
       mostrarErroDaEmissao(err, !semDestinatario && clienteIdentificado);
     } finally {
       setEmitindo(false);
@@ -548,7 +558,7 @@ export function EmitirNotaFiscalModal({
       });
     } catch (erroAoSalvar) {
       if (!resposta.ref) throw erroAoSalvar;
-      setRefPendente(resposta.ref);
+      definirRefPendente(resposta.ref);
       // A nota saiu: a recusa de antes (#1112) não vale mais, só o "Conferir de novo".
       setRecusaDoDestinatario(null);
       throw new Error(
@@ -594,9 +604,12 @@ export function EmitirNotaFiscalModal({
   // Pergunta de novo à Focus NFe por uma nota já enviada. Autorizada, ela é
   // registrada como se tivesse respondido na hora; ainda processando, nada
   // muda; recusada, a referência é esquecida e dá pra emitir de novo.
-  async function conferirNota(ref: string) {
+  // `silencioso` é a conferência automática (ver o efeito abaixo): ainda
+  // processando ou consulta falhando não vira erro na tela — a nota continua
+  // pendente e a próxima conferência tenta de novo.
+  async function conferirNota(ref: string, { silencioso = false }: { silencioso?: boolean } = {}) {
     if (!configuracaoFiscal) return;
-    setErro("");
+    if (!silencioso) setErro("");
     setConferindo(true);
     try {
       const lojaId = configuracaoFiscal.loja_id;
@@ -609,26 +622,66 @@ export function EmitirNotaFiscalModal({
           : await consultarNFSe(ref, lojaId);
       const resposta = { ...consultada, ref: consultada.ref ?? ref };
       if (resposta.status === "processando_autorizacao") {
-        setRefPendente(ref);
-        setErro(
-          `${tipoNota === "NFC-e" ? "A SEFAZ" : "A prefeitura"} ainda não respondeu. A nota ` +
-            'continua sendo processada — espere mais um pouco e clique em "Conferir de novo".',
-        );
+        definirRefPendente(ref);
+        if (!silencioso) {
+          setErro(
+            `${tipoNota === "NFC-e" ? "A SEFAZ" : "A prefeitura"} ainda não respondeu. A nota ` +
+              'continua sendo processada — espere mais um pouco e clique em "Conferir de novo".',
+          );
+        }
         return;
       }
       if (resposta.status !== "autorizado") {
-        setRefPendente(null);
-        throw erroDaResposta(resposta);
+        // Rejeição definitiva libera emitir de novo — e a pessoa precisa
+        // saber o porquê, mesmo na conferência automática.
+        definirRefPendente(null);
+        const erro = erroDaResposta(resposta);
+        if (silencioso) setErro(erro.message);
+        throw erro;
       }
       await concluirEmissao(resposta);
-      setRefPendente(null);
+      definirRefPendente(null);
       setRecusaDoDestinatario(null);
     } catch (err) {
-      mostrarErroDaEmissao(err, clienteIdentificado && !ultimoEnvioSemCliente.current);
+      // Conferência automática que falhou (rede, autenticação da prefeitura):
+      // a referência continua pendente e guardada — nunca libera emitir de
+      // novo por uma falha de consulta.
+      if (!silencioso) {
+        mostrarErroDaEmissao(err, clienteIdentificado && !ultimoEnvioSemCliente.current);
+      }
     } finally {
       setConferindo(false);
     }
   }
+
+  // Nota pendente se confere sozinha: ao abrir a janela com uma referência
+  // guardada e, enquanto ela existir, a cada 15 segundos. A prefeitura pode
+  // autorizar minutos depois do envio; sem isto, a tela ficava dizendo
+  // "demorando" com a nota já autorizada, até alguém clicar — e fechar a
+  // janela nesse meio-tempo levava a emitir de novo.
+  const conferindoRef = useRef(false);
+  useEffect(() => {
+    if (!refPendente || !configuracaoFiscal || resultado) return;
+    let cancelado = false;
+    async function conferirSozinha() {
+      if (cancelado || conferindoRef.current || !refPendente) return;
+      conferindoRef.current = true;
+      try {
+        await conferirNota(refPendente, { silencioso: true });
+      } finally {
+        conferindoRef.current = false;
+      }
+    }
+    conferirSozinha();
+    const relogio = setInterval(conferirSozinha, 15_000);
+    return () => {
+      cancelado = true;
+      clearInterval(relogio);
+    };
+    // conferirNota lê o estado atual da janela; o efeito só precisa reagir à
+    // referência pendente e à configuração ter chegado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refPendente, configuracaoFiscal, resultado]);
 
   function handleRegistrarPorRef() {
     const ref = refDigitada.trim();
