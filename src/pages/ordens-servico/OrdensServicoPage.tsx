@@ -265,7 +265,7 @@ export function OrdensServicoPage() {
     // seta e "−" (a cor nunca avisa sozinha).
     return (
       <span className="whitespace-nowrap text-meta text-texto-2">
-        lucro <Valor valor={lucro} classeDeCor="text-ok" className="font-medium" />
+        sobra <Valor valor={lucro} classeDeCor="text-ok" className="font-medium" />
       </span>
     );
   }

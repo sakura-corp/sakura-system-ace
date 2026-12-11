@@ -273,7 +273,7 @@ describe("peca_sem_custo (sugere, no campo) — a mesma frase de hoje", () => {
     );
     expect(achou.map((oc) => oc.itemId)).toEqual(["a"]);
     expect(achou[0].frase).toBe(
-      "Esta peça está sem preço de custo cadastrado — o lucro desta OS e a comissão " +
+      "Esta peça está sem preço de custo cadastrado — a sobra desta OS e a comissão " +
         "vão sair maiores do que são de verdade. Dá pra cadastrar o custo em Estoque → Produtos.",
     );
   });

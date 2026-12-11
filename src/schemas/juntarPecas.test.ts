@@ -218,7 +218,7 @@ describe("avisoDoCusto (#721)", () => {
 
   it("custos diferentes: avisa que as OS antigas das duas passam a usar o custo que fica", () => {
     expect(semNbsp(avisoDoCusto(peca({ preco_custo: 100 }), peca({ preco_custo: 80 }), { preco_custo: "fica" }))).toBe(
-      "As duas peças têm preço de custo diferente (R$ 100,00 e R$ 80,00). O lucro e a comissão " +
+      "As duas peças têm preço de custo diferente (R$ 100,00 e R$ 80,00). A sobra e a comissão " +
         "das OS antigas usam o custo atual da peça: depois de juntar, as OS das duas passam a usar R$ 100,00.",
     );
   });
@@ -231,7 +231,7 @@ describe("avisoDoCusto (#721)", () => {
 
   it("uma sem custo: diz isso em vez de R$ 0,00", () => {
     expect(semNbsp(avisoDoCusto(peca({ preco_custo: 100 }), peca(), { preco_custo: "fica" }))).toBe(
-      "As duas peças têm preço de custo diferente (R$ 100,00 e sem preço de custo). O lucro e a comissão " +
+      "As duas peças têm preço de custo diferente (R$ 100,00 e sem preço de custo). A sobra e a comissão " +
         "das OS antigas usam o custo atual da peça: depois de juntar, as OS das duas passam a usar R$ 100,00.",
     );
   });

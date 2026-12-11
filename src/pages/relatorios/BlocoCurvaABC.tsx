@@ -31,7 +31,7 @@ type ListaDaCurva = "pecas" | "servicos" | "clientes";
 
 const CRITERIOS: { valor: CriterioABC; nome: string }[] = [
   { valor: "venda", nome: "Por venda" },
-  { valor: "lucro", nome: "Por lucro" },
+  { valor: "lucro", nome: "Por sobra" },
 ];
 
 const LISTAS: { valor: ListaDaCurva; nome: string }[] = [
@@ -102,7 +102,7 @@ export function BlocoCurvaABC({
   );
 
   const textos = TEXTOS[lista];
-  const rotuloDoValor = criterio === "venda" ? "Venda" : "Lucro";
+  const rotuloDoValor = criterio === "venda" ? "Venda" : "Sobra";
   const curva =
     lista === "pecas"
       ? comNome(curvas.pecas, (l) => l.descricao)
@@ -187,10 +187,10 @@ export function BlocoCurvaABC({
             texto={`${
               criterio === "venda"
                 ? "A curva por venda mostra o que não pode faltar: A são os poucos que fazem a maior parte do que entrou no período."
-                : "A curva por lucro mostra o que vale a pena: o que vendeu menos o custo."
+                : "A curva por sobra mostra o que vale a pena: o que vendeu menos o custo."
             } A vai até ${CORTES_ABC.A}% do total (a linha que passa dos ${CORTES_ABC.A}% ainda é A), B até ${CORTES_ABC.B}%, C é o resto. Conta as mesmas OS da Sobra das OS (abertas no período, orçamento fora). ${
               criterio === "lucro"
-                ? `Item com ${TEXTO_CUSTO_NAO_INFORMADO}, ou com lucro zero ou negativo, fica no C, fora da conta.`
+                ? `Item com ${TEXTO_CUSTO_NAO_INFORMADO}, ou com sobra zero ou negativa, fica no C, fora da conta.`
                 : "Item com venda zero fica no C, fora da conta."
             }`}
           />
