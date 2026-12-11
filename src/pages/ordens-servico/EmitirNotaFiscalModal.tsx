@@ -691,8 +691,8 @@ export function EmitirNotaFiscalModal({
       refPropriaValida(ref) && ordem.numero !== null && ref.startsWith(`os${ordem.numero}-`);
     if (ordem.numero === null || (!refPertenceAOrdem(ref, ordem.numero, tipo) && !refPropriaDestaOrdem)) {
       setErro(
-        `Essa referência não é de uma ${tipoNota} da OS ${ordem.numero}. No painel da Focus ` +
-          `NFe, ela fica na coluna "Referência" e começa com "os${ordem.numero}-${tipo}-"` +
+        `Essa referência não é de uma ${tipoNota} da OS ${ordem.numero}. A referência ` +
+          `desta nota começa com "os${ordem.numero}-${tipo}-"` +
           (tipo === "nfse" ? ` (ou "os${ordem.numero}-nfsen-", na nota pelo Padrão Nacional).` : "."),
       );
       return;
@@ -1028,7 +1028,7 @@ export function EmitirNotaFiscalModal({
             <p className="break-all text-rotulo text-texto-2">
               {refPropriaValida(refPendente)
                 ? "Referência da nota no emissor próprio: "
-                : "Referência da nota na Focus NFe: "}
+                : "Referência da nota: "}
               {refPendente}
             </p>
           )}
@@ -1045,12 +1045,12 @@ export function EmitirNotaFiscalModal({
                   onClick={() => setMostrarRegistrarPorRef(true)}
                   className="text-texto/85 underline hover:text-texto"
                 >
-                  A nota já saiu na Focus NFe, mas não apareceu aqui?
+                  A nota já foi emitida, mas não apareceu aqui?
                 </button>
               ) : (
                 <div className="space-y-2 rounded-lg bg-cartao/60 p-3">
                   <label className="flex flex-col gap-1 text-texto/90">
-                    Referência da nota no painel da Focus NFe (coluna "Referência")
+                    Referência da nota emitida
                     <input
                       value={refDigitada}
                       onChange={(e) => setRefDigitada(e.target.value)}

@@ -698,7 +698,7 @@ describe("EmitirNotaFiscalModal — SEFAZ não reconheceu o destinatário (#1112
     // O "Confirmar emissão" só repetiria a recusa, e o link da nota que "já
     // saiu na Focus" não tem nada a ver com o caso.
     expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/A nota já saiu na Focus NFe/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A nota já foi emitida/)).not.toBeInTheDocument();
     // Um botão laranja só.
     expect(document.querySelectorAll("button.bg-acao")).toHaveLength(1);
   });
@@ -866,7 +866,7 @@ describe("EmitirNotaFiscalModal — SEFAZ não reconheceu o destinatário (#1112
     expect(botaoSemCliente()).not.toBeInTheDocument();
     expect(screen.queryByText("Detalhe da SEFAZ")).not.toBeInTheDocument();
     expect(confirmar()).toBeEnabled();
-    expect(screen.getByText(/A nota já saiu na Focus NFe/)).toBeInTheDocument();
+    expect(screen.getByText(/A nota já foi emitida/)).toBeInTheDocument();
   });
 });
 
@@ -907,7 +907,7 @@ describe("EmitirNotaFiscalModal — nota já enviada nunca volta pro emitir (not
     consultarNFCe.mockResolvedValue(autorizada);
     salvarArquivoEmitido.mockRejectedValue(new Error("Failed to fetch"));
     const { user } = montar(pneu());
-    await user.click(await screen.findByRole("button", { name: /já saiu na Focus NFe/ }));
+    await user.click(await screen.findByRole("button", { name: /já foi emitida/ }));
     await user.type(screen.getByPlaceholderText(/os51-nfce-/), REF);
     await user.click(screen.getByRole("button", { name: "Registrar esta nota" }));
 
@@ -1020,7 +1020,7 @@ describe("EmitirNotaFiscalModal — NFS-e guarda o valor que foi na nota (#1142)
     const { consultarNFSe } = await import("@/lib/focusNfe");
     vi.mocked(consultarNFSe).mockResolvedValue(autorizada);
     salvarArquivoEmitido.mockResolvedValue(undefined);
-    await user.click(await screen.findByRole("button", { name: /já saiu na Focus NFe/ }));
+    await user.click(await screen.findByRole("button", { name: /já foi emitida/ }));
     await user.type(screen.getByPlaceholderText(/os51-nfse-/), REF);
     await user.click(screen.getByRole("button", { name: "Registrar esta nota" }));
 
