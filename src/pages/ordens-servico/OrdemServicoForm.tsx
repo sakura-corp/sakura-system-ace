@@ -1104,7 +1104,15 @@ export function OrdemServicoForm({
           aReceberDaCorrecao={
             aReceberDaCorrecao?.ordem === ordemExistente ? aReceberDaCorrecao.valor : 0
           }
-          aoAbrirContasAReceber={podeAbrirContasAReceber ? () => navigate("/contas-receber") : undefined}
+          // Abre Contas a Receber só com as contas desta OS (#1252); o número vai pro aviso.
+          aoAbrirContasAReceber={
+            podeAbrirContasAReceber
+              ? () =>
+                  navigate("/contas-receber", {
+                    state: { ordemServicoId: ordemExistente.id, ordemServicoNumero: ordemExistente.numero },
+                  })
+              : undefined
+          }
         />
       )
     )}
