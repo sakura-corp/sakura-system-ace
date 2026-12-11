@@ -293,7 +293,7 @@ export function DiarioSection({
             </NumeroDeApoio>
             {/* Dia de prejuízo existe e precisa parecer prejuízo: o <Valor> põe
                 o "−", a seta e a cor. */}
-            <NumeroDeApoio titulo="Lucro do dia" explicacao={EXPLICA.lucro}>
+            <NumeroDeApoio titulo="Ganho do dia" explicacao={EXPLICA.lucro}>
               <Valor valor={resumo.lucro} />
             </NumeroDeApoio>
           </div>
@@ -353,7 +353,7 @@ export function DiarioSection({
                       <th>Cliente</th>
                       <th>Forma</th>
                       <th className="text-right">Valor</th>
-                      <th className="text-right">Lucro</th>
+                      <th className="text-right">Sobra</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -426,7 +426,14 @@ export function DiarioSection({
                         <Valor valor={totalDoFiltro(lista)} />
                       </td>
                       <td className="whitespace-nowrap text-right tabular-nums">
-                        {filtro === "tudo" ? <Valor valor={resumo.lucro} /> : null}
+                        {/* #1198: a coluna é a sobra de cada OS; este total é o ganho do
+                            dia (parte do que entrou), não a soma da coluna. O nome diz isso. */}
+                        {filtro === "tudo" ? (
+                          <>
+                            <span className="block text-rotulo font-normal text-texto-2">Ganho do dia</span>
+                            <Valor valor={resumo.lucro} />
+                          </>
+                        ) : null}
                       </td>
                     </tr>
                   </tfoot>

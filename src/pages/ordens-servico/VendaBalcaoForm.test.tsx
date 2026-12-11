@@ -276,14 +276,14 @@ describe("VendaBalcaoForm", () => {
     const { user, busca } = montar();
     await user.type(busca, "7891234567890{Enter}7891234567890{Enter}"); // 2 × (35 − 18)
 
-    expect(await screen.findByText(/lucro previsto/)).toHaveTextContent(/▲.*R\$\s*34,00/);
+    expect(await screen.findByText(/sobra prevista/)).toHaveTextContent(/▲.*R\$\s*34,00/);
   });
 
   it("sem a permissão do Estoque, o lucro 'aparece ao salvar' (o custo não chega)", async () => {
     const { user, busca } = montar();
     await user.type(busca, "7891234567890{Enter}");
 
-    expect(screen.getByText(/lucro previsto: aparece ao salvar/)).toBeInTheDocument();
+    expect(screen.getByText(/sobra prevista: aparece ao salvar/)).toBeInTheDocument();
     expect(listarPecas).not.toHaveBeenCalled();
   });
 

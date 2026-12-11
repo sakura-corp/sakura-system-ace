@@ -2,7 +2,9 @@ import { escaparHtml } from "@/lib/html";
 import { ESTILO_DOCUMENTO, cabecalhoDaLojaHtml } from "@/lib/garantiaDocumento";
 import { formatarMoeda, formatarPercentual } from "@/schemas/dinheiro";
 import {
+  AVISO_DA_TAXA_DA_MAQUININHA_FALTANDO,
   FRASE_DO_MES_DO_DRE,
+  fraseDasDevolucoesDeOs,
   rotuloDoMes,
   type Dre,
   type LinhaDre,
@@ -51,6 +53,16 @@ const ESTILO_DO_DRE = `  @page { size: A4 landscape; margin: 12mm; }
   .rodape { font-size: 11px; color: #6a5a6a; margin-top: 12px; line-height: 1.5; }
   tr { break-inside: avoid; }
 `;
+
+/** Alguma coluna da taxa da maquininha sem valor ou só em parte (a linha pode estar em qualquer nível). */
+function taxaDaMaquininhaFaltando(linhas: readonly LinhaDre[]): boolean {
+  return linhas.some(
+    (l) =>
+      (l.chave === "taxa_maquininha" &&
+        l.colunas.some((c) => c.naoInformado || c.parcial)) ||
+      taxaDaMaquininhaFaltando(l.filhas),
+  );
+}
 
 function celula(
   v: ValorDoMesDre,
@@ -124,6 +136,9 @@ export function montarHtmlDre({
   ].join("");
 
   const avisos: string[] = [];
+  if (taxaDaMaquininhaFaltando(dre.linhas)) {
+    avisos.push(AVISO_DA_TAXA_DA_MAQUININHA_FALTANDO);
+  }
   if (dre.semGrupo.quantidade > 0) {
     avisos.push(
       `${formatarMoeda(dre.semGrupo.total)} em ${dre.semGrupo.quantidade} lançamento${dre.semGrupo.quantidade === 1 ? "" : "s"} ainda sem grupo: não entram no DRE.`,
@@ -138,6 +153,10 @@ export function montarHtmlDre({
   const fora =
     dre.foraDoResultado.quantidade > 0
       ? ` ${dre.foraDoResultado.quantidade} lançamento${dre.foraDoResultado.quantidade === 1 ? "" : "s"} em “Fora do resultado”, somando ${formatarMoeda(dre.foraDoResultado.total)}.`
+      : "";
+  const devolucoes =
+    dre.devolucoesDeOs.quantidade > 0
+      ? ` ${fraseDasDevolucoesDeOs(dre.devolucoesDeOs.total)}`
       : "";
 
   return `<!DOCTYPE html>
@@ -158,7 +177,7 @@ ${ESTILO_DO_DRE}</style>
       ${dre.linhas.map((l) => linhaHtml(l, 0, false)).join("\n      ")}
     </tbody>
   </table>
-  <p class="rodape">${escaparHtml(FRASE_DO_MES_DO_DRE)} Categorias em “Fora do resultado” não entram.${escaparHtml(fora)}</p>
+  <p class="rodape">${escaparHtml(FRASE_DO_MES_DO_DRE)} Categorias em “Fora do resultado” não entram.${escaparHtml(fora)}${escaparHtml(devolucoes)}</p>
   <p class="rodape">Gerado em ${escaparHtml(geradoEm)}.</p>
 </body>
 </html>`;
