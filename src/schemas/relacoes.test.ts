@@ -579,7 +579,7 @@ describe("as frases-título", () => {
     );
     expect(
       fraseDaABC({ quantosNoA: 3, total: 12, percentual: 81.4, umItem: "peça", variosItens: "peças", criterio: "lucro" }),
-    ).toBe("3 de 12 peças fazem 81% do lucro");
+    ).toBe("3 de 12 peças fazem 81% da sobra");
     expect(POUCOS_ITENS_ABC).toBe(10);
     expect(fraseDaABC({ quantosNoA: 3, total: 5, percentual: 81, umItem: "peça", variosItens: "peças" })).toBe(
       "Poucos itens: a curva ainda não diz muito",

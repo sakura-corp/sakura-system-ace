@@ -226,6 +226,24 @@ export async function lojaTemTokenFocusNfe(lojaId: string): Promise<boolean> {
   return data === true;
 }
 
+// "Esta loja está liberada para o teste do emissor próprio?" — sem quebrar
+// nada se a coluna ainda não existir. A coluna
+// `emissor_proprio_teste_habilitado` ainda NÃO EXISTE no banco: o select
+// falha e a resposta é "não" (mesmo padrão do `lojaTemTokenFocusNfe`).
+// Quem cuida de avisar do banco atrasado é a faixa de versão do esquema.
+export async function lojaTemEmissorProprioTesteHabilitado(lojaId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("configuracoes_fiscais_loja")
+    .select("emissor_proprio_teste_habilitado")
+    .eq("loja_id", lojaId)
+    .maybeSingle();
+  if (error) {
+    console.error("Não deu pra saber se a loja está liberada para o teste do emissor próprio:", error);
+    return false;
+  }
+  return (data as { emissor_proprio_teste_habilitado?: boolean } | null)?.emissor_proprio_teste_habilitado === true;
+}
+
 // Grava (ou troca) o token da Focus NFe no cofre. Só admin da loja — quem
 // confere é o banco, não esta tela. Não existe o caminho de volta: nenhuma
 // função devolve o token pra cá.

@@ -263,12 +263,12 @@ describe("ClienteForm — validação e tipo de pessoa", () => {
     // operador procurar um campo "CNPJ" que não existe.
     const { user } = montar();
     expect(screen.getByLabelText(/Nome completo/)).toBeInTheDocument();
-    expect(screen.getByLabelText("CPF")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^CPF/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: /Pessoa jurídica/ }));
 
     expect(screen.getByLabelText(/Razão social/)).toBeInTheDocument();
-    expect(screen.getByLabelText("CNPJ")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^CNPJ/)).toBeInTheDocument();
   });
 
   it("converte ano e km pra número, e deixa nulo o que ficou em branco", async () => {

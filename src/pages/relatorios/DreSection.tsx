@@ -16,7 +16,9 @@ import { mensagemDeErro } from "@/lib/errors";
 import { carregarDadosDoDre } from "@/lib/relatorios";
 import { formatarMoeda, formatarPercentual } from "@/schemas/dinheiro";
 import {
+  AVISO_DA_TAXA_DA_MAQUININHA_FALTANDO,
   FRASE_DO_MES_DO_DRE,
+  fraseDasDevolucoesDeOs,
   MESES_PADRAO,
   MAXIMO_DE_MESES,
   mesesEntre,
@@ -465,9 +467,8 @@ export function DreSection({
 
           {taxaFaltando && (
             <AvisoDeAtencao>
-              Falta a taxa da maquininha de parte das vendas no cartão: as
-              Deduções podem estar menores do que são. Abra “Deduções” pra ver
-              em que meses.
+              {AVISO_DA_TAXA_DA_MAQUININHA_FALTANDO} Abra “Deduções” pra ver em
+              que meses.
             </AvisoDeAtencao>
           )}
 
@@ -563,7 +564,7 @@ export function DreSection({
                   : "lançamentos"
               }.`}
             {dre.devolucoesDeOs.quantidade > 0 &&
-              ` As devoluções de OS corrigida (${formatarMoeda(dre.devolucoesDeOs.total)}) também não são despesa: a venda da OS já entra corrigida na Receita bruta.`}
+              ` ${fraseDasDevolucoesDeOs(dre.devolucoesDeOs.total)}`}
           </p>
         </>
       )}
