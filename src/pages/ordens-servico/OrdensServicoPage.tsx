@@ -44,6 +44,7 @@ import {
   adicionarItensOrdem,
   atualizarOrdem,
   concluirOrdem,
+  criarOrcamentoBalcao,
   criarOrdem,
   editarItemOrdem,
   faturarOrdem,
@@ -91,7 +92,13 @@ import {
   situacaoFiscalOrdem,
   temAlgumaNotaValida,
 } from "@/schemas/situacaoFiscal";
-import { contaNosNumeros, lucroDaOrdemPeloBanco, TEXTO_CUSTO_NAO_INFORMADO } from "@/schemas/orcamento";
+import {
+  contaNosNumeros,
+  lucroDaOrdemPeloBanco,
+  TEXTO_CUSTO_NAO_INFORMADO,
+  validadePadrao,
+} from "@/schemas/orcamento";
+import { avisarOrcamentosMudaram } from "@/hooks/useNumerosDoMenu";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { EmitirNotaFiscalModal } from "./EmitirNotaFiscalModal";
@@ -805,6 +812,16 @@ export function OrdensServicoPage() {
     }
   }
 
+  // Guarda a venda como orçamento (#888): fecha a venda e avisa onde ele está.
+  // O erro sobe pro formulário, que o mostra e deixa tentar de novo.
+  async function handleSalvarOrcamentoDaVenda(venda: DadosVendaBalcao, itens: NovoItemOS[]) {
+    if (!operador || !lojaAtual) return;
+    const criado = await criarOrcamentoBalcao(venda, itens, validadePadrao(), operador.id, lojaAtual.id);
+    setMostrarVenda(false);
+    avisarOrcamentosMudaram();
+    avisar(`${nomeDocumento(criado)} salvo. Ele está em Orçamentos.`);
+  }
+
   async function handleCadastrarClienteDaVenda(cliente: NovoCliente) {
     const { clienteId } = await cadastrarClienteRapido(cliente, null);
     setClientes(await listarClientesParaEscolha(podeVerCadastro));
@@ -1186,6 +1203,7 @@ export function OrdensServicoPage() {
           saldoCarregado={saldoPorPeca !== null}
           jurosParcelas={jurosParcelas}
           onRegistrar={handleRegistrarVenda}
+          onSalvarOrcamento={handleSalvarOrcamentoDaVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
           formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}
           podeVerCadastro={podeVerCadastro}

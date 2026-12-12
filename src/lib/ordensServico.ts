@@ -278,12 +278,12 @@ export async function criarOrdem(
  * não gravam, o orçamento é apagado — não há estoque a desfazer, então
  * tentar de novo é seguro.
  *
- * `dados` é o mesmo da OS, sem `tipo` (orçamento no balcão está fora da
- * tarefa) nem `status`. `validade` é dia de calendário ("AAAA-MM-DD"); o
- * padrão é `validadePadrao()` de `src/schemas/orcamento.ts`.
+ * `dados` é o mesmo da OS, sem `status`; o `tipo` só vem do orçamento do
+ * balcão (`criarOrcamentoBalcao`, #888). `validade` é dia de calendário
+ * ("AAAA-MM-DD"); o padrão é `validadePadrao()` de `src/schemas/orcamento.ts`.
  */
 export async function criarOrcamento(
-  dados: Omit<NovaOrdemServico, "tipo" | "status">,
+  dados: Omit<NovaOrdemServico, "status">,
   itens: NovoItemOS[],
   validade: string,
   operadorId: string,
@@ -858,6 +858,22 @@ export class VendaSemFaturamentoError extends Error {
 }
 
 /**
+ * "Virar venda" (#888): a conexão caiu durante a aprovação, e não dá pra
+ * saber se ela entrou. Como o `VendaSemFaturamentoError`, pede pra NÃO virar
+ * (nem refazer) a venda antes de conferir a lista.
+ */
+export class VirarVendaSemConfirmacaoError extends Error {
+  constructor(readonly orcamento: OrdemServico) {
+    super(
+      `A conexão caiu e não deu pra saber se o ${nomeDocumento(orcamento)} virou venda. ` +
+        `Confira em "Vendas de balcão": se a venda estiver lá, fature por lá. Não faça a venda ` +
+        "de novo antes de conferir (o estoque baixaria duas vezes).",
+    );
+    this.name = "VirarVendaSemConfirmacaoError";
+  }
+}
+
+/**
  * A OS foi mexida em outro computador entre a tela abrir e o "Confirmar" (#803):
  * o total que o banco tem não é o que a pessoa viu. Nada foi cobrado nem
  * lançado; a tela recarrega a OS e a pessoa confere o total novo.
@@ -966,6 +982,116 @@ export async function registrarVendaBalcao(
   }
 
   return { ordem, avisoTaxa: resultado.avisoTaxa };
+}
+
+/**
+ * O cliente do balcão perguntou o preço e não levou (#888): a venda fica
+ * salva como orçamento. É o mesmo orçamento da OS (`criarOrcamento`): número
+ * de orçamento próprio, sem baixar estoque e fora de todos os números. Só
+ * nasce marcado como venda de balcão e sem veículo; o cliente é opcional (o
+ * Consumidor, como na venda).
+ */
+export async function criarOrcamentoBalcao(
+  venda: DadosVendaBalcao,
+  itens: NovoItemOS[],
+  validade: string,
+  operadorId: string,
+  lojaId: string,
+): Promise<OrdemServico> {
+  if (itens.length === 0) throw new Error("O orçamento não tem nenhuma peça.");
+  return criarOrcamento(
+    {
+      cliente_id: venda.cliente_id,
+      vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
+      veiculo_id: null,
+      km_entrada: null,
+      descricao_problema: null,
+      tipo: "venda_balcao",
+    },
+    itens,
+    validade,
+    operadorId,
+    lojaId,
+  );
+}
+
+/**
+ * O cliente voltou e levou (#888): o orçamento do balcão vira a venda, na
+ * mesma linha. Os passos:
+ *   1. grava o cliente, o vendedor e a origem que a pessoa conferiu, só se
+ *      a linha ainda é orçamento;
+ *   2. aprova (`aprovarOrcamento`): ganha o número de venda e as peças saem
+ *      do estoque, uma vez só — a função do banco trava a linha e, se ela já
+ *      não é orçamento (clique duplo, outro computador), nada muda e o erro
+ *      diz isso;
+ *   3. conclui e fatura, como a venda de balcão de sempre.
+ *
+ * Falhou nos passos 1 ou 2: nada mudou, tentar de novo é seguro. Falhou no 3:
+ * a venda já existe e já baixou o estoque, então o erro é o mesmo
+ * `VendaSemFaturamentoError` da venda de balcão (fature pela lista, nunca
+ * vire de novo). Os itens e o total são os do orçamento gravado: a tela não
+ * muda peça nem preço aqui.
+ */
+export async function virarVendaDoOrcamento(
+  orcamento: OrdemServico,
+  venda: DadosVendaBalcao,
+  pagamento: PagamentoDaVenda,
+  operadorId: string,
+): Promise<{ ordem: OrdemServico } & ResultadoFaturamento> {
+  // A tela da venda só mostra (e só cobra) peça com cadastro. Um serviço ou
+  // uma peça digitada no orçamento ficaria fora do pagamento: recusa antes de
+  // mexer em qualquer coisa.
+  const itens = orcamento.itens ?? [];
+  if (itens.length === 0 || itens.some((item) => item.tipo !== "peca" || !item.peca_id)) {
+    throw new Error(
+      `A venda de balcão só vende peça do cadastro, e o ${nomeDocumento(orcamento)} tem outro ` +
+        "tipo de item. Recuse este orçamento e faça a venda de novo.",
+    );
+  }
+
+  const { data: conferido, error: erroCliente } = await supabase
+    .from("ordens_servico")
+    .update({
+      cliente_id: venda.cliente_id,
+      vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
+      atualizado_por_id: operadorId,
+    })
+    .eq("id", orcamento.id)
+    .eq("status", "orcamento")
+    .select();
+  if (erroCliente) throw erroCliente;
+  if (!conferido || (conferido as unknown[]).length === 0) throw new Error(MENSAGEM_JA_RESPONDIDO);
+
+  let aprovada: OrdemServico;
+  try {
+    aprovada = await aprovarOrcamento(orcamento, "Venda de balcão", operadorId);
+  } catch (erroAprovacao) {
+    // A rede caiu com a aprovação a caminho: ela pode ter entrado (a venda
+    // existe e já baixou o estoque) sem a resposta chegar. Virar de novo
+    // daria "já aprovado"; refazer a venda baixaria o estoque duas vezes.
+    if (ehErroDeRede(erroAprovacao)) throw new VirarVendaSemConfirmacaoError(orcamento);
+    throw erroAprovacao;
+  }
+
+  let resultado: ResultadoFaturamento;
+  try {
+    await concluirOrdem(aprovada.id, operadorId);
+    resultado = await faturarOrdem(
+      { ...aprovada, status: "concluida" },
+      pagamento.pagamentos,
+      pagamento.parcelas,
+      pagamento.previsaoRecebimento,
+      operadorId,
+      totalOrdem(orcamento.itens ?? []),
+    );
+  } catch (erroPagamento) {
+    throw new VendaSemFaturamentoError(aprovada, mensagemDeErro(erroPagamento));
+  }
+  return { ordem: aprovada, avisoTaxa: resultado.avisoTaxa };
 }
 
 // Marca a OS como "concluída" — usado pelo botão "Encerrar OS", que já leva

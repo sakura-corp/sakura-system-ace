@@ -90,7 +90,7 @@ function montar(sobrescrever: Partial<Parameters<typeof VendaBalcaoForm>[0]> = {
       {...sobrescrever}
     />,
   );
-  const busca = screen.getByPlaceholderText(/passe o leitor/);
+  const busca = screen.queryByPlaceholderText(/passe o leitor/) as HTMLElement; // some no "Virar venda"
   return { ...tela, onRegistrar, busca };
 }
 
@@ -160,7 +160,7 @@ describe("VendaBalcaoForm", () => {
         />
       </ComAtalhoDoEnter>,
     );
-    const busca = screen.getByPlaceholderText(/passe o leitor/);
+    const busca = screen.queryByPlaceholderText(/passe o leitor/) as HTMLElement; // some no "Virar venda"
     await user.type(busca, "BAT60{Enter}7891234567890{Enter}");
     expect(busca).toHaveFocus();
     expect(linhas()).toHaveLength(2);
@@ -285,6 +285,109 @@ describe("VendaBalcaoForm", () => {
 
     expect(screen.getByText(/sobra prevista: aparece ao salvar/)).toBeInTheDocument();
     expect(listarPecas).not.toHaveBeenCalled();
+  });
+
+  describe("Salvar como orçamento (#888)", () => {
+    it("sem a função, o botão nem aparece", () => {
+      montar();
+      expect(screen.queryByRole("button", { name: "Salvar como orçamento" })).not.toBeInTheDocument();
+    });
+
+    it("sem cliente, guarda no Consumidor com as peças, sem abrir o pagamento", async () => {
+      const onSalvarOrcamento = vi.fn().mockResolvedValue(undefined);
+      const { user, busca, onRegistrar } = montar({ onSalvarOrcamento });
+      await user.type(busca, "7891234567890{Enter}BAT60{Enter}");
+      await user.click(screen.getByRole("button", { name: "Salvar como orçamento" }));
+
+      expect(onSalvarOrcamento).toHaveBeenCalledTimes(1);
+      const [venda, itens] = onSalvarOrcamento.mock.calls[0];
+      expect(venda).toEqual({
+        cliente_id: CLIENTE_CONSUMIDOR_ID,
+        vendedor_id: "func-1",
+        origem: null,
+        origem_detalhe: null,
+      });
+      expect(itens.map((i: { peca_id: string; quantidade: number }) => [i.peca_id, i.quantidade])).toEqual([
+        ["palheta", 1],
+        ["bateria", 1],
+      ]);
+      expect(screen.queryByText("Confirmar venda")).not.toBeInTheDocument();
+      expect(onRegistrar).not.toHaveBeenCalled();
+    });
+
+    it("sem peça nenhuma não guarda: pede a peça, como a venda", async () => {
+      const onSalvarOrcamento = vi.fn().mockResolvedValue(undefined);
+      const { user } = montar({ onSalvarOrcamento });
+      await user.click(screen.getByRole("button", { name: "Salvar como orçamento" }));
+      expect(screen.getByText(/Passe o leitor ou procure uma peça pra começar/)).toBeInTheDocument();
+      expect(onSalvarOrcamento).not.toHaveBeenCalled();
+    });
+
+    it("se falhar, mostra o erro e deixa tentar de novo", async () => {
+      const onSalvarOrcamento = vi.fn().mockRejectedValue(new Error("Sem conexão com o banco."));
+      const { user, busca } = montar({ onSalvarOrcamento });
+      await user.type(busca, "BAT60{Enter}");
+      await user.click(screen.getByRole("button", { name: "Salvar como orçamento" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Sem conexão/);
+      expect(screen.getByRole("button", { name: "Salvar como orçamento" })).toBeEnabled();
+    });
+  });
+
+  describe("Virar venda (#888)", () => {
+    const orcamento = {
+      id: "orc-1",
+      numero: null,
+      numero_orcamento: 7,
+      status: "orcamento",
+      tipo: "venda_balcao",
+      cliente_id: "cliente-1",
+      vendedor_id: "func-1",
+      origem: null,
+      origem_detalhe: null,
+      itens: [
+        { id: "i1", tipo: "peca", peca_id: "palheta", descricao: 'Palheta 20"', quantidade: 2, preco_unitario: 30, desconto: 0 },
+        { id: "i2", tipo: "servico", peca_id: null, descricao: "Instalação", quantidade: 1, preco_unitario: 10, desconto: 0 },
+      ],
+    } as unknown as import("@/types/os").OrdemServico;
+
+    it("abre com o cliente e as peças do orçamento, travadas, sem busca nem 'Salvar como orçamento'", async () => {
+      montar({ orcamento, onSalvarOrcamento: vi.fn() });
+
+      expect(screen.getByText(/Virar venda — Orçamento 7/)).toBeInTheDocument();
+      expect(linhas()).toHaveLength(1);
+      expect(screen.getByLabelText(/Quantidade de Palheta 20/)).toHaveValue(2);
+      expect(screen.getByLabelText(/Quantidade de Palheta 20/)).toHaveAttribute("readonly");
+      expect(screen.getByLabelText(/Preço de Palheta 20/)).toHaveValue(30);
+      expect(screen.getByLabelText(/Preço de Palheta 20/)).toHaveAttribute("readonly");
+      expect(screen.getByLabelText(/Desconto de Palheta 20/)).toHaveAttribute("readonly");
+      expect(screen.queryByRole("button", { name: /Tirar Palheta/ })).not.toBeInTheDocument();
+      expect(screen.queryByPlaceholderText(/passe o leitor/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Salvar como orçamento" })).not.toBeInTheDocument();
+      expect(screen.getByDisplayValue("Ana Souza")).toBeInTheDocument();
+      expect(totalDaBarra()).toHaveTextContent(/R\$\s*60,00/);
+    });
+
+    it("o pagamento sai com o cliente e as peças do orçamento", async () => {
+      const { user, onRegistrar } = montar({ orcamento });
+      await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+      // A forma começa vazia (#1106): quem recebe escolhe.
+      await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
+      await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
+      await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
+
+      expect(onRegistrar).toHaveBeenCalledTimes(1);
+      const [venda, itens, pagamento] = onRegistrar.mock.calls[0];
+      expect(venda.cliente_id).toBe("cliente-1");
+      expect(itens.map((i: { peca_id: string; quantidade: number }) => [i.peca_id, i.quantidade])).toEqual([["palheta", 2]]);
+      expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60 }]);
+    });
+
+    it("o aviso de saldo insuficiente continua (aviso, nunca tranca)", async () => {
+      montar({ orcamento, saldoPorPeca: new Map([["palheta", 1]]) });
+      expect(screen.getByText(/o estoque fica negativo em 1/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Ir para o pagamento" })).toBeEnabled();
+    });
   });
 
   it("a venda só procura peça: sem serviço e sem 'sem cadastro'", async () => {

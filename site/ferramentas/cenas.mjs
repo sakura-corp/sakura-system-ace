@@ -279,6 +279,16 @@ export const CENAS = [
     // Cabe em 1024 sem rolar de lado, como a lista de OS (#1091).
     semRolarAPartirDe: 1024,
     descricao: "Os orçamentos que esperam resposta do cliente, com número próprio, total e até quando valem. Passou da validade ganha a etiqueta 'vencido' (ainda dá pra aprovar). Os recusados ficam numa aba à parte. Um orçamento não é venda: não baixa estoque nem entra em número nenhum até ser aprovado." },
+  { arquivo: "10f2-orcamentos-balcao", modulo: "Ordens de Serviço", titulo: "Orçamentos do balcão",
+    rota: "/orcamentos",
+    // O filtro Todos / OS / Balcão (#888).
+    passos: [{ seletor: 'button:has-text("Balcão")' }],
+    semRolarAPartirDe: 1024,
+    descricao: "Os orçamentos feitos na Venda de balcão moram na mesma lista, com a marca 'Balcão', e o filtro mostra só eles. A ação da linha é 'Virar venda': quando o cliente volta, a venda abre já com as peças." },
+  { arquivo: "10f3-orcamento-virar-venda", modulo: "Ordens de Serviço", titulo: "Virar venda",
+    rota: "/orcamentos",
+    passos: [{ seletor: 'button[aria-label="Virar venda — Orçamento 4"]' }],
+    descricao: "O orçamento do balcão vira venda com um clique: as peças, o preço e o desconto são os do orçamento (ficam travados); dá pra escolher o cliente e seguir pro pagamento. O estoque só baixa aqui." },
   { arquivo: "10g-orcamento-form", modulo: "Ordens de Serviço", titulo: "Novo orçamento",
     rota: "/orcamentos", passos: [{ clicar: "Novo orçamento" }],
     descricao: "O mesmo formulário da ordem de serviço, com a validade (7 dias, se ninguém mudar) e sem baixa de estoque." },

@@ -293,6 +293,10 @@ export const orcamentos = [
     [item("peca", "p2", "Pneu 205/60 R16", 4, 612), item("servico", "s1", "Alinhamento e balanceamento", 1, 140)]),
   orcamentoDemo(2, "c3", "v3", "orcamento", -2,
     [item("peca", "p3", "Amortecedor dianteiro", 2, 445), item("servico", "s3", "Troca de amortecedor", 1, 260)]),
+  // Orçamento do balcão (#888): no Consumidor, sem veículo.
+  orcamentoDemo(4, "00000000-0000-0000-0000-00000000c000", "v2", "orcamento", 7,
+    [item("peca", "p2", "Pneu 205/60 R16", 2, 612)],
+    { tipo: "venda_balcao", veiculo_id: null, veiculo: null, km_entrada: null }),
   orcamentoDemo(1, "c5", "v5", "recusado", 3,
     [item("servico", "s2", "Troca de óleo e filtro", 1, 165)],
     { motivo_recusa: "preco", recusado_em: dia(-1) }),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buscarPecasDaVenda,
   incluirPeca,
+  itensDoOrcamento,
   lucroPrevistoDaVenda,
   paraItensDaVenda,
   pecaDoEnter,
@@ -211,5 +212,50 @@ describe("lucroPrevistoDaVenda", () => {
 
   it("venda vazia dá lucro zero", () => {
     expect(lucroPrevistoDaVenda([], custoPeca)).toEqual({ lucro: 0, falta: null });
+  });
+});
+
+describe("itensDoOrcamento (#888)", () => {
+  it("as peças do orçamento viram as linhas da venda, com o preço e o desconto do orçamento", () => {
+    const itens = [
+      {
+        id: "i1",
+        ordem_servico_id: "o1",
+        tipo: "peca" as const,
+        peca_id: "pneu",
+        servico_id: null,
+        tecnico_id: null,
+        descricao: "Pneu 175/70 R13",
+        quantidade: 2,
+        preco_unitario: 300,
+        desconto: 10,
+      },
+      {
+        id: "i2",
+        ordem_servico_id: "o1",
+        tipo: "peca" as const,
+        peca_id: null,
+        servico_id: null,
+        tecnico_id: null,
+        descricao: "Peça sem cadastro",
+        quantidade: 1,
+        preco_unitario: 5,
+        desconto: 0,
+      },
+    ];
+    const linhas = itensDoOrcamento(itens);
+    expect(linhas).toEqual([
+      { peca_id: "pneu", descricao: "Pneu 175/70 R13", quantidade: "2", preco_unitario: "300", desconto: "10" },
+    ]);
+    expect(totalDaVenda(linhas)).toBe(590);
+  });
+
+  it("orçamento salvo no balcão sem cliente passa na validação (fica no Consumidor, sem pagamento)", () => {
+    const venda = {
+      ...vendaVazia("func-1"),
+      itens: [{ peca_id: "pneu", descricao: "Pneu", quantidade: "1", preco_unitario: "300", desconto: "" }],
+    };
+    expect(venda.cliente_id).toBe(CLIENTE_CONSUMIDOR_ID);
+    expect(vendaBalcaoFormSchema.safeParse(venda).success).toBe(true);
   });
 });
