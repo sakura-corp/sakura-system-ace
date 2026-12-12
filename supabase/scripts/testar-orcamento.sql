@@ -373,8 +373,12 @@ begin
 
   -- OS comum não ganha orcado_em, nem ao nascer nem ao mudar de status, e a
   -- abertura dela não mexe.
-  insert into ordens_servico (loja_id, cliente_id, data_abertura)
-    values (loja_b, cliente, now() - interval '20 days')
+  -- Com veículo e km: desde a 0101 (#1108), encerrar sem eles pede liberação.
+  with v as (
+    insert into veiculos (cliente_id, placa) values (cliente, 'TST0O65') returning id
+  )
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, data_abertura)
+    select loja_b, cliente, v.id, 1000, now() - interval '20 days' from v
     returning id into os_id;
   update ordens_servico set status = 'concluida' where id = os_id;
   select * into linha from ordens_servico where id = os_id;

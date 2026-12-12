@@ -46,6 +46,9 @@ declare
   o_b     uuid := '08861111-0000-0000-0000-00000000000b';  -- OS na loja B
   o_r     uuid := '08861111-0000-0000-0000-00000000000c';  -- só Relatórios, loja A
   cliente uuid := '08862222-0000-0000-0000-000000000001';
+  -- O carro das OS que faturam: desde a 0101 (#1108), OS sem veículo ou sem
+  -- km não encerra sem liberação, e não é isso que este teste mede.
+  veiculo uuid := '08867777-0000-0000-0000-000000000001';
   r       int;
 begin
   insert into lojas (id, nome, cidade, uf) values
@@ -68,12 +71,13 @@ begin
     on conflict do nothing;
 
   insert into clientes (id, nome) values (cliente, 'Cliente (teste #803 faturar)') on conflict (id) do nothing;
+  insert into veiculos (id, cliente_id, placa) values (veiculo, cliente, 'TST8A03') on conflict (id) do nothing;
 
   -- As OS dos cruzamentos (partes 3, 4 e 5), em andamento, cada uma com uma
   -- peça avulsa de 2 × 100 (total 200). Peça avulsa não mexe no estoque.
   for r in 1..3 loop
-    insert into ordens_servico (id, loja_id, cliente_id, status)
-      values (('08864444-0000-0000-0000-00000000000' || r)::uuid, loja_a, cliente, 'em_andamento');
+    insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status)
+      values (('08864444-0000-0000-0000-00000000000' || r)::uuid, loja_a, cliente, veiculo, 1000, 'em_andamento');
     insert into ordens_servico_itens (id, ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario)
       values (('08866666-0000-0000-0000-00000000000' || r)::uuid,
               ('08864444-0000-0000-0000-00000000000' || r)::uuid,
@@ -107,6 +111,7 @@ declare
   o_a     uuid := '08861111-0000-0000-0000-00000000000a';
   o_r     uuid := '08861111-0000-0000-0000-00000000000c';
   cliente uuid := '08862222-0000-0000-0000-000000000001';
+  veiculo uuid := '08867777-0000-0000-0000-000000000001';
   inexistente uuid := '08869999-0000-0000-0000-000000000000';
   os_and  uuid;
   venda   uuid;
@@ -133,10 +138,11 @@ begin
   end if;
 
   -- As ordens desta parte.
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os_and;
+  -- As que faturam de verdade têm veículo e km (a trava da 0101, #1108).
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, veiculo, 1000, 'em_andamento') returning id into os_and;
   insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'concluida', 'venda_balcao') returning id into venda;
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os_cent;
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os_meio;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, veiculo, 1000, 'em_andamento') returning id into os_cent;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, veiculo, 1000, 'em_andamento') returning id into os_meio;
   insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os_dif;
   insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'orcamento') returning id into orc;
   insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'recusado') returning id into rec;

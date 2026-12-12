@@ -19,12 +19,12 @@ import { compararVersoes } from "./computadores";
  * Sobe junto com toda migration nova — `versaoEsquema.test.ts` reprova se
  * este número ficar pra trás da pasta `supabase/migrations/`.
  */
-export const VERSAO_ESQUEMA_ESPERADA = 95;
+export const VERSAO_ESQUEMA_ESPERADA = 101;
 
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
  * cada uma. Essas sobem DEPOIS da versão do programa, de propósito: o botão
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077).
+ * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101).
  * Então o programa novo passa dias num banco sem elas, e isso não é atraso:
  * a faixa amarela nessa espera viraria telefonema em toda loja (#757).
  *
@@ -45,6 +45,9 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // 0076 e o botão a segura junto: sem esta linha, um programa que já espera
   // a 0077 acenderia a faixa amarela nas lojas durante a espera (#757).
   77: "0.9.56",
+  // A trava das conferências da OS (#1108): a 0.9.61 receberia a recusa sem o
+  // botão de liberar. A 0.9.62 é a que sabe liberar, e funciona sem a 0101.
+  101: "0.9.62",
 };
 
 /**

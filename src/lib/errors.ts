@@ -4,6 +4,7 @@ import {
   MENSAGEM_PERCENTUAL_TRIBUTOS_SIMPLES,
 } from "@/schemas/percentualTributosSimples";
 import { bancoEstaAtrasDoPrograma, type SituacaoEsquema } from "@/schemas/versaoEsquema";
+import type { IdBloqueio } from "@/schemas/conferencia";
 
 /**
  * A frase em português de cada trava do banco (migrations 0058 a 0060).
@@ -120,10 +121,65 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_caixa_taxas_cartao_valores: "A taxa do cartão desta venda não fecha (os valores não batem).",
   ck_caixa_cartao_a_receber_numero: "As datas do cartão a receber não fecham (número da parcela).",
   ck_caixa_cartao_a_receber_valor: "As datas do cartão a receber não fecham (valor negativo).",
+  // Migration 0101 (#1108): o "Liberar mesmo assim".
+  ck_liberacoes_regra: "Essa conferência não se libera. Atualize a OS e tente de novo.",
+  ck_liberacoes_motivo: "Diga o motivo da liberação (de 3 a 200 letras).",
 };
+
+/**
+ * O que falta, na frase da recusa ao encerrar a OS (#1108, migration 0101).
+ * Um texto por regra que o banco trava; o `Record` reprova no typecheck se
+ * `BLOQUEIOS_DO_BANCO` ganhar uma regra sem frase.
+ */
+const FALTA_DO_BLOQUEIO: Record<IdBloqueio, string> = {
+  km_faltando: "falta a quilometragem",
+  os_sem_veiculo: "está sem veículo",
+  item_zerado: "tem item de R$ 0,00",
+};
+
+/** A marca que o gatilho da 0101 põe na mensagem: `trava_conferencia:km_faltando,item_zerado`. */
+const MARCA_DA_TRAVA_DE_CONFERENCIA = /\btrava_conferencia:([a-z_]+(?:,[a-z_]+)*)/;
+
+/**
+ * As regras que o banco recusou ao encerrar a OS (#1108), na ordem em que ele
+ * mandou, ou `null` se o erro não é essa recusa. Pela marca na mensagem, e não
+ * pelo código (SK108): quem relança só a mensagem perde o código. Aceita o
+ * erro do Supabase, um `Error` ou a própria mensagem. Ids que este programa
+ * não conhece ficam de fora; sobrando nenhum, devolve lista vazia (ainda é a
+ * recusa, só não dá pra dizer qual).
+ */
+export function bloqueiosDaRecusa(erro: unknown): IdBloqueio[] | null {
+  let mensagem: string | null = null;
+  if (typeof erro === "string") mensagem = erro;
+  else if (erro && typeof erro === "object" && typeof (erro as { message?: unknown }).message === "string") {
+    mensagem = (erro as { message: string }).message;
+  }
+  const casou = mensagem ? MARCA_DA_TRAVA_DE_CONFERENCIA.exec(mensagem) : null;
+  if (!casou) return null;
+  return casou[1]
+    .split(",")
+    .filter((id): id is IdBloqueio => Object.prototype.hasOwnProperty.call(FALTA_DO_BLOQUEIO, id));
+}
+
+function juntarComE(partes: string[]): string {
+  if (partes.length <= 1) return partes.join("");
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+/** A frase da recusa ao encerrar a OS sem a liberação (#1108). */
+export function fraseDaTravaDeConferencia(ids: readonly IdBloqueio[]): string {
+  const faltas = ids.map((id) => FALTA_DO_BLOQUEIO[id]);
+  const oQue = faltas.length > 0 ? juntarComE(faltas) : "falta conferir um item";
+  return (
+    `Esta OS não pode ser encerrada: ${oQue}. ` +
+    'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").'
+  );
+}
 
 /** A frase da trava, se a mensagem do banco for de uma trava conhecida. */
 export function traduzirTrava(mensagem: string): string | null {
+  const bloqueios = bloqueiosDaRecusa(mensagem);
+  if (bloqueios) return fraseDaTravaDeConferencia(bloqueios);
   const casou = /violates check constraint "([^"]+)"/.exec(mensagem);
   return casou ? (MENSAGEM_DA_TRAVA[casou[1]] ?? null) : null;
 }
@@ -196,6 +252,18 @@ const FRASES_DE_OBJETO_QUE_FALTA = [
 function ehObjetoQueFalta(codigo: unknown, mensagem: string): boolean {
   if (typeof codigo === "string" && CODIGOS_DE_OBJETO_QUE_FALTA.has(codigo)) return true;
   return FRASES_DE_OBJETO_QUE_FALTA.some((frase) => frase.test(mensagem));
+}
+
+/**
+ * O erro é "o banco desta empresa ainda não tem essa tabela/coluna/função"?
+ * Pra quem precisa seguir sem o recurso novo enquanto a migration espera (ex.:
+ * as liberações da 0101, que sobe DEPOIS da versão do programa, #1108). Não
+ * olha a situação guardada do banco: quem chama decide o que fazer.
+ */
+export function ehObjetoQueFaltaNoBanco(erro: unknown): boolean {
+  if (!erro || typeof erro !== "object") return false;
+  const { code: codigo, message: mensagem } = erro as { code?: unknown; message?: unknown };
+  return ehObjetoQueFalta(codigo, typeof mensagem === "string" ? mensagem : "");
 }
 
 /**

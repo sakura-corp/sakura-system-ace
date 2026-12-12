@@ -1,5 +1,5 @@
 import type { Peca } from "@/types/peca";
-import type { ItemOS } from "@/types/os";
+import type { ItemOS, LiberacaoDaOrdem, OrdemServico } from "@/types/os";
 import { ehVendaBalcao } from "@/types/os";
 import { deCentavos, formatarMoeda, paraCentavos } from "./dinheiro";
 import {
@@ -393,7 +393,65 @@ export const REGRAS: readonly RegraConferencia[] = [
   },
 ];
 
+/**
+ * As regras `bloqueia` que o banco também confere ao encerrar a OS (#1108,
+ * migration 0101: a trava, a tabela `liberacoes` e o check dos ids). Mudou
+ * aqui, muda lá: `conferencia.migration.test.ts` confere que são as mesmas.
+ */
 export const BLOQUEIOS_DO_BANCO = ["km_faltando", "os_sem_veiculo", "item_zerado"] as const;
+
+export type IdBloqueio = (typeof BLOQUEIOS_DO_BANCO)[number];
+
+/** A regra é uma das que o banco trava (e que se libera)? */
+export function ehBloqueioDoBanco(regra: string): regra is IdBloqueio {
+  return (BLOQUEIOS_DO_BANCO as readonly string[]).includes(regra);
+}
+
+/**
+ * Os motivos prontos do "Liberar mesmo assim" (#1108), pra clicar em vez de
+ * digitar. O motivo é obrigatório: pode ser um destes ou outro escrito.
+ */
+export const MOTIVOS_PRONTOS_DA_LIBERACAO = ["odômetro quebrado", "carro guinchado", "cortesia"] as const;
+
+/** O tamanho do motivo que o banco aceita (ck_liberacoes_motivo, 0101), já sem os espaços das pontas. */
+export const MOTIVO_DA_LIBERACAO_MINIMO = 3;
+export const MOTIVO_DA_LIBERACAO_MAXIMO = 200;
+
+/** Vazio quando o motivo serve; senão, a frase pra mostrar no campo. */
+export function problemaDoMotivoDaLiberacao(motivo: string): string | null {
+  const tamanho = motivo.trim().length;
+  if (tamanho < MOTIVO_DA_LIBERACAO_MINIMO) return "Diga o motivo da liberação (pelo menos 3 letras).";
+  if (tamanho > MOTIVO_DA_LIBERACAO_MAXIMO) return "O motivo da liberação pode ter no máximo 200 letras.";
+  return null;
+}
+
+export type SeloDaLiberacao = "esperando_liberacao" | "liberada";
+
+/**
+ * O selo da OS na lista (#1108):
+ * - "esperando liberação": a OS ainda aberta, alguém pediu, e ninguém liberou
+ *   nada depois do pedido;
+ * - "liberada": alguma conferência foi liberada (o motivo vai no "passar o
+ *   mouse", com `liberacoes`);
+ * - nenhum dos dois: null.
+ * Pedido mais novo que a última liberação (apareceu outra regra) volta a ser
+ * "esperando".
+ */
+export function seloDaLiberacao(
+  ordem: Pick<OrdemServico, "status" | "liberacao_pedida_em">,
+  liberacoes: readonly Pick<LiberacaoDaOrdem, "criado_em">[],
+): SeloDaLiberacao | null {
+  const aberta = ordem.status === "em_andamento";
+  const pedido = ordem.liberacao_pedida_em ? Date.parse(ordem.liberacao_pedida_em) : null;
+  const ultimaLiberacao = liberacoes.reduce<number | null>((maior, l) => {
+    const quando = Date.parse(l.criado_em);
+    return maior === null || quando > maior ? quando : maior;
+  }, null);
+  if (aberta && pedido !== null && (ultimaLiberacao === null || pedido > ultimaLiberacao)) {
+    return "esperando_liberacao";
+  }
+  return liberacoes.length > 0 ? "liberada" : null;
+}
 
 function paraOcorrencias(regra: RegraConferencia, os: OsParaConferir): Ocorrencia[] {
   return regra.checa(os).map((achado) => ({
