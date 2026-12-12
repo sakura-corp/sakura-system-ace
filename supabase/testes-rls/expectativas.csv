@@ -207,6 +207,18 @@ contagens_estoque,insert,1,1,0,0,0,
 contagens_estoque,update,2,1,0,0,0,
 contagens_estoque,delete,2,1,0,0,0,
 #
+# Os ajustes do Estoquista (migration 0100, #1111): a mesma regra das
+# contagens — a loja E o módulo Estoque, nos quatro comandos. O balconista
+# só-Caixa não lê nem o da loja dele.
+pecas_reposicao_loja,select,2,1,0,0,0,o ajuste de reposição da peça na loja; só com o módulo Estoque
+pecas_reposicao_loja,insert,1,1,0,0,0,
+pecas_reposicao_loja,update,2,1,0,0,0,
+pecas_reposicao_loja,delete,2,1,0,0,0,
+estoque_config_loja,select,1,0,0,0,0,linha só na loja B (os números do Estoquista); só com o módulo Estoque
+estoque_config_loja,insert,1,1,0,0,0,
+estoque_config_loja,update,1,0,0,0,0,
+estoque_config_loja,delete,1,0,0,0,0,
+#
 # O saldo da 0073: uma linha por peça por loja, das lojas de quem pergunta
 # (o where dentro da view, que roda com os direitos do dono). O balconista da
 # loja A vê o saldo da loja A sem ver um movimento sequer. Escrever: a view

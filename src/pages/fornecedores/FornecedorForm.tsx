@@ -83,6 +83,23 @@ export function FornecedorForm({ fornecedorExistente, onSalvar, onCancelar }: Fo
         </CampoDoMolde>
       </SecaoDoFormulario>
 
+      <SecaoDoFormulario titulo="Compras">
+        <CampoDoMolde
+          rotulo="Prazo de entrega (dias)"
+          ajuda="Vazio = o prazo medido nos pedidos; sem medido, o padrão da loja."
+          erro={errors.prazo_entrega_dias?.message}
+        >
+          {(campo) => <input {...campo} type="number" min="0" max="365" step="1" {...register("prazo_entrega_dias")} />}
+        </CampoDoMolde>
+        <CampoDoMolde
+          rotulo="Pedido mínimo (R$)"
+          ajuda="O Comprar avisa quanto falta."
+          erro={errors.pedido_minimo?.message}
+        >
+          {(campo) => <input {...campo} type="number" min="0" step="0.01" {...register("pedido_minimo")} />}
+        </CampoDoMolde>
+      </SecaoDoFormulario>
+
       <SecaoDoFormulario titulo="Endereço">
         <CampoDoMolde rotulo="CEP" ajuda="Ao sair do campo, a rua, o bairro e a cidade vêm sozinhos.">
           {(campo) => (

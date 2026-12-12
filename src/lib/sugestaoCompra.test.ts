@@ -42,6 +42,13 @@ const listarPecas = vi.fn();
 vi.mock("./pecas", () => ({ listarPecas: () => listarPecas() }));
 const listarSaldos = vi.fn();
 vi.mock("./estoque", () => ({ listarSaldos: (...a: unknown[]) => listarSaldos(...a) }));
+// Os ajustes da #1111 têm a leitura deles (testada em configuracaoEstoque.test.ts).
+const carregarConfiguracaoDaLoja = vi.fn();
+const carregarReposicoesDaLoja = vi.fn();
+vi.mock("./configuracaoEstoque", () => ({
+  carregarConfiguracaoDaLoja: (...a: unknown[]) => carregarConfiguracaoDaLoja(...a),
+  carregarReposicoesDaLoja: (...a: unknown[]) => carregarReposicoesDaLoja(...a),
+}));
 
 const { gerarPedidosDaSugestao, carregarDadosDaSugestao } = await import("./sugestaoCompra");
 
@@ -70,6 +77,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   chamadas.length = 0;
   for (const k of Object.keys(linhasPorTabela)) delete linhasPorTabela[k];
+  carregarConfiguracaoDaLoja.mockResolvedValue(null);
+  carregarReposicoesDaLoja.mockResolvedValue(new Map());
+  listarPecas.mockResolvedValue([]);
+  listarSaldos.mockResolvedValue(new Map());
 });
 
 describe("gerarPedidosDaSugestao", () => {
@@ -214,5 +225,101 @@ describe("carregarDadosDaSugestao", () => {
     // O prazo precisa da observação (pedido de nota importada por XML não mede prazo).
     const selecaoRecebidos = ped.filter((c) => c.metodo === "select").map((c) => c.args[0] as string);
     expect(selecaoRecebidos.some((t) => t.includes("observacao"))).toBe(true);
+  });
+});
+
+describe("carregarDadosDaSugestao — os ajustes da loja (#1111)", () => {
+  const SEM_CONFIG = {
+    prazo_padrao_dias: null,
+    dias_entre_compras: null,
+    folga_a: null,
+    folga_b: null,
+    folga_c: null,
+    semanas_historico: null,
+    dias_parado: null,
+    meses_sobrando: null,
+    alta_preco_percentual: null,
+  };
+  const gteDosMovimentos = () =>
+    chamadas
+      .filter((c) => c.tabela === "estoque_movimentos" && c.metodo === "gte")
+      .map((c) => (c.args as string[])[1]);
+
+  it("sem configuração: as regras padrão, nenhum ajuste, e a janela de 12 semanas de sempre", async () => {
+    const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
+    expect(carregarConfiguracaoDaLoja).toHaveBeenCalledWith("loja-1");
+    expect(carregarReposicoesDaLoja).toHaveBeenCalledWith("loja-1");
+    expect(d.regras).toEqual({
+      prazoPadraoEmDias: 7,
+      diasDeCobertura: 15,
+      folgaPorLetra: { A: 5, B: 3, C: 0 },
+      semanasDoRitmo: 12,
+      diasSemSaida: 90,
+      diasDeSobra: 180,
+      altaMinimaEmPorcento: 10,
+    });
+    expect(d.ajustes).toEqual(new Map());
+    expect(gteDosMovimentos()[0]).toMatch(/^2026-08-19T00:00:00/);
+  });
+
+  it("16 semanas de histórico: lê 112 dias (desde 22/07)", async () => {
+    carregarConfiguracaoDaLoja.mockResolvedValue({ loja_id: "loja-1", ...SEM_CONFIG, semanas_historico: 16 });
+    const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
+    expect(d.regras.semanasDoRitmo).toBe(16);
+    expect(gteDosMovimentos()[0]).toMatch(/^2026-07-22T00:00:00/);
+  });
+
+  it("4 semanas de histórico: lê desde o dia 1º do mês passado (a conta compara com o mês inteiro)", async () => {
+    carregarConfiguracaoDaLoja.mockResolvedValue({ loja_id: "loja-1", ...SEM_CONFIG, semanas_historico: 4 });
+    await carregarDadosDaSugestao("loja-1", "2026-11-10");
+    expect(gteDosMovimentos()[0]).toMatch(/^2026-10-01T00:00:00/);
+  });
+
+  it("devolve os ajustes da loja e o prazo/pedido mínimo de cada fornecedor das cotações (numeric vira número)", async () => {
+    const ajuste = { peca_id: "p1", loja_id: "loja-1", multiplo: 12, nao_repor: false, maximo: null, minimo: 3 };
+    carregarReposicoesDaLoja.mockResolvedValue(new Map([["p1", ajuste]]));
+    linhasPorTabela.cotacoes_pecas = [
+      {
+        peca_id: "p1",
+        fornecedor_id: "f1",
+        preco: 10,
+        criado_em: "2026-11-01T10:00:00Z",
+        fornecedor: { nome: "A", ativo: true, prazo_entrega_dias: 2, pedido_minimo: "500.00" },
+      },
+      {
+        peca_id: "p2",
+        fornecedor_id: "f1",
+        preco: 5,
+        criado_em: "2026-11-01T10:00:00Z",
+        fornecedor: { nome: "A", ativo: true, prazo_entrega_dias: 2, pedido_minimo: "500.00" },
+      },
+      {
+        peca_id: "p1",
+        fornecedor_id: "f2",
+        preco: 8,
+        criado_em: "2026-11-01T10:00:00Z",
+        fornecedor: { nome: "B", ativo: true, prazo_entrega_dias: null, pedido_minimo: null },
+      },
+    ];
+    const d = await carregarDadosDaSugestao("loja-1", "2026-11-10");
+    expect(d.ajustes.get("p1")).toEqual({ multiplo: 12, nao_repor: false, maximo: null, minimo: 3 });
+    expect(d.fornecedores).toEqual(
+      new Map([
+        ["f1", { prazo_entrega_dias: 2, pedido_minimo: 500 }],
+        ["f2", { prazo_entrega_dias: null, pedido_minimo: null }],
+      ]),
+    );
+    // A cotação continua só com o que a conta usa.
+    expect(d.cotacoes[0]).toEqual({
+      peca_id: "p1",
+      fornecedor_id: "f1",
+      fornecedor_nome: "A",
+      preco: 10,
+      criado_em: "2026-11-01T10:00:00Z",
+      fornecedor_ativo: true,
+    });
+    const selecao = chamadas.find((c) => c.tabela === "cotacoes_pecas" && c.metodo === "select")?.args[0] as string;
+    expect(selecao).toContain("prazo_entrega_dias");
+    expect(selecao).toContain("pedido_minimo");
   });
 });

@@ -32,8 +32,8 @@
 --   1. `configuracoes_garantia`, `configuracoes_fiscais_loja`,
 --      `configuracoes_painel_inicio`, `configuracoes_pix`,
 --      `configuracoes_avaliacao`, `configuracoes_contabilidade`,
---      `configuracoes_atendimento` e `segredos_fiscais_loja` têm linha só
---      na loja B, de propósito.
+--      `configuracoes_atendimento`, `estoque_config_loja` e
+--      `segredos_fiscais_loja` têm linha só na loja B, de propósito.
 --      A chave primária delas é o `loja_id` sozinho, então, com a loja A já
 --      ocupada, a sonda de INSERT bateria na chave duplicada — e um erro de
 --      chave se pareceria com "a RLS bloqueou", que é justamente a confusão
@@ -59,6 +59,7 @@ truncate table
   configuracoes_fiscais_loja, configuracoes_garantia, configuracoes_pix, configuracoes_avaliacao, configuracoes_contabilidade, configuracoes_atendimento, segredos_fiscais_loja,
   cotacoes_pecas, pedidos_compra_itens, pedidos_compra,
   notas_fiscais_arquivos, contas_receber, contas_pagar,
+  estoque_config_loja, pecas_reposicao_loja,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
   ordens_servico_trocas, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
   depositos, veiculos, clientes, importacao_lotes, pecas, servicos, fornecedores,
@@ -192,6 +193,13 @@ insert into contagens_estoque (id, loja_id, deposito_id, peca_id, quantidade_con
   ('66666666-1111-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0),
   ('66666666-1111-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', '22222222-0000-0000-0000-0000000000bb', 'eeeeeeee-0000-0000-0000-0000000000bb', 1, 1, 0);
 
+-- O ajuste de reposição da peça na loja (0100, #1111): a chave é (peça,
+-- loja), então cabe uma linha em cada loja (peça 1 na A, peça 2 na B) e a
+-- sonda de INSERT usa a peça 2 na loja A, que fica livre.
+insert into pecas_reposicao_loja (peca_id, loja_id, multiplo, nao_repor) values
+  ('eeeeeeee-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 4, false),
+  ('eeeeeeee-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 2, true);
+
 insert into contas_pagar (id, loja_id, descricao, valor, vencimento) values
   ('77777777-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Conta da loja A', 50.00, current_date),
   ('77777777-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 'Conta da loja B', 50.00, current_date);
@@ -259,6 +267,11 @@ insert into configuracoes_contabilidade (loja_id, nome, email) values
 -- O atendimento da loja (#1033). WhatsApp inventado, de exemplo.
 insert into configuracoes_atendimento (loja_id, whatsapp, horario_funcionamento, garantia_servico_dias) values
   ('11111111-1111-1111-1111-1111111111bb', '16955500199', 'Seg a sex, 8h às 18h', 90);
+
+-- Os números do Estoquista da loja (0100, #1111). Chave = a loja: linha só
+-- na loja B, como as configurações acima.
+insert into estoque_config_loja (loja_id, prazo_padrao_dias, dias_entre_compras) values
+  ('11111111-1111-1111-1111-1111111111bb', 10, 20);
 
 -- O cofre do token da Focus NFe (TR-04.2). Tem linha na loja B pra que o
 -- "0" do dono na leitura queira dizer "a tabela recusou", e não "estava
