@@ -158,9 +158,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.versao }}
-
+          # Se a versao exata nao casar (primeira rodada ou playwright novo),
+          # tenta restaurar um navegador mais antigo pra evitar baixar o
+          # Chromium inteiro de novo (#770).
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Navegador do Playwright (instalar)
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           GUARDADO: ${{ steps.navegador.outputs.cache-hit }}
         run: |
@@ -215,9 +219,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.versao }}
-
+          # Se a versao exata nao casar (primeira rodada ou playwright novo),
+          # tenta restaurar um navegador mais antigo pra evitar baixar o
+          # Chromium inteiro de novo (#770).
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Navegador do Playwright (instalar)
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           GUARDADO: ${{ steps.navegador.outputs.cache-hit }}
         run: |
