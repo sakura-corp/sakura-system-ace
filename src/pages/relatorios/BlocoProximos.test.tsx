@@ -7,10 +7,11 @@
  * aparece como "prevista", o período muda o nome do cartão e o que se vê, e
  * sem o "quanto tenho hoje" o gráfico diz "quanto falta cobrir".
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { ContaReceber } from "@/types/contaReceber";
+import type { SaldoInformado } from "@/types/saldoInformado";
 import { BlocoProximos } from "./BlocoProximos";
 
 const HOJE = "2026-11-11";
@@ -173,5 +174,105 @@ describe("BlocoProximos", () => {
     rerender(<BlocoProximos contasPagar={null} contasReceber={null} carregando={false} erro="caiu a internet" hoje={HOJE} />);
     expect(screen.getByText(/Não deu pra carregar as contas: caiu a internet/)).toBeInTheDocument();
     expect(screen.queryByText(/Sem acesso/)).toBeNull();
+  });
+
+  // #1177: o "quanto tenho hoje".
+  describe("quanto tenho hoje", () => {
+    const ALUGUEL = [pagar({ descricao: "Aluguel", valor: 1000, vencimento: "2026-11-14" })];
+    const FIADO = [receber({ valor: 250, vencimento: "2026-11-16" })];
+    const INFORMADO: SaldoInformado = {
+      loja_id: "loja",
+      valor: 2000,
+      informado_em: "2026-11-05",
+      atualizado_em: "2026-11-05T12:00:00Z",
+    };
+
+    function comSaldo(props: Partial<Parameters<typeof BlocoProximos>[0]>) {
+      return renderizar(
+        <BlocoProximos
+          contasPagar={ALUGUEL}
+          contasReceber={FIADO}
+          carregando={false}
+          erro={null}
+          hoje={HOJE}
+          aoSalvarSaldo={async () => {}}
+          aoApagarSaldo={async () => {}}
+          {...props}
+        />,
+      );
+    }
+
+    it("com o valor informado: começa dele, e o título escreve o dia mais baixo, a data e o motivo", () => {
+      comSaldo({ saldoInformado: INFORMADO });
+
+      // 2.000 hoje, 1.000 no dia 14 (sai o aluguel), 1.250 no dia 16.
+      expect(
+        screen.getByRole("heading", { name: "O dia mais apertado é 14/11: R$ 1 mil (Aluguel)" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: /Quanto falta cobrir/ })).toBeNull();
+      const linha = screen.getByText(/Quanto tenho hoje:/).closest("p")!;
+      expect(linha).toHaveTextContent(/Quanto tenho hoje:\s*R\$\s?2\.000,00\s*·\s*atualizado em 05\/11/);
+    });
+
+    it("sem valor informado, o admin vê o botão de informar; quem não é admin não vê", () => {
+      const { rerender } = comSaldo({ saldoInformado: null, podeInformarSaldo: true });
+      expect(screen.getByRole("heading", { name: /Quanto falta cobrir/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Informar quanto tenho hoje" })).toBeInTheDocument();
+
+      rerender(
+        <BlocoProximos contasPagar={ALUGUEL} contasReceber={FIADO} carregando={false} erro={null} hoje={HOJE} saldoInformado={null} podeInformarSaldo={false} aoSalvarSaldo={async () => {}} />,
+      );
+      expect(screen.queryByRole("button", { name: "Informar quanto tenho hoje" })).toBeNull();
+    });
+
+    it("quem não é admin vê o valor, mas não edita nem apaga", () => {
+      comSaldo({ saldoInformado: INFORMADO, podeInformarSaldo: false });
+      expect(screen.getByText(/Quanto tenho hoje:/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Mudar/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Apagar/ })).toBeNull();
+    });
+
+    it("o admin informa o valor (negativo também) pela janela", async () => {
+      const aoSalvarSaldo = vi.fn(async () => {});
+      const { user } = comSaldo({ saldoInformado: null, podeInformarSaldo: true, aoSalvarSaldo });
+
+      await user.click(screen.getByRole("button", { name: "Informar quanto tenho hoje" }));
+      const campo = screen.getByRole("spinbutton", { name: /Valor em reais/ });
+      await user.type(campo, "-300.5");
+      await user.click(screen.getByRole("button", { name: "Salvar valor" }));
+
+      expect(aoSalvarSaldo).toHaveBeenCalledWith(-300.5);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("o banco recusa: o erro aparece na janela, que continua aberta", async () => {
+      const aoSalvarSaldo = vi.fn(async () => {
+        throw new Error("sem permissão");
+      });
+      const { user } = comSaldo({ saldoInformado: INFORMADO, podeInformarSaldo: true, aoSalvarSaldo });
+
+      await user.click(screen.getByRole("button", { name: "Mudar o valor" }));
+      await user.click(screen.getByRole("button", { name: "Salvar valor" }));
+
+      expect(aoSalvarSaldo).toHaveBeenCalledWith(2000);
+      expect(await screen.findByText(/sem permissão/)).toBeInTheDocument();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
+    it("o admin apaga o valor depois de confirmar", async () => {
+      const aoApagarSaldo = vi.fn(async () => {});
+      const { user } = comSaldo({ saldoInformado: INFORMADO, podeInformarSaldo: true, aoApagarSaldo });
+
+      await user.click(screen.getByRole("button", { name: "Apagar o valor" }));
+      expect(aoApagarSaldo).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Apagar valor" }));
+      expect(aoApagarSaldo).toHaveBeenCalledTimes(1);
+    });
+
+    it("erro ao ler o valor: o cartão segue como 'quanto falta cobrir', com um aviso pequeno", () => {
+      comSaldo({ saldoInformado: null, erroSaldoInformado: "caiu a internet", podeInformarSaldo: true });
+      expect(screen.getByRole("heading", { name: /Quanto falta cobrir/ })).toBeInTheDocument();
+      expect(screen.getByText(/Não deu pra ler quanto a loja tem hoje: caiu a internet/)).toBeInTheDocument();
+    });
   });
 });

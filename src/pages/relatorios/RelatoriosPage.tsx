@@ -13,6 +13,7 @@ import { hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
 import { listarOrdens } from "@/lib/ordensServico";
 import { listarPecas } from "@/lib/pecas";
+import { apagarSaldoInformado, buscarSaldoInformado, salvarSaldoInformado } from "@/lib/saldoInformado";
 import { listarServicos } from "@/lib/servicos";
 import { lucratividadePorItem } from "@/schemas/lucratividade";
 import { mapaCustoPecas, mapaCustoServicos } from "@/schemas/metricasCaixa";
@@ -31,6 +32,7 @@ import type { ContaReceber } from "@/types/contaReceber";
 import { temPermissao } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 import type { Peca } from "@/types/peca";
+import type { SaldoInformado } from "@/types/saldoInformado";
 import type { Servico } from "@/types/servico";
 import { BlocoCurvaABC } from "./BlocoCurvaABC";
 import { BlocoPorItem } from "./BlocoPorItem";
@@ -105,6 +107,11 @@ export function RelatoriosPage() {
   const [contasReceber, setContasReceber] = useState<ContaReceber[] | null>(null);
   const [erroContas, setErroContas] = useState<string | null>(null);
   const [carregandoContas, setCarregandoContas] = useState(true);
+  const [saldoGuardado, setSaldoInformado] = useState<SaldoInformado | null>(null);
+  const [erroSaldo, setErroSaldo] = useState<string | null>(null);
+  const [carregandoSaldo, setCarregandoSaldo] = useState(true);
+  // O valor guardado só vale pra loja dele (troca de loja no meio de salvar).
+  const saldoInformado = saldoGuardado && saldoGuardado.loja_id === lojaAtual?.id ? saldoGuardado : null;
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [tentativa, setTentativa] = useState(0);
@@ -176,6 +183,54 @@ export function RelatoriosPage() {
       ativo = false;
     };
   }, [lojaAtual, podeVerPagar, podeVerReceber]);
+
+  // O "quanto tenho hoje" (#1177) também vem à parte: se ele falhar (sem rede,
+  // banco ainda sem a migration 0097), o cartão segue começando do zero, com
+  // um aviso pequeno. `ativo` descarta a resposta da loja anterior.
+  useEffect(() => {
+    if (!lojaAtual) {
+      setCarregandoSaldo(false);
+      return;
+    }
+    let ativo = true;
+    setCarregandoSaldo(true);
+    setErroSaldo(null);
+    setSaldoInformado(null);
+    buscarSaldoInformado(lojaAtual.id)
+      .then((lido) => {
+        if (ativo) setSaldoInformado(lido);
+      })
+      .catch((err) => {
+        if (!ativo) return;
+        console.error("Erro ao ler o quanto tenho hoje:", err);
+        setErroSaldo(mensagemDeErro(err));
+      })
+      .finally(() => {
+        if (ativo) setCarregandoSaldo(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [lojaAtual]);
+
+  // Gravar e apagar lançam o erro: o cartão mostra com `mensagemDeErro()`.
+  async function salvarSaldo(valor: number) {
+    if (!lojaAtual) return;
+    const lojaId = lojaAtual.id;
+    const informadoEm = hojeLocal();
+    await salvarSaldoInformado(lojaId, valor, informadoEm);
+    const novo = { loja_id: lojaId, valor, informado_em: informadoEm, atualizado_em: new Date().toISOString() };
+    // Trocou de loja enquanto gravava: não cobre o valor que já chegou da loja nova.
+    setSaldoInformado((atual) => (atual && atual.loja_id !== lojaId ? atual : novo));
+  }
+
+  async function apagarSaldo() {
+    if (!lojaAtual) return;
+    const lojaId = lojaAtual.id;
+    await apagarSaldoInformado(lojaId);
+    // Só some o valor da loja apagada (a pessoa pode ter trocado de loja no meio).
+    setSaldoInformado((atual) => (atual?.loja_id === lojaId ? null : atual));
+  }
 
   function escolherPeriodo(novo: PeriodoRelacoes) {
     setPeriodo(novo);
@@ -335,8 +390,13 @@ export function RelatoriosPage() {
           <BlocoProximos
             contasPagar={contasPagar}
             contasReceber={contasReceber}
-            carregando={carregandoContas}
+            carregando={carregandoContas || carregandoSaldo}
             erro={erroContas}
+            saldoInformado={saldoInformado}
+            erroSaldoInformado={erroSaldo}
+            podeInformarSaldo={operador?.admin === true}
+            aoSalvarSaldo={salvarSaldo}
+            aoApagarSaldo={apagarSaldo}
           />
         </>
       )}

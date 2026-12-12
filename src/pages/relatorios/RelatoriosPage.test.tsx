@@ -11,6 +11,7 @@
  * - período sem venda: frase + botão que volta pro mês.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "@testing-library/react";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { Operador } from "@/types/operador";
 import type { ItemOS, OrdemServico } from "@/types/os";
@@ -19,6 +20,9 @@ const listarContasPagar = vi.fn();
 const listarContasReceber = vi.fn();
 const listarMovimentosCaixa = vi.fn();
 const listarOrdens = vi.fn();
+const buscarSaldoInformado = vi.fn();
+const salvarSaldoInformado = vi.fn();
+const apagarSaldoInformado = vi.fn();
 
 vi.mock("@/lib/contasPagar", async (original) => ({
   ...(await original<typeof import("@/lib/contasPagar")>()),
@@ -32,6 +36,12 @@ vi.mock("@/lib/caixa", () => ({
   buscarCustoDasOrdens: async () => [],
 }));
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
+// O "quanto tenho hoje" (#1177).
+vi.mock("@/lib/saldoInformado", () => ({
+  buscarSaldoInformado: (...a: unknown[]) => buscarSaldoInformado(...a),
+  salvarSaldoInformado: (...a: unknown[]) => salvarSaldoInformado(...a),
+  apagarSaldoInformado: (...a: unknown[]) => apagarSaldoInformado(...a),
+}));
 vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
@@ -47,8 +57,9 @@ vi.mock("@/lib/configuracoes", () => ({ buscarConfiguracaoFiscal: async () => nu
 
 const LOJA = { id: "loja-a", nome: "Loja Centro", cidade: null, uf: null, ativo: true, criado_em: "" };
 let operador: Partial<Operador> = { id: "op", admin: true, permissoes: [] };
+let lojaAtual = LOJA;
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ operador, lojaAtual: LOJA, lojasDisponiveis: [LOJA] }),
+  useAuth: () => ({ operador, lojaAtual, lojasDisponiveis: [lojaAtual] }),
 }));
 
 const { RelatoriosPage } = await import("./RelatoriosPage");
@@ -110,10 +121,14 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
   operador = { id: "op", admin: true, permissoes: [] };
+  lojaAtual = LOJA;
   listarContasPagar.mockReset().mockResolvedValue([]);
   listarContasReceber.mockReset().mockResolvedValue([]);
   listarMovimentosCaixa.mockReset().mockResolvedValue([]);
   listarOrdens.mockReset().mockResolvedValue([]);
+  buscarSaldoInformado.mockReset().mockResolvedValue(null);
+  salvarSaldoInformado.mockReset().mockResolvedValue(undefined);
+  apagarSaldoInformado.mockReset().mockResolvedValue(undefined);
   carregarDadosDoDre.mockReset().mockResolvedValue({ categorias: [], taxas: [] });
   listarClientesDaOrigem.mockReset().mockResolvedValue([]);
 });
@@ -258,6 +273,106 @@ describe("RelatoriosPage — Próximos dias (#389)", () => {
     expect(await screen.findByText(/Não deu pra carregar as relações: sem rede/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("heading", { name: "Sobra das OS" })).toBeInTheDocument();
+  });
+});
+
+describe("RelatoriosPage — quanto tenho hoje (#1177)", () => {
+  const ALUGUEL = {
+    id: "c1",
+    loja_id: "loja-a",
+    descricao: "Aluguel",
+    valor: 1000,
+    vencimento: "2026-11-25",
+    categoria_id: null,
+    recorrente: false,
+    recorrente_ate: null,
+    status: "pendente",
+    data_pagamento: null,
+    caixa_movimento_id: null,
+    operador_id: null,
+    criado_em: "2026-11-01T12:00:00",
+  };
+
+  it("lê o valor da loja e o cartão começa dele", async () => {
+    listarContasPagar.mockResolvedValue([ALUGUEL]);
+    buscarSaldoInformado.mockResolvedValue({
+      loja_id: "loja-a",
+      valor: 3000,
+      informado_em: "2026-11-17",
+      atualizado_em: null,
+    });
+    renderizar(<RelatoriosPage />);
+
+    expect(
+      await screen.findByRole("heading", { name: "O dia mais apertado é 25/11: R$ 2 mil (Aluguel)" }),
+    ).toBeInTheDocument();
+    expect(buscarSaldoInformado).toHaveBeenCalledWith("loja-a");
+    expect(screen.getByText(/Quanto tenho hoje:/).closest("p")).toHaveTextContent(/atualizado em 17\/11/);
+  });
+
+  it("o admin informa: grava na loja com o dia de hoje, e o cartão passa a começar do valor", async () => {
+    listarContasPagar.mockResolvedValue([ALUGUEL]);
+    const { user } = renderizar(<RelatoriosPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Informar quanto tenho hoje" }));
+    await user.type(screen.getByRole("spinbutton", { name: /Valor em reais/ }), "1500");
+    await user.click(screen.getByRole("button", { name: "Salvar valor" }));
+
+    expect(salvarSaldoInformado).toHaveBeenCalledWith("loja-a", 1500, HOJE);
+    expect(
+      await screen.findByRole("heading", { name: "O dia mais apertado é 25/11: R$ 500 (Aluguel)" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Quanto tenho hoje:/).closest("p")).toHaveTextContent(/atualizado hoje/);
+  });
+
+  it("trocou de loja enquanto apagava: o valor da loja nova continua na tela", async () => {
+    listarContasPagar.mockResolvedValue([ALUGUEL]);
+    buscarSaldoInformado.mockImplementation(async (loja: string) => ({
+      loja_id: loja,
+      valor: loja === "loja-a" ? 3000 : 5000,
+      informado_em: "2026-11-17",
+      atualizado_em: null,
+    }));
+    let terminarDeApagar!: () => void;
+    apagarSaldoInformado.mockImplementation(
+      () =>
+        new Promise<void>((r) => {
+          terminarDeApagar = r;
+        }),
+    );
+    const { user, rerender } = renderizar(<RelatoriosPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Apagar o valor" }));
+    await user.click(await screen.findByRole("button", { name: "Apagar valor" }));
+    expect(apagarSaldoInformado).toHaveBeenCalledWith("loja-a");
+
+    lojaAtual = { ...LOJA, id: "loja-b", nome: "Loja B" };
+    rerender(<RelatoriosPage />);
+    expect(await screen.findByText(/R\$\s5\.000,00/)).toBeInTheDocument();
+
+    await act(async () => {
+      terminarDeApagar();
+    });
+
+    expect(screen.getByText(/Quanto tenho hoje:/).closest("p")).toHaveTextContent(/R\$\s5\.000,00/);
+  });
+
+  it("quem não é admin não vê o botão de informar", async () => {
+    operador = { id: "op", admin: false, permissoes: ["relatorios", "contas_pagar", "contas_receber"] };
+    listarContasPagar.mockResolvedValue([ALUGUEL]);
+    renderizar(<RelatoriosPage />);
+
+    expect(await screen.findByRole("heading", { name: /Quanto falta cobrir/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Informar quanto tenho hoje" })).toBeNull();
+  });
+
+  it("erro ao ler o valor: o cartão segue como 'quanto falta cobrir', com um aviso pequeno", async () => {
+    listarContasPagar.mockResolvedValue([ALUGUEL]);
+    buscarSaldoInformado.mockRejectedValue(new Error("caiu a internet"));
+    renderizar(<RelatoriosPage />);
+
+    expect(await screen.findByRole("heading", { name: /Quanto falta cobrir/ })).toBeInTheDocument();
+    expect(screen.getByText(/Não deu pra ler quanto a loja tem hoje: caiu a internet/)).toBeInTheDocument();
   });
 });
 

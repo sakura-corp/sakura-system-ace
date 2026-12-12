@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
-import { AvisoDeErro } from "@/components/Aviso";
+import { useEffect, useMemo, useState } from "react";
+import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
+import { Botao } from "@/components/Botao";
 import { CartaoNumero } from "@/components/CartaoNumero";
 import { Chips } from "@/components/Chips";
 import { Explicacao } from "@/components/Explicacao";
+import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { CartaoDeGrafico, GraficoDegraus } from "@/components/graficos";
 import { hojeLocal } from "@/lib/datas";
+import { mensagemDeErro } from "@/lib/errors";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import {
   calcularFluxoProjetado,
@@ -17,26 +20,37 @@ import {
   pontosDoFluxo,
   saldoAPartirDoInformado,
 } from "@/schemas/relacoes";
+import { textoDoAtualizado } from "@/schemas/saldoInformado";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { ContaReceber } from "@/types/contaReceber";
+import type { SaldoInformado } from "@/types/saldoInformado";
+import { JanelaQuantoTenho } from "./JanelaQuantoTenho";
 import { TabelaDoFluxo, ValorDoFluxo } from "./TabelaDoFluxo";
 
 const OPCOES = PERIODOS_FLUXO.map((dias) => ({ valor: dias, nome: `${dias} dias` }));
 
-const EXPLICACAO =
-  "Entra: as contas a receber ainda não recebidas que vencem no período; as vencidas contam em hoje. Sai: as contas a pagar ainda não pagas que vencem no período, e as recorrentes que ainda não foram criadas; as vencidas contam em hoje. O gráfico começa do zero hoje: mostra quanto falta cobrir, não o saldo do banco. Cartão a receber ainda não entra nesta conta.";
+const EXPLICACAO_DAS_CONTAS =
+  "Entra: as contas a receber ainda não recebidas que vencem no período; as vencidas contam em hoje. Sai: as contas a pagar ainda não pagas que vencem no período, e as recorrentes que ainda não foram criadas; as vencidas contam em hoje.";
+const EXPLICACAO = `${EXPLICACAO_DAS_CONTAS} O gráfico começa do zero hoje: mostra quanto falta cobrir, não o saldo do banco. Cartão a receber ainda não entra nesta conta.`;
+const EXPLICACAO_COM_INFORMADO = `${EXPLICACAO_DAS_CONTAS} O gráfico começa do "quanto tenho hoje" que foi informado (caixa + banco) e, dia a dia, soma o que entra e tira o que sai. Cartão a receber ainda não entra nesta conta.`;
 
 /**
  * "Próximos 30 dias" (o período é 7, 30, 60 ou 90): vai faltar dinheiro?
- * Quando? O saldo em degraus, a partir de hoje (sem o "quanto tenho hoje" ele
- * é o "quanto falta cobrir"). É projeção: não usa o período lá de cima.
- * Toda conta vem de `schemas/` (o fluxo e o saldo).
+ * Quando? O saldo em degraus, a partir de hoje: do "quanto tenho hoje" que o
+ * dono informou (#1177), ou, sem ele, do zero ("quanto falta cobrir"). É
+ * projeção: não usa o período lá de cima. Toda conta vem de `schemas/` (o
+ * fluxo e o saldo). Quem lê e grava o "quanto tenho hoje" é a página.
  */
 export function BlocoProximos({
   contasPagar,
   contasReceber,
   carregando,
   erro,
+  saldoInformado = null,
+  erroSaldoInformado = null,
+  podeInformarSaldo = false,
+  aoSalvarSaldo,
+  aoApagarSaldo,
   hoje,
   className,
 }: {
@@ -46,6 +60,16 @@ export function BlocoProximos({
   contasReceber: ContaReceber[] | null;
   carregando: boolean;
   erro: string | null;
+  /** O "quanto tenho hoje" da loja; `null` = não informado (começa do zero). */
+  saldoInformado?: SaldoInformado | null;
+  /** Não deu pra ler o "quanto tenho hoje": o cartão segue do zero, com um aviso. */
+  erroSaldoInformado?: string | null;
+  /** Só o admin da loja informa, muda e apaga. */
+  podeInformarSaldo?: boolean;
+  /** Grava o valor em reais (a página põe o dia de hoje). Lança o erro do banco. */
+  aoSalvarSaldo?: (valor: number) => Promise<void>;
+  /** Apaga o valor da loja. Lança o erro do banco. */
+  aoApagarSaldo?: () => Promise<void>;
   /** "AAAA-MM-DD"; só os testes passam. */
   hoje?: string;
   className?: string;
@@ -58,8 +82,82 @@ export function BlocoProximos({
     () => calcularFluxoProjetado({ contasPagar, contasReceber, hoje: diaDeHoje, dias }),
     [contasPagar, contasReceber, diaDeHoje, dias],
   );
-  const saldo = useMemo(() => saldoAPartirDoInformado(fluxo, null), [fluxo]);
+  const valorInformado = saldoInformado?.valor ?? null;
+  const saldo = useMemo(() => saldoAPartirDoInformado(fluxo, valorInformado), [fluxo, valorInformado]);
   const pontos = useMemo(() => (saldo ? pontosDoFluxo(saldo, fluxo) : null), [saldo, fluxo]);
+  const [editando, setEditando] = useState(false);
+  const [apagando, setApagando] = useState(false);
+  const [erroAoApagar, setErroAoApagar] = useState<string | null>(null);
+  // O erro de apagar é do valor daquela loja: trocou a loja (ou o valor), ele some.
+  const lojaDoValor = saldoInformado?.loja_id;
+  useEffect(() => setErroAoApagar(null), [lojaDoValor]);
+  const { confirmar, janela: janelaDeConfirmar } = useConfirmar();
+
+  async function apagar() {
+    if (!aoApagarSaldo) return;
+    const sim = await confirmar({
+      acao: "Apagar o quanto tenho hoje",
+      explicacao:
+        "O gráfico volta a começar do zero e a mostrar quanto falta cobrir. Dá pra informar de novo quando quiser.",
+      botao: "Apagar valor",
+    });
+    if (!sim) return;
+    setApagando(true);
+    setErroAoApagar(null);
+    try {
+      await aoApagarSaldo();
+    } catch (err) {
+      console.error("Erro ao apagar o quanto tenho hoje:", err);
+      setErroAoApagar(mensagemDeErro(err));
+    } finally {
+      setApagando(false);
+    }
+  }
+
+  // Sem conseguir ler o valor, não se oferece gravar por cima dele às cegas.
+  const podeEditar = podeInformarSaldo && !!aoSalvarSaldo && !erroSaldoInformado;
+  // A linha do "quanto tenho hoje": o valor e quando foi informado, ou o
+  // convite pro admin informar. E as janelas (o cartão não tem <form>).
+  const linhaDoSaldo = (
+    <div className="mb-4 flex flex-col gap-2">
+      {erroSaldoInformado ? (
+        <AvisoDeAtencao className="text-rotulo">
+          Não deu pra ler quanto a loja tem hoje: {erroSaldoInformado}. O gráfico começa do zero.
+        </AvisoDeAtencao>
+      ) : saldoInformado ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-corpo text-texto">
+            <span className="text-texto-2">Quanto tenho hoje: </span>
+            <span className="font-semibold tabular-nums">{formatarMoeda(saldoInformado.valor)}</span>
+            <span className="text-texto-2"> · {textoDoAtualizado(saldoInformado.informado_em, diaDeHoje)}</span>
+          </p>
+          {podeEditar && (
+            <span className="flex flex-wrap items-center gap-1">
+              <Botao variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
+                Mudar o valor
+              </Botao>
+              {aoApagarSaldo && (
+                <Botao variante="fantasma" tamanho="pequeno" onClick={apagar} ocupado={apagando}>
+                  Apagar o valor
+                </Botao>
+              )}
+            </span>
+          )}
+        </div>
+      ) : podeEditar ? (
+        <div>
+          <Botao variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
+            Informar quanto tenho hoje
+          </Botao>
+        </div>
+      ) : null}
+      {erroAoApagar && <AvisoDeErro className="text-rotulo">Não deu pra apagar o valor: {erroAoApagar}</AvisoDeErro>}
+      {editando && aoSalvarSaldo && (
+        <JanelaQuantoTenho atual={saldoInformado} aoSalvar={aoSalvarSaldo} aoFechar={() => setEditando(false)} />
+      )}
+      {janelaDeConfirmar}
+    </div>
+  );
 
   const chips = <Chips rotulo="Período do fluxo" opcoes={OPCOES} valor={dias} aoEscolher={setDias} />;
 
@@ -89,7 +187,7 @@ export function BlocoProximos({
   const acoes = (
     <>
       {chips}
-      <Explicacao titulo={nome} texto={EXPLICACAO} />
+      <Explicacao titulo={nome} texto={saldo?.comecouDoInformado ? EXPLICACAO_COM_INFORMADO : EXPLICACAO} />
     </>
   );
 
@@ -137,6 +235,7 @@ export function BlocoProximos({
         className={className}
         tabela={<TabelaDoFluxo fluxo={fluxo} hoje={diaDeHoje} />}
       >
+        {linhaDoSaldo}
         <p className="text-corpo text-texto-2">
           Quando você cadastrar contas a pagar e a receber, o saldo em degraus aparece aqui, com o dia mais apertado.
         </p>
@@ -153,6 +252,7 @@ export function BlocoProximos({
       className={className}
       tabela={<TabelaDoFluxo fluxo={fluxo} hoje={diaDeHoje} />}
     >
+      {linhaDoSaldo}
       <p className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-corpo text-texto">
         <span>
           <span className="text-texto-2">Entra </span>
@@ -167,7 +267,7 @@ export function BlocoProximos({
         dias={pontos.dias}
         maisBaixo={pontos.maisBaixo}
         fim={pontos.fim}
-        nomeDoSaldo="Saldo a partir de hoje"
+        nomeDoSaldo={saldo.comecouDoInformado ? "Saldo a partir do que tenho hoje" : "Saldo a partir de hoje"}
         formatarCurto={formatarMoedaCurta}
       />
     </CartaoDeGrafico>

@@ -522,6 +522,22 @@ describe("saldoAPartirDoInformado", () => {
     );
     expect(soEntra?.diaMaisBaixo).toEqual({ dia: "2026-11-26", saldo: 10, motivo: null });
   });
+
+  it("informado negativo (conta no vermelho): começa abaixo de zero e afunda dali (#1177)", () => {
+    const s = saldoAPartirDoInformado(fluxo, -250.35)!;
+    expect(s.comecouDoInformado).toBe(true);
+    expect(s.inicial).toBe(-250.35);
+    expect(s.pontos.map((p) => p.saldo)).toEqual([-150.35, -1450.35, -950.35]);
+    expect(s.diaMaisBaixo).toEqual({ dia: "2026-11-27", saldo: -1450.35, motivo: "Aluguel" });
+    expect(s.saldoFinal).toBe(-950.35);
+    expect(fraseDoFluxo(s)).toBe("O dia mais apertado é 27/11: −R$ 1,5 mil (Aluguel)");
+  });
+
+  it("informado zero ainda conta como informado: a frase é a do dia mais apertado", () => {
+    const s = saldoAPartirDoInformado(fluxo, 0)!;
+    expect(s.comecouDoInformado).toBe(true);
+    expect(fraseDoFluxo(s)).toBe("O dia mais apertado é 27/11: −R$ 1,2 mil (Aluguel)");
+  });
 });
 
 describe("formatarMoedaCurta", () => {
@@ -795,6 +811,14 @@ describe("pontosDoFluxo", () => {
     };
     const p = pontosDoFluxo(saldoAPartirDoInformado(folgado, null)!, folgado);
     expect(p.maisBaixo).toBeNull();
+  });
+
+  it("com o 'quanto tenho hoje': começa do valor e aponta o dia mais baixo mesmo sem ficar negativo (#1177)", () => {
+    const saldo = saldoAPartirDoInformado(fluxo, 2000)!;
+    const p = pontosDoFluxo(saldo, fluxo);
+    expect(p.dias.map((d) => d.saldo)).toEqual([2000, 1250]);
+    expect(p.maisBaixo).toEqual({ indice: 1, texto: "R$ 1,3 mil em 25/11: Aluguel" });
+    expect(p.fim).toBe("R$ 1,3 mil em 25/11");
   });
 });
 
