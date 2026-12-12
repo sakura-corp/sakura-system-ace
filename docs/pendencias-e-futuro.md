@@ -345,6 +345,10 @@ Não são bugs pra sair corrigindo: são limites conhecidos, e parte depende de 
 
 #### Playbook de habilitação fiscal por loja nova
 
+> **A lista dos passos também vive na tela** (#376): Configurações → "Ativação fiscal desta loja",
+> só pra administrador, com a situação, o responsável, a data e uma observação de cada passo, por
+> loja. Este texto continua sendo a explicação completa; a tela só acompanha e nunca bloqueia nada.
+
 A lição da primeira loja: os bloqueios são de três tipos, e só um some sozinho quando entra uma
 loja nova.
 

@@ -57,6 +57,7 @@ truncate table
   caixa_cartao_a_receber, caixa_taxas_cartao, configuracoes_taxas_maquininha,
   configuracoes_juros_parcelas, configuracoes_painel_inicio,
   configuracoes_fiscais_loja, configuracoes_garantia, configuracoes_pix, configuracoes_avaliacao, configuracoes_contabilidade, configuracoes_atendimento, segredos_fiscais_loja,
+  ativacao_fiscal_passos,
   cotacoes_pecas, pedidos_compra_itens, pedidos_compra,
   notas_fiscais_arquivos, contas_receber, contas_pagar,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
@@ -232,6 +233,12 @@ insert into configuracoes_whatsapp (loja_id, chave, texto) values
 insert into configuracoes_taxas_maquininha (loja_id, forma, parcelas, taxa_percentual, prazo_dias) values
   ('11111111-1111-1111-1111-1111111111aa', 'cartao_credito', 2, 4.00, 30),
   ('11111111-1111-1111-1111-1111111111bb', 'cartao_credito', 2, 4.00, 30);
+
+-- A ativação fiscal (#376): chave (loja, passo), então cabe um passo em cada
+-- loja e a sonda usa outro passo na loja A. Só a situação, nenhum segredo.
+insert into ativacao_fiscal_passos (loja_id, passo, situacao, responsavel) values
+  ('11111111-1111-1111-1111-1111111111aa', 'documentos_emissor', 'feito', 'sakura'),
+  ('11111111-1111-1111-1111-1111111111bb', 'documentos_emissor', 'em_andamento', 'loja');
 
 -- E estas sete têm o `loja_id` como chave primária inteira: recebem linha SÓ
 -- na loja B, pra deixar a loja A livre pra sonda de INSERT (ver o item 1 do

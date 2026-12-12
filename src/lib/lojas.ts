@@ -92,6 +92,9 @@ export const TABELAS_CONFIG_POR_LOJA = [
   "configuracoes_taxas_maquininha",
   // 0094 (#1033): o atendimento e a garantia dos serviços também são só configuração.
   "configuracoes_atendimento",
+  // 0098 (#376): a situação de cada passo da ativação fiscal também é só
+  // configuração (acompanhamento de instalação).
+  "ativacao_fiscal_passos",
   // Tabela nova com loja_id sem cascade: o teste lojas.tabelasDaLoja.test.ts
   // reprova até ela entrar aqui ou na lista das que travam de propósito.
 ] as const;
