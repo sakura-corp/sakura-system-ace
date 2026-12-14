@@ -52,7 +52,7 @@
 - Fora da lista de arquivos da issue, toquei em 3 lugares, cada um por necessidade: `src/lib/errors.ts` (as frases das travas, que o teste do projeto exige), `src/pages/estoque/EstoquePage.tsx` (uma linha, passando a loja para o perfil) e `src/components/CentralDoDia.test.tsx` (os dados de exemplo ganharam os campos novos).
 
 ## O que depende de alguém
-- **Sofia**: aplicar a migration **0100** pelo "Atualizar o banco de todas as empresas" (ensaiar, depois aplicar). **Não** tem `versao-minima-do-programa`: ela só cria coisa nova, então entra **antes** da versão, depois da 0095. O programa antigo continua funcionando com ela.
+- **A dona**: aplicar a migration **0100** pelo "Atualizar o banco de todas as empresas" (ensaiar, depois aplicar). **Não** tem `versao-minima-do-programa`: ela só cria coisa nova, então entra **antes** da versão, depois da 0099 (fila da Leva 8). O programa antigo continua funcionando com ela.
 - **Quem fez (no PC)**: o roteiro "No PC de quem fez" da issue, no Supabase de teste com a 0100 aplicada.
 - **Sofia**: conferir as duas leituras acima (o "adiantar" e o piso do ponto de pedido).
 

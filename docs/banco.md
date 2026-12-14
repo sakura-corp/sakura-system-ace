@@ -754,7 +754,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   tabela nova `pecas_reposicao_loja` (múltiplo, não repor, máximo e mínimo de cada peça em cada
   loja); ver a seção das tabelas. RLS das duas tabelas novas: o módulo Estoque **e** a loja, nos
   quatro comandos (padrão da `0080`); a de `fornecedores` não muda. Só cria coisa nova e opcional:
-  sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0095`**. **Junção
+  sobe **antes** da versão, sem `versao-minima-do-programa`; **aplicar depois da `0099` (fila da Leva 8)**. **Junção
   de peças**: a 0100 recria a `juntar_pecas` (a da 0067, mesma assinatura) pra levar o ajuste: na
   loja onde só a peça que sai tem linha em `pecas_reposicao_loja`, a linha passa pra peça que fica;
   na loja onde as duas têm, vale a da peça que fica e a da que sai é apagada, guardada inteira na

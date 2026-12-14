@@ -2935,6 +2935,19 @@ describe("montarSugestaoCompra — embalagem (múltiplo) e máximo da loja (#111
     expect(linha.quantidadeSugerida).toBe(24);
   });
 
+  it("caixa com 3 (inteiro) e a conta pede 7: compra 9 (três caixas), e a frase diz por quê", () => {
+    const [linha] = sugestao({ ...falta(7), ajustes: { p1: { multiplo: 3 } } });
+    expect(linha.quantidadeSugerida).toBe(9);
+    expect(linha.explicacao.ajuste).toEqual({ minimoDaLoja: false, semAjuste: 7, multiplo: 3, maximo: null });
+    expect(linha.explicacao.frase).toContain("Arredondei de 7 pra 9: vem em caixa com 3.");
+  });
+
+  it("caixa com 3 e a conta pede 6: compra 6, sem arredondar", () => {
+    const [linha] = sugestao({ ...falta(6), ajustes: { p1: { multiplo: 3 } } });
+    expect(linha.quantidadeSugerida).toBe(6);
+    expect(linha.explicacao.ajuste).toBeNull();
+  });
+
   it("fração respeitada: óleo em litro, frasco de 0,5 e falta de 6,2 → 6,5 (sem cauda do ponto flutuante)", () => {
     const [linha] = sugestao({ ...falta(6.2, { unidade: "L" }), ajustes: { p1: { multiplo: 0.5 } } });
     expect(linha.quantidadeSugerida).toBe(6.5);

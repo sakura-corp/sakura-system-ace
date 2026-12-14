@@ -50,7 +50,7 @@ begin
   -- 1 a 6. A estrutura
   -- ===================================================================
   -- 1. a migration grava a versão
-  if not exists (select 1 from schema_versao where versao = 96) then
+  if not exists (select 1 from schema_versao where versao = 100) then
     raise exception 'FALHOU 1: a 0100 não gravou a versão 100';
   end if;
 

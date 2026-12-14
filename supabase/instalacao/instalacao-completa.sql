@@ -11454,7 +11454,7 @@ insert into schema_versao (versao) values (95) on conflict do nothing;
 -- que ela existe. A `juntar_pecas` recriada tem a mesma assinatura e a mesma
 -- resposta, então o programa antigo continua chamando igual. Sobe ANTES da versão do programa, como as outras, e por
 -- isso NÃO declara versão mínima do programa. O botão "Atualizar o banco de
--- todas as empresas" aplica em ordem: ela entra depois da 0095.
+-- todas as empresas" aplica em ordem: ela entra depois da 0099 (fila da Leva 8).
 --
 -- Cada trava tem nome `ck_<tabela>_<regra>` porque a tela traduz cada uma numa
 -- frase em português (src/lib/errors.ts). Os limites são os da tela
