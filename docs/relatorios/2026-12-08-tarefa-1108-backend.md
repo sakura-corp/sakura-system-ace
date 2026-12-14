@@ -74,7 +74,7 @@ Vi cada um destes reprovar e depois restaurei o código:
 
 ## O que depende de alguém
 - **Sofia, a migration 0101**:
-  - Declara `-- versao-minima-do-programa: 0.9.62`. A ordem é **ao contrário do normal**: primeiro publicar e liberar a 0.9.62 (com esta tela), depois rodar a 0101. A versão que levar esta tela tem de ser exatamente a 0.9.62; se não for, mudar a linha e o `101: "0.9.62"` em `versaoEsquema.ts`.
+  - Declara `-- versao-minima-do-programa: 0.9.66` (era 0.9.62, mas a 0.9.62 saiu sem esta tela; parecer da dona de 14/12/2026). A ordem é **ao contrário do normal**: primeiro publicar e liberar a 0.9.66 (com esta tela), só depois rodar a 0101. Se a versão com esta tela sair com outro número, mudar a linha e o `101:` em `versaoEsquema.ts` (o `versaoEsquema.test.ts` confere que os dois batem e que a versão é acima da 0.9.65).
   - O número é **0101**, o que a fila do painel reservou (09/12). A 0096 a 0100 são de outros PRs abertos e entram antes; até lá o teste "sem buraco na numeração" fica vermelho de propósito.
 - **Sofia, decisão (achado 4 da revisão)**: a trava só olha a passagem pra concluída/faturada, como a issue manda. Uma OS concluída ainda se edita, então dá pra concluir certo, apagar a km no passo "receber" e faturar sem liberação. Fechar essa porta (conferir também concluída → faturada) ou anotar como limite conhecido.
 - **Sofia, CI fora da tarefa**: dois testes do `src/lib/focusNfe.test.ts` estão vermelhos **na própria main**. Os CNPJs de exemplo trocados pela #1298 não passam no dígito conferido pela #1297. Este PR não mexe nesses arquivos.
@@ -88,3 +88,14 @@ Vi cada um destes reprovar e depois restaurei o código:
   - que no Claude do PC o checkout pode estar velho (a skill não carregava; li pela `origin/main` e trabalhei numa worktree nova);
   - que no Windows o servidor de telas não sobe.
 - **Sugestão (opcional)**: na seção 3, uma linha: "número da migration = a última da main + 1, mesmo que PR aberto use o mesmo; diga no cabeçalho que quem mesclar depois renumera".
+
+## Parecer da dona de 14/12/2026 (devolvido) e o que mudou
+
+1. **Versão mínima**: 0.9.62 → 0.9.66 na migration e no `versaoEsquema.ts`; teste novo em `versaoEsquema.test.ts` (visto reprovar com 0.9.62).
+2. **Os atalhos pela API, fechados no banco** (`testar-liberacoes-da-conferencia.sql`, seção L, cada um visto reprovar):
+   - inserir a OS já concluída ou faturada (o gatilho agora também roda no insert de quem está logado);
+   - concluir certo, depois apagar a km, tirar o veículo ou pôr item zerado, e faturar (o gatilho agora confere também concluída → faturada);
+   - e um terceiro, achado no caminho: trocar a OS pra venda de balcão antes de encerrar (recusado, `ck_ordens_servico_tipo_balcao`).
+3. **Venda de balcão com item de R$ 0,00 (com a #888)**: o balcão fica fora da trava inteira, inclusive o orçamento de balcão que vira venda (seção M). A OS comum com item zerado continua presa sem liberação (M4).
+
+Efeito colateral a saber: uma OS concluída **antes** da 0101, sem km e ainda não faturada, pede a liberação ao faturar.

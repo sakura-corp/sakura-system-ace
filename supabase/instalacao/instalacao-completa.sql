@@ -11440,16 +11440,23 @@ insert into schema_versao (versao) values (95) on conflict do nothing;
 --      liberação" e grava as duas pelo update normal da OS (as policies da
 --      0076 já deixam quem tem o módulo OS); a OS ganha o selo "esperando
 --      liberação". Só acrescenta colunas; nada é tirado nem renomeado.
---   5. O gatilho `trigger_trava_conferencia_ao_encerrar`, ANTES do update do
---      status: só age quando a OS PASSA pra concluída ou faturada (de
---      qualquer outro status). Assim:
---        • OS já encerrada, inclusive antiga e sem km, não é tocada: pode ser
+--   5. O gatilho `trigger_trava_conferencia_ao_encerrar`, ANTES do insert e
+--      do update do status. Confere quando a OS NASCE concluída ou faturada
+--      (insert de quem está logado) e quando PASSA pra concluída ou
+--      faturada, inclusive de
+--      concluída pra faturada (parecer da dona de 14/12/2026: eram os dois
+--      atalhos pela API — inserir a OS já encerrada, e concluir certo,
+--      apagar a km e faturar). Assim:
+--        • OS já faturada, inclusive antiga e sem km, não é tocada: pode ser
 --          aberta e atualizada noutros campos como sempre (dado antigo);
---        • a venda de balcão nasce concluída (insert, 0064) e depois vai de
---          concluída pra faturada: nunca passa por aqui;
+--        • a venda de balcão fica fora da trava inteira (nasce concluída na
+--          0064, ou vem do orçamento de balcão da #888): não tem carro, e
+--          item de R$ 0,00 no balcão não prende a venda. E uma OS não vira
+--          venda de balcão depois de criada (23514,
+--          ck_ordens_servico_tipo_balcao): trocar o tipo não escapa;
 --        • trocar/corrigir itens de OS faturada (0087/0092) não muda o status.
 --      Confere as três regras com a MESMA conta do programa (km zero conta
---      como faltando; venda de balcão não tem km nem veículo; item com valor
+--      como faltando; item com valor
 --      em centavos <= 0, round((quantidade × preço − desconto) × 100)). Cada
 --      regra que falha e não tem linha em `liberacoes` entra na lista;
 --      sobrando alguma, recusa com `trava_conferencia:<ids>` e o código
@@ -11470,22 +11477,28 @@ insert into schema_versao (versao) values (95) on conflict do nothing;
 -- (testar-orcamento.sql confere), e não por esta.
 --
 -- A FUNÇÃO DE FATURAR (0086). `marcar_ordem_faturada` roda como quem chama e
--- muda o status com um update: de concluída pra faturada (o caminho de
--- sempre) não passa pela trava; de em andamento direto pra faturada passa, e
--- a recusa SK108 sai pela própria função, sem nada gravado (é tudo uma
--- transação). O Caixa só é lançado depois de ela dar certo.
+-- muda o status com um update, que passa pela trava (de concluída ou de em
+-- andamento pra faturada). A OS liberada ao concluir continua liberada ao
+-- faturar (a liberação fica na OS). A recusa SK108 sai pela própria função,
+-- sem nada gravado (é tudo uma transação). O Caixa só é lançado depois de
+-- ela dar certo. Só a OS concluída ANTES desta migration, sem km e ainda
+-- não faturada, pede a liberação ao faturar.
 --
--- ORDEM AO SUBIR. Esta migration APERTA uma regra que a versão atual do
--- programa (0.9.61) deixava passar: depois dela, a 0.9.61 encerrando OS sem
--- km, sem veículo ou com item de R$ 0,00 recebe a recusa crua, sem tradução e
--- sem o botão de liberar, e o balcão fica parado. Por isso a linha abaixo: o
--- botão "Atualizar o banco de todas as empresas" espera os computadores em uso
--- chegarem na versão que sabe liberar. Ou seja, AO CONTRÁRIO do normal:
---   1. publicar e liberar a 0.9.62 (com a tela da #1108). Ela precisa
---      funcionar SEM esta migration: lê as liberações à parte e, se a tabela
---      ainda não existe, segue como hoje (src/lib/ordensServico.ts);
---   2. rodar esta (o botão a solta quando todos estão na 0.9.62).
--- versao-minima-do-programa: 0.9.62
+-- ORDEM AO SUBIR. Esta migration APERTA uma regra que as versões até a
+-- 0.9.65 deixavam passar: com ela no banco, um programa sem a tela da #1108
+-- encerrando OS sem km, sem veículo ou com item de R$ 0,00 recebe a recusa
+-- crua, sem o botão de liberar, e o balcão fica parado. A 0.9.62 já saiu SEM
+-- esta tela (parecer de 14/12/2026). Decisão da dona (14/12): a tela vai na
+-- PRÓXIMA versão acima da 0.9.65, a 0.9.66. Por isso a linha abaixo: o botão
+-- "Atualizar o banco de todas as empresas" espera os computadores em uso
+-- chegarem nela. Ou seja, AO CONTRÁRIO do normal:
+--   1. publicar e liberar a 0.9.66 (com a tela da #1108). Ela funciona SEM
+--      esta migration: lê as liberações à parte e, se a tabela ainda não
+--      existe, segue como hoje (src/lib/ordensServico.ts);
+--   2. só então rodar esta (o botão a solta quando todos estão na 0.9.66).
+-- Se a versão com esta tela sair com outro número, mudar esta linha E o
+-- `101:` de src/schemas/versaoEsquema.ts (um teste confere que os dois batem).
+-- versao-minima-do-programa: 0.9.66
 --
 -- NUMERAÇÃO. Escrita como 0098, depois 0096, e renumerada pra 0101 em
 -- 09/12/2026: é o número que a fila do painel reservou pra este PR (a 0096
@@ -11664,25 +11677,71 @@ set search_path = public
 as $$
 declare
   v_falta text[] := '{}';
+  v_balcao boolean;
 begin
-  -- Só a PASSAGEM pra encerrada. O que já estava encerrado não é tocado.
-  if new.status not in ('concluida', 'faturada')
-     or old.status in ('concluida', 'faturada') then
+  -- Uma OS não vira venda de balcão depois de nascer: o balcão fica fora da
+  -- trava, então trocar o tipo antes de encerrar seria um terceiro atalho.
+  -- O programa nunca troca o tipo (o balcão, inclusive o orçamento de balcão
+  -- da #888, já nasce venda_balcao). O contrário (balcão → OS) só aperta.
+  if tg_op = 'UPDATE'
+     and coalesce(old.tipo, 'os') <> 'venda_balcao'
+     and coalesce(new.tipo, 'os') = 'venda_balcao' then
+    raise exception using
+      errcode    = 'check_violation',
+      message    = 'new row for relation "ordens_servico" violates check constraint "ck_ordens_servico_tipo_balcao"',
+      detail     = 'Uma OS não vira venda de balcão depois de criada.',
+      table      = 'ordens_servico',
+      constraint = 'ck_ordens_servico_tipo_balcao';
+  end if;
+
+  -- Quando confere (parecer da dona, 14/12/2026: os dois atalhos pela API):
+  --   • INSERT já encerrada: uma OS não nasce concluída nem faturada sem
+  --     passar pela conferência (antes, só o update era olhado);
+  --   • UPDATE que muda o status PRA concluída ou faturada, inclusive de
+  --     concluída pra faturada: concluir certo, depois apagar a km, tirar o
+  --     veículo ou zerar um item e faturar não passa mais.
+  -- O que já está faturado e não muda de status não é tocado (OS antiga).
+  if new.status not in ('concluida', 'faturada') then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.status = old.status then
+    return new;
+  end if;
+  -- O INSERT é conferido quando vem de quem está logado (o programa e a API:
+  -- auth.uid() preenchido). O dono do banco (migrations, os scripts de teste
+  -- e de exemplo que montam OS antigas, o SQL Editor) já passa por cima de
+  -- qualquer gatilho e não é atalho de operador; a chave de serviço também
+  -- não tem login. O programa nunca insere OS (que não seja venda de balcão)
+  -- já encerrada: aqui só chega quem tenta contornar a conferência.
+  if tg_op = 'INSERT' and auth.uid() is null then
     return new;
   end if;
 
-  -- Venda de balcão não tem carro (ehVendaBalcao, no programa).
-  if coalesce(new.tipo, 'os') <> 'venda_balcao' then
-    -- A km é o que prova a garantia; zero não prova nada.
-    if new.veiculo_id is not null and coalesce(new.km_entrada, 0) <= 0 then
-      v_falta := array_append(v_falta, 'km_faltando');
-    end if;
-    if new.veiculo_id is null then
-      v_falta := array_append(v_falta, 'os_sem_veiculo');
-    end if;
+  -- Venda de balcão fica FORA da trava (não tem carro, e item de R$ 0,00 no
+  -- balcão, inclusive no orçamento de balcão que vira venda, não prende a
+  -- venda: achado 3 do parecer de 14/12). No UPDATE vale o tipo de ANTES e o
+  -- de depois juntos: trocar uma OS pra "venda_balcao" antes de encerrar não
+  -- tira ela da trava.
+  if tg_op = 'INSERT' then
+    v_balcao := coalesce(new.tipo, 'os') = 'venda_balcao';
+  else
+    v_balcao := coalesce(old.tipo, 'os') = 'venda_balcao'
+            and coalesce(new.tipo, 'os') = 'venda_balcao';
+  end if;
+  if v_balcao then
+    return new;
   end if;
 
-  -- Vale pra qualquer tipo, igual ao programa (centavosDoItem).
+  -- A km é o que prova a garantia; zero não prova nada.
+  if new.veiculo_id is not null and coalesce(new.km_entrada, 0) <= 0 then
+    v_falta := array_append(v_falta, 'km_faltando');
+  end if;
+  if new.veiculo_id is null then
+    v_falta := array_append(v_falta, 'os_sem_veiculo');
+  end if;
+
+  -- A mesma conta do programa (centavosDoItem). No INSERT a OS ainda não
+  -- tem itens: o item zerado é pego ao faturar.
   if exists (
     select 1 from ordens_servico_itens i
      where i.ordem_servico_id = new.id
@@ -11722,7 +11781,7 @@ revoke all on function trava_conferencia_ao_encerrar() from public, anon, authen
 
 drop trigger if exists trigger_trava_conferencia_ao_encerrar on ordens_servico;
 create trigger trigger_trava_conferencia_ao_encerrar
-  before update of status on ordens_servico
+  before insert or update of status, tipo on ordens_servico
   for each row execute function trava_conferencia_ao_encerrar();
 
 -- ===================================================================

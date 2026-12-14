@@ -45,9 +45,11 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // 0076 e o botão a segura junto: sem esta linha, um programa que já espera
   // a 0077 acenderia a faixa amarela nas lojas durante a espera (#757).
   77: "0.9.56",
-  // A trava das conferências da OS (#1108): a 0.9.61 receberia a recusa sem o
-  // botão de liberar. A 0.9.62 é a que sabe liberar, e funciona sem a 0101.
-  101: "0.9.62",
+  // A trava das conferências da OS (#1108): as versões até a 0.9.65 recebem a
+  // recusa sem o botão de liberar (a 0.9.62 saiu SEM esta tela). Decisão da
+  // dona (14/12/2026): a tela vai na próxima versão, a 0.9.66, que funciona
+  // sem a 0101. Tem que bater com a linha da 0101 (teste em versaoEsquema.test.ts).
+  101: "0.9.66",
 };
 
 /**

@@ -21,6 +21,11 @@
 --     tem a permissão ou o módulo OS; ninguém altera nem apaga; quem só tem
 --     OS lê a liberação e grava o pedido de liberação na OS;
 --   • as travas do motivo e da regra, e a liberação repetida não duplica;
+--   • os atalhos pela API (parecer de 14/12/2026): inserir a OS já
+--     encerrada, concluir e depois apagar a km ou zerar item antes de
+--     faturar, e trocar a OS pra venda de balcão, tudo recusado;
+--   • item de R$ 0,00 no balcão (inclusive o orçamento de balcão da #888)
+--     não prende a venda; na OS comum continua preso sem liberação;
 --   • rodar a migration de novo não quebra nem duplica nada.
 --
 -- Como saber que cada checagem prova o que diz (docs/licoes.md, itens 73, 76
@@ -91,7 +96,8 @@ begin
     on conflict (id) do nothing;
 
   -- A OS "de antes da migration": faturada, sem veículo, sem km, com item de
-  -- R$ 0,00. Nasce faturada (insert não passa pela trava), como as antigas.
+  -- R$ 0,00. Nasce faturada pelo dono do banco (sem login: o insert não passa
+  -- pela trava), como as antigas.
   insert into ordens_servico (id, loja_id, cliente_id, status, forma_pagamento, data_abertura, data_fechamento)
     values (os_velha, loja_a, cliente, 'faturada', 'Dinheiro', now() - interval '31 days', now() - interval '30 days');
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
@@ -125,6 +131,12 @@ declare
   os_b     uuid;  -- loja B, sem km
   orc      uuid;
   venda    uuid;
+  os_ok    uuid;  -- L: concluída certa, depois apagam a km
+  os_ok2   uuid;  -- L: concluída certa, depois entra item zerado
+  os_troca uuid;  -- L: sem veículo, tentam virar venda de balcão
+  bal_zero uuid;  -- M: venda de balcão com item de R$ 0,00
+  bal_orc  uuid;  -- M: orçamento de balcão (#888) com item de R$ 0,00
+  os_com   uuid;  -- M: OS comum com item zerado, pelo faturar
   t        record;
   n        int;
   linha    record;
@@ -522,7 +534,7 @@ begin
   -- -----------------------------------------------------------------
   -- J. A OS faturada de antes continua igual, e atualiza noutros campos
   -- -----------------------------------------------------------------
-  -- [tirar o "or old.status in (...)" do começo do gatilho]
+  -- [tirar o "new.status = old.status then return" do começo do gatilho]
   t := pg_temp.t1108_tentar(format(
     'update ordens_servico set descricao_problema = %L, status = %L where id = %L', 'Anotação nova', 'faturada', os_velha));
   if t.codigo is not null then
@@ -548,6 +560,130 @@ begin
   t := pg_temp.t1108_tentar(format('update ordens_servico set status = %L where id = %L', 'concluida', orc));
   if t.codigo is distinct from '23514' or t.mensagem not like '%ck_ordens_servico_transicao_orcamento%' then
     raise exception 'FALHOU (K1): orçamento pra concluída devia esbarrar na trava de transição (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- -----------------------------------------------------------------
+  -- L. Os atalhos pela API (parecer da dona, 14/12/2026)
+  -- -----------------------------------------------------------------
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+
+  -- L1/L2. Atalho 1: inserir a OS JÁ encerrada, sem passar pelo update.
+  -- [tirar "insert or" do create trigger]
+  t := pg_temp.t1108_tentar(format(
+    'insert into ordens_servico (loja_id, cliente_id, status) values (%L, %L, %L)', loja_a, cliente, 'concluida'));
+  if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:os_sem_veiculo' then
+    raise exception 'FALHOU (L1): inserir OS já concluída sem veículo devia dar SK108 (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  t := pg_temp.t1108_tentar(format(
+    'insert into ordens_servico (loja_id, cliente_id, veiculo_id, status) values (%L, %L, %L, %L)',
+    loja_a, cliente, v2, 'faturada'));
+  if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:km_faltando' then
+    raise exception 'FALHOU (L2): inserir OS já faturada sem km devia dar SK108 (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  -- O admin também não. [pôr "or operador_atual_e_admin()" no teste do insert]
+  perform set_config('request.jwt.claim.sub', o_adm::text, true);
+  t := pg_temp.t1108_tentar(format(
+    'insert into ordens_servico (loja_id, cliente_id, status) values (%L, %L, %L)', loja_a, cliente, 'faturada'));
+  if t.codigo is distinct from 'SK108' then
+    raise exception 'FALHOU (L3): o admin inseriu OS já faturada sem veículo (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+
+  -- L4/L5. Atalho 2: concluir certo, depois apagar a km e faturar.
+  -- [voltar o "or old.status in ('concluida', 'faturada')" no começo do gatilho]
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status)
+    values (loja_a, cliente, v1, 13000, 'em_andamento') returning id into os_ok;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os_ok, 'servico', 'Alinhamento', 1, 100);
+  update ordens_servico set status = 'concluida' where id = os_ok;
+  update ordens_servico set km_entrada = null where id = os_ok;
+  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
+  if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:km_faltando' then
+    raise exception 'FALHOU (L4): concluir, apagar a km e faturar devia dar SK108 km_faltando (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  if (select status from ordens_servico where id = os_ok) <> 'concluida' then
+    raise exception 'FALHOU (L5): a recusa ao faturar gravou o status';
+  end if;
+  -- Com a liberação registrada (motivo, quem, quando), fatura.
+  perform set_config('request.jwt.claim.sub', o_lib::text, true);
+  insert into liberacoes (ordem_id, regra, motivo) values (os_ok, 'km_faltando', 'odômetro quebrado');
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
+  if t.codigo is not null or (select status from ordens_servico where id = os_ok) <> 'faturada' then
+    raise exception 'FALHOU (L6): com a liberação, a OS concluída sem km devia faturar (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- L7. O mesmo atalho com um item zerado entrando depois de concluir.
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status)
+    values (loja_a, cliente, v1, 13000, 'em_andamento') returning id into os_ok2;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os_ok2, 'servico', 'Alinhamento', 1, 100);
+  update ordens_servico set status = 'concluida' where id = os_ok2;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os_ok2, 'servico', 'Calibragem', 1, 0);
+  t := pg_temp.t1108_tentar(format('update ordens_servico set status = %L where id = %L', 'faturada', os_ok2));
+  if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:item_zerado' then
+    raise exception 'FALHOU (L7): item zerado entrando depois de concluir devia dar SK108 ao faturar (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- L8/L9. Trocar a OS pra venda de balcão (que fica fora da trava) não escapa.
+  -- [tirar o bloco do ck_ordens_servico_tipo_balcao do gatilho]
+  insert into ordens_servico (loja_id, cliente_id, status)
+    values (loja_a, cliente, 'em_andamento') returning id into os_troca;
+  t := pg_temp.t1108_tentar(format('update ordens_servico set tipo = %L where id = %L', 'venda_balcao', os_troca));
+  if t.codigo is distinct from '23514' or t.mensagem not like '%ck_ordens_servico_tipo_balcao%' then
+    raise exception 'FALHOU (L8): OS virando venda de balcão devia esbarrar em ck_ordens_servico_tipo_balcao (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  t := pg_temp.t1108_tentar(format(
+    'update ordens_servico set tipo = %L, status = %L where id = %L', 'venda_balcao', 'concluida', os_troca));
+  if t.codigo is distinct from '23514' then
+    raise exception 'FALHOU (L9): trocar o tipo e encerrar de uma vez devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- -----------------------------------------------------------------
+  -- M. Item de R$ 0,00 no balcão não prende a venda (achado 3, com a #888);
+  --    na OS comum continua preso sem liberação
+  -- -----------------------------------------------------------------
+  -- M1. A venda de balcão como o programa grava (insert concluída, por quem
+  -- está logado, depois os itens), com um item de cortesia, fatura.
+  -- [tirar o "if v_balcao then return new" do gatilho]
+  insert into ordens_servico (loja_id, cliente_id, tipo, status)
+    values (loja_a, consumidor, 'venda_balcao', 'concluida') returning id into bal_zero;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
+    (bal_zero, 'peca',    'Palheta',    1, 35),
+    (bal_zero, 'servico', 'Calibragem', 1, 0);
+  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 35, %L)', bal_zero, 'Dinheiro', o_os));
+  if t.codigo is not null or (select status from ordens_servico where id = bal_zero) <> 'faturada' then
+    raise exception 'FALHOU (M1): venda de balcão com item de R$ 0,00 devia faturar (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- M2. O orçamento de balcão (#888) com item zerado: orçamento → aprovado
+  -- (em andamento) → concluída → faturada, sem pedir liberação.
+  insert into ordens_servico (loja_id, cliente_id, tipo, status)
+    values (loja_a, consumidor, 'venda_balcao', 'orcamento') returning id into bal_orc;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
+    (bal_orc, 'peca',    'Palheta',    1, 35),
+    (bal_orc, 'servico', 'Calibragem', 1, 0);
+  update ordens_servico set status = 'em_andamento' where id = bal_orc;
+  t := pg_temp.t1108_tentar(format('update ordens_servico set status = %L where id = %L', 'concluida', bal_orc));
+  if t.codigo is not null then
+    raise exception 'FALHOU (M2): orçamento de balcão com item de R$ 0,00 devia concluir (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 35, %L)', bal_orc, 'Pix', o_os));
+  if t.codigo is not null or (select status from ordens_servico where id = bal_orc) <> 'faturada' then
+    raise exception 'FALHOU (M3): orçamento de balcão virado venda devia faturar (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  -- M4. Na OS comum, o item zerado continua preso sem liberação, também
+  -- pelo faturar direto. [trocar o teste do balcão por "true"]
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status)
+    values (loja_a, cliente, v1, 13000, 'em_andamento') returning id into os_com;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
+    (os_com, 'servico', 'Alinhamento', 1, 100),
+    (os_com, 'servico', 'Calibragem',  1, 0);
+  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_com, 'Pix', o_os));
+  if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:item_zerado' then
+    raise exception 'FALHOU (M4): OS comum com item zerado devia continuar presa sem liberação (veio %: %)', t.codigo, t.mensagem;
   end if;
 
   reset role;

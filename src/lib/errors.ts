@@ -124,6 +124,8 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   // Migration 0101 (#1108): o "Liberar mesmo assim".
   ck_liberacoes_regra: "Essa conferência não se libera. Atualize a OS e tente de novo.",
   ck_liberacoes_motivo: "Diga o motivo da liberação (de 3 a 200 letras).",
+  // Vem do gatilho da 0101 (parecer de 14/12/2026): o programa nunca troca o tipo.
+  ck_ordens_servico_tipo_balcao: "Uma OS não vira venda de balcão depois de criada. Abra uma venda de balcão nova.",
 };
 
 /**
