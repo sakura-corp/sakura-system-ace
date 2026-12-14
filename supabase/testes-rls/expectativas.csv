@@ -179,7 +179,10 @@ caixa_movimentos,delete,2,1,1,0,0,
 # mesma loja. Ninguém altera nem apaga (some junto com o lançamento). Linha
 # só na loja B no cenário — por isso a leitura é 1,0,0,0,0 (o motivo está
 # em cenario.sql); que o Caixa lê a da loja dele, e que quem só tem OS grava
-# sem ler, está em testar-taxas-da-maquininha.sql.
+# sem ler, está em testar-taxas-da-maquininha.sql. Desde a 0099 (#1195), quem
+# só tem Contas a Receber também lê a tabela de taxas e grava a taxa, SÓ de uma
+# Entrada ligada a uma conta a receber (nenhum dos 5 papéis daqui muda; o caso
+# está em testar-correcao-mais-firme.sql, H19 a H25).
 caixa_taxas_cartao,select,1,0,0,0,0,linha só na loja B
 caixa_taxas_cartao,insert,1,1,1,0,0,o balconista do caixa (e quem fatura OS) grava a taxa da venda
 caixa_taxas_cartao,update,0,0,0,0,0,a fotografia da taxa não se altera

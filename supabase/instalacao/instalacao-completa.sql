@@ -11436,14 +11436,39 @@ insert into schema_versao (versao) values (95) on conflict do nothing;
 --   5. Preenche as ligações do que já existe (o que a 0092 já gravou): a
 --      Entrada/Devolução apontada pelo histórico, a conta nova de cada
 --      "fica a receber" e a Entrada de quando ela foi recebida.
+--   6. (Parecer de 14/12/2026) O "Receber" a menos ou a mais nunca
+--      encerra a conta em silêncio:
+--      • a menos, "o restante fica a receber": a própria conta continua
+--        pendente com o saldo, e a parte recebida vira uma linha recebida
+--        (`origem = 'recebimento_parcial'`, `parcial_de_id` = a conta), com
+--        a Entrada dela. A conta do faturamento continua uma só por OS;
+--      • a menos, "abater o restante": só com a escolha explícita da tela; a
+--        conta fecha com o que entrou, e o abatimento fica nela (quanto:
+--        `valor_abatido`; quem: `abatido_por_id`, do login; quando:
+--        `abatido_em`);
+--      • a mais: só com o excedente confirmado; fica em `valor_excedente`.
+--      Na conta recebida, `valor` passa a ser o que entrou no Caixa (igual à
+--      Entrada); o valor que ela tinha é `valor + valor_abatido -
+--      valor_excedente`.
+--      Forma de pagamento: só as que a janela do Receber oferece (dinheiro,
+--      pix, cartao_debito, cartao_credito, transferencia, outro); vazia ou
+--      outra, recusa.
+--      Quem recebeu (e quem corrigiu a OS) vem do login (`auth.uid()`),
+--      nunca de um parâmetro: o `p_operador` da correção fica só pra manter
+--      a assinatura da 0092 e é ignorado.
+--   7. Taxa da maquininha no "Receber" no cartão: quem só tem Contas a
+--      Receber lê a tabela de taxas e grava a taxa da Entrada de uma conta
+--      a receber (policies da 0089 ganham esse caso; quem não tem o módulo
+--      continua sem conseguir). O programa grava, como no faturamento.
 --
 -- A taxa da maquininha da diferença "paga agora" no cartão (decisão 1) é
 -- gravada pelo programa depois da correção, pela `registrar_taxa_do_cartao`
 -- da 0089, exatamente como no faturamento: nada muda no banco pra ela.
 --
--- RODA COMO QUEM CHAMA (`security invoker`), como a 0092: nenhuma policy
--- muda. Quem tem Contas a Receber (ou Caixa) já pode lançar a Entrada e
--- marcar a conta (0062/0075); o "Receber" pela função pede o mesmo.
+-- RODA COMO QUEM CHAMA (`security invoker`), como a 0092. Quem tem Contas a
+-- Receber já pode lançar a Entrada, marcar a conta e criar a linha da parte
+-- recebida (0061/0062/0075); o "Receber" pela função pede o mesmo. As únicas
+-- policies que mudam são as três da taxa da maquininha (passo 7).
 --
 -- ORDEM AO SUBIR: migration ANTES da versão do programa (a versão nova chama
 -- `receber_conta_receber`). Só acrescenta colunas com padrão e uma função; a
@@ -11524,6 +11549,119 @@ update caixa_movimentos m
  where c.caixa_movimento_id = m.id
    and c.correcao_id is not null
    and m.correcao_id is null;
+
+-- ---------------------------------------------------------------------------
+-- 6. O recebimento a menos ou a mais deixa rastro
+-- ---------------------------------------------------------------------------
+
+alter table contas_receber drop constraint if exists ck_contas_receber_origem;
+alter table contas_receber add constraint ck_contas_receber_origem
+  check (origem in ('faturamento', 'correcao', 'recebimento_parcial'));
+
+comment on column contas_receber.origem is
+  '#1182/#1195. faturamento: a conta criada ao faturar a OS "a receber depois" (uma só por OS). '
+  'correcao: a diferença de uma correção de OS faturada que ficou a receber (pode haver várias). '
+  'recebimento_parcial: a parte recebida de uma conta que ficou com saldo pendente '
+  '(parcial_de_id aponta a conta; nasce recebida, com a Entrada dela).';
+
+alter table contas_receber add column if not exists parcial_de_id uuid;
+alter table contas_receber drop constraint if exists contas_receber_parcial_de_id_fkey;
+alter table contas_receber add constraint contas_receber_parcial_de_id_fkey
+  foreign key (parcial_de_id) references contas_receber (id) on delete set null;
+drop index if exists contas_receber_parcial_de_idx;
+create index contas_receber_parcial_de_idx
+  on contas_receber (parcial_de_id) where parcial_de_id is not null;
+
+alter table contas_receber add column if not exists valor_abatido numeric(12, 2);
+alter table contas_receber add column if not exists abatido_por_id uuid;
+alter table contas_receber drop constraint if exists contas_receber_abatido_por_id_fkey;
+alter table contas_receber add constraint contas_receber_abatido_por_id_fkey
+  foreign key (abatido_por_id) references operadores (id) on delete set null;
+alter table contas_receber add column if not exists abatido_em timestamptz;
+alter table contas_receber add column if not exists valor_excedente numeric(12, 2);
+
+alter table contas_receber drop constraint if exists ck_contas_receber_abatimento;
+alter table contas_receber add constraint ck_contas_receber_abatimento
+  check (valor_abatido is null or (valor_abatido > 0 and abatido_em is not null));
+alter table contas_receber drop constraint if exists ck_contas_receber_excedente;
+alter table contas_receber add constraint ck_contas_receber_excedente
+  check (valor_excedente is null or valor_excedente > 0);
+
+comment on column contas_receber.parcial_de_id is
+  '#1195 (parecer de 14/12). Na linha de origem recebimento_parcial: a conta que foi recebida '
+  'em parte e continua pendente com o saldo.';
+comment on column contas_receber.valor_abatido is
+  '#1195 (parecer de 14/12). O que foi perdoado no recebimento a menos, com a escolha explícita '
+  'de abater na tela. A conta fecha com valor = o que entrou no Caixa.';
+comment on column contas_receber.abatido_por_id is
+  '#1195. Quem abateu (do login, nunca da tela).';
+comment on column contas_receber.abatido_em is
+  '#1195. Quando abateu.';
+comment on column contas_receber.valor_excedente is
+  '#1195 (parecer de 14/12). O que entrou a mais que a conta, com o excedente confirmado na '
+  'tela. A conta fecha com valor = o que entrou no Caixa.';
+
+-- ---------------------------------------------------------------------------
+-- 7. A taxa da maquininha no "Receber" (policies da 0089)
+-- ---------------------------------------------------------------------------
+-- Quem só tem Contas a Receber: lê a tabela de taxas (pra calcular) e grava
+-- a taxa SÓ de uma Entrada ligada a uma conta a receber da loja. Os outros
+-- casos ficam iguais aos da 0089.
+
+drop policy if exists "configuracoes_taxas_maquininha_leitura" on configuracoes_taxas_maquininha;
+create policy "configuracoes_taxas_maquininha_leitura" on configuracoes_taxas_maquininha
+  for select to authenticated
+  using (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (select operador_tem_permissao('relatorios'))
+      or (select operador_tem_permissao('ordens_servico'))
+      or (select operador_tem_permissao('contas_receber'))
+    )
+  );
+
+drop policy if exists "caixa_taxas_cartao_insercao" on caixa_taxas_cartao;
+create policy "caixa_taxas_cartao_insercao" on caixa_taxas_cartao
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (select operador_tem_permissao('ordens_servico'))
+      or (
+        (select operador_tem_permissao('contas_receber'))
+        and caixa_movimento_de_conta_receber(movimento_id, loja_id)
+      )
+    )
+    and exists (
+      select 1 from caixa_movimentos m
+       where m.id = caixa_taxas_cartao.movimento_id
+         and m.loja_id = caixa_taxas_cartao.loja_id
+         and m.tipo = 'entrada'
+    )
+  );
+
+drop policy if exists "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber;
+create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (select operador_tem_permissao('ordens_servico'))
+      or (
+        (select operador_tem_permissao('contas_receber'))
+        and caixa_movimento_de_conta_receber(movimento_id, loja_id)
+      )
+    )
+    and exists (
+      select 1 from caixa_movimentos m
+       where m.id = caixa_cartao_a_receber.movimento_id
+         and m.loja_id = caixa_cartao_a_receber.loja_id
+         and m.tipo = 'entrada'
+    )
+  );
 
 -- ---------------------------------------------------------------------------
 -- 3. A correção (a da 0092, com as ligações e a forma conferida)
@@ -11984,7 +12122,9 @@ begin
   )
   returning id into v_linha;
 
-  update ordens_servico set atualizado_por_id = p_operador where id = v_ordem.id;
+  -- Quem mexeu vem do login, nunca da tela (parecer de 14/12): o
+  -- `p_operador` fica só pra manter a assinatura da 0092 e é ignorado.
+  update ordens_servico set atualizado_por_id = auth.uid() where id = v_ordem.id;
 
   return v_linha;
 end;
@@ -12008,17 +12148,27 @@ grant execute on function corrigir_os_faturada(uuid, jsonb, text, date, numeric,
 -- 4. O "Receber" de Contas a Receber, numa transação só
 -- ---------------------------------------------------------------------------
 -- p_valor_esperado: o valor da conta que a tela mostrou.
--- p_valor_recebido: o que o cliente pagou (a tela avisa quando é diferente).
+-- p_valor_recebido: o que o cliente pagou.
+-- p_diferenca: o que fazer quando o recebido não é o valor da conta (a tela
+--   pergunta; nunca implícito, parecer de 14/12/2026):
+--     'fica_pendente' (a menos): a conta continua pendente com o saldo;
+--     'abater'        (a menos): perdoa o restante, registrado na conta;
+--     'excedente'     (a mais):  o cliente pagou a mais, registrado na conta.
+--   Recebido igual à conta: ignorado.
+-- Quem recebeu vem do login (auth.uid()), nunca da tela.
 -- Devolve o id da Entrada lançada no Caixa.
 
+-- A assinatura de antes (com p_operador) nunca chegou a uma loja, mas sai
+-- pelo nome certo se esta migration rodar de novo por cima de um ensaio.
 drop function if exists receber_conta_receber(uuid, numeric, numeric, text, uuid);
+drop function if exists receber_conta_receber(uuid, numeric, numeric, text, text);
 
 create or replace function receber_conta_receber(
   p_conta uuid,
   p_valor_esperado numeric,
   p_valor_recebido numeric,
   p_forma_pagamento text,
-  p_operador uuid
+  p_diferenca text default null
 )
 returns uuid
 language plpgsql
@@ -12030,9 +12180,23 @@ declare
   v_conta contas_receber%rowtype;
   v_forma text := nullif(trim(coalesce(p_forma_pagamento, '')), '');
   v_movimento uuid := gen_random_uuid();
+  v_operador uuid := auth.uid();
+  v_recebido numeric := round(coalesce(p_valor_recebido, 0), 2);
+  v_falta numeric;
 begin
-  if p_valor_recebido is null or p_valor_recebido <= 0 then
+  if v_operador is null then
+    raise exception 'Entre de novo no programa e tente outra vez.';
+  end if;
+  if v_recebido <= 0 then
     raise exception 'Informe o valor recebido (maior que zero).';
+  end if;
+  -- As formas que a janela do Receber oferece (src/schemas/caixa.ts,
+  -- FORMAS_DO_LANCAMENTO). Vazia não vale: a janela sempre manda uma.
+  if v_forma is null then
+    raise exception 'Escolha a forma de pagamento.';
+  end if;
+  if v_forma not in ('dinheiro', 'pix', 'cartao_debito', 'cartao_credito', 'transferencia', 'outro') then
+    raise exception 'Forma de pagamento desconhecida (%). Atualize o programa e tente de novo.', v_forma;
   end if;
 
   -- A trava: uma correção da OS (ou outro computador recebendo a mesma conta)
@@ -12055,19 +12219,52 @@ begin
       using errcode = 'SKMUD';
   end if;
 
+  -- A menos ou a mais: só com a escolha explícita, nunca em silêncio.
+  v_falta := round(v_conta.valor - v_recebido, 2);
+  if v_falta > 0 and p_diferenca is distinct from 'fica_pendente' and p_diferenca is distinct from 'abater' then
+    raise exception 'Foram recebidos % de uma conta de %: escolha se o restante (%) fica a receber ou é abatido.',
+      dinheiro_br(v_recebido), dinheiro_br(v_conta.valor), dinheiro_br(v_falta);
+  end if;
+  if v_falta < 0 and p_diferenca is distinct from 'excedente' then
+    raise exception 'Foram recebidos % de uma conta de % (% a mais): confirme o valor a mais antes de receber.',
+      dinheiro_br(v_recebido), dinheiro_br(v_conta.valor), dinheiro_br(-v_falta);
+  end if;
+
   -- Sem `data`: o padrão é agora, como a tela fazia.
   insert into caixa_movimentos
     (id, loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao, categoria_id, correcao_id)
   values
     (v_movimento, v_conta.loja_id, v_conta.ordem_servico_id, 'entrada', v_forma,
-     p_valor_recebido, v_conta.descricao, null, v_conta.correcao_id);
+     v_recebido, v_conta.descricao, null, v_conta.correcao_id);
 
-  update contas_receber
-     set status = 'recebido',
-         data_recebimento = now(),
-         caixa_movimento_id = v_movimento,
-         operador_id = p_operador
-   where id = v_conta.id;
+  if v_falta > 0 and p_diferenca = 'fica_pendente' then
+    -- A parte recebida vira uma linha recebida (com a Entrada); a própria
+    -- conta continua pendente com o saldo, visível na lista e na ficha. A
+    -- conta do faturamento continua uma só por OS (a linha nova é de outra
+    -- origem), e a correção da OS segue mexendo nela.
+    insert into contas_receber
+      (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento, status, origem,
+       correcao_id, parcial_de_id, data_recebimento, caixa_movimento_id, operador_id)
+    values
+      (v_conta.loja_id, v_conta.cliente_id, v_conta.ordem_servico_id,
+       v_conta.descricao || ' (parte recebida)', v_recebido, v_conta.vencimento, 'recebido',
+       'recebimento_parcial', v_conta.correcao_id, v_conta.id, now(), v_movimento, v_operador);
+    update contas_receber set valor = v_falta where id = v_conta.id;
+  else
+    -- Recebida: `valor` passa a ser o que entrou (igual à Entrada); o
+    -- abatimento ou o excedente ficam registrados na própria conta.
+    update contas_receber
+       set status = 'recebido',
+           data_recebimento = now(),
+           caixa_movimento_id = v_movimento,
+           operador_id = v_operador,
+           valor = v_recebido,
+           valor_abatido = case when v_falta > 0 then v_falta end,
+           abatido_por_id = case when v_falta > 0 then v_operador end,
+           abatido_em = case when v_falta > 0 then now() end,
+           valor_excedente = case when v_falta < 0 then -v_falta end
+     where id = v_conta.id;
+  end if;
   if not found then
     raise exception 'Você não tem permissão pra marcar esta conta como recebida.';
   end if;
@@ -12076,13 +12273,15 @@ begin
 end;
 $$;
 
-comment on function receber_conta_receber(uuid, numeric, numeric, text, uuid) is
+comment on function receber_conta_receber(uuid, numeric, numeric, text, text) is
   '#1195. Recebe uma conta a receber numa transação só: trava a conta, confere que ainda '
   'está pendente e com o valor que a tela mostrou (senão SKMUD, sem lançar nada), lança a '
   'Entrada no Caixa (ligada à correção da OS, se a conta veio de uma) e marca a conta '
-  'recebida. Pela RLS de quem chama.';
+  'recebida. A menos: o restante fica pendente na conta (a parte recebida vira linha '
+  'recebimento_parcial) ou é abatido com registro; a mais: só confirmado, com registro. '
+  'Só as formas da janela; quem recebeu vem do login. Pela RLS de quem chama.';
 
-revoke all on function receber_conta_receber(uuid, numeric, numeric, text, uuid) from public, anon;
-grant execute on function receber_conta_receber(uuid, numeric, numeric, text, uuid) to authenticated;
+revoke all on function receber_conta_receber(uuid, numeric, numeric, text, text) from public, anon;
+grant execute on function receber_conta_receber(uuid, numeric, numeric, text, text) to authenticated;
 
 insert into schema_versao (versao) values (99) on conflict do nothing;

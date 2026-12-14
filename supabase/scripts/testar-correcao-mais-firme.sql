@@ -46,11 +46,12 @@ $$;
 
 create function pg_temp.t1195_receber(
   p_conta uuid, p_esperado numeric, p_valor numeric, p_forma text,
-  out movimento_id uuid, out codigo text, out mensagem text)
+  out movimento_id uuid, out codigo text, out mensagem text,
+  p_diferenca text default null)
 language plpgsql
 as $$
 begin
-  movimento_id := receber_conta_receber(p_conta, p_esperado, p_valor, p_forma, auth.uid());
+  movimento_id := receber_conta_receber(p_conta, p_esperado, p_valor, p_forma, p_diferenca);
   codigo := null;
   mensagem := null;
 exception when others then
@@ -62,7 +63,7 @@ $$;
 
 do $$
 declare
-  assinatura text := 'receber_conta_receber(uuid, numeric, numeric, text, uuid)';
+  assinatura text := 'receber_conta_receber(uuid, numeric, numeric, text, text)';
   loja_a   uuid := '11950000-0000-0000-0000-00000000000a';
   gerente  uuid := '11951111-0000-0000-0000-00000000000a';  -- admin da loja A
   receb    uuid := '11951111-0000-0000-0000-00000000000c';  -- só Contas a Receber
@@ -402,6 +403,268 @@ begin
      or (select descricao from caixa_movimentos where id = r.movimento_id) <> 'Faturamento da OS 9505' then
     raise exception 'FALHOU (F17): a Entrada da conta do faturamento veio errada';
   end if;
+
+  -- -----------------------------------------------------------------
+  -- H. Parecer de 14/12: recebimento a menos, a mais, abatimento, forma,
+  --    taxa do cartão por quem só tem Contas a Receber, e o operador
+  --    que vem do login (nunca da tela)
+  -- -----------------------------------------------------------------
+  declare
+    c_menos   uuid := '11958888-0000-0000-0000-0000000000a1';  -- 100, recebe 30 sem escolher, depois 30 com saldo
+    c_vizinho uuid := '11958888-0000-0000-0000-0000000000a2';  -- 100, recebe 99,99
+    c_centavo uuid := '11958888-0000-0000-0000-0000000000a3';  -- 100, recebe 0,01
+    c_mais    uuid := '11958888-0000-0000-0000-0000000000a4';  -- 100, recebe 110
+    c_abate   uuid := '11958888-0000-0000-0000-0000000000a5';  -- 100, recebe 30 e abate 70
+    c_forma   uuid := '11958888-0000-0000-0000-0000000000a6';  -- formas
+    c_cartao  uuid := '11958888-0000-0000-0000-0000000000a7';  -- débito, com taxa
+    c_credito uuid := '11958888-0000-0000-0000-0000000000a8';  -- crédito, com taxa
+    c_fat_par uuid := '11958888-0000-0000-0000-0000000000a9';  -- do faturamento, recebida em parte
+    os_par    uuid := '11956666-0000-0000-0000-000000000009';
+    i_par     uuid := '11957777-0000-0000-0000-000000000009';
+    parte     record;
+    conta     record;
+  begin
+    insert into ordens_servico (id, numero, loja_id, cliente_id, status, forma_pagamento, parcelas, data_fechamento) values
+      (os_par, 9509, loja_a, cliente, 'faturada', 'A receber', 1, ontem);
+    insert into ordens_servico_itens (id, ordem_servico_id, tipo, servico_id, descricao, quantidade, preco_unitario) values
+      (i_par, os_par, 'servico', serv, 'Alinhamento', 1, 100);
+    insert into contas_receber (id, loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento, status) values
+      (c_menos,   loja_a, cliente, null, 'Avulsa H1 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_vizinho, loja_a, cliente, null, 'Avulsa H2 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_centavo, loja_a, cliente, null, 'Avulsa H3 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_mais,    loja_a, cliente, null, 'Avulsa H4 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_abate,   loja_a, cliente, null, 'Avulsa H5 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_forma,   loja_a, cliente, null, 'Avulsa H6 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_cartao,  loja_a, cliente, null, 'Avulsa H7 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_credito, loja_a, cliente, null, 'Avulsa H8 (teste #1195)', 100, hoje + 5, 'pendente'),
+      (c_fat_par, loja_a, cliente, os_par, 'Faturamento da OS 9509', 100, hoje + 5, 'pendente');
+    insert into configuracoes_taxas_maquininha (loja_id, forma, parcelas, taxa_percentual, prazo_dias) values
+      (loja_a, 'cartao_debito', 1, 2.00, 1)
+    on conflict do nothing;
+
+    -- H1. Recebe 30 de 100 sem dizer o que fazer com o restante: recusa,
+    -- sem lançar nada (antes: a conta virava "recebida" e os 70 sumiam).
+    select count(*) into n_antes from caixa_movimentos where loja_id = loja_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_menos, 100, 30, 'pix');
+    reset role;
+    if r.codigo is null then
+      raise exception 'FALHOU (H1): receber 30 de uma conta de 100, sem escolher o restante, passou (a conta encerrou em silêncio)';
+    end if;
+    select count(*) into n from caixa_movimentos where loja_id = loja_a;
+    if n <> n_antes or (select status from contas_receber where id = c_menos) <> 'pendente'
+       or (select valor from contas_receber where id = c_menos) <> 100 then
+      raise exception 'FALHOU (H2): a recusa do recebimento a menos deixou algo gravado';
+    end if;
+
+    -- H3. Recebe 30 de 100 e o restante fica pendente: Entrada de 30; a
+    -- própria conta continua pendente com 70; a parte recebida vira uma
+    -- linha recebida de 30, ligada à Entrada e à conta de origem.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_menos, 100, 30, 'pix', 'fica_pendente');
+    reset role;
+    if r.codigo is not null then
+      raise exception 'FALHOU (H3): receber 30 deixando 70 pendente foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+    if (select valor from caixa_movimentos where id = r.movimento_id) <> 30 then
+      raise exception 'FALHOU (H4): a Entrada do recebimento parcial não é de 30';
+    end if;
+    select * into conta from contas_receber where id = c_menos;
+    if conta.status <> 'pendente' or conta.valor <> 70 or conta.caixa_movimento_id is not null then
+      raise exception 'FALHOU (H5): o restante não ficou pendente na conta (status %, valor %)', conta.status, conta.valor;
+    end if;
+    select * into parte from contas_receber where parcial_de_id = c_menos;
+    if parte.id is null or parte.status <> 'recebido' or parte.valor <> 30
+       or parte.caixa_movimento_id is distinct from r.movimento_id
+       or parte.origem <> 'recebimento_parcial' or parte.operador_id is distinct from receb
+       or parte.cliente_id <> cliente or parte.loja_id <> loja_a or parte.data_recebimento is null then
+      raise exception 'FALHOU (H6): a parte recebida não ficou registrada como recebida e ligada (%)', row_to_json(parte);
+    end if;
+
+    -- H7. Depois, os 70: a conta fecha com 70.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_menos, 70, 70, 'dinheiro');
+    reset role;
+    if r.codigo is not null or (select status from contas_receber where id = c_menos) <> 'recebido'
+       or (select valor from contas_receber where id = c_menos) <> 70 then
+      raise exception 'FALHOU (H7): receber o restante de 70 não fechou a conta: % %', r.codigo, r.mensagem;
+    end if;
+
+    -- H8. Vizinhos: 99,99 de 100 deixa 0,01; 0,01 de 100 deixa 99,99.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_vizinho, 100, 99.99, 'pix', 'fica_pendente');
+    if r.codigo is not null then
+      raise exception 'FALHOU (H8): receber 99,99 de 100 foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+    r := pg_temp.t1195_receber(c_centavo, 100, 0.01, 'pix', 'fica_pendente');
+    if r.codigo is not null then
+      raise exception 'FALHOU (H9): receber 0,01 de 100 foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+    reset role;
+    if (select valor from contas_receber where id = c_vizinho) <> 0.01
+       or (select status from contas_receber where id = c_vizinho) <> 'pendente'
+       or (select valor from contas_receber where parcial_de_id = c_vizinho) <> 99.99
+       or (select valor from contas_receber where id = c_centavo) <> 99.99
+       or (select valor from contas_receber where parcial_de_id = c_centavo) <> 0.01 then
+      raise exception 'FALHOU (H10): os vizinhos 99,99 e 0,01 não deixaram o saldo certo';
+    end if;
+
+    -- H11. Recebe 110 de 100 sem confirmar o excedente: recusa. A escolha
+    -- errada pro caso (restante pendente quando veio a mais) também.
+    select count(*) into n_antes from caixa_movimentos where loja_id = loja_a;
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_mais, 100, 110, 'pix');
+    if r.codigo is null then
+      raise exception 'FALHOU (H11): receber 110 de 100 sem confirmar o excedente passou';
+    end if;
+    r := pg_temp.t1195_receber(c_mais, 100, 110, 'pix', 'fica_pendente');
+    if r.codigo is null then
+      raise exception 'FALHOU (H12): receber 110 de 100 com "restante pendente" passou';
+    end if;
+    r := pg_temp.t1195_receber(c_menos, 70, 30, 'pix', 'excedente');
+    reset role;
+    select count(*) into n from caixa_movimentos where loja_id = loja_a;
+    if n <> n_antes then
+      raise exception 'FALHOU (H13): uma recusa do excedente lançou no Caixa';
+    end if;
+
+    -- H14. Com o excedente confirmado: Entrada de 110, a conta recebida e o
+    -- excedente de 10 registrado nela.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_mais, 100, 110, 'pix', 'excedente');
+    reset role;
+    select * into conta from contas_receber where id = c_mais;
+    if r.codigo is not null or (select valor from caixa_movimentos where id = r.movimento_id) <> 110
+       or conta.status <> 'recebido' or conta.valor_excedente is distinct from 10.00 then
+      raise exception 'FALHOU (H14): o excedente confirmado não ficou registrado: % % (%)', r.codigo, r.mensagem, row_to_json(conta);
+    end if;
+
+    -- H15. Abatimento confirmado: Entrada de 30, a conta recebida, e o
+    -- abatimento de 70 registrado com quem e quando.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_abate, 100, 30, 'pix', 'abater');
+    reset role;
+    select * into conta from contas_receber where id = c_abate;
+    if r.codigo is not null or (select valor from caixa_movimentos where id = r.movimento_id) <> 30
+       or conta.status <> 'recebido' or conta.valor_abatido is distinct from 70.00
+       or conta.abatido_por_id is distinct from receb or conta.abatido_em is null
+       or exists (select 1 from contas_receber where parcial_de_id = c_abate) then
+      raise exception 'FALHOU (H15): o abatimento não ficou registrado (quanto, quem, quando): % % (%)', r.codigo, r.mensagem, row_to_json(conta);
+    end if;
+
+    -- H16. Forma desconhecida e forma vazia: recusa. Transferência (que a
+    -- tela oferece): passa.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_forma, 100, 100, 'boleto');
+    if r.codigo is null or r.mensagem not like 'Forma de pagamento desconhecida%' then
+      raise exception 'FALHOU (H16): a forma "boleto" passou no Receber ou levou outro erro: % %', r.codigo, r.mensagem;
+    end if;
+    r := pg_temp.t1195_receber(c_forma, 100, 100, null);
+    if r.codigo is null or r.mensagem not like 'Escolha a forma de pagamento%' then
+      raise exception 'FALHOU (H17): receber sem forma de pagamento passou ou levou outro erro: % %', r.codigo, r.mensagem;
+    end if;
+    r := pg_temp.t1195_receber(c_forma, 100, 100, 'transferencia');
+    reset role;
+    if r.codigo is not null then
+      raise exception 'FALHOU (H18): receber por transferência foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+
+    -- H19. Quem só tem Contas a Receber lê a tabela de taxas e grava a taxa
+    -- do cartão da Entrada que acabou de receber.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    if not exists (select 1 from configuracoes_taxas_maquininha where loja_id = loja_a and forma = 'cartao_debito') then
+      raise exception 'FALHOU (H19): quem só tem Contas a Receber não lê a taxa da maquininha';
+    end if;
+    r := pg_temp.t1195_receber(c_cartao, 100, 100, 'cartao_debito');
+    if r.codigo is not null then
+      raise exception 'FALHOU (H20): receber no débito foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+    begin
+      perform registrar_taxa_do_cartao(r.movimento_id, 'cartao_debito', 1, 2.00, 1, true, 100, 2, 98,
+        jsonb_build_array(jsonb_build_object('numero', 1, 'data_prevista', hoje + 1, 'valor', 98)));
+    exception when others then
+      raise exception 'FALHOU (H21): quem só tem Contas a Receber não gravou a taxa do débito: %', sqlerrm;
+    end;
+    reset role;
+    if (select valor_taxa from caixa_taxas_cartao where movimento_id = r.movimento_id) is distinct from 2.00
+       or (select count(*) from caixa_cartao_a_receber where movimento_id = r.movimento_id) <> 1 then
+      raise exception 'FALHOU (H22): a taxa do débito do Receber não ficou gravada';
+    end if;
+
+    -- H23. Quem não tem Contas a Receber (nem Caixa, nem OS) continua sem
+    -- conseguir gravar taxa: nem pela função, nem direto na tabela.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_credito, 100, 100, 'cartao_credito');
+    perform set_config('request.jwt.claim.sub', estoq::text, true);
+    begin
+      perform registrar_taxa_do_cartao(r.movimento_id, 'cartao_credito', 1, 3.00, 30, true, 100, 3, 97,
+        jsonb_build_array(jsonb_build_object('numero', 1, 'data_prevista', hoje + 30, 'valor', 97)));
+      raise exception 'FALHOU (H23): quem só tem Estoque gravou a taxa do cartão';
+    exception when others then
+      if sqlerrm like 'FALHOU%' then raise; end if;
+    end;
+    begin
+      insert into caixa_taxas_cartao (movimento_id, loja_id, forma, parcelas, taxa_percentual, prazo_dias, valor_bruto, valor_taxa, valor_liquido)
+      values (r.movimento_id, loja_a, 'cartao_credito', 1, 3.00, 30, 100, 3, 97);
+      raise exception 'FALHOU (H24): quem só tem Estoque gravou direto na tabela de taxas';
+    exception when others then
+      if sqlerrm like 'FALHOU%' then raise; end if;
+    end;
+    reset role;
+    -- H25. Quem só tem Contas a Receber não grava taxa num lançamento que
+    -- não é de uma conta a receber (o do faturamento da os_pago).
+    select id into mov from caixa_movimentos where ordem_servico_id = os_pago and data <= ontem + interval '1 minute';
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    begin
+      insert into caixa_taxas_cartao (movimento_id, loja_id, forma, parcelas, taxa_percentual, prazo_dias, valor_bruto, valor_taxa, valor_liquido)
+      values (mov.id, loja_a, 'pix', 1, 0, 0, 100, 0, 100);
+      raise exception 'FALHOU (H25): quem só tem Contas a Receber gravou taxa num lançamento que não é de conta a receber';
+    exception when others then
+      if sqlerrm like 'FALHOU%' then raise; end if;
+    end;
+    reset role;
+
+    -- H26. A conta do faturamento recebida em parte continua sendo A conta
+    -- do faturamento (uma só por OS), pendente com o saldo: a correção que
+    -- desce depois mexe nela ("conta em aberto").
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', receb::text, true);
+    r := pg_temp.t1195_receber(c_fat_par, 100, 40, 'pix', 'fica_pendente');
+    if r.codigo is not null then
+      raise exception 'FALHOU (H26): receber 40 da conta do faturamento foi recusado: % %', r.codigo, r.mensagem;
+    end if;
+    perform set_config('request.jwt.claim.sub', gerente::text, true);
+    t := pg_temp.t1195_corrigir(os_par, jsonb_build_array(jsonb_build_object('id', i_par, 'preco_unitario', 90)),
+      hoje, 100, 'conta_aberta', null, null, '11959999-0000-0000-0000-0000000000a9');
+    reset role;
+    if t.codigo is not null or (select valor from contas_receber where id = c_fat_par) <> 50
+       or (select status from contas_receber where id = c_fat_par) <> 'pendente' then
+      raise exception 'FALHOU (H27): a correção não mexeu no saldo da conta do faturamento: % % (valor %)',
+        t.codigo, t.mensagem, (select valor from contas_receber where id = c_fat_par);
+    end if;
+
+    -- H28. O operador vem do login: o gerente corrige mandando o id de outra
+    -- pessoa, e quem fica gravado é o gerente.
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', gerente::text, true);
+    perform corrigir_os_faturada(os_par, jsonb_build_array(jsonb_build_object('id', i_par, 'preco_unitario', 85)),
+      'teste da #1195', hoje, 90, 'conta_aberta', null, null, '11959999-0000-0000-0000-0000000000aa', true, receb);
+    reset role;
+    if (select atualizado_por_id from ordens_servico where id = os_par) is distinct from gerente then
+      raise exception 'FALHOU (H28): a correção gravou o operador que veio da tela, não o do login';
+    end if;
+  end;
 
 end $$;
 

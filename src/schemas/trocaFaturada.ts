@@ -361,7 +361,7 @@ export function valorPagoDaOrdem(
  * qualquer outra conta.
  */
 export function contaAbatidaNaCorrecao(conta: {
-  origem?: "faturamento" | "correcao";
+  origem?: string;
   status: string;
   valor: number;
   caixa_movimento_id?: string | null;

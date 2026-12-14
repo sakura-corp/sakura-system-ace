@@ -756,10 +756,21 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `ordens_servico_trocas.contas_receber_ids` (todas as contas que a correção mexeu;
   `conta_receber_id` continua a mais nova). `corrigir_os_faturada` (mesma assinatura) grava essas
   ligações e só aceita as formas `dinheiro`, `pix`, `cartao_debito` e `cartao_credito`. Função
-  nova `receber_conta_receber(conta, valor_esperado, valor_recebido, forma, operador)`: o
+  nova `receber_conta_receber(conta, valor_esperado, valor_recebido, forma, diferenca)`: o
   "Receber" de Contas a Receber numa transação só, com a conta travada; recusa com `SKMUD`, sem
   lançar nada, a conta que não está mais pendente ou cujo valor não é o que a tela mostrou.
-  `security invoker`, nenhuma policy muda. Preenche as ligações do que a `0092` já gravou. Sobe
+  **Recebido diferente da conta (parecer de 14/12)**: nunca encerra a conta em silêncio. A menos
+  pede `diferenca` = `fica_pendente` (a própria conta continua pendente com o saldo; a parte
+  recebida vira uma linha recebida, `origem = 'recebimento_parcial'`, `parcial_de_id` = a conta)
+  ou `abater` (a conta fecha, e `valor_abatido`, `abatido_por_id` e `abatido_em` registram quanto,
+  quem e quando); a mais pede `excedente` (`valor_excedente`). Na conta recebida, `valor` = o que
+  entrou no Caixa. Só as formas da janela (`dinheiro`, `pix`, `cartao_debito`, `cartao_credito`,
+  `transferencia`, `outro`); vazia recusa. Quem recebeu e quem corrigiu a OS vêm do login
+  (`auth.uid()`; o `p_operador` da correção é ignorado). Policies: quem só tem Contas a Receber
+  passa a ler `configuracoes_taxas_maquininha` e a gravar `caixa_taxas_cartao` e
+  `caixa_cartao_a_receber` **só** de uma Entrada ligada a uma conta a receber (a taxa do
+  "Receber" no cartão, que o programa grava como no faturamento). `security invoker`. Preenche as
+  ligações do que a `0092` já gravou. Sobe
   **antes** da versão (a nova chama `receber_conta_receber`), sem `versao-minima-do-programa`.
   Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0099` de
   novo depois que todas as lojas atualizarem preenche. Teste em

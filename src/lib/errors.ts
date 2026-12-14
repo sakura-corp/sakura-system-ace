@@ -91,6 +91,8 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_ordens_servico_trocas_correcao:
     "A correção de valor ficou sem o total de antes, o de depois ou o acerto. Atualize a OS e tente de novo.",
   ck_contas_receber_origem: "Essa origem de conta a receber não existe. Atualize a tela e tente de novo.",
+  ck_contas_receber_abatimento: "O abatimento da conta precisa de valor e de data. Atualize a tela e tente de novo.",
+  ck_contas_receber_excedente: "O valor a mais da conta precisa ser maior que zero. Atualize a tela e tente de novo.",
   // Migration 0093 (#1021): "De onde veio", a origem do cliente.
   ck_clientes_origem:
     "Esta origem do cliente não existe no banco desta empresa. Escolha uma da lista ou deixe \"Não informado\".",

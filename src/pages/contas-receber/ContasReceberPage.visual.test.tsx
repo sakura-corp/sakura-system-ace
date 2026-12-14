@@ -167,8 +167,8 @@ describe("Contas a Receber, molde de lista (#1094)", () => {
     expect(navegar).toHaveBeenCalledWith("/ordens-servico", { state: { abrirOrdemId: "os145" } });
   });
 
-  it("receber com valor diferente: avisa e salva assim mesmo, com a forma da lista", async () => {
-    receberConta.mockResolvedValue(undefined);
+  it("receber a menos: avisa, e o restante continua a receber (parecer de 14/12)", async () => {
+    receberConta.mockResolvedValue({ avisoTaxa: null });
     const { user } = renderizar(<ContasReceberPage />);
     await screen.findByText(/Serviço da frota/);
 
@@ -189,7 +189,24 @@ describe("Contas a Receber, molde de lista (#1094)", () => {
       conta: expect.objectContaining({ id: "a" }),
       valorRecebido: 1000,
       formaPagamento: "cartao_debito",
-      operadorId: "op",
+      diferenca: "fica_pendente",
     });
+  });
+
+  it("se a taxa do cartão não foi guardada, a tela avisa (a conta já foi recebida)", async () => {
+    receberConta.mockResolvedValue({
+      avisoTaxa: "A conta foi recebida, mas a taxa da maquininha não foi guardada: sem permissão",
+    });
+    const { user } = renderizar(<ContasReceberPage />);
+    await screen.findByText(/Serviço da frota/);
+
+    await user.click(linhaDe(/Serviço da frota/).getByRole("button", { name: /^Receber/ }));
+    const janela = within(await screen.findByRole("dialog"));
+    await user.click(janela.getByRole("button", { name: /Cartão de débito/ }));
+    await user.click(janela.getByRole("button", { name: "Confirmar recebimento" }));
+
+    expect(
+      await screen.findByText(/A conta foi recebida, mas a taxa da maquininha não foi guardada/),
+    ).toBeInTheDocument();
   });
 });

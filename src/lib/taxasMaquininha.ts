@@ -1,6 +1,14 @@
 import { supabase } from "./supabase";
 import { buscarTudoEmPaginas } from "./paginacao";
-import type { CalculoTaxa, FormaCartao, TaxaMaquininha } from "@/schemas/taxaMaquininha";
+import { hojeLocal } from "./datas";
+import { mensagemDeErro } from "./errors";
+import {
+  calcularTaxaDaMaquininha,
+  formaECartao,
+  type CalculoTaxa,
+  type FormaCartao,
+  type TaxaMaquininha,
+} from "@/schemas/taxaMaquininha";
 
 /**
  * A taxa da maquininha (#387): a tabela de cada loja
@@ -185,4 +193,76 @@ export async function listarCartaoAReceber(
       descricao: l.taxa?.movimento?.descricao ?? null,
     };
   });
+}
+
+/**
+ * A taxa da maquininha de um faturamento (#387): lê a tabela da loja uma vez
+ * só (e só se houver alguma linha de cartão), calcula e grava a taxa de cada
+ * lançamento de cartão. Serve também pra correção da OS faturada e pro
+ * "Receber" de Contas a Receber no cartão (#1195): o mesmo mecanismo.
+ *
+ * A taxa é informação, não a venda: nada aqui lança erro. Se ler a tabela ou
+ * gravar a taxa falhar, registra no console e junta o motivo pro aviso que o
+ * faturamento devolve. Tabela sem a linha (a loja não informou) não é erro e
+ * não avisa: o DRE mostra "não informada".
+ */
+export class TaxasDoFaturamento {
+  private tabela: Promise<readonly TaxaMaquininha[] | null> | null = null;
+  private readonly motivos: string[] = [];
+  private readonly dia = hojeLocal();
+
+  constructor(
+    private readonly lojaId: string,
+    /** Como o aviso começa: o que deu certo apesar da taxa. */
+    private readonly feito = "A venda foi faturada",
+  ) {}
+
+  /** Um erro fora da gravação (ex.: ler o lançamento da correção) vira motivo do aviso. */
+  anotar(erro: unknown) {
+    console.error("Não deu pra guardar a taxa da maquininha:", erro);
+    this.motivos.push(mensagemDeErro(erro));
+  }
+
+  private lerTabela(): Promise<readonly TaxaMaquininha[] | null> {
+    this.tabela ??= listarTaxasMaquininha(this.lojaId).catch((erro: unknown) => {
+      console.error("Não deu pra ler a tabela de taxas da maquininha:", erro);
+      this.motivos.push(mensagemDeErro(erro));
+      return null;
+    });
+    return this.tabela;
+  }
+
+  async gravar(
+    movimentoId: string,
+    pagamento: { formaPagamento: string; valor: number; parcelas?: number },
+    parcelasDoFaturamento: number,
+  ) {
+    if (!formaECartao(pagamento.formaPagamento)) return;
+    // Só aqui, na primeira linha de cartão, a tabela é lida (e uma vez só).
+    const tabela = await this.lerTabela();
+    if (!tabela) return;
+    const parcelas =
+      pagamento.parcelas ??
+      (pagamento.formaPagamento === "cartao_credito" ? parcelasDoFaturamento : 1);
+    const calculo = calcularTaxaDaMaquininha(
+      pagamento.valor,
+      pagamento.formaPagamento,
+      parcelas,
+      tabela,
+      this.dia,
+    );
+    if (!calculo.informada) return;
+    try {
+      await registrarTaxaDoCartao(movimentoId, calculo);
+    } catch (erro) {
+      console.error("Não deu pra guardar a taxa da maquininha:", erro);
+      this.motivos.push(mensagemDeErro(erro));
+    }
+  }
+
+  aviso(): string | null {
+    const motivos = [...new Set(this.motivos)];
+    if (motivos.length === 0) return null;
+    return `${this.feito}, mas a taxa da maquininha não foi guardada: ${motivos.join("; ")}`;
+  }
 }

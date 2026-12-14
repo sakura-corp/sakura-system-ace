@@ -17,6 +17,7 @@ import {
   criarContaReceber,
   listarContasReceber,
   receberConta,
+  type DiferencaDoRecebimento,
 } from "@/lib/contasReceber";
 import { diaBrasileiro, hojeLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
@@ -31,8 +32,10 @@ import { contaDoPedido, lerPedidoReceberConta, type PedidoReceberConta } from "@
 import {
   casaComABusca,
   contasDoMes,
+  fraseDoRecebimento,
   mesDoDia,
   mesesParaEscolher,
+  notaDoRecebimento,
   ordenarParaALista,
   resumoDasAtrasadas,
   resumoDoMes,
@@ -186,16 +189,19 @@ export function ContasReceberPage() {
   async function handleConfirmarRecebimento(
     valorRecebido: number,
     formaPagamento: string,
+    diferenca: DiferencaDoRecebimento | null,
   ) {
     if (!contaRecebendo || !operador) return;
-    await receberConta({
+    const { avisoTaxa } = await receberConta({
       conta: contaRecebendo,
       valorRecebido,
       formaPagamento,
-      operadorId: operador.id,
+      diferenca,
     });
-    avisar(`Conta recebida: ${contaRecebendo.descricao}`);
+    avisar(fraseDoRecebimento(contaRecebendo, valorRecebido, diferenca));
     setContaRecebendo(null);
+    // A conta já foi recebida; a taxa é informação, mas a falha não fica muda (#1195).
+    if (avisoTaxa) setErroDaAcao(avisoTaxa);
     await carregar();
   }
 
@@ -339,6 +345,8 @@ export function ContasReceberPage() {
             hoje={hoje}
           />
         )}
+        {/* Recebida com abatimento ou a mais (parecer de 14/12, #1195): fica à vista. */}
+        {recebida && notaDoRecebimento(conta) && <span>{notaDoRecebimento(conta)} · </span>}
         {conta.descricao}
         {!recebida && ultimaCobranca && (
           <>

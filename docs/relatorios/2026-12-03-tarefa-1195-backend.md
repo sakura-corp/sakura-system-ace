@@ -120,3 +120,27 @@ relatório foi escrito.
 - **Sugestão de ajuste (opcional)**: na seção 3 da `chefe-backend`, "Migration nova": acrescentar
   "número = o próximo da `main` (o `atualizar-bancos.test.ts` reprova buraco); colidir com PR aberto
   é normal, quem entra depois renumera".
+
+## Rodada do parecer de 14/12 (achados 1 a 5)
+- **1. Receber a menos**: o banco recusa sem a escolha. "Continua a receber" (o que a janela já
+  traz escolhido) deixa a própria conta pendente com o saldo e cria uma linha recebida
+  (`recebimento_parcial`) com a Entrada; "Abater o restante" só com o clique, registrando quanto,
+  quem e quando; a mais só com a caixinha marcada (`valor_excedente`). Por que a parte recebida é a
+  linha nova, e não o saldo: a conta do faturamento é uma só por OS (índice da `0092`), e a correção
+  da OS continua achando ela pendente com o saldo (caso H26/H27).
+- **2. Taxa no Receber**: o Receber no cartão grava a taxa (o mesmo gravador do faturamento, que
+  saiu de `ordensServico.ts` pra `taxasMaquininha.ts`); se falhar, a tela de Contas a Receber
+  avisa. A tela da OS agora mostra o aviso da taxa da correção. Policies: quem só tem Contas a
+  Receber lê a tabela de taxas e grava a taxa só de Entrada de conta a receber.
+- **3. Operador**: vem do login nas duas funções (`receber_conta_receber` não recebe mais
+  operador; o `p_operador` da correção é ignorado).
+- **4. Forma**: o Receber aceita só as 6 formas que a janela oferece (as 4 da correção mais
+  transferência e outro, que a tela de Contas a Receber já tinha); vazia recusa.
+- **5. Conflito com a `main`**: resolvido no merge (a tela de Contas a Receber da `main`, com o
+  filtro da OS da #1252, mais a conta "Abatida" deste PR). O teste "sem buraco na numeração"
+  continua reprovando até a fila (`0096` a `0098`) entrar.
+- **Visto reprovar**: cada teste novo (H1 a H28 no SQL; `contasReceber.test.ts`,
+  `ReceberContaModal.test.tsx`, `ContasReceberPage.visual.test.tsx`,
+  `OrdensServicoPage.avisoTaxa.test.tsx`, `contas.test.ts`) reprovou antes do conserto; no SQL,
+  cada conserto desfeito de propósito (escolha a menos, excedente, forma, policy da taxa,
+  operador) fez o teste certo reprovar.
