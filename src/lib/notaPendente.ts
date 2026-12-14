@@ -1,0 +1,74 @@
+/**
+ * A referência da nota que JÁ FOI ENVIADA e ainda não resolveu (a prefeitura
+ * demorou, a consulta falhou, ou a nota autorizou e o registro aqui falhou).
+ *
+ * Ela fica guardada NESTE computador (`localStorage`), por loja + OS + tipo
+ * de nota. Antes ela vivia só na memória da janela de emissão: fechar a
+ * janela apagava a referência, e reabrir oferecia "Confirmar emissão" de
+ * novo — que gera referência nova e pode duplicar a nota fiscal da mesma
+ * venda (aconteceu em produção em 11/12/2026: a nota já estava autorizada,
+ * a janela foi fechada e uma segunda emissão foi tentada).
+ *
+ * Guardada, a janela reabre no "Conferir de novo" com a MESMA referência, e
+ * só volta a oferecer emitir quando a consulta confirma rejeição/erro
+ * definitivo ou a nota autorizada é registrada.
+ */
+
+export type TipoNotaPendente = "NFC-e" | "NFS-e";
+
+function chave(lojaId: string, ordemId: string, tipoNota: TipoNotaPendente): string {
+  return `sakura.nota-pendente.${lojaId}.${ordemId}.${tipoNota}`;
+}
+
+// A referência guardada tem que ser desta OS e deste tipo — lixo antigo ou
+// de outra nota não pode travar a emissão desta.
+function referenciaValida(ref: string, numeroOrdem: number | null, tipoNota: TipoNotaPendente): boolean {
+  if (numeroOrdem === null) return false;
+  const sufixo = tipoNota === "NFC-e" ? "nfce" : "nfsen?";
+  return new RegExp(`^os${numeroOrdem}-${sufixo}(-proprio)?-\\d+$`).test(ref.trim());
+}
+
+export function guardarNotaPendente(
+  lojaId: string,
+  ordemId: string,
+  tipoNota: TipoNotaPendente,
+  ref: string,
+): void {
+  try {
+    window.localStorage.setItem(chave(lojaId, ordemId, tipoNota), ref);
+  } catch {
+    // Computador que não deixa guardar: a janela continua protegida enquanto
+    // estiver aberta; só não lembra depois de fechar.
+  }
+}
+
+export function lerNotaPendente(
+  lojaId: string,
+  ordemId: string,
+  tipoNota: TipoNotaPendente,
+  numeroOrdem: number | null,
+): string | null {
+  try {
+    const ref = window.localStorage.getItem(chave(lojaId, ordemId, tipoNota));
+    if (!ref) return null;
+    if (!referenciaValida(ref, numeroOrdem, tipoNota)) {
+      limparNotaPendente(lojaId, ordemId, tipoNota);
+      return null;
+    }
+    return ref;
+  } catch {
+    return null;
+  }
+}
+
+export function limparNotaPendente(
+  lojaId: string,
+  ordemId: string,
+  tipoNota: TipoNotaPendente,
+): void {
+  try {
+    window.localStorage.removeItem(chave(lojaId, ordemId, tipoNota));
+  } catch {
+    // Sem guardar, também não há o que limpar.
+  }
+}

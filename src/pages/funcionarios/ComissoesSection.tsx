@@ -165,14 +165,14 @@ export function ComissoesSection({
 
       <div className="grid grid-cols-3 gap-4">
         <CartaoNumero
-          titulo="Lucro do período"
-          explicacao="O que sobrou das OS já faturadas no período: a venda menos o custo cadastrado. Serviço sem custo cadastrado fica de fora: a comissão sai sobre o lucro das peças."
+          titulo="Base da comissão no período"
+          explicacao="O que sobrou das OS já faturadas no período: a venda menos o custo cadastrado. É sobre ela que a comissão é calculada. Serviço sem custo cadastrado fica de fora: a comissão sai só sobre as peças."
         >
           <Valor valor={totais.lucro} />
         </CartaoNumero>
         <CartaoNumero
           titulo="Total de comissões"
-          explicacao="A soma da comissão de todos os funcionários no período: o lucro (venda − custo) na porcentagem do cadastro de cada um."
+          explicacao="A soma da comissão de todos os funcionários no período: a base da comissão (venda − custo) na porcentagem do cadastro de cada um."
         >
           <Valor valor={totais.comissao} />
         </CartaoNumero>
@@ -205,7 +205,7 @@ export function ComissoesSection({
                     <th>Funcionário</th>
                     <th className="text-right">%</th>
                     <th className="text-right">Vendeu</th>
-                    <th className="text-right">Lucro gerado</th>
+                    <th className="text-right">Base da comissão</th>
                     <th className="text-right">Comissão</th>
                     <th>Pagamento</th>
                     <th>
@@ -241,7 +241,7 @@ export function ComissoesSection({
           {colunaLucroSomaMais && (
             <p className="mt-2 flex items-start gap-1.5 text-rotulo text-texto-2">
               <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              A coluna "Lucro gerado" soma mais que o lucro do período porque o lucro de um item conta
+              A coluna "Base da comissão" soma mais que a base do período porque um item conta
               pra quem vendeu a OS e pra quem fez o item.
             </p>
           )}
@@ -339,7 +339,7 @@ function frasesDaLinha(
     frases.push(`${formatarMoeda(conta.comissaoAReceber)} vem de valor que o cliente ainda não pagou.`);
   }
   if (conta.temItemSemCusto) {
-    frases.push("Tem item sem preço de custo: entra como lucro cheio e a comissão sai maior.");
+    frases.push("Tem item sem preço de custo: entra inteiro na base e a comissão sai maior.");
   }
   if (jaPagoEmOutros && jaPagoEmOutros.valor !== 0) {
     frases.push(
@@ -474,7 +474,7 @@ function BlocoDoPapel({
         {titulo}
         {papel.ordens.length > 0 && (
           <span className="ml-2 font-normal text-texto-2">
-            {formatarMoeda(papel.lucro)} de lucro · {formatarMoeda(papel.comissao)} de comissão
+            {formatarMoeda(papel.lucro)} de base · {formatarMoeda(papel.comissao)} de comissão
           </span>
         )}
       </h3>
@@ -491,7 +491,7 @@ function BlocoDoPapel({
               <th className="w-[14%] py-1 font-medium">Data</th>
               <th className="w-[26%] py-1 font-medium">Cliente</th>
               <th className="w-[14%] py-1 text-right font-medium">Vendido</th>
-              <th className="w-[14%] py-1 text-right font-medium">Lucro</th>
+              <th className="w-[14%] py-1 text-right font-medium">Base</th>
               <th className="py-1 text-right font-medium">Comissão</th>
             </tr>
           </thead>

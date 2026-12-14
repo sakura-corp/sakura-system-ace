@@ -240,6 +240,9 @@ export function FaturamentoCard({
   const jurosDividido = jurosDasLinhas(linhasPagamento, jurosParcelas);
 
   const formaPagamentoField = register("formaPagamento");
+  // Pra onde o foco volta depois de "Usar <forma>" (#1294): o botão some ao
+  // escolher, e sem isso o foco ia pro topo da página.
+  const campoFormaRef = useRef<HTMLSelectElement | null>(null);
 
   // O QR só vale pra dinheiro recebido agora; "a receber depois" não é cobrança no balcão.
   const valorQrPix =
@@ -575,6 +578,10 @@ export function FaturamentoCard({
                   entrar no caixa como Pix quando ninguém olhava. */}
               <select
                 {...formaPagamentoField}
+                ref={(el) => {
+                  formaPagamentoField.ref(el);
+                  campoFormaRef.current = el;
+                }}
                 onChange={(e) => {
                   formaPagamentoField.onChange(e);
                   if (e.target.value !== "cartao_credito") setValue("parcelas", "1");
@@ -611,6 +618,7 @@ export function FaturamentoCard({
                   tamanho="pequeno"
                   variante="secundario"
                   onClick={() => {
+                    campoFormaRef.current?.focus();
                     setValue("formaPagamento", formaSugerida, { shouldValidate: true });
                     if (formaSugerida !== "cartao_credito") setValue("parcelas", "1");
                   }}
