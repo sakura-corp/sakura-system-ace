@@ -5,7 +5,8 @@
  * contas da loja anterior.
  */
 import type { ReactElement } from "react";
-import { act } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { hojeLocal } from "@/lib/datas";
 import { renderizar, screen } from "@/testes/tela";
@@ -103,5 +104,27 @@ describe("Contas a Receber: troca de loja no meio da carga (#927)", () => {
     expect(await screen.findByText(/Falha da loja B/)).toBeInTheDocument();
     expect(screen.queryByText("Conta da loja A")).not.toBeInTheDocument();
     expect(screen.queryByText("Atrasadas", { selector: "p" })).not.toBeInTheDocument();
+  });
+});
+
+// #1252: o filtro "só as contas da OS" é da loja em que a OS estava. Trocar de
+// loja tira o filtro (a OS da loja A não tem conta na B).
+describe("Contas a Receber: trocar de loja tira o filtro da OS (#1252)", () => {
+  it("a lista da loja B vem inteira, sem o aviso da OS", async () => {
+    const { a, b } = respostas();
+    const { rerender } = render(<ContasReceberPage />, {
+      wrapper: ({ children }) => (
+        <MemoryRouter initialEntries={[{ pathname: "/contas-receber", state: { ordemServicoId: "os-a", ordemServicoNumero: 7 } }]}>
+          {children}
+        </MemoryRouter>
+      ),
+    });
+    await act(async () => a.resolver([{ ...conta("a", "loja-a", "Conta da OS 7"), ordem_servico_id: "os-a" }]));
+    expect(await screen.findByText("Mostrando as contas da OS nº 7.")).toBeInTheDocument();
+
+    await trocarPraB(rerender);
+    await act(async () => b.resolver([conta("b", "loja-b", "Conta da loja B")]));
+    expect(await screen.findByText("Conta da loja B")).toBeInTheDocument();
+    expect(screen.queryByText(/Mostrando as contas da OS/)).not.toBeInTheDocument();
   });
 });

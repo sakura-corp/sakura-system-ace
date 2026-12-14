@@ -34,7 +34,7 @@ describe("montarHtmlReciboComissao", () => {
 
   it("período, percentual e data em formato brasileiro", () => {
     expect(html).toContain("01/09/2026 a 30/09/2026");
-    expect(html).toContain("7,5% sobre o lucro");
+    expect(html).toContain("7,5% sobre a base");
     expect(html).toContain("Data do pagamento: 05/10/2026");
   });
 

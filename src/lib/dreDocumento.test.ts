@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { dreDeExemplo, linha } from "@/testes/dreDeExemplo";
 
-// montarHtmlDre só usa `rotuloDoMes` e `FRASE_DO_MES_DO_DRE` do contrato: se a
+// montarHtmlDre usa do contrato `rotuloDoMes`, as frases (do mês, da taxa e das
+// devoluções) e o resto real: o mock devolve o módulo inteiro. Se a
 // `rotuloDoMes` real ainda não existe, usa-se uma de teste (o resto fica real).
 vi.mock("@/schemas/dre", async (original) => {
   const real = await original<typeof import("@/schemas/dre")>();
@@ -67,5 +68,67 @@ describe("montarHtmlDre", () => {
     });
     expect(html).toContain("2 lançamentos ainda sem grupo");
     expect(html).toMatch(/1 lançamento em “Fora do resultado”, somando R\$\s40,00/);
+  });
+});
+
+describe("montarHtmlDre: avisos que a tela mostra (#1227)", () => {
+  const AVISO_TAXA =
+    "Falta a taxa da maquininha de parte das vendas no cartão: as Deduções podem estar menores do que são.";
+  const FRASE_DEVOLUCAO =
+    /As devoluções de OS corrigida \(R\$\s80,00\) também não são despesa: a venda da OS já entra corrigida na Receita bruta\./;
+
+  it("taxa não informada: o aviso vira faixa no topo", () => {
+    const html = montarHtmlDre({ dre: dreDeExemplo(), ...base });
+    expect(html).toContain(`<p class="faixa">${AVISO_TAXA}</p>`);
+  });
+
+  it("taxa parcial: o aviso aparece", () => {
+    const dre = dreDeExemplo({
+      linhas: [linha("taxa_maquininha", "Taxa da maquininha", "-", 50, [], { parcial: true })],
+    });
+    expect(montarHtmlDre({ dre, ...base })).toContain(AVISO_TAXA);
+  });
+
+  it("taxa filha de Deduções: aparece se alguma coluna falha, não aparece se todas estão informadas", () => {
+    const comFalha = dreDeExemplo({
+      linhas: [
+        linha("deducoes", "Deduções", "-", 50, [
+          linha("taxa_maquininha", "Taxa da maquininha", "-", 50, [], { parcial: true }),
+        ]),
+      ],
+    });
+    expect(montarHtmlDre({ dre: comFalha, ...base })).toContain(AVISO_TAXA);
+    const naoInformada = dreDeExemplo({
+      linhas: [
+        linha("deducoes", "Deduções", "-", 0, [
+          linha("taxa_maquininha", "Taxa da maquininha", "-", 0, [], { naoInformado: true }),
+        ]),
+      ],
+    });
+    expect(montarHtmlDre({ dre: naoInformada, ...base })).toContain(AVISO_TAXA);
+    const completa = dreDeExemplo({
+      linhas: [
+        linha("deducoes", "Deduções", "-", 50, [linha("taxa_maquininha", "Taxa da maquininha", "-", 50)]),
+      ],
+    });
+    expect(montarHtmlDre({ dre: completa, ...base })).not.toContain(AVISO_TAXA);
+  });
+
+  it("devoluções de OS corrigida: a frase entra no rodapé, com o valor", () => {
+    const html = montarHtmlDre({
+      dre: dreDeExemplo({ devolucoesDeOs: { quantidade: 2, total: 80 } }),
+      ...base,
+    });
+    expect(html).toMatch(FRASE_DEVOLUCAO);
+    expect(html).toMatch(/<p class="rodape">[^<]*As devoluções de OS corrigida/);
+  });
+
+  it("sem taxa faltando e sem devolução: nenhuma das duas frases", () => {
+    const dre = dreDeExemplo({
+      linhas: [linha("taxa_maquininha", "Taxa da maquininha", "-", 50)],
+    });
+    const html = montarHtmlDre({ dre, ...base });
+    expect(html).not.toContain("Falta a taxa da maquininha");
+    expect(html).not.toContain("devoluções de OS corrigida");
   });
 });

@@ -1,5 +1,9 @@
 import { primeiroDiaDoMesLocal } from "./datas";
 import {
+  cancelarPeloProprio,
+  refPropriaValida,
+} from "./emissorProprio";
+import {
   baixarArquivoNota,
   cancelarNFCe,
   cancelarNFSe,
@@ -214,6 +218,14 @@ interface SalvarArquivoEmitidoParams {
    * do XML, só depois de a nota estar registrada; se falhar, a nota segue.
    */
   valores?: ValoresGuardadosDaNota | null;
+  /**
+   * Emissor próprio: o XML da nota autorizada (`resposta.xmlAutorizado`,
+   * ver lib/emissorProprio.ts). A Focus NFe hospeda o XML e devolve o
+   * caminho; o emissor próprio não tem onde hospedar — quem emite já tem
+   * o XML na mão, e é ele que vai para o Storage. Sem ele e sem o caminho
+   * da Focus, não há o que guardar e a função recusa.
+   */
+  xml?: string;
 }
 
 // Na tabela a NFC-e aparece como "nfe" (a aba de Notas Fiscais é "NFC-e"); na
@@ -225,7 +237,8 @@ function tipoNaFocusNfe(tipo: TipoNotaFiscal): "nfce" | "nfse" {
 // Depois de uma emissão automática autorizada (via emitirNFCe/emitirNFSe),
 // baixa o XML que a Focus NFe hospeda e grava no mesmo bucket/tabela das
 // notas enviadas manualmente — origem="automatica" é o que diferencia uma da
-// outra na listagem (ver NotasFiscaisPage.tsx).
+// outra na listagem (ver NotasFiscaisPage.tsx). No emissor próprio, o XML
+// já vem com a resposta (`xml`, ver acima) e não há nada para baixar.
 export async function salvarArquivoEmitido({
   tipo,
   resposta,
@@ -233,11 +246,12 @@ export async function salvarArquivoEmitido({
   operadorId,
   lojaId,
   valores,
+  xml,
 }: SalvarArquivoEmitidoParams): Promise<void> {
-  if (!resposta.caminho_xml_nota_fiscal || !resposta.ref) {
+  if (!resposta.ref || (!resposta.caminho_xml_nota_fiscal && !xml)) {
     throw new Error(
-      "A nota foi autorizada, mas a Focus NFe não devolveu o caminho do XML — não deu pra " +
-        "guardar o arquivo. Consulte a nota direto no painel do Focus NFe.",
+      "A nota foi autorizada, mas não veio o XML para guardar — nem o caminho da Focus NFe, " +
+        "nem o XML do emissor próprio. Consulte a nota direto no painel do Focus NFe.",
     );
   }
 
@@ -249,10 +263,15 @@ export async function salvarArquivoEmitido({
   const nomeArquivo = `${tipo}-${resposta.numero ?? resposta.ref ?? "sem-numero"}.xml`;
   const caminho = `${tipo}/${competencia.slice(0, 7)}/${crypto.randomUUID()}-${nomeArquivo}`;
 
-  const xml = await baixarArquivoNota(lojaId, tipoNaFocusNfe(tipo), resposta.ref, "xml");
+  const conteudoXml =
+    xml ?? (await baixarArquivoNota(lojaId, tipoNaFocusNfe(tipo), resposta.ref, "xml"));
+  const arquivoXml =
+    typeof conteudoXml === "string"
+      ? new Blob([conteudoXml], { type: "application/xml" })
+      : conteudoXml;
   const { error: erroUpload } = await supabase.storage
     .from("notas-fiscais")
-    .upload(caminho, xml, { contentType: "application/xml" });
+    .upload(caminho, arquivoXml, { contentType: "application/xml" });
   if (erroUpload) throw erroUpload;
 
   const { error: erroMetadados } = await supabase.from("notas_fiscais_arquivos").insert({
@@ -293,10 +312,16 @@ export async function cancelarArquivoEmitido(
     );
   }
 
+  // Nota do emissor próprio (ref com "-proprio-"): o cancelamento vai
+  // pelo porteiro dele, com o evento assinado — nunca pela Focus, que não
+  // conhece essa ref. A NFC-e precisa do protocolo (nProt), que a tabela
+  // ainda não guarda: sem ele, o porteiro recusa com `sem_protocolo`.
   const resposta =
-    arquivo.tipo === "nfe"
-      ? await cancelarNFCe(arquivo.focus_nfe_ref, justificativa, arquivo.loja_id)
-      : await cancelarNFSe(arquivo.focus_nfe_ref, justificativa, arquivo.loja_id);
+    arquivo.focus_nfe_ref && refPropriaValida(arquivo.focus_nfe_ref)
+      ? await cancelarPeloProprio(arquivo.focus_nfe_ref, justificativa, arquivo.loja_id)
+      : arquivo.tipo === "nfe"
+        ? await cancelarNFCe(arquivo.focus_nfe_ref, justificativa, arquivo.loja_id)
+        : await cancelarNFSe(arquivo.focus_nfe_ref, justificativa, arquivo.loja_id);
 
   // A Focus NFe pode responder HTTP 200 com um cancelamento recusado pela
   // SEFAZ/prefeitura (ex: prazo de cancelamento vencido) — mesmo cuidado já

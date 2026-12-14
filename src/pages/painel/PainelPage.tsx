@@ -63,7 +63,7 @@ import type { OrdemServico } from "@/types/os";
 const TITULO_CARTAO: Record<CartaoMetrica, string> = {
   vendas_mes: "Recebido no mês",
   custos_mes: "Custos do mês",
-  lucro_mes: "Lucro do mês",
+  lucro_mes: "Ganho do mês",
   ticket_medio_mes: "Ticket médio",
   contas_pagar_vencendo: "Contas a pagar vencendo",
 };
