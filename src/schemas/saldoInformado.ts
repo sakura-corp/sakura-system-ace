@@ -41,6 +41,12 @@ export const saldoInformadoFormSchema = z.object({
       ctx.addIssue({ code: "custom", message: "Digite só o número, como 1500,00 ou -300,00." });
       return;
     }
+    // Dinheiro não muda em silêncio (revisão do #1279): mais de 2 casas é
+    // recusado, em vez de arredondado pro centavo sem quem digitou saber.
+    if (paraCentavos(n) / 100 !== n) {
+      ctx.addIssue({ code: "custom", message: "Use no máximo 2 casas depois da vírgula, como 1.234,56." });
+      return;
+    }
     if (Math.abs(paraCentavos(n)) > paraCentavos(LIMITE_DO_SALDO_INFORMADO)) {
       ctx.addIssue({ code: "custom", message: "O valor precisa ficar entre -999.999.999,99 e 999.999.999,99." });
     }
@@ -49,12 +55,12 @@ export const saldoInformadoFormSchema = z.object({
 
 export type SaldoInformadoFormValues = z.infer<typeof saldoInformadoFormSchema>;
 
-/** Banco → formulário: abre com o valor de agora, ou vazio. */
+/** Banco → formulário: abre com o valor de agora, com vírgula ("1500,50"), ou vazio. */
 export function saldoInformadoVazio(existente: Pick<SaldoInformado, "valor"> | null): SaldoInformadoFormValues {
-  return { valor: existente ? String(existente.valor) : "" };
+  return { valor: existente ? Number(existente.valor).toFixed(2).replace(".", ",") : "" };
 }
 
-/** Formulário → banco: o valor em reais, fechado no centavo. Só depois do esquema aprovar. */
+/** Formulário → banco: o valor em reais. Só depois do esquema aprovar (que já recusa mais de 2 casas). */
 export function paraValorInformado(valores: SaldoInformadoFormValues): number {
   return arredondarCentavo(lerValorInformado(valores.valor) ?? 0);
 }

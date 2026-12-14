@@ -315,7 +315,7 @@ describe("RelatoriosPage — quanto tenho hoje (#1177)", () => {
     const { user } = renderizar(<RelatoriosPage />);
 
     await user.click(await screen.findByRole("button", { name: "Informar quanto tenho hoje" }));
-    await user.type(screen.getByRole("spinbutton", { name: /Valor em reais/ }), "1500");
+    await user.type(screen.getByRole("textbox", { name: /Valor em reais/ }), "1.500,00");
     await user.click(screen.getByRole("button", { name: "Salvar valor" }));
 
     expect(salvarSaldoInformado).toHaveBeenCalledWith("loja-a", 1500, HOJE);

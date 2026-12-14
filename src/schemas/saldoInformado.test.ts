@@ -62,16 +62,27 @@ describe("saldoInformadoFormSchema", () => {
     expect(erroDe("1000000000")).toMatch(/entre -999\.999\.999,99 e 999\.999\.999,99/);
     expect(erroDe("-1000000000")).toMatch(/entre/);
   });
+
+  // Dinheiro não muda em silêncio (revisão do #1279, 14/12): mais de 2 casas
+  // é recusado, em vez de arredondado pro centavo sem aviso.
+  it.each(["1,234", "1.234,567", "0.125", "-0.255", "10,001"])("recusa %j (mais de 2 casas)", (texto) => {
+    expect(erroDe(texto)).toMatch(/no máximo 2 casas depois da vírgula/);
+  });
+
+  it.each(["1,23", "1,20", "1,2", "1.234", "0.5"])("aceita %j", (texto) => {
+    expect(erroDe(texto)).toBeUndefined();
+  });
 });
 
 describe("mapeamento", () => {
   it("abre com o valor de agora, ou vazio", () => {
     expect(saldoInformadoVazio(null)).toEqual({ valor: "" });
-    expect(saldoInformadoVazio({ valor: -320.5 })).toEqual({ valor: "-320.5" });
+    expect(saldoInformadoVazio({ valor: -320.5 })).toEqual({ valor: "-320,50" });
+    expect(saldoInformadoVazio({ valor: 1500 })).toEqual({ valor: "1500,00" });
   });
 
   it("devolve o valor em reais, fechado no centavo", () => {
-    expect(paraValorInformado({ valor: "1.234,567" })).toBe(1234.57);
+    expect(paraValorInformado({ valor: "1.234,56" })).toBe(1234.56);
     expect(paraValorInformado({ valor: "-80,1" })).toBe(-80.1);
   });
 });

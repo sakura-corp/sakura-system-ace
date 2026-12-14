@@ -67,9 +67,12 @@ export function JanelaQuantoTenho({
           {(campo) => (
             <input
               {...campo}
-              type="number"
-              step="0.01"
+              // Texto, não número: o `type="number"` lia "1.500,00" como 1,5
+              // (revisão do #1279). Quem entende o jeito brasileiro é o esquema.
+              type="text"
               inputMode="decimal"
+              autoComplete="off"
+              placeholder="0,00"
               {...register("valor")}
               className={`${campo.className} text-right tabular-nums`}
             />

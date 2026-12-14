@@ -237,8 +237,8 @@ describe("BlocoProximos", () => {
       const { user } = comSaldo({ saldoInformado: null, podeInformarSaldo: true, aoSalvarSaldo });
 
       await user.click(screen.getByRole("button", { name: "Informar quanto tenho hoje" }));
-      const campo = screen.getByRole("spinbutton", { name: /Valor em reais/ });
-      await user.type(campo, "-300.5");
+      const campo = screen.getByRole("textbox", { name: /Valor em reais/ });
+      await user.type(campo, "-300,50");
       await user.click(screen.getByRole("button", { name: "Salvar valor" }));
 
       expect(aoSalvarSaldo).toHaveBeenCalledWith(-300.5);
