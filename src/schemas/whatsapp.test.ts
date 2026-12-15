@@ -108,7 +108,7 @@ describe("montarUrlWhatsapp", () => {
 });
 
 describe("modelo cliente_sumido (FN-11)", () => {
-  it("existe, com os três marcadores, e o texto aprovado pela Sofia em 17/10", () => {
+  it("existe, com os três marcadores, e o texto aprovado pela dona em 17/10", () => {
     const modelo = modeloPorChave("cliente_sumido");
     expect(modelo.marcadores).toEqual(["{cliente}", "{loja}", "{veiculo}"]);
     expect(
@@ -126,7 +126,7 @@ describe("modelo cliente_sumido (FN-11)", () => {
 });
 
 describe("modelo retorno (FN-06, #381)", () => {
-  it("existe, com os cinco marcadores, e o texto aprovado pela Sofia", () => {
+  it("existe, com os cinco marcadores, e o texto aprovado pela dona", () => {
     const modelo = modeloPorChave("retorno");
     expect(modelo.marcadores).toEqual(["{cliente}", "{loja}", "{servico}", "{veiculo}", "{placa}"]);
     expect(
@@ -443,7 +443,7 @@ describe("textoResumoDono", () => {
     expect(texto).toContain("Loja Centro");
     expect(texto).toContain("este mês (01/11 a 11/11/2026)");
     expect(texto).toContain("Recebido: R$\u00a0620,00");
-    expect(texto).toContain("Lucro: R$\u00a0430,00");
+    expect(texto).toContain("Ganho: R$\u00a0430,00");
     expect(texto).toContain("Ticket médio: R$\u00a0310,00");
     expect(texto).toContain("OS abertas: 2");
     expect(texto).toMatch(/Contas a pagar.*R\$\u00a0100,00/);

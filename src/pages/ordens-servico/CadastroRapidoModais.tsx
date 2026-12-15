@@ -281,8 +281,13 @@ export function NovoClienteVendaModal({
               <option value="juridica">Empresa</option>
             </select>
           </Campo>
-          <Campo label={juridica ? "CNPJ" : "CPF"}>
-            <input type="text" {...register("cpf_cnpj")} className={inputClasse} />
+          <Campo label={juridica ? "CNPJ" : "CPF"} erro={errors.cpf_cnpj?.message}>
+            <input
+              type="text"
+              {...register("cpf_cnpj")}
+              aria-invalid={errors.cpf_cnpj ? "true" : undefined}
+              className={inputClasse}
+            />
           </Campo>
         </div>
 

@@ -21,9 +21,9 @@ interface NotaFiscalVisualModalProps {
 // A "Versão para o cliente": o recibo da nota (modelo novo, #1031) que o
 // programa monta a partir do XML, da OS ligada e dos dados da loja. É o que existe pra nota feita fora do programa (que não tem PDF
 // guardado). Visual novo (tarefa 12, #990): diz o que é, e cada botão de
-// baixar diz o que baixa e pra quem (pedido da Sofia, 15/11).
+// baixar diz o que baixa e pra quem (pedido da dona, 15/11).
 //
-// #1147: a NFS-e da Giap (Araraquara) não tem PDF na Focus NFe, e o resumo
+// #1147: a NFS-e do portal da prefeitura (Giap) não tem PDF na Focus NFe, e o resumo
 // baixava em HTML, que abre mal no celular e no WhatsApp (o mesmo problema do
 // #1113). Agora "Baixar o PDF (pro cliente)" gera o PDF deste mesmo recibo
 // pelo Electron (`gerar-pdf-da-nota`, #1126). Se não der, avisa e baixa o

@@ -37,7 +37,7 @@ export function CancelarNotaModal({
     // A última palavra antes de ir lá fora (#1095; #1079, item 1): qual nota,
     // de quem, e o motivo que vai junto. Começa no "Cancelar" (Enter sem
     // pensar não cancela nada). Vale em toda tela que cancela nota: Notas
-    // Fiscais, a OS e a venda de balcão (Sofia, 01/12).
+    // Fiscais, a OS e a venda de balcão (a dona, 01/12).
     const sim = await confirmar({
       acao: "Cancelar a nota",
       item: notaComCliente(arquivo),

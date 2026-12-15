@@ -26,6 +26,20 @@ interface Window {
     // Gera o PDF da nota pro cliente a partir do HTML do recibo (#1115).
     // Opcional: fora do Electron não existe, e a janela baixa o arquivo de antes.
     gerarPdfDaNota?: (html: string) => Promise<Uint8Array>;
+    // O mTLS do emissor próprio (09/12/2026): recebe o pacote pronto
+    // do porteiro (`preparar`/`consultar`/`cancelar`) e devolve o status
+    // e o corpo cru da SEFAZ. Opcional pelo mesmo motivo do
+    // gerarPdfDaNota: fora do Electron não existe, e a emissão pelo
+    // próprio só acontece no programa instalado.
+    emissorMtlsEnviar?: (pedido: {
+      // GET só na consulta da NFS-e; sem ele, POST.
+      metodo?: "GET" | "POST";
+      url: string;
+      corpo: string;
+      contentType: string;
+      certificadoPem: string;
+      chavePem: string;
+    }) => Promise<{ status: number; corpoTexto: string }>;
     // Tela de Diagnóstico (item TR-08.1). Opcionais pelo mesmo motivo do
     // abrirWhatsapp: fora do Electron essas pontes não existem, e a tela
     // precisa continuar abrindo (mostrando o que conseguir descobrir).

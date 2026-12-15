@@ -6,7 +6,7 @@
 -- e 3 categorias de serviço que faltavam: Óleo e Filtros, Elétrica e
 -- Ar-condicionado. O resto encaixa nas 6 categorias da 0030.
 --
--- DECISÕES (Sofia, 23 e 27/10/2026):
+-- DECISÕES (a dona, 23 e 27/10/2026):
 --   • SÓ EMPRESA NOVA. Tudo aqui só entra num banco SEM NENHUMA ordem de
 --     serviço — o banco que acabou de ser instalado. Num banco em uso a
 --     migration não faz nada, então o botão "Atualizar o banco de todas as

@@ -37,6 +37,22 @@ export function hojeLocal(): string {
   return diaLocal(new Date());
 }
 
+/** O dia mais antigo que um campo de dia aceita: antes disso é engano (#1287). */
+export const DIA_MAIS_ANTIGO = "2000-01-01";
+
+/** Se `dia` é uma data inteira ("YYYY-MM-DD") entre `DIA_MAIS_ANTIGO` e `hoje`. */
+export function diaComSentido(dia: string, hoje: string = hojeLocal()): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia) && dia >= DIA_MAIS_ANTIGO && dia <= hoje;
+}
+
+/**
+ * O dia escolhido num campo que não passa de hoje (#1258): futuro, ou sem
+ * sentido (ano 0001 da seta do campo, data quebrada), vira hoje (#1287).
+ */
+export function diaAteHoje(escolhido: string, hoje: string = hojeLocal()): string {
+  return diaComSentido(escolhido, hoje) ? escolhido : hoje;
+}
+
 /**
  * O primeiro dia do mês corrente, no fuso local, como "YYYY-MM-DD".
  *

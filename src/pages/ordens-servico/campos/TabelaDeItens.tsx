@@ -88,6 +88,8 @@ export function TabelaDeItens({
 
 interface LinhaDeItemProps {
   comTecnico: boolean;
+  /** O id do item gravado: o "ir até o item" da lista de conferências (#1107) acha a linha por ele. */
+  itemId?: string;
   /** "Peça" ou "Serviço": a palavra, nunca só uma cor. */
   tipo: "peca" | "servico";
   descricao: ReactNode;
@@ -110,6 +112,7 @@ interface LinhaDeItemProps {
 
 export function LinhaDeItem({
   comTecnico,
+  itemId,
   tipo,
   descricao,
   avisos,
@@ -127,6 +130,7 @@ export function LinhaDeItem({
   return (
     <div
       role="row"
+      data-item-id={itemId}
       className={`grid ${colunas} items-start gap-x-2 gap-y-1 px-3 py-2 transition-colors hover:bg-passar/50`}
     >
       <div role="cell" className="col-start-1 min-w-0 py-1">

@@ -89,7 +89,7 @@ export function movimentosManuais(
 ): MovimentoCaixa[] {
   // A saída ligada a uma OS (a devolução da correção de OS faturada, #1182)
   // entra: é dinheiro que saiu da gaveta, com categoria, como qualquer saída
-  // (Sofia, 24/11/2026). Só a ENTRADA de OS (o faturamento) fica de fora.
+  // (a dona, 24/11/2026). Só a ENTRADA de OS (o faturamento) fica de fora.
   return movimentos.filter((m) => m.tipo === tipo && (!m.ordem_servico_id || m.tipo === "saida"));
 }
 

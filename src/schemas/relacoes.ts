@@ -168,7 +168,7 @@ function ordensDoPeriodo<O extends OrdemDasRelacoes>(ordens: readonly O[], perio
 
 /**
  * Saída ligada a uma OS é a devolução de uma correção de OS faturada (#1182):
- * "recebido a menos" daquela OS, nunca despesa (Sofia, 24/11/2026).
+ * "recebido a menos" daquela OS, nunca despesa (a dona, 24/11/2026).
  */
 function ehDevolucaoDeOS(m: MovimentoDasRelacoes): boolean {
   return m.tipo === "saida" && !!m.ordem_servico_id;
@@ -635,7 +635,7 @@ export function fraseDaABC({
   if (total === 0) return `Sem ${variosItens} no período`;
   if (total < POUCOS_ITENS_ABC) return "Poucos itens: a curva ainda não diz muito";
   const verbo = quantosNoA === 1 ? "faz" : "fazem";
-  const doQue = criterio === "lucro" ? "do lucro" : "do que entrou";
+  const doQue = criterio === "lucro" ? "da sobra" : "do que entrou";
   return `${quantosNoA} de ${total} ${variosItens} ${verbo} ${Math.round(percentual)}% ${doQue}`;
 }
 

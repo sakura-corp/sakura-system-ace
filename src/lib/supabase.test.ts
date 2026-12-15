@@ -312,7 +312,7 @@ describe("o cliente do programa", () => {
   });
 });
 
-// Teste no PC do Tiago (11/11): com o cabo tirado, o Windows não avisou a
+// Teste num PC da equipe (11/11): com o cabo tirado, o Windows não avisou a
 // queda (placas de rede virtuais continuam "ligadas") e cada pedido ficou
 // pendurado por minutos: a tela ficou em "Carregando..." em vez de mostrar a
 // frase. Leitura sem resposta passa a desistir sozinha; gravação, nunca.
@@ -438,7 +438,7 @@ describe("criarFetchDoPrograma: leitura que fica sem resposta", () => {
     expect(texto.valor).toBe("começo e fim");
   });
 
-  it("quem chamou cancela depois da resposta: a leitura do corpo é cortada (revisão da Sofia)", async () => {
+  it("quem chamou cancela depois da resposta: a leitura do corpo é cortada (revisão da dona)", async () => {
     const { fetchBase } = respostaEmPedacos();
     const controle = new AbortController();
     const resposta = await criarFetchDoPrograma(fetchBase)(ARQUIVO, { signal: controle.signal });

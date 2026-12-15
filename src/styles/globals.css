@@ -471,7 +471,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 /* O grão: uma camada de ruído por cima do degradê (copiada do conceito,
    docs/referencia/visual-novo/conceito/pagina.html). O ruído é um SVG
    (feTurbulence) passado pra cinza de contraste alto; com `overlay`, ele
-   aparece onde tem cor e some no preto. A Sofia gosta dele BEM visível: não
+   aparece onde tem cor e some no preto. A dona gosta dele BEM visível: não
    é pra suavizar. O conteúdo de dentro precisa de `relative z-[2]` pra ficar
    por cima do grão. */
 @utility sakura-grao {
@@ -521,7 +521,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 /* Janela (modal) por cima da tela (visual novo, seção 6 das regras).
 
    O painel é OPACO (cor `janela`), como já era desde a #361: a janela era
-   vidro, e o texto da tela de trás aparecia através dela (visto pela Sofia em
+   vidro, e o texto da tela de trás aparecia através dela (visto pela dona em
    28/09, na janela da nota fiscal). O que mudou no visual novo: canto de
    22 px, borda `linha-forte`, e a tela de trás, além de escurecida, fica
    levemente desfocada, pra janela ser a única coisa nítida. O
@@ -873,7 +873,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 /* As cores da capa são variáveis `--capa-*`, com o escuro como valor de
    fábrica. No tema claro a capa é CLARA (creme/pêssego, mancha suave com grão
-   e letra escura, no espírito do Login claro): decisão da Sofia em 15/11, que
+   e letra escura, no espírito do Login claro): decisão da dona em 15/11, que
    achava a capa escura demais contra a página clara. O escuro não muda. */
 :root[data-tema="claro"] {
   --capa-base: #fff3ea;

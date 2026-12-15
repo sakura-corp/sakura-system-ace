@@ -320,7 +320,7 @@ describe("MoldeLista: Ver todos", () => {
     expect(screen.getByRole("button", { name: "Ver todos (8)" })).toBeInTheDocument();
   });
 
-  it("aberto o 'Ver todos', trocar um filtro ligado por outro também volta a cortar (revisão do Tiago no #1140)", async () => {
+  it("aberto o 'Ver todos', trocar um filtro ligado por outro também volta a cortar (revisão de colega no #1140)", async () => {
     // Duas cidades com o mesmo tanto de clientes: "tem filtro ligado" não
     // muda, só QUAL filtro. A lista tem que voltar a cortar mesmo assim.
     const DUAS: Cliente[] = [

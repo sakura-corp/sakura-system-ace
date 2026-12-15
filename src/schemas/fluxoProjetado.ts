@@ -10,7 +10,7 @@ import type { ContaReceber } from "@/types/contaReceber";
  * `hoje + dias`, dia a dia, com o saldo andando a partir do zero.
  */
 
-/** Os períodos que a tela oferece; começa em 30 (decidido pela Sofia, 10/11/2026). */
+/** Os períodos que a tela oferece; começa em 30 (decidido pela dona, 10/11/2026). */
 export const PERIODOS_FLUXO = [7, 30, 60, 90] as const;
 export const PERIODO_FLUXO_PADRAO = 30;
 

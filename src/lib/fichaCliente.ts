@@ -35,7 +35,7 @@ export interface FichaDoCliente {
  *
  * NÃO filtra pela loja ativa, de propósito, como a ficha do veículo
  * (`buscarFichaDoVeiculo`): "ele deve alguma coisa?" vale pra empresa toda
- * (decidido pela Sofia em 10/11/2026, item 3 da #393). Quem limita o que cada
+ * (decidido pela dona em 10/11/2026, item 3 da #393). Quem limita o que cada
  * operador enxerga é o banco: ele só vê as OS e as contas das lojas a que tem
  * acesso.
  *

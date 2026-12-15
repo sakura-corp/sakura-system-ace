@@ -18,7 +18,7 @@ import type { TipoNotaFiscal } from "@/types/notaFiscal";
 // o cliente"). Não é o DANFE nem o DANFSe: os documentos oficiais continuam
 // vindo da Focus NFe ("Ver DANFE" / "Ver PDF"), e o recibo diz isso no topo.
 //
-// O desenho segue o modelo aprovado pela Sofia em 13/11 (#1030, fonte Arial;
+// O desenho segue o modelo aprovado pela dona em 13/11 (#1030, fonte Arial;
 // tarefa #1031). Regras:
 // - Chave, protocolo e QR code saem SÓ do XML. Sem o dado, a seção não sai.
 // - Veículo, placa, km, atendente e garantia vêm da OS ligada à nota; nota
@@ -1061,7 +1061,7 @@ function htmlGarantia(os: OsDoRecibo | null): string {
     </div>`;
 }
 
-// "Pago em pix" e "Pago em outros" soavam estranho no recibo (Sofia, 20/11,
+// "Pago em pix" e "Pago em outros" soavam estranho no recibo (a dona, 20/11,
 // #1147): o Pix com maiúscula, e o "Outros" da SEFAZ (tPag 99) vira
 // "Pago (outra forma)".
 export function rotuloDoPagamento(forma: string | null): string {

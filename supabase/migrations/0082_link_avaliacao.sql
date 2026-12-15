@@ -5,7 +5,7 @@
 -- e quem pede é o balcão, na hora em que o cliente está satisfeito. Hoje isso
 -- depende de alguém lembrar de mandar o link, procurando em outro lugar.
 --
--- A DECISÃO (Sofia, 22/10/2026). Um botão "Pedir avaliação" na OS faturada e
+-- A DECISÃO (a dona, 22/10/2026). Um botão "Pedir avaliação" na OS faturada e
 -- na venda de balcão, que abre o WhatsApp com o link da loja:
 --   • o link fica nas Configurações, um por loja (cada loja tem a própria
 --     página no Google);

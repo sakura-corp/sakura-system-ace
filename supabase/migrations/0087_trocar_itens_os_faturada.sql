@@ -1,6 +1,6 @@
 -- Sakura System — AutoCenter Edition
 -- Migration 0087: trocar peça ou serviço de uma OS JÁ FATURADA, com o total
--- igual (tarefa #1145, a "opção A" que a Sofia pediu em 20/11/2026: "As
+-- igual (tarefa #1145, a "opção A" que a dona pediu em 20/11/2026: "As
 -- mudanças mesmo que eu tô tendo que editar é peça e serviço mesmo. O valor é
 -- uma consequência").
 --

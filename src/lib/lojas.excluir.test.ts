@@ -1,5 +1,5 @@
 /**
- * Excluir loja (#459, revisão da Sofia): o link de avaliação é só
+ * Excluir loja (#459, revisão da dona): o link de avaliação é só
  * configuração, como o texto de garantia. Sem cascade no `loja_id`, uma loja
  * com o link salvo ficava "presa" — o delete da loja falhava com 23503 e a
  * tela dizia "essa loja ainda tem dados vinculados".

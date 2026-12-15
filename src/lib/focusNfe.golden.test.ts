@@ -386,12 +386,12 @@ describe("montarCorpoNFSe — teste-ouro", () => {
       cliente: cliente({
         nome: "Transportadora Exemplo Ltda",
         tipo_pessoa: "juridica",
-        cpf_cnpj: "98.765.432/0001-10",
+        cpf_cnpj: "98.765.432/0001-98",
       }),
       codigoMunicipioCliente: "3503208",
       configuracaoFiscal,
     });
-    expect(corpo.tomador).toHaveProperty("cnpj", "98765432000110");
+    expect(corpo.tomador).toHaveProperty("cnpj", "98765432000198");
     expect(corpo.tomador).not.toHaveProperty("cpf");
   });
 });

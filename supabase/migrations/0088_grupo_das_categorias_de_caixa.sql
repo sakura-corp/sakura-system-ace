@@ -9,7 +9,7 @@
 -- um GRUPO, que a loja escolhe uma vez, em Configurações → Categorias de
 -- caixa, e o DRE soma por ele.
 --
--- DECISÕES (Sofia, tarefa #386):
+-- DECISÕES (a dona, tarefa #386):
 --   • LISTA FIXA de grupos, guardada como texto (a mesma lista mora em
 --     src/schemas/gruposDre.ts, que traduz cada chave pro nome da tela):
 --       - só de saída: deducoes_venda, custos, despesas_pessoal,

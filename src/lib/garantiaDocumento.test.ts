@@ -11,7 +11,7 @@ import { montarHtmlGarantiaOS } from "./garantiaDocumento";
  * ANTES da #915 (as contas feitas à mão no próprio arquivo). Os números
  * esperados abaixo são os que o documento imprimia naquela época. Depois que
  * as contas foram pra `src/schemas/`, todos continuam iguais, com uma exceção
- * decidida pela Sofia em 10/11/2026 (pergunta 1, opção A): as parcelas passam
+ * decidida pela dona em 10/11/2026 (pergunta 1, opção A): as parcelas passam
  * a vir de `calcularListaParcelas`, que acerta o centavo pra soma fechar com o
  * total. Onde o número mudou, o comentário do caso diz o de antes.
  */
@@ -243,7 +243,7 @@ describe("documento de garantia: os números do papel (#915)", () => {
   it("quantidade quebrada: o Total geral fecha no centavo, igual ao valor cobrado", () => {
     // Achado da revisão final da #915. A conta exata é 217,395. Somando linha
     // a linha (`somarValoresLiquidos`) o computador chega em 217,3949999... e
-    // a moeda imprimiria R$ 217,39. Decisão da Sofia (13/11/2026, no PR):
+    // a moeda imprimiria R$ 217,39. Decisão da dona (13/11/2026, no PR):
     // vale R$ 217,40, o mesmo que o faturamento cobra (`calcularValorCobrado`
     // arredonda pro centavo). Por isso o total do documento é arredondado.
     const os = ordem(

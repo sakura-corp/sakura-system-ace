@@ -8,7 +8,7 @@ import { ehConsumidor } from "@/types/cliente";
  * dois lugares: no cliente (de onde ele veio na PRIMEIRA vez) e em cada OS,
  * orçamento e venda de balcão (de onde veio DESTA vez).
  *
- * As regras (decisões da Sofia na issue):
+ * As regras (decisões da dona na issue):
  *   • LISTA FIXA, igual pra toda loja, morando só aqui (o banco tem a mesma
  *     lista na trava `ck_*_origem`; o teste confere as duas);
  *   • SEMPRE OPCIONAL: em branco é "Não informado", nunca impede salvar;

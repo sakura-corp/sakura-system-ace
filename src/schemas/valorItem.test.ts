@@ -144,7 +144,7 @@ describe("totaisDoDocumento (#915, documento de garantia)", () => {
     expect(totais.total).toBeCloseTo(359.6 + 95.5 + 99.99 - 15.51, 9);
   });
 
-  it("quantidade quebrada: fecha no centavo pra cima, como o valor cobrado (Sofia, 13/11)", () => {
+  it("quantidade quebrada: fecha no centavo pra cima, como o valor cobrado (a dona, 13/11)", () => {
     // 3,22 × 9,75 − 4,82 + 190,82 = 217,395. Somando linha a linha, o
     // computador chega em 217,39499999999998; sem arredondar, sairia 217,39.
     const quebrada = [

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * #1204 (teste da Sofia, 25/11): emitindo a nota pelo passo "Nota fiscal" da
+ * #1204 (teste da dona, 25/11): emitindo a nota pelo passo "Nota fiscal" da
  * trilha, a faixa da OS continuava oferecendo "Corrigir a OS" (que é só pra
  * OS sem nota) até fechar e abrir a OS de novo. Nesse intervalo dava pra
  * corrigir o valor de uma OS que já tinha nota.

@@ -6,7 +6,7 @@
  *
  * Quem junta de verdade é o banco (RPC `juntar_pecas`), numa transação só.
  * Este arquivo só prepara a pergunta e mostra a resposta antes, pela regra da
- * Sofia: o sistema NUNCA junta sozinho. Ele lista os pares suspeitos (a regra
+ * dona: o sistema NUNCA junta sozinho. Ele lista os pares suspeitos (a regra
  * de `pecaParecida.ts`, a mesma do cadastro), a pessoa abre um par, vê o que
  * vai acontecer e confirma. Quando as duas peças têm preço, código ou dado
  * fiscal diferente, ela escolhe campo por campo; nada é escolhido "no
@@ -183,7 +183,7 @@ export function avisoDoCusto(
   const final = vazio(depois) ? "ficar sem preço de custo" : `usar ${custo(depois)}`;
   return (
     `As duas peças têm preço de custo diferente (${custo(fica.preco_custo)} e ${custo(sai.preco_custo)}). ` +
-    "O lucro e a comissão das OS antigas usam o custo atual da peça: " +
+    "A sobra e a comissão das OS antigas usam o custo atual da peça: " +
     `depois de juntar, as OS das duas passam a ${final}.`
   );
 }
@@ -307,7 +307,7 @@ function emLista(partes: string[]): string {
 }
 
 /**
- * A frase da Sofia: "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam
+ * A frase da dona: "Estoque 4 + 2 = 6. 12 OS, 3 compras e 1 contagem passam
  * pra Pneu 175/70 R13 Pirelli." O estoque é o total de todas as lojas; o
  * detalhe por loja fica na tabela. Movimento de estoque não entra no texto (é
  * o estoque, já dito na primeira parte).
@@ -395,7 +395,7 @@ export interface ParSuspeito<T> {
   ladosOpostos: boolean;
 }
 
-/** O aviso do par com o mesmo código em lados opostos (Sofia, 30/11, #1240). */
+/** O aviso do par com o mesmo código em lados opostos (a dona, 30/11, #1240). */
 export const AVISO_LADOS_OPOSTOS =
   "Mesmo código, mas uma é lado esquerdo e a outra direito: confira o código antes de juntar.";
 

@@ -112,7 +112,7 @@ describe("motivoCfopIncompativel", () => {
     expect(motivoCfopIncompativel("5405", "500", "simples_nacional")).toBeNull();
   });
 
-  // A NFC-e só aceita CFOP de dentro do estado (Sofia, 09/11/2026, #968): a
+  // A NFC-e só aceita CFOP de dentro do estado (a dona, 09/11/2026, #968): a
   // sugestão é sempre o par que começa com 5, e a frase não fala mais em
   // "outro estado" como saída.
   it("CFOP 6xxx que não combina com CSOSN 500 sugere 5405, nunca 6404", () => {
@@ -123,7 +123,7 @@ describe("motivoCfopIncompativel", () => {
     expect(motivo).not.toContain("para outro estado");
   });
 
-  // Decisão da Sofia no comentário de 09/11 da #968: o par de fora do estado
+  // Decisão da dona no comentário de 09/11 da #968: o par de fora do estado
   // também ganha aviso, porque a NFC-e não aceita CFOP que começa com 6.
   it("CFOP 6404 com CSOSN 500 avisa que a NFC-e só aceita CFOP de dentro do estado", () => {
     const motivo = motivoCfopIncompativel("6404", "500", "simples_nacional");

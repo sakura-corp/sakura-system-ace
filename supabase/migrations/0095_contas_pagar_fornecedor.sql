@@ -5,7 +5,7 @@
 -- XYZ"). Não dava pra abrir um fornecedor e ver quanto a loja ainda deve a
 -- ele, porque nada ligava a conta ao cadastro do fornecedor.
 --
--- AS DECISÕES (Sofia, na issue #1229):
+-- AS DECISÕES (a dona, na issue #1229):
 --   • `contas_pagar` ganha `fornecedor_id`, OPCIONAL: conta de luz, aluguel e
 --     imposto não têm fornecedor, e continuam salvando sem ele.
 --   • Apagar o fornecedor NÃO apaga a conta: ela fica, só sem o fornecedor

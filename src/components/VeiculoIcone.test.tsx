@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// O desenho dos 5 tipos de veículo (#1096). A Sofia pediu que dê pra
+// O desenho dos 5 tipos de veículo (#1096). A dona pediu que dê pra
 // distinguir de relance e que a carroceria leve a cor do carro.
 
 import { cleanup, render } from "@testing-library/react";

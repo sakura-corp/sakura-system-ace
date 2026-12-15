@@ -193,7 +193,7 @@ export function variacoesPorCartao(
  * Quem pode ver os blocos de OS do Início: o "No pátio agora" e o cartão "Hoje
  * até agora" (#367, #1101). A OS só responde a quem tem o módulo Ordens de
  * Serviço (migration 0076); sem ele, os dois SOMEM da tela (não ficam com "—")
- * e o Início nem pede as OS ao banco. Decisão da Sofia.
+ * e o Início nem pede as OS ao banco. Decisão da dona.
  */
 export const MODULOS_DOS_BLOCOS_DE_OS: readonly ModuloChave[] = ["ordens_servico"];
 
@@ -358,7 +358,7 @@ function mesmosDiasAteAgora(ordens: readonly OrdemDasRelacoes[], agora: Date) {
 }
 
 /**
- * "Hoje até agora" (decisão da Sofia, 01/12, opção A): o vendido de hoje contra
+ * "Hoje até agora" (decisão da dona, 01/12, opção A): o vendido de hoje contra
  * a média dos mesmos dias da semana nas 4 semanas anteriores, **até o mesmo
  * horário de agora** (a mesma ideia do "do dia 1º até o mesmo dia" do mês).
  * Só entram na média os dias que venderam alguma coisa no dia INTEIRO (feriado

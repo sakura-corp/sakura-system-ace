@@ -74,7 +74,7 @@ export function totaisDoDocumento(
     brutoServicos,
     subtotal: brutoPecas + brutoServicos,
     descontos: itens.reduce((soma, item) => soma + item.desconto, 0),
-    // Fecha no centavo (Sofia, 13/11/2026, no PR da #915): 217,395 tem que
+    // Fecha no centavo (a dona, 13/11/2026, no PR da #915): 217,395 tem que
     // sair 217,40, o mesmo que o faturamento cobra (`calcularValorCobrado`).
     total: arredondarCentavo(somarValoresLiquidos(itens)),
   };

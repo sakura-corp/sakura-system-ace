@@ -354,7 +354,7 @@ describe("diferença de correção anterior ainda a receber (achado da revisão,
     ).toEqual({ opcoes: ["conta_aberta"], padrao: "conta_aberta" });
   });
 
-  it("desce mais do que falta receber: numa correção só, abate tudo e devolve o excesso (Sofia, 24/11)", () => {
+  it("desce mais do que falta receber: numa correção só, abate tudo e devolve o excesso (a dona, 24/11)", () => {
     // OS de 100 paga, +50 a receber; corrigir pra 80 → desce 70: a conta de 50 zera e devolve 20.
     expect(
       acertosDaCorrecao({ diferenca: -70, contaDoFaturamentoEmAberto: false, aReceberDeCorrecoes: 50 }),

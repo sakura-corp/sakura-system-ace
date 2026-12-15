@@ -212,7 +212,7 @@ export interface TotaisDoGrafico {
 
 /**
  * Os totais que ficam ao lado de cada linha do gráfico (visual novo de
- * Relações, aprovado pela Sofia em 17/11/2026, #990): a soma de cada série no
+ * Relações, aprovado pela dona em 17/11/2026, #990): a soma de cada série no
  * que está à vista (os 14 dias, as 8 semanas…) e a margem do período.
  */
 export function totaisDoGrafico(series: Pick<SeriesVendasCustosLucro, "vendas" | "custos" | "lucro">): TotaisDoGrafico {

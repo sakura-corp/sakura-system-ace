@@ -55,7 +55,13 @@ beforeEach(() => {
 
 /** Onde o programa está: pra ver pra onde um link levou. */
 function OndeEstou() {
-  return <p data-testid="onde-estou">{useLocation().pathname}</p>;
+  const local = useLocation();
+  return (
+    <>
+      <p data-testid="onde-estou">{local.pathname}</p>
+      <p data-testid="pedido-da-navegacao">{JSON.stringify(local.state ?? null)}</p>
+    </>
+  );
 }
 
 const funcionarios = [
@@ -139,7 +145,11 @@ describe("OrdemServicoForm — a trilha do fechamento (#1088)", () => {
     expect(atual).toHaveTextContent("Conferir peças e serviços");
     expect(botaoLaranja()).toHaveTextContent("Encerrar e receber");
     await user.click(botaoLaranja());
-    expect(onEncerrar).toHaveBeenCalledTimes(1);
+    // Antes de encerrar, a lista do que falta (#1107); ela é que encerra.
+    expect(onEncerrar).not.toHaveBeenCalled();
+    const lista = screen.getByRole("dialog", { name: "Conferir antes de encerrar" });
+    await user.click(within(lista).getByRole("button", { name: "Salvar e continuar" }));
+    await waitFor(() => expect(onEncerrar).toHaveBeenCalledTimes(1));
   });
 
   it("concluída: passo 2 de 4, o número grande é o a receber, e o botão abre o Faturar", async () => {
@@ -285,7 +295,7 @@ describe("OrdemServicoForm — a trilha do fechamento (#1088)", () => {
     expect(await within(trilha()).findByText(/Passo 4 de 4/)).toBeInTheDocument();
   });
 
-  // #1203 (teste da Sofia, 25/11): a NFS-e recusada pela prefeitura deixava a
+  // #1203 (teste da dona, 25/11): a NFS-e recusada pela prefeitura deixava a
   // OS parada no passo da nota, sem a garantia nem o "Avisar o cliente".
   it("nota pendente não trava: dá pra ir pra garantia e avisar, e a nota continua faltando", async () => {
     const aoAbrir = vi.fn();
@@ -382,7 +392,7 @@ describe("OrdemServicoForm — o que falta receber da correção (#1233)", () =>
     return screen.getByRole("region", { name: "Receber" });
   }
 
-  it("com diferença pendente: mostra a linha com o valor e o link leva pra Contas a Receber", async () => {
+  it("com diferença pendente: mostra a linha com o valor e o link leva pra Contas a Receber, filtrada pela OS (#1252)", async () => {
     login.permissoes = ["ordens_servico", "contas_receber"];
     const buscarSituacaoDaCorrecao = vi.fn().mockResolvedValue(situacao(120.5));
     const { user } = montar(ordem("faturada"), { buscarSituacaoDaCorrecao });
@@ -392,6 +402,11 @@ describe("OrdemServicoForm — o que falta receber da correção (#1233)", () =>
     expect(buscarSituacaoDaCorrecao).toHaveBeenCalledWith(expect.objectContaining({ id: "os-1" }));
     await user.click(within(receber).getByRole("button", { name: "Receber em Contas a Receber" }));
     expect(screen.getByTestId("onde-estou")).toHaveTextContent("/contas-receber");
+    // #1252: leva o pedido "só as contas desta OS" (o id e o número, pro aviso).
+    expect(JSON.parse(screen.getByTestId("pedido-da-navegacao").textContent ?? "null")).toEqual({
+      ordemServicoId: "os-1",
+      ordemServicoNumero: 12,
+    });
   });
 
   // Ler as contas a receber pede o módulo Contas a Receber OU Funcionários

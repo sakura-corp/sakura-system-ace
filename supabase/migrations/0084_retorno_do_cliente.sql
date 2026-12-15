@@ -5,7 +5,7 @@
 -- KM, mas não usa isso pra chamar o cliente de volta na hora da próxima
 -- revisão (alinhamento a cada 10 mil km ou 6 meses, por exemplo).
 --
--- A DECISÃO (Sofia, 10/11/2026). O "retorno previsto" é CALCULADO NA HORA pelo
+-- A DECISÃO (a dona, 10/11/2026). O "retorno previsto" é CALCULADO NA HORA pelo
 -- programa, a partir das OS faturadas e do intervalo de cada serviço, como os
 -- "clientes que sumiram" (#455): sem tabela nova e sem RLS nova. O banco só
 -- precisa guardar três coisas:

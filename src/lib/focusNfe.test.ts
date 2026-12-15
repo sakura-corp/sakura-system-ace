@@ -237,13 +237,13 @@ describe("montarCorpoNFCe", () => {
       cliente: clientePessoaFisica({
         tipo_pessoa: "juridica",
         nome: "Transportadora Exemplo Ltda",
-        cpf_cnpj: "66.217.744/0001-70",
+        cpf_cnpj: "12.345.678/0001-90",
       }),
       pagamentos: [{ formaPagamento: "dinheiro", valor: 250 }],
       configuracaoFiscal: configuracaoFiscal(),
     });
 
-    expect(corpo.cnpj_destinatario).toBe("66217744000170");
+    expect(corpo.cnpj_destinatario).toBe("12345678000190");
     expect(corpo.nome_destinatario).toBe("Transportadora Exemplo Ltda");
     // O suporte da Focus NFe (03/09/2026) foi explícito: 9 = não contribuinte,
     // e a inscrição estadual do destinatário não vai de jeito nenhum.
@@ -256,7 +256,7 @@ describe("montarCorpoNFCe", () => {
     const corpo = montarCorpoNFCe({
       ordem: { numero: 1 } as never,
       itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
-      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "66.217.744" }),
+      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678" }),
       pagamentos: [{ formaPagamento: "dinheiro", valor: 250 }],
       configuracaoFiscal: configuracaoFiscal(),
     });
@@ -293,7 +293,7 @@ describe("montarCorpoNFCe", () => {
           id: CLIENTE_CONSUMIDOR_ID,
           nome: "Consumidor",
           tipo_pessoa,
-          cpf_cnpj: tipo_pessoa === "fisica" ? "123.456.789-09" : "66.217.744/0001-70",
+          cpf_cnpj: tipo_pessoa === "fisica" ? "123.456.789-09" : "12.345.678/0001-90",
         }),
         pagamentos: [{ formaPagamento: "dinheiro", valor: 250 }],
         configuracaoFiscal: configuracaoFiscal(),
@@ -370,12 +370,12 @@ describe("montarCorpoNFSe", () => {
       ordem: { numero: 1 } as never,
       discriminacao: "Serviço",
       valorServicos: 100,
-      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "66.217.744/0001-70" }),
+      cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-95" }),
       codigoMunicipioCliente: "3503208",
       configuracaoFiscal: configuracaoFiscal(),
     });
 
-    expect(corpo.tomador.cnpj).toBe("66217744000170");
+    expect(corpo.tomador.cnpj).toBe("12345678000195");
     expect(corpo.tomador.cpf).toBeUndefined();
   });
 });
@@ -476,10 +476,10 @@ describe("montarCorpoNFSeNacional", () => {
 
   it("tomador pessoa jurídica vai pelo CNPJ, sem CPF", () => {
     const corpo = montarCorpoNFSeNacional(
-      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "66.217.744/0001-70" }) }),
+      dados({ cliente: clientePessoaFisica({ tipo_pessoa: "juridica", cpf_cnpj: "12.345.678/0001-95" }) }),
       { agora, numeroDps: 1 },
     );
-    expect(corpo.cnpj_tomador).toBe("66217744000170");
+    expect(corpo.cnpj_tomador).toBe("12345678000195");
     expect(corpo).not.toHaveProperty("cpf_tomador");
   });
 
@@ -581,6 +581,30 @@ describe("montarCorpoNFSeNacional", () => {
       { agora, numeroDps: 1 },
     );
     expect(corpo.percentual_aliquota_relativa_municipio).toBe(5);
+  });
+
+  // #1299: o indDest é obrigatório no infDPS (NT 009), logo depois do tomador e
+  // antes do serviço. Sem ele as 3 emissões do teste do #1297 (CNPJ válido, CPF
+  // válido, documento com máscara) foram recusadas pelo esquema: "Element serv:
+  // This element is not expected. Expected is (indDest)". Os 3 casos levam o
+  // documento certo E o indDest; a nota sem tomador também leva.
+  it.each([
+    ["CNPJ válido", { tipo_pessoa: "juridica" as const, cpf_cnpj: "12345678000195" }, { cnpj_tomador: "12345678000195" }],
+    ["CPF válido", { cpf_cnpj: "12345678909" }, { cpf_tomador: "12345678909" }],
+    ["documento com máscara", { cpf_cnpj: "123.456.789-09" }, { cpf_tomador: "12345678909" }],
+    ["sem documento (sem tomador)", { cpf_cnpj: null }, {}],
+  ])("%s: manda o indicador_destinatario 0, o destinatário é o próprio tomador (#1299)", (_caso, cliente, tomador) => {
+    const corpo = montarCorpoNFSeNacional(dados({ cliente: clientePessoaFisica(cliente) }), { agora, numeroDps: 1 });
+    expect(corpo.indicador_destinatario).toBe(0);
+    expect(corpo).toMatchObject(tomador);
+  });
+
+  it("o indicador_destinatario vai também fora do Simples (#1299)", () => {
+    const corpo = montarCorpoNFSeNacional(
+      dados({ configuracaoFiscal: configuracaoFiscal({ regime_tributario: "lucro_presumido" }) }),
+      { agora, numeroDps: 1 },
+    );
+    expect(corpo.indicador_destinatario).toBe(0);
   });
 
   it("empresa fora do Simples sai como não optante, sem o regime do Simples", () => {
@@ -1065,5 +1089,128 @@ describe("emitirNFCe — recusa simulada pro teste no PC", () => {
   it("desligada: emite normal", async () => {
     const resposta = await emitirNFCe(dados());
     expect(resposta.status).toBe("autorizado");
+  });
+});
+
+// #1296: em produção, um cliente marcado como pessoa física com 23 números
+// no CPF/CNPJ fez a NFS-e Nacional mandar os 23 no `toma/CPF` (que aceita 11),
+// e a Focus recusou com o texto cru do XSD. Quem decide CPF ou CNPJ é o
+// tamanho (com o dígito conferido); o que não for nenhum dos dois não sai.
+describe("documento do tomador na NFS-e (#1296)", () => {
+  const agora = new Date("2026-12-08T13:15:00Z");
+  const CNPJ = "66.217.744/0001-70";
+  const CPF = "123.456.789-09";
+  const dadosCom = (
+    cliente: Partial<Cliente>,
+    regime: ConfiguracaoFiscalLoja["regime_tributario"] = "simples_nacional",
+  ) => ({
+    ordem: { id: "os-1", numero: 12, status: "faturada" } as OrdemServico,
+    discriminacao: "Alinhamento",
+    valorServicos: 100,
+    cliente: clientePessoaFisica(cliente),
+    codigoMunicipioCliente: "3503208",
+    configuracaoFiscal: configuracaoFiscal({ regime_tributario: regime }),
+  });
+  const nacional = (cliente: Partial<Cliente>) =>
+    montarCorpoNFSeNacional(dadosCom(cliente), { agora, numeroDps: 1 });
+  const municipal = (cliente: Partial<Cliente>) =>
+    montarCorpoNFSe(dadosCom(cliente, "lucro_presumido"));
+
+  describe.each([
+    ["CNPJ com máscara", "juridica", CNPJ],
+    ["CNPJ sem máscara", "juridica", "66217744000170"],
+    ["CNPJ com espaços", "juridica", " 66 217 744 0001 70 "],
+  ] as const)("%s", (_nome, tipo_pessoa, cpf_cnpj) => {
+    it("vai no CNPJ, sem CPF (nacional e municipal)", () => {
+      const corpo = nacional({ tipo_pessoa, cpf_cnpj });
+      expect(corpo.cnpj_tomador).toBe("66217744000170");
+      expect(corpo).not.toHaveProperty("cpf_tomador");
+      const municipalCorpo = municipal({ tipo_pessoa, cpf_cnpj });
+      expect(municipalCorpo.tomador.cnpj).toBe("66217744000170");
+      expect(municipalCorpo.tomador).not.toHaveProperty("cpf");
+    });
+  });
+
+  describe.each([
+    ["CPF com máscara", CPF],
+    ["CPF sem máscara", "12345678909"],
+    ["CPF com espaços", " 123 456 789 09 "],
+  ] as const)("%s", (_nome, cpf_cnpj) => {
+    it("vai no CPF, sem CNPJ (nacional e municipal)", () => {
+      const corpo = nacional({ tipo_pessoa: "fisica", cpf_cnpj });
+      expect(corpo.cpf_tomador).toBe("12345678909");
+      expect(corpo).not.toHaveProperty("cnpj_tomador");
+      const municipalCorpo = municipal({ tipo_pessoa: "fisica", cpf_cnpj });
+      expect(municipalCorpo.tomador.cpf).toBe("12345678909");
+      expect(municipalCorpo.tomador).not.toHaveProperty("cnpj");
+    });
+  });
+
+  it("o tamanho decide quando o tipo do cadastro diverge: CNPJ marcado como pessoa física vai no CNPJ", () => {
+    const corpo = nacional({ tipo_pessoa: "fisica", cpf_cnpj: CNPJ });
+    expect(corpo.cnpj_tomador).toBe("66217744000170");
+    expect(corpo).not.toHaveProperty("cpf_tomador");
+    expect(municipal({ tipo_pessoa: "fisica", cpf_cnpj: CNPJ }).tomador.cnpj).toBe("66217744000170");
+  });
+
+  it("e o CPF marcado como pessoa jurídica vai no CPF", () => {
+    const corpo = nacional({ tipo_pessoa: "juridica", cpf_cnpj: CPF });
+    expect(corpo.cpf_tomador).toBe("12345678909");
+    expect(corpo).not.toHaveProperty("cnpj_tomador");
+    expect(municipal({ tipo_pessoa: "juridica", cpf_cnpj: CPF }).tomador.cpf).toBe("12345678909");
+  });
+
+  it.each([
+    ["23 números (o caso da loja: CNPJ com números colados)", "fisica", `${CNPJ} 123456789`, /tamanho errado: tem 23 números/],
+    ["23 números marcado como empresa", "juridica", `${CNPJ} 123456789`, /tamanho errado: tem 23 números/],
+    ["10 números", "fisica", "1234567890", /tamanho errado: tem 10 números/],
+    ["12 números", "juridica", "662177440001", /tamanho errado: tem 12 números/],
+    ["CPF com dígito errado", "fisica", "123.456.789-00", /dígito verificador do CPF não bate/],
+    ["CNPJ com dígito errado", "juridica", "66.217.744/0001-71", /dígito verificador do CNPJ não bate/],
+    ["letra no meio", "fisica", "123.456.789-0X", /letras fora do lugar/],
+  ] as const)("%s: não monta a nota e explica em português", (_nome, tipo_pessoa, cpf_cnpj, mensagem) => {
+    for (const montar of [nacional, municipal]) {
+      let erro: unknown;
+      try {
+        montar({ tipo_pessoa, cpf_cnpj });
+      } catch (e) {
+        erro = e;
+      }
+      expect(erro).toBeInstanceOf(FocusNfeError);
+      expect((erro as Error).message).toMatch(/^O CPF\/CNPJ do cliente /);
+      expect((erro as Error).message).toMatch(mensagem);
+      expect((erro as Error).message).toMatch(/cadastro do cliente/);
+    }
+  });
+
+  it("CNPJ com letras (formato novo): para com o motivo, em vez de mandar o CNPJ mutilado (#962)", () => {
+    for (const montar of [nacional, municipal]) {
+      expect(() => montar({ tipo_pessoa: "juridica", cpf_cnpj: "12.ABC.345/01DE-35" })).toThrow(
+        /formato novo, com letras.*não foi enviada/,
+      );
+    }
+  });
+
+  it("vazio (ou só máscara): a nacional sai sem tomador, como antes", () => {
+    for (const cpf_cnpj of [null, "", "   ", "..-/"]) {
+      const corpo = nacional({ cpf_cnpj });
+      expect(Object.keys(corpo).filter((k) => k.endsWith("_tomador"))).toEqual([]);
+    }
+  });
+
+  it("vazio na municipal: mantém o campo vazio de antes, pelo tipo do cadastro", () => {
+    expect(municipal({ tipo_pessoa: "fisica", cpf_cnpj: null }).tomador).toMatchObject({ cpf: "" });
+    expect(municipal({ tipo_pessoa: "juridica", cpf_cnpj: "" }).tomador).toMatchObject({ cnpj: "" });
+  });
+
+  it("a emissão com documento errado não chama a Focus", async () => {
+    invoke.mockReset();
+    await expect(emitirNFSe(dadosCom({ cpf_cnpj: `${CNPJ} 123456789` }))).rejects.toThrow(
+      /tamanho errado/,
+    );
+    await expect(
+      emitirNFSe(dadosCom({ cpf_cnpj: `${CNPJ} 123456789` }, "lucro_presumido")),
+    ).rejects.toThrow(/tamanho errado/);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

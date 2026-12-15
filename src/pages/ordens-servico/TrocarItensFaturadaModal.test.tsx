@@ -446,7 +446,7 @@ describe("TrocarItensFaturadaModal", () => {
     );
   });
 
-  it("desce mais do que falta receber: numa correção só, abate tudo e devolve o excesso (Sofia, 24/11)", async () => {
+  it("desce mais do que falta receber: numa correção só, abate tudo e devolve o excesso (a dona, 24/11)", async () => {
     const { user, onConfirmar } = montar(undefined, undefined, { aReceberDeCorrecoes: 20 });
     await mudarPreco(user, "275"); // 600 → 550: desce 50, faltam 20 a receber
     await irParaOAcerto(user);
