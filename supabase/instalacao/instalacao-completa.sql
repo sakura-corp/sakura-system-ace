@@ -11417,7 +11417,7 @@ insert into schema_versao (versao) values (95) on conflict do nothing;
 -- histórico do lote (quem importou, quando, se foi desfeito) também podia ser
 -- reescrito por um update direto.
 --
--- O DESENHO (decisões da Sofia na #993).
+-- O DESENHO (decisões da dona na #993).
 --   • A marca do lote só nasce junto com o registro (no insert da
 --     importação) e NUNCA muda: nem pra outro lote, nem de vazio pra
 --     preenchido, nem pra vazio. Gatilho em `clientes` e em `veiculos`.

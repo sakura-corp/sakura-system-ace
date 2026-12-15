@@ -64,7 +64,7 @@ veiculos,update,2,2,0,0,0,
 veiculos,delete,2,2,0,0,0,
 #
 # Os lotes de importação da planilha de clientes (0083, #457): só o
-# administrador com o módulo Clientes (decisão 3 da Sofia: importar é gravação
+# administrador com o módulo Clientes (decisão 3 da dona: importar é gravação
 # em massa de dado pessoal). Ninguém apaga lote — o histórico fica e o
 # "desfazer" é pela função desfazer_importacao, testada em testar-importacao.sql.
 #
