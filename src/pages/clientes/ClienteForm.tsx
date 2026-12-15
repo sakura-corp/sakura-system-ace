@@ -31,10 +31,7 @@ export function ClienteForm({
   onCancelar,
 }: ClienteFormProps) {
   const [erro, setErro] = useState<string | null>(null);
-  const resolver = useMemo(
-    () => zodResolver(criarClienteFormSchema(clienteExistente)),
-    [clienteExistente],
-  );
+  const resolver = useMemo(() => zodResolver(criarClienteFormSchema()), []);
 
   const {
     register,
@@ -46,8 +43,9 @@ export function ClienteForm({
     setFocus,
     formState: { errors },
   } = useForm<ClienteFormValues>({
-    // Cliente antigo com documento errado não trava o salvar se o documento
-    // não for mexido (#1296); o aviso aparece no campo.
+    // Documento preenchido e errado trava o salvar, mesmo no cliente antigo
+    // (barrada no cadastro, 11/12/2026); vazio só avisa. O aviso do campo
+    // aparece antes da tentativa.
     resolver,
     defaultValues: paraValoresFormulario(clienteExistente),
   });
@@ -104,10 +102,15 @@ export function ClienteForm({
               register={register}
               errors={errors}
               tipoPessoa={watch("tipo_pessoa")}
-              avisoDocumento={avisoDocumentoSalvo(
-                { cpf_cnpj: watch("cpf_cnpj"), tipo_pessoa: watch("tipo_pessoa") },
-                clienteExistente,
-              )}
+              avisoDocumento={
+                avisoDocumentoSalvo(
+                  { cpf_cnpj: watch("cpf_cnpj"), tipo_pessoa: watch("tipo_pessoa") },
+                  clienteExistente,
+                ) ??
+                (watch("cpf_cnpj").trim() === ""
+                  ? "Sem CPF/CNPJ, a nota fiscal sai sem identificar o cliente."
+                  : null)
+              }
             />
           </div>
         </SecaoDoFormulario>

@@ -443,6 +443,24 @@ describe("FaturamentoCard — a forma de pagamento sem padrão (#1106)", () => {
     expect(screen.queryByRole("button", { name: "Usar Dinheiro" })).not.toBeInTheDocument();
   });
 
+  it("Enter em 'Usar <forma>' devolve o cursor pra forma de pagamento, já escolhida", async () => {
+    const { user } = renderizar(
+      <FaturamentoCard
+        ordem={ordemDeMil()}
+        jurosParcelas={jurosParcelas}
+        formaSugerida="pix"
+        onConfirmar={vi.fn()}
+        onCancelar={vi.fn()}
+      />,
+    );
+    const forma = screen.getByRole("combobox", { name: "Forma de pagamento" });
+    screen.getByRole("button", { name: "Usar Pix" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("button", { name: "Usar Pix" })).not.toBeInTheDocument();
+    expect(forma).toHaveValue("pix");
+    expect(forma).toHaveFocus();
+  });
+
   it("sem sugestão (cliente novo, Consumidor), nada aparece", () => {
     montar();
     expect(screen.queryByText(/Da última vez pagou/)).not.toBeInTheDocument();

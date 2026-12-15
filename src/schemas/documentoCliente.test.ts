@@ -126,21 +126,27 @@ describe("cliente antigo com documento errado (#1296)", () => {
     ...mudar,
   });
 
-  it("salva se o documento e o tipo não foram mexidos, e avisa", () => {
-    expect(criarClienteFormSchema(salvo).safeParse(valores()).success).toBe(true);
+  it("cliente antigo com documento errado: trava o salvar mesmo sem mexer, e avisa", () => {
+    // Barrada no cadastro (11/12/2026): documento preenchido e inválido não
+    // salva mais, nem o que já veio errado do banco.
+    expect(criarClienteFormSchema().safeParse(valores()).success).toBe(false);
     expect(avisoDocumentoSalvo(valores(), salvo)).toMatch(/dígito verificador.*nota fiscal deste cliente não sai/);
   });
 
+  it("documento vazio não trava: só avisa na tela", () => {
+    expect(criarClienteFormSchema().safeParse(valores({ cpf_cnpj: "" })).success).toBe(true);
+    expect(clienteFormSchema.safeParse(valores({ cpf_cnpj: "" })).success).toBe(true);
+  });
+
   it("trava se mexeu no documento e ele continua errado", () => {
-    const resultado = criarClienteFormSchema(salvo).safeParse(valores({ cpf_cnpj: "123.456.789-01" }));
+    const resultado = criarClienteFormSchema().safeParse(valores({ cpf_cnpj: "123.456.789-01" }));
     expect(resultado.success).toBe(false);
     expect(avisoDocumentoSalvo(valores({ cpf_cnpj: "123.456.789-01" }), salvo)).toBeNull();
   });
 
   it("trava se mexeu no tipo e ele não bate com o documento", () => {
-    const salvoCnpj = { cpf_cnpj: CNPJ, tipo_pessoa: "juridica" as const };
     expect(
-      criarClienteFormSchema(salvoCnpj).safeParse(valores({ cpf_cnpj: CNPJ, tipo_pessoa: "fisica" })).success,
+      criarClienteFormSchema().safeParse(valores({ cpf_cnpj: CNPJ, tipo_pessoa: "fisica" })).success,
     ).toBe(false);
   });
 

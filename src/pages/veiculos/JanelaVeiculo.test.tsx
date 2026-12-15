@@ -9,6 +9,7 @@
  * grava é o "Salvar cliente", como sempre foi.
  */
 import { describe, expect, it, vi } from "vitest";
+import { corVeiculoParaHex } from "@/lib/corVeiculo";
 import { veiculoFormVazio, type VeiculoFormValues } from "@/schemas/cliente";
 import { renderizar, screen, within } from "@/testes/tela";
 import { JanelaVeiculo } from "./JanelaVeiculo";
@@ -242,6 +243,21 @@ describe("JanelaVeiculo — placa, cor e a prévia", () => {
 
     await salvar(user);
     expect(aoSalvar.mock.calls[0][0].cor).toBe("Vermelho");
+  });
+
+  // #1217: o teste de cima só confere o NOME da prévia; este confere a TINTA.
+  // Visto reprovar trocando `cor={nomeDaCor}` da prévia por uma cor fixa.
+  it("a prévia é pintada de verdade com a cor escolhida, não só rotulada", async () => {
+    const { user } = montar();
+    const previa = screen.getByRole("figure", { name: "Como o carro aparece no pátio" });
+    const pintadosDe = (cor: string) => previa.querySelectorAll(`[fill="${corVeiculoParaHex(cor)}"]`).length;
+
+    await user.click(screen.getByRole("radio", { name: "Vermelho" }));
+    expect(pintadosDe("Vermelho")).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("radio", { name: "Azul" }));
+    expect(pintadosDe("Azul")).toBeGreaterThan(0);
+    expect(pintadosDe("Vermelho")).toBe(0);
   });
 
   it("\"Outra\" cor: o texto digitado é o que salva", async () => {
