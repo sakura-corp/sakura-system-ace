@@ -95,3 +95,43 @@ Pedido: a tarefa inteira de novo, com o PR já aberto e o código aprovado em 04
 - **Quem testa no PC**: o roteiro "No PC de quem fez" (importar, editar, desfazer), depois de a dona aplicar.
 
 **Como eu agi**: a skill me fez conferir o caminho real dos 2 achados da recepção antes de mexer, e por isso eles ficaram registrados como baixa gravidade (endurecimento). Faltou na skill dizer o que fazer quando a tarefa já tem PR aberto e aprovado: aqui a tarefa virou "terminar o que a recepção pediu", não "fazer de novo".
+
+## Rodada de 15/12 (chefe de segurança, o parecer de 14/12)
+Pedido: a tarefa inteira de novo. O código já estava aprovado; o parecer de 14/12 pedia (1) varrer os textos "0095" e (2) o teste no PC.
+
+**O que cada agente fez**
+- **Sessão mãe**: leu a issue, o PR e os pareceres; trouxe a `main` (25 commits); varreu "0095"; aplicou a regra nova do `AGENTS.md` (#1298, sem nome de pessoa no público) nos arquivos do PR; rodou as checagens no PC; fez o teste no programa contra o `ssace-teste`.
+- **Ajudantes**: nenhum. A varredura cabia em 6 arquivos, o diff desta rodada é só de comentários, e o teste no programa precisa de uma sessão com o navegador e o login.
+
+**A varredura do "0095"** (critério 1 do parecer, um a um)
+- Migration, teste SQL, `expectativas.csv` e o trecho da 0096 na `instalacao-completa.sql`: **nenhum** "0095" (nem "0097").
+- Na `instalacao-completa.sql`, as 4 ocorrências de "0095" são da `0095_contas_pagar_fornecedor.sql` (#1229), que já está na `main`. Legítimas.
+- Neste relatório, as linhas de 02/12 e 05/12 citam 0095 e 0097 porque contam o que aconteceu em cada dia (ver "Rodada de 07/12"). Legítimas.
+- A `main` termina na 0095, então a 0096 segue certa.
+
+**Nome de pessoa** (regra nova da `main`): a migration, a matriz e este relatório passaram a usar "a dona", "quem testa no PC" e "a recepção". Só comentários mudaram; `instalacao-completa.sql` gerada de novo. A cidade no cadastro de exemplo do teste SQL ficou: é a mesma dos 36 testes SQL da `main`.
+
+**O teste no programa** (contra o `ssace-teste`, já na 96; login de administrador feito por quem testa no PC, o resto clicado pela sessão)
+1. **Importar** `supabase/exemplo/importar-clientes-exemplo.csv`: lido como Latin-1; "21 cliente(s) e 20 veículo(s) entraram", 3 linhas com problema (as de propósito da planilha). Print: `tarefa-993/1-importou.jpg`.
+2. **Editar** um importado (José Antônio Pereira, telefone para (16) 98888-7777) e salvar: salvou sem erro. Print: `tarefa-993/2-editou-telefone.jpg`.
+3. **Mudar a marca à mão** (o ataque da issue), pelo cliente do Supabase do próprio programa, como administrador:
+   - marcar um cliente feito à mão (Mariana Costa) com o lote: **recusado**, "A marca da importação não pode ser mudada…";
+   - tirar a marca de um importado: **recusado**, mesma mensagem;
+   - mudar a data do lote: **recusado**, "O histórico da importação não pode ser mudado…".
+   Lido de novo depois: nada mudou.
+4. **Desfazer**: "Saíram 21 cliente(s) e 20 veículo(s)". Sobraram os mesmos 16 de antes (15 na lista mais o "Consumidor"), nenhum com marca; a Mariana Costa ficou. Print: `tarefa-993/3-desfez.jpg`.
+
+**O que testei e VI reprovar**
+- O ataque da issue (item 3 acima) **reprova no banco de teste com a 0096**. O "reprova antes da migration" segue sendo a rodada do CI de 02/12 (commit `58e1512e`).
+- As checagens do revoke e do `pg_temp` (checagem 7): ainda **não vi reprovar**; só passar no CI.
+
+**O que ficou de fora**
+- `docs/banco.md` sem a linha da 0096 (não está na lista da issue; pedido do parecer de 07/12 da recepção, fica pra dona dizer se entra aqui).
+- Os achados 4 e 5: comportamento conhecido, aceito pela dona (07/12 e 14/12).
+
+**O que depende de alguém**
+- **A dona**: aprovar e mesclar (tem migration), primeira da fila (0096). Nada a aplicar: a 0096 já está no `ssace-teste`.
+
+**Onde parou**: terminei.
+
+**Como eu agi**: a skill me lembrou de conferir o caminho real, e por isso o teste no programa incluiu o ataque da issue, não só o roteiro feliz. O que tive que adivinhar: se a regra nova de nomes vale pros relatórios antigos (a `main` ainda tem 218 com nome); apliquei só nos arquivos deste PR. O login do Supabase de teste caiu por uns minutos (erro 526) e o programa mostrou "Sem conexão com a internet"; vale uma linha no caderno de testes. Não achei a sessão "Recepção 15/12" pra avisar.
