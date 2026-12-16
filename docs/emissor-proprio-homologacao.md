@@ -82,22 +82,31 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
   de cancelar no programa pro emissor próprio.
 - Nunca cancele nem consulte nota de loja de verdade por este script.
 
-## 2b. Dia 24/12 (Release da NT 009: produção e teste no mesmo dia, sem janela prévia)
+## 2b. Dia 24/12 — liberação dos campos novos (a obrigação é só de 01/01/2027)
 
-Ordem fixa. Em cada passo, só avança quem viu o que o passo diz que deve aparecer.
+**O que é o dia 24/12:** a Release da NFS-e Nacional da NT 009 passa a **aceitar** `regApIBSCBSSN`,
+`cAtvSN` e o `cIndOp` variável, em produção e em teste no mesmo dia, sem janela prévia. **Nada muda
+em produção**: a loja segue na Focus, inclusive na virada do ano. O dia é de **conferir em
+homologação que a Release aceita os campos**.
 
 1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
-   tudo `XML validado`, inclusive o H6 (campos novos). Se tiver o XSD oficial, rode com `--xsd-dps=`:
-   é ele que confirma a ordem de `regApIBSCBSSN` e `cAtvSN` dentro do grupo (hoje "a confirmar").
-2. **Trava só no teste**: ligar `campos_nt009_simples` (e, se o contador confirmar, `fin_nfse_em_producao`)
-   **só** no ambiente de teste, com os valores da loja de teste (`reg_ap_ibscbs_sn`, `c_atv_sn`,
-   que o contador informa). A trava nasce desligada no código; ligar é decisão da dona, não do script.
-3. **Emitir 1 nota de teste** (H2) e **cancelar** (H4) pela rodada do passo 2. Deve aparecer
-   `Passou` nos dois. Recusa citando `regApIBSCBSSN`/`cAtvSN`: a ordem presumida (fim do grupo) está errada —
-   copiar a mensagem e parar.
-4. **Conferir**: a nota autorizada traz os valores de IBS/CBS calculados; a consulta (H5) devolve a chave.
-5. **Só então a loja**, e **só com o sim da dona E do contador**. Até lá a loja segue na Focus.
-   Voltar atrás = desligar a trava; a Focus nunca foi tocada.
+   tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
+   oficial, `--xsd-dps=`: é ele que confirma a **ordem** dos campos dentro dos grupos (hoje "a confirmar").
+2. **Trava só no teste**: ligar `campos_nt009_simples` **só** no ambiente de teste. Os valores vêm
+   do perfil "Simples Nacional · Anexo III · sem Fator R" (`regApIBSCBSSN` 1, `cAtvSN` 7). Ligar é
+   decisão da dona; no código a trava nasce desligada.
+3. **Emitir 1 nota de teste** (H2) e **cancelar** (H4). Deve aparecer `Passou` nos dois. Recusa
+   citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`: copiar a mensagem e parar (a ordem presumida pode
+   estar errada).
+4. **Conferir**: a nota autorizada devolve os valores de IBS/CBS calculados; a consulta (H5) devolve a chave.
+5. Desligar a trava no teste se a dona mandar. Produção **não é tocada neste dia**.
+
+## 2c. Antes da 1ª emissão real
+
+1. Com a trava ligada **só no teste** e o perfil Anexo III sem Fator R, gerar o XML de homologação
+   (a nota do H2 do passo 2b) e **entregar ao contador** pra conferência (o XML tem dados de exemplo).
+2. Esperar a conferência dele.
+3. **Só depois disso, e com o sim da dona e do contador**, ligar em produção. Até lá, a Focus.
 
 ## 3. O que mandar de volta
 

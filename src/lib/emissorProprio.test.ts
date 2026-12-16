@@ -9,12 +9,14 @@ import {
   EMISSOR_PADRAO,
   EmissorProprioError,
   PARAMETRIZACAO_IBSCBS,
+  PERFIS_SIMPLES,
   VERSAO_DPS,
   aguardarAutorizacaoPropria,
   assinarXml,
   baixarPeloProprio,
   cancelarPeloProprio,
   chaveNfce,
+  cIndOpPorLocalDaPrestacao,
   consultarPeloProprio,
   decodificarCampoGzipBase64,
   decodificarNfseAutorizada,
@@ -1182,30 +1184,48 @@ describe("validador de estrutura × o que os montadores geram", () => {
   });
 });
 
-describe("NT 009 (Release de 24/12): regApIBSCBSSN e cAtvSN atrás de trava desligada", () => {
-  const dados = { reg_ap_ibscbs_sn: 1, c_atv_sn: "123456" };
-
-  it("padrão: nada dos dois campos vai, mesmo que o corpo traga valores", () => {
-    const xml = montarDpsXml({ ...corpoNfsen(), ...dados } as never);
-    expect(xml).not.toContain("regApIBSCBSSN");
-    expect(xml).not.toContain("cAtvSN");
+describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Simples atrás de trava desligada", () => {
+  it("regra pura do cIndOp pelo local da prestação", () => {
+    expect(cIndOpPorLocalDaPrestacao(3503208, 3503208)).toBe("050101");
+    expect(cIndOpPorLocalDaPrestacao(3503208, 3550308)).toBe("050102");
   });
 
-  it("trava ligada: regApIBSCBSSN no fim de regTrib e cAtvSN no fim de cServ (ordem a confirmar)", () => {
-    const xml = montarDpsXml({ ...corpoNfsen(), ...dados, campos_nt009_simples: true } as never);
+  it("trava desligada: o XML é IDÊNTICO ao de hoje, mesmo com perfil e município de prestação diferente no corpo", () => {
+    const base = montarDpsXml(corpoNfsen());
+    const comLixo = montarDpsXml({
+      ...corpoNfsen(), perfil_simples: "anexo3_sem_fator_r", reg_ap_ibscbs_sn: 9, c_atv_sn: "9",
+    } as never);
+    expect(comLixo).toBe(base);
+    expect(base).toContain("<cIndOp>050101</cIndOp>");
+    expect(base).not.toContain("regApIBSCBSSN");
+    expect(base).not.toContain("cAtvSN");
+  });
+
+  it("trava ligada: o perfil Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
+    expect(PERFIS_SIMPLES.anexo3_sem_fator_r).toMatchObject({ regApIBSCBSSN: 1, cAtvSN: "7" });
+    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never);
     expect(xml).toContain("<regEspTrib>0</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN></regTrib>");
-    expect(xml).toContain("</xDescServ><cAtvSN>123456</cAtvSN></cServ>");
+    expect(xml).toContain("</xDescServ><cAtvSN>7</cAtvSN></cServ>");
     expect(validarDps(xml)).toEqual([]);
   });
 
-  it("trava ligada sem o valor da loja: recusa com frase clara, não chuta", () => {
-    expect(() => montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never)).toThrow(/contador/);
+  it("trava ligada: cIndOp 050101 dentro do município e 050102 fora", () => {
+    const dentro = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never);
+    expect(dentro).toContain("<cIndOp>050101</cIndOp>");
+    const fora = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_municipio_prestacao: 3550308 } as never);
+    expect(fora).toContain("<cIndOp>050102</cIndOp>");
+    expect(fora).not.toContain("<cIndOp>050101</cIndOp>");
   });
 
-  it("trava ligada em loja fora do Simples: os campos não vão", () => {
-    const xml = montarDpsXml({
-      ...corpoNfsen(), ...dados, campos_nt009_simples: true, codigo_opcao_simples_nacional: 1,
-    } as never);
+  it("trava ligada com perfil desconhecido: recusa, não chuta", () => {
+    expect(() =>
+      montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "outro" } as never),
+    ).toThrow(/perfil/);
+  });
+
+  it("trava ligada em loja fora do Simples: os campos do Simples não vão", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_opcao_simples_nacional: 1 } as never);
     expect(xml).not.toContain("cAtvSN");
+    expect(xml).not.toContain("regApIBSCBSSN");
   });
 });
