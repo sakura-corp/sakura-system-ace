@@ -142,6 +142,18 @@ describe("a km da OS (#1106)", () => {
     expect(screen.queryByText(KM_MENOR)).not.toBeInTheDocument();
   });
 
+  it("só com o teclado: Shift+Tab chega em 'o painel foi trocado', e o Enter devolve o cursor pra km", async () => {
+    const { user } = montar();
+    await user.type(campoKm(), "8420");
+    await user.tab();
+    expect(screen.getByText(KM_MENOR)).toBeInTheDocument();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "o painel foi trocado" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByText(KM_MENOR)).not.toBeInTheDocument();
+    expect(campoKm()).toHaveFocus();
+  });
+
   it("noutra OS, a km menor volta a avisar", async () => {
     localStorage.setItem("ssace:aviso-dispensado:km_menor:os-1", "1");
     const { user } = montar({ ordemExistente: osDoUno({ id: "os-2", km_entrada: 8420 }) });
@@ -198,6 +210,25 @@ describe("a peça abaixo do custo, na linha (#1106)", () => {
     // Espera a linha nascer antes de conferir que o aviso não veio.
     await screen.findByRole("spinbutton", { name: "Preço de PNEU 175/70 R14" });
     expect(screen.queryByText(/abaixo do custo/)).not.toBeInTheDocument();
+  });
+
+  it("na linha, o aviso não manda usar Shift+Tab: o botão fica ANTES dos campos", async () => {
+    const { user } = await lancarPneuAbaixoDoCusto();
+    const preco = screen.getByRole("spinbutton", { name: "Preço de PNEU 175/70 R14" });
+    await user.click(preco);
+    await user.tab();
+    // Do desconto, Shift+Tab volta pro preço, e não pro botão do aviso.
+    expect(await screen.findByText(/abaixo do custo/)).toBeInTheDocument();
+    expect(screen.queryByText(/Shift\+Tab/)).not.toBeInTheDocument();
+  });
+
+  it("Enter em 'não avisar de novo' devolve o cursor pro preço da peça", async () => {
+    const { user } = await lancarPneuAbaixoDoCusto();
+    const botao = await screen.findByRole("button", { name: "não avisar de novo pra esta peça" });
+    botao.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByText(/abaixo do custo/)).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Preço de PNEU 175/70 R14" })).toHaveFocus();
   });
 
   it("quem não vê custo (sem Estoque) não recebe o aviso: o custo não sai da janela", async () => {

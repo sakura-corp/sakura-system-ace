@@ -8,7 +8,7 @@ import { ContarAoAparecer } from "./contagem";
 /**
  * O cartão de número do visual novo (#990, seção 6 das regras): o rótulo
  * pequeno com o "?", o número em 30 px na letra dos títulos, e a variação
- * embaixo. É o cartão do Início ("Recebido no mês", "Lucro do mês"), e serve
+ * embaixo. É o cartão do Início ("Recebido no mês", "Ganho do mês"), e serve
  * pra qualquer tela que mostre um número de bater o olho.
  *
  *     <CartaoNumero

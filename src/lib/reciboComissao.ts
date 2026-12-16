@@ -56,7 +56,7 @@ export function montarHtmlReciboComissao({
      <strong>${formatarMoeda(pagamento.valor_pago)}</strong>, referente à comissão de
      <strong>${escaparHtml(pagamento.funcionario_nome)}</strong> no período de
      ${dataBr(pagamento.periodo_inicio)} a ${dataBr(pagamento.periodo_fim)}${
-       pagamento.percentual !== null ? ` (${String(pagamento.percentual).replace(".", ",")}% sobre o lucro)` : ""
+       pagamento.percentual !== null ? ` (${String(pagamento.percentual).replace(".", ",")}% sobre a base)` : ""
      }.</p>
   <table>
     <thead><tr><th>OS</th><th>Papel</th><th class="n">Comissão</th></tr></thead>

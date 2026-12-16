@@ -443,7 +443,7 @@ describe("textoResumoDono", () => {
     expect(texto).toContain("Loja Centro");
     expect(texto).toContain("este mês (01/11 a 11/11/2026)");
     expect(texto).toContain("Recebido: R$\u00a0620,00");
-    expect(texto).toContain("Lucro: R$\u00a0430,00");
+    expect(texto).toContain("Ganho: R$\u00a0430,00");
     expect(texto).toContain("Ticket médio: R$\u00a0310,00");
     expect(texto).toContain("OS abertas: 2");
     expect(texto).toMatch(/Contas a pagar.*R\$\u00a0100,00/);

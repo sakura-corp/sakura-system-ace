@@ -299,7 +299,7 @@ export function GaleriaDePecas() {
             <Valor valor={24815} />
           </CartaoNumero>
           <CartaoNumero
-            titulo="Lucro do mês"
+            titulo="Ganho do mês"
             explicacao="O recebido menos os custos do mês."
             fio={[800, 1500, 900, -400, -1800, -1200, -2600, -2300, -3100, -3000, -3500, -3344]}
             variacao={<Variacao percentual={-22} subirEBom comparadoCom="o mesmo período do mês passado" contra="outubro" />}
