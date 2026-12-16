@@ -221,6 +221,56 @@ describe("os ganchos do git (pre-commit e pre-push)", () => {
     );
   });
 
+  // Merge com conflito: o que veio da main já é público. Só o que a pessoa escreveu
+  // na resolução do conflito (e o que é do branch) conta. Mesmo raciocínio do push.
+  describe("merge em andamento", () => {
+    /** Main com uma "chave" de mentira e um conflito em a.txt; deixa o merge parado, conflito resolvido com `resolucao`. */
+    function mergeParado(resolucao: string) {
+      const { local, git } = repo();
+      writeFileSync(join(local, "a.txt"), "base\n");
+      git(local, "add", "a.txt");
+      expect(git(local, "commit", "-m", "base").status).toBe(0);
+      git(local, "branch", "-M", "main");
+      git(local, "checkout", "-q", "-b", "tarefa");
+      writeFileSync(join(local, "a.txt"), "do branch\n");
+      git(local, "commit", "-qam", "branch");
+      git(local, "checkout", "-q", "main");
+      writeFileSync(join(local, "a.txt"), "da main\n");
+      writeFileSync(join(local, "teste.txt"), `exemplo = ${chaveAnthropic()}\n`);
+      git(local, "add", "a.txt", "teste.txt");
+      expect(git(local, "commit", "--no-verify", "-m", "main").status).toBe(0);
+      git(local, "checkout", "-q", "tarefa");
+      expect(git(local, "merge", "main").status).not.toBe(0); // conflito em a.txt
+      writeFileSync(join(local, "a.txt"), resolucao);
+      git(local, "add", "a.txt");
+      return { local, git };
+    }
+
+    const gatilho = (local: string) =>
+      spawnSync("node", [join(__dirname, "checar-segredos.mjs")], {
+        input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "git commit --no-edit" }, cwd: local }),
+        encoding: "utf8",
+      });
+
+    it("não barra o que a main trouxe (gatilho do Claude e pre-commit)", () => {
+      const { local, git } = mergeParado("juntado\n");
+      expect(gatilho(local).status).toBe(0);
+      const r = git(local, "commit", "--no-edit");
+      expect(r.stderr).not.toContain("BARRADO");
+      expect(r.status).toBe(0);
+    });
+
+    it("continua barrando chave escrita na resolução do conflito", () => {
+      const { local, git } = mergeParado(`chave = ${chaveSupabase()}\n`);
+      const g = gatilho(local);
+      expect(g.status).toBe(2);
+      expect(g.stderr).toContain("a.txt:1");
+      const r = git(local, "commit", "--no-edit");
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("BARRADO");
+    });
+  });
+
   it("o push de commit limpo passa", () => {
     const { local, remoto, git } = repo();
     writeFileSync(join(local, "a.txt"), "tudo certo\n");
