@@ -161,7 +161,6 @@ export const MOTIVO_RECUSA_LABEL: Record<MotivoRecusa, string> = {
   outro: "Outro",
 };
 
-/** O número ao lado de "Orçamentos" no menu: só os que esperam resposta. */
 /**
  * O filtro da lista de Orçamentos (#888): os da OS e os do balcão moram na
  * mesma lista, e o filtro separa. Sem `tipo` (banco anterior à migration
@@ -183,6 +182,7 @@ export function filtrarOrcamentosPorTipo<T extends { tipo?: TipoOrdem | null }>(
   return ordens.filter((ordem) => ehVendaBalcao(ordem) === (filtro === "balcao"));
 }
 
+/** O número ao lado de "Orçamentos" no menu: só os que esperam resposta. */
 export function contarOrcamentosAbertos(ordens: readonly { status: StatusOS }[]): number {
   return ordens.filter((ordem) => ordem.status === "orcamento").length;
 }
