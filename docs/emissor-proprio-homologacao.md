@@ -82,6 +82,23 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
   de cancelar no programa pro emissor próprio.
 - Nunca cancele nem consulte nota de loja de verdade por este script.
 
+## 2b. Dia 24/12 (Release da NT 009: produção e teste no mesmo dia, sem janela prévia)
+
+Ordem fixa. Em cada passo, só avança quem viu o que o passo diz que deve aparecer.
+
+1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
+   tudo `XML validado`, inclusive o H6 (campos novos). Se tiver o XSD oficial, rode com `--xsd-dps=`:
+   é ele que confirma a posição de `regApIBSCBSSN` e `cAtvSN` (hoje presumida).
+2. **Trava só no teste**: ligar `campos_nt009_simples` (e, se o contador confirmar, `fin_nfse_em_producao`)
+   **só** no ambiente de teste, com os valores da loja de teste (`reg_ap_ibscbs_sn`, `c_atv_sn`,
+   que o contador informa). A trava nasce desligada no código; ligar é decisão da dona, não do script.
+3. **Emitir 1 nota de teste** (H2) e **cancelar** (H4) pela rodada do passo 2. Deve aparecer
+   `Passou` nos dois. Recusa citando `regApIBSCBSSN`/`cAtvSN`: a posição presumida está errada —
+   copiar a mensagem e parar.
+4. **Conferir**: a nota autorizada traz os valores de IBS/CBS calculados; a consulta (H5) devolve a chave.
+5. **Só então a loja**, e **só com o sim da dona E do contador**. Até lá a loja segue na Focus.
+   Voltar atrás = desligar a trava; a Focus nunca foi tocada.
+
 ## 3. O que mandar de volta
 
 Cole o relatório que o script imprime (é texto) e, se algum caso falhou, a frase da recusa

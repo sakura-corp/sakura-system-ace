@@ -50,6 +50,12 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
     expect(validarDps(preparar("H2", (x) => x.replace("<xNome>", "<xNome>{{X}}"))).join()).toMatch(/marcador/);
   });
 
+  it("campos novos do Simples: H6 passa; fora de ordem reprova", () => {
+    expect(validarDps(preparar("H6"))).toEqual([]);
+    const p = validarDps(preparar("H6", (x) => x.replace("<regApIBSCBSSN>1</regApIBSCBSSN>", "").replace("<regEspTrib>", "<regEspTrib>").replace("</regEspTrib>", "</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN>")));
+    expect(p.join()).toMatch(/regApIBSCBSSN/);
+  });
+
   it("XML malformado reprova com a razão", () => {
     expect(validarDps("<DPS><infDPS></DPS>")[0]).toMatch(/malformado/);
     expect(() => lerXml("<a><b></a>")).toThrow();
@@ -73,7 +79,7 @@ describe("--dry-run", () => {
   it("valida H1–H3 e não roda H4/H5; passa sem variável de ambiente", () => {
     const r = rodarDryRun(CASOS, []);
     expect(r.map((x: { casoId: string; status: string }) => `${x.casoId}:${x.status}`)).toEqual([
-      "H1:validado", "H2:validado", "H3:validado", "H4:nao-rodou", "H5:nao-rodou",
+      "H1:validado", "H2:validado", "H3:validado", "H4:nao-rodou", "H5:nao-rodou", "H6:validado",
     ]);
   });
 

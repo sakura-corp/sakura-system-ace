@@ -1181,3 +1181,31 @@ describe("validador de estrutura × o que os montadores geram", () => {
     }
   });
 });
+
+describe("NT 009 (Release de 24/12): regApIBSCBSSN e cAtvSN atrás de trava desligada", () => {
+  const dados = { reg_ap_ibscbs_sn: 1, c_atv_sn: "123456" };
+
+  it("padrão: nada dos dois campos vai, mesmo que o corpo traga valores", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), ...dados } as never);
+    expect(xml).not.toContain("regApIBSCBSSN");
+    expect(xml).not.toContain("cAtvSN");
+  });
+
+  it("trava ligada: regApIBSCBSSN em regTrib (depois de regApTribSN) e cAtvSN em cServ", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), ...dados, campos_nt009_simples: true } as never);
+    expect(xml).toContain("<regApTribSN>1</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>");
+    expect(xml).toContain("<cNBS>120013110</cNBS><cAtvSN>123456</cAtvSN><xDescServ>");
+    expect(validarDps(xml)).toEqual([]);
+  });
+
+  it("trava ligada sem o valor da loja: recusa com frase clara, não chuta", () => {
+    expect(() => montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never)).toThrow(/contador/);
+  });
+
+  it("trava ligada em loja fora do Simples: os campos não vão", () => {
+    const xml = montarDpsXml({
+      ...corpoNfsen(), ...dados, campos_nt009_simples: true, codigo_opcao_simples_nacional: 1,
+    } as never);
+    expect(xml).not.toContain("cAtvSN");
+  });
+});

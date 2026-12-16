@@ -68,6 +68,15 @@ export const VERSAO_DPS = "1.02" as const;
 export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
 
 /**
+ * Trava dos campos novos da NT 009 pro optante do Simples (Release de
+ * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
+ * cServ). Desligada por padrão; a Focus não passa por aqui. ATENÇÃO: a
+ * POSIÇÃO dos dois elementos é presumida (sem o XSD oficial à mão) —
+ * conferir com `--dry-run --xsd-dps=` antes de ligar.
+ */
+export const CAMPOS_NT009_SIMPLES_PADRAO = false;
+
+/**
  * O que ainda falta parametrizar na DPS depois da autorização na
  * Produção Restrita (09/12/2026). A estrutura saiu do XSD ao vivo da
  * SEFAZ; o que está aqui é valor por serviço/regime, não posição de
@@ -361,6 +370,9 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     tp_ambiente?: 1 | 2;
     ver_aplicacao?: string;
     fin_nfse_em_producao?: boolean;
+    campos_nt009_simples?: boolean;
+    reg_ap_ibscbs_sn?: number;
+    c_atv_sn?: string;
     codigo_nbs?: string;
     codigo_indicador_operacao_ibscbs?: string;
     situacao_tributaria_ibscbs?: string;
@@ -378,6 +390,16 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
   // do programa liga isto hoje, e a Focus não passa por aqui.
   const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
+  // Campos novos do Simples (trava): só pro optante; sem o valor da loja, recusa.
+  const camposNt009 =
+    (corpoComVersao.campos_nt009_simples ?? CAMPOS_NT009_SIMPLES_PADRAO) &&
+    (corpo.codigo_opcao_simples_nacional === 2 || corpo.codigo_opcao_simples_nacional === 3);
+  if (camposNt009 && (corpoComVersao.reg_ap_ibscbs_sn === undefined || !corpoComVersao.c_atv_sn)) {
+    throw new EmissorProprioError(
+      "Faltam o regime de apuração do IBS/CBS no Simples (regApIBSCBSSN) e/ou o código da atividade (cAtvSN) da loja. " +
+        "A nota não foi enviada: são valores que o contador informa por loja.",
+    );
+  }
   // IBS/CBS: a parametrização por (serviço, regime) é a tabela
   // PARAMETRIZACAO_IBSCBS. O corpo pode trazer CST/cClassTrib/cNBS/cIndOp
   // explícitos (ex.: 410/410001 pra bonificação, sem incidência) — sem
@@ -478,6 +500,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
+    (camposNt009 ? `<regApIBSCBSSN>${corpoComVersao.reg_ap_ibscbs_sn}</regApIBSCBSSN>` : "") +
     `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib></regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
@@ -486,6 +509,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
+    (camposNt009 ? `<cAtvSN>${escaparXml(corpoComVersao.c_atv_sn as string)}</cAtvSN>` : "") +
     `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ></cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +

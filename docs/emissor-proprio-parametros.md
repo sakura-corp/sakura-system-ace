@@ -108,6 +108,13 @@ contra o que o código prova, não contra o XSD. Pra conferir contra o XSD de ve
 | NT-5 | `cNBS` quando há IBS/CBS (E0322) | já existe (só 14.01) | EP:415, 488 |
 | NT-6 | `indFinal` e demais campos "da reforma" (consumidor final, tipo de operação etc.) | **não implementado, de propósito**: a Focus e a contabilidade disseram que só são obrigatórios em 2027, e **sem o XSD não dá pra saber o lugar certo do elemento** — escrever de memória repetiria o erro do #1299. Entra atrás de trava assim que o XSD de produção estiver à mão | `DPS_PENDENCIAS_XSD` (EP:76) |
 
+| NT-7 | `regApIBSCBSSN` (regime de apuração do IBS/CBS no Simples), dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (padrão `CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pro optante (`opSimpNac` 2 ou 3); ligado sem o valor da loja, **recusa** (não chuta). **Posição presumida** (depois de `regApTribSN`): sem o XSD, conferir com `--dry-run --xsd-dps=` | testes "NT 009 (Release de 24/12)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
+| NT-8 | `cAtvSN` (atividade do Simples), dentro de `serv/cServ` | idem NT-7. **Posição presumida** (depois de `cNBS`, antes de `xDescServ`) | idem |
+
+> **"Release 4" = a release da NFS-e Nacional da NT 009**, que entra em produção **e** em teste no
+> mesmo dia, **24/12/2026**, sem janela prévia de homologação. Por isso o roteiro tem a seção
+> "Dia 24/12".
+
 **Achado extra (corrigido):** a NFC-e do emissor próprio mandava `dhEmi` em UTC com milésimos
 (`2026-12-16T15:30:00.123Z`) — o corpo da Focus usa `new Date().toISOString()` e o montador
 copiava. A SEFAZ pede hora local com fuso, sem milésimos, e o AAMM da chave precisa ser do mesmo
@@ -140,7 +147,10 @@ Preencher a coluna **Resposta**. Em cada linha: onde muda e o teste que segura.
 | C17 | CRT: `1` pra Simples (e `2`, Simples com excesso de sublimite, existe?) | | EP:680 | `emissorProprio.test.ts` (emitente) |
 | C18 | NF-e 55 (venda pra oficina/empresa, ICMS-ST do CSOSN 500) entra nesta fase? | | não existe (#409) | — |
 
+| C19 | Valor de `regApIBSCBSSN` da loja (regime de apuração do IBS/CBS no Simples) | | por loja: o corpo leva `reg_ap_ibscbs_sn`; hoje não há coluna no cadastro (migration só depois da fila da Leva 8) — até lá, o valor entra na configuração da rodada | `emissorProprio.test.ts` "NT 009 (Release de 24/12)" |
+| C20 | Valor de `cAtvSN` da loja (código da atividade no Simples) | | por loja: `c_atv_sn` no corpo; mesma observação do C19 | idem |
+| C21 | A parametrização do 14.01 (C4/C5) vale pro dia 24/12 ou o contador manda outra pro regime do Simples com a NT 009? | | EP:266-274 | `emissorProprio.test.ts` `parametrizacaoIbsCbs` |
+
 ### Perguntas que o código precisa respondidas (resumo pra mandar ao contador)
 
-Não achei no caderno da dona o texto da pergunta já feita ao contador. Se for mandar de novo, a
-lista curta é C1, C3, C5, C6, C7, C8, C11, C12, C13 e C15; as demais são confirmação.
+A pergunta ao contador já foi mandada pela dona (resposta até 18/12): este quadro só diz onde cada resposta cai. Os pontos que dependem dele são C1, C3, C5, C6, C7, C8, C11, C12, C13 e C15; as demais são confirmação.

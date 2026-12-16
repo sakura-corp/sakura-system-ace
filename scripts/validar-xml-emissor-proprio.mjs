@@ -153,7 +153,7 @@ export function validarDps(xml, opcoes = {}) {
   if (!reg) {
     problemas.push("prest sem regTrib");
   } else {
-    problemas.push(...conferirOrdem(reg, ["opSimpNac", "regApTribSN", "regEspTrib"], ["opSimpNac", "regEspTrib"], "regTrib"));
+    problemas.push(...conferirOrdem(reg, ["opSimpNac", "regApTribSN", "regApIBSCBSSN", "regEspTrib"], ["opSimpNac", "regEspTrib"], "regTrib"));
     opSimpNac = txt(reg, "opSimpNac");
     if (!/^[123]$/.test(opSimpNac)) problemas.push("opSimpNac fora de 1..3");
     if (opSimpNac === "3" && !txt(reg, "regApTribSN")) problemas.push("opSimpNac=3 pede regApTribSN");
@@ -176,7 +176,7 @@ export function validarDps(xml, opcoes = {}) {
     const cServ = filho(serv, "cServ");
     if (!cServ) problemas.push("serv sem cServ");
     else {
-      problemas.push(...conferirOrdem(cServ, ["cTribNac", "cTribMun", "cNBS", "xDescServ"], ["cTribNac", "xDescServ"], "cServ"));
+      problemas.push(...conferirOrdem(cServ, ["cTribNac", "cTribMun", "cNBS", "cAtvSN", "xDescServ"], ["cTribNac", "xDescServ"], "cServ"));
       if (!/^\d{6}$/.test(txt(cServ, "cTribNac"))) problemas.push("cTribNac com 6 dígitos");
       if (filho(cServ, "cNBS") && !/^\d{9}$/.test(txt(cServ, "cNBS"))) problemas.push("cNBS com 9 dígitos");
     }

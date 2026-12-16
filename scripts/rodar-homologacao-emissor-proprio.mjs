@@ -1269,6 +1269,10 @@ async function main() {
   let chaveH2 = null;
   let h2Autorizou = false;
   for (const caso of casos) {
+    if (caso.so_dry_run) {
+      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só existe no --dry-run (trava da NT 009 desligada)." });
+      continue;
+    }
     if ((caso.id === "H4" || caso.id === "H5") && !h2Autorizou) {
       resultados.push({
         casoId: caso.id,
