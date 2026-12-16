@@ -61,7 +61,12 @@ insert into teste_rls.papeis (papel, ordem, db_role, uid) values
   ('admin_a',   2, 'authenticated', 'aaaaaaaa-2222-2222-2222-222222222222'),
   ('caixa_a',   3, 'authenticated', 'aaaaaaaa-3333-3333-3333-333333333333'),
   ('orfao',     4, 'authenticated', 'aaaaaaaa-4444-4444-4444-444444444444'),
-  ('sem_login', 5, 'anon',          '');
+  ('sem_login', 5, 'anon',          ''),
+  ('mecanico_a',    6, 'authenticated', 'aaaaaaaa-5555-5555-5555-555555555555'),
+  ('atendimento_a', 7, 'authenticated', 'aaaaaaaa-6666-6666-6666-666666666666'),
+  ('pecas_a',       8, 'authenticated', 'aaaaaaaa-7777-7777-7777-777777777777'),
+  ('consulta_a',    9, 'authenticated', 'aaaaaaaa-8888-8888-8888-888888888888'),
+  ('inativo_a',    10, 'authenticated', 'aaaaaaaa-9999-9999-9999-999999999999');
 
 do $$
 declare

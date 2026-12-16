@@ -12,7 +12,9 @@
 --     cada empresa tem projeto Supabase próprio (seção 1 do PROJETO_STATUS),
 --     então "vazar pra outra empresa" não é algo que a RLS possa causar.
 --
---   • CINCO papéis, que são as colunas do arquivo de expectativas:
+--   • DEZ papéis, que são as colunas do arquivo de expectativas (os cinco
+--     últimos, da oficina, entraram na Leva 9 · onda 0 · item 0.1: mecanico_a
+--     só OS; atendimento_a; pecas_a; consulta_a; inativo_a com ativo = false):
 --       admin_ab  admin das duas lojas   (o dono/gerente)
 --       admin_a   admin só da loja A     (gerente de uma loja só)
 --       caixa_a   balconista da loja A, permissão só de Caixa
@@ -79,19 +81,37 @@ insert into auth.users (id, email) values
   ('aaaaaaaa-1111-1111-1111-111111111111', 'admin_ab@sakura.local'),
   ('aaaaaaaa-2222-2222-2222-222222222222', 'admin_a@sakura.local'),
   ('aaaaaaaa-3333-3333-3333-333333333333', 'caixa_a@sakura.local'),
-  ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao@sakura.local');
+  ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao@sakura.local'),
+  ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a@sakura.local'),
+  ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a@sakura.local'),
+  ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a@sakura.local'),
+  ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a@sakura.local'),
+  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a@sakura.local');
 
 insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-1111-1111-1111-111111111111', 'admin_ab', 'Dona das duas lojas', true,  array['painel'],          true),
   ('aaaaaaaa-2222-2222-2222-222222222222', 'admin_a',  'Gerente da loja A',   true,  array['painel'],          true),
   ('aaaaaaaa-3333-3333-3333-333333333333', 'caixa_a',  'Balconista da loja A',false, array['painel','caixa'],  true),
-  ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao',    'Operador sem loja',   false, array['painel','caixa'],  true);
+  ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao',    'Operador sem loja',   false, array['painel','caixa'],  true),
+  -- Os cinco papéis da oficina (Leva 9, onda 0, item 0.1). Todos da loja A.
+  -- `so_consulta` ainda não existe como permissão: está no array de propósito,
+  -- pra a matriz mostrar que hoje a chave não trava nada (item 0.14).
+  ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a',     'Mecânico da loja A',     false, array['painel','ordens_servico'],                                 true),
+  ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
+  ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
+  ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque','so_consulta'], true),
+  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false);
 
 insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111aa'),
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111bb'),
   ('aaaaaaaa-2222-2222-2222-222222222222', '11111111-1111-1111-1111-1111111111aa'),
-  ('aaaaaaaa-3333-3333-3333-333333333333', '11111111-1111-1111-1111-1111111111aa');
+  ('aaaaaaaa-3333-3333-3333-333333333333', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-5555-5555-5555-555555555555', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-6666-6666-6666-666666666666', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-7777-7777-7777-777777777777', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-8888-8888-8888-888888888888', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-9999-9999-9999-999999999999', '11111111-1111-1111-1111-1111111111aa');
 -- O órfão NÃO ganha linha aqui. É o cenário inteiro dele.
 
 -- ---------- catálogo compartilhado (2 linhas cada) ------------------------
