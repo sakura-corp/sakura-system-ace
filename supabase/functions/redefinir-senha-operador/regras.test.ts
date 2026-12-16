@@ -1,27 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { ALFABETO_SENHA, gerarSenhaTemporaria, podeRedefinirSenha } from "./regras";
 
-const ADMIN = { admin: true, ativo: true };
+const op = (id: string, admin: boolean, ativo = true) => ({ id, admin, ativo });
 
 describe("podeRedefinirSenha", () => {
-  it("admin ativo redefine quem divide loja com ele", () => {
-    expect(podeRedefinirSenha(ADMIN, ["A"], ["A"])).toBe(true);
-    expect(podeRedefinirSenha(ADMIN, ["A", "B"], ["B", "C"])).toBe(true);
+  it("admin só da A NÃO redefine o dono (A+B)", () => {
+    expect(podeRedefinirSenha(op("a", true), op("dono", true), ["A"], ["A", "B"])).toBe(false);
   });
-
-  it("admin de uma loja NÃO redefine quem é só de outra (o dono, por exemplo)", () => {
-    expect(podeRedefinirSenha(ADMIN, ["B"], ["A"])).toBe(false);
+  it("o dono (A+B) redefine o admin só da A", () => {
+    expect(podeRedefinirSenha(op("dono", true), op("a", true), ["A", "B"], ["A"])).toBe(true);
   });
-
-  it("alvo sem loja nenhuma não é de ninguém", () => {
-    expect(podeRedefinirSenha(ADMIN, ["A"], [])).toBe(false);
+  it("dois admins da mesma loja única não tomam a conta um do outro", () => {
+    expect(podeRedefinirSenha(op("a1", true), op("a2", true), ["A"], ["A"])).toBe(false);
   });
-
+  it("admin da A redefine balconista da A", () => {
+    expect(podeRedefinirSenha(op("a", true), op("b", false), ["A"], ["A"])).toBe(true);
+  });
+  it("balconista A+B: admin só da A recusa (uma loja do alvo está fora)", () => {
+    expect(podeRedefinirSenha(op("a", true), op("b", false), ["A"], ["A", "B"])).toBe(false);
+  });
+  it("alvo sem loja nenhuma recusa", () => {
+    expect(podeRedefinirSenha(op("a", true), op("b", false), ["A"], [])).toBe(false);
+  });
+  it("ninguém redefine a própria senha por aqui", () => {
+    expect(podeRedefinirSenha(op("a", true), op("a", true), ["A", "B"], ["A"])).toBe(false);
+  });
   it("não-admin, inativo ou desconhecido nunca redefine", () => {
-    expect(podeRedefinirSenha({ admin: false, ativo: true }, ["A"], ["A"])).toBe(false);
-    expect(podeRedefinirSenha({ admin: true, ativo: false }, ["A"], ["A"])).toBe(false);
-    expect(podeRedefinirSenha(null, ["A"], ["A"])).toBe(false);
-    expect(podeRedefinirSenha(undefined, ["A"], ["A"])).toBe(false);
+    expect(podeRedefinirSenha(op("x", false), op("b", false), ["A"], ["A"])).toBe(false);
+    expect(podeRedefinirSenha(op("x", true, false), op("b", false), ["A"], ["A"])).toBe(false);
+    expect(podeRedefinirSenha(null, op("b", false), ["A"], ["A"])).toBe(false);
+    expect(podeRedefinirSenha(op("a", true), null, ["A"], ["A"])).toBe(false);
   });
 });
 

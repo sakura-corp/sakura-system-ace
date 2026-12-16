@@ -84,19 +84,34 @@ Deno.serve(async (req) => {
         throw new Error("Só administradores podem redefinir a senha de outro operador.");
       }
 
-      // Admin só redefine a senha de quem divide loja com ele (a mesma regra
-      // de `operador_administra()` no banco). Esta função usa a service role,
-      // que ignora RLS, então a regra precisa ser repetida aqui — senão o
-      // admin de uma loja redefine a senha do dono e vira o dono.
+      // Mesma regra de `operador_administra()` no banco, e mais estrita (ver
+      // regras.ts): esta função usa a service role, que ignora RLS, então a
+      // regra precisa estar aqui — senão o admin de uma loja redefine a senha
+      // do dono e entra na outra loja.
       const { data: vinculos, error: erroVinculos } = await admin
         .from("operador_lojas")
         .select("operador_id, loja_id")
         .in("operador_id", [chamadorId, operadorId]);
       if (erroVinculos) throw erroVinculos;
+      const { data: alvo, error: erroAlvo } = await admin
+        .from("operadores")
+        .select("id, admin")
+        .eq("id", operadorId)
+        .maybeSingle();
+      if (erroAlvo) throw erroAlvo;
       const lojasDe = (id: string) =>
         (vinculos ?? []).filter((v) => v.operador_id === id).map((v) => v.loja_id as string);
-      if (!podeRedefinirSenha(chamador, lojasDe(chamadorId), lojasDe(operadorId))) {
-        throw new Error("Você só pode redefinir a senha de operadores das suas lojas.");
+      if (
+        !podeRedefinirSenha(
+          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo },
+          alvo ? { id: alvo.id as string, admin: !!alvo.admin } : null,
+          lojasDe(chamadorId),
+          lojasDe(operadorId),
+        )
+      ) {
+        throw new Error(
+          "Você só pode redefinir a senha de operadores das suas lojas (e não a sua própria, nem a de outro administrador das mesmas lojas).",
+        );
       }
 
       const senhaTemporaria = gerarSenhaTemporaria();

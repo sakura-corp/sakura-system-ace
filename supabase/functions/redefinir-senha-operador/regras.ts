@@ -34,21 +34,34 @@ export function gerarSenhaTemporaria(
   return senha;
 }
 
-export interface PerfilDoChamador {
+export interface Operador {
+  id: string;
   admin: boolean;
-  ativo: boolean;
+  ativo?: boolean;
 }
 
 /**
- * Pode redefinir a senha do alvo? Só admin ATIVO, e só de quem divide ao menos
- * uma loja com ele (a mesma regra de `operador_administra()` no banco).
+ * Pode redefinir a senha do alvo? Regras:
+ *  - o chamador é admin ATIVO e não é o próprio alvo (a própria senha é pela
+ *    troca de senha normal);
+ *  - o alvo tem loja, e TODAS as lojas dele estão entre as do chamador (admin
+ *    só da loja A não toca em quem também é da B: o dono, por exemplo);
+ *  - se o alvo também é admin, o chamador precisa ter lojas a mais que ele
+ *    (conjunto estritamente maior): dois admins da mesma loja não tomam a
+ *    conta um do outro, e o dono continua redefinindo a de qualquer um.
  */
 export function podeRedefinirSenha(
-  chamador: PerfilDoChamador | null | undefined,
+  chamador: Operador | null | undefined,
+  alvo: Operador | null | undefined,
   lojasDoChamador: readonly string[],
   lojasDoAlvo: readonly string[],
 ): boolean {
-  if (!chamador?.admin || !chamador.ativo) return false;
+  if (!chamador?.admin || !chamador.ativo || !alvo) return false;
+  if (chamador.id === alvo.id) return false;
   const dele = new Set(lojasDoChamador);
-  return lojasDoAlvo.some((loja) => dele.has(loja));
+  const doAlvo = new Set(lojasDoAlvo);
+  if (doAlvo.size === 0) return false;
+  for (const loja of doAlvo) if (!dele.has(loja)) return false;
+  if (alvo.admin && dele.size <= doAlvo.size) return false;
+  return true;
 }
