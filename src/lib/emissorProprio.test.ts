@@ -37,6 +37,8 @@ import {
   type CondicoesDoTeste,
 } from "./emissorProprio";
 import { montarCorpoNFCe, montarCorpoNFSeNacional } from "./focusNfe";
+// @ts-expect-error — validador standalone em .mjs (sem tipos)
+import { validarDps, validarNfce } from "../../scripts/validar-xml-emissor-proprio.mjs";
 import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
 import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 import type { Cliente } from "@/types/cliente";
@@ -1125,5 +1127,57 @@ describe("aguardar autorização — mantida para a conferência manual", () => 
       3,
     );
     expect(resposta.status).toBe("autorizado");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// NT 009 — conferência campo a campo (frente 5, 16/12/2026) e validador de
+// estrutura (scripts/validar-xml-emissor-proprio.mjs) sobre o que os
+// montadores REALMENTE geram.
+// ---------------------------------------------------------------------------
+describe("NT 009: finNFSe atrás de trava (desligada por padrão)", () => {
+  it("padrão: em tpAmb 1 (produção) o finNFSe NÃO vai — o caminho de hoje não muda", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1 } as never);
+    expect(xml).not.toContain("<finNFSe>");
+  });
+
+  it("trava ligada: em tpAmb 1 o finNFSe vai, no mesmo lugar do leiaute", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1, fin_nfse_em_producao: true } as never);
+    expect(xml).toContain("<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>");
+  });
+
+  it("em homologação (tpAmb 2) o finNFSe vai com a trava ligada ou não, uma vez só", () => {
+    for (const trava of [undefined, true, false]) {
+      const xml = montarDpsXml({ ...corpoNfsen(), fin_nfse_em_producao: trava } as never);
+      expect(xml.match(/<finNFSe>/g)).toHaveLength(1);
+    }
+  });
+});
+
+describe("validador de estrutura × o que os montadores geram", () => {
+  it("a DPS montada (com tomador, com endereço e sem tomador) passa no validador", () => {
+    const comTomador = montarDpsXml(corpoNfsen());
+    const semTomador = montarDpsXml({
+      ...corpoNfsen(),
+      cpf_tomador: undefined,
+      cnpj_tomador: undefined,
+      razao_social_tomador: undefined,
+    } as never);
+    expect(validarDps(comTomador)).toEqual([]);
+    expect(validarDps(semTomador)).toEqual([]);
+  });
+
+  it("a NFC-e montada passa no validador (CSOSN 102 e 500)", () => {
+    for (const csosn of ["102", "500"]) {
+      const corpo = montarCorpoNFCe({
+        ordem: { numero: 18 } as never,
+        itens: [{ peca: peca({ cst_ou_csosn: csosn }), quantidade: 2, precoUnitario: 250, desconto: 0 }],
+        cliente: null,
+        pagamentos: [{ formaPagamento: "pix", valor: 500 }],
+        configuracaoFiscal: configuracaoFiscal(),
+      });
+      const xml = montarNfceXml(corpo, configuracaoFiscal(), { serie: 1, numero: 4321 });
+      expect(validarNfce(xml)).toEqual([]);
+    }
   });
 });

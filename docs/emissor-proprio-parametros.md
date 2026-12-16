@@ -1,0 +1,146 @@
+# Emissor próprio — parâmetros fiscais, NT 009 e checklist do contador
+
+> Conferido em 16/12/2026 contra o código da `main` (arquivo:linha abaixo, em
+> `src/lib/emissorProprio.ts` = **EP** e `src/lib/focusNfe.ts` = **FN**). O emissor próprio
+> só roda em homologação, por loja, com a flag de teste ligada; a loja segue na Focus.
+> Nada aqui autoriza produção: **produção só com o sim da dona e do contador**.
+> Dados de exemplo são inventados. Nenhuma credencial, CNPJ ou IE reais.
+
+## 1. Tabela de parâmetros
+
+Legenda de **de onde vem**: *cadastro* = Configurações → Dados fiscais da loja
+(`configuracoes_fiscais_loja`); *peça* = cadastro da peça; *código* = constante escrita no código;
+*caso* = `scripts/casos-homologacao-emissor-proprio.json`. **Contador?** = o valor depende de
+resposta de contabilidade. **⚠ fixo** = está no código e devia vir do cadastro quando houver
+segunda loja/regime.
+
+### 1.1 NFS-e Nacional (DPS 1.02)
+
+| Campo do XML | De onde vem | Valor / hipótese atual | Contador? |
+|---|---|---|---|
+| `DPS@versao` | código — EP:64 (`VERSAO_DPS`) | `1.02` (a Produção Restrita só aceita essa desde 07/12) | não |
+| `tpAmb` | código — EP:373 (padrão 2; corpo pode trazer) | `2` (homologação); nada liga `1` | não (decisão da dona) |
+| `dhEmi` | relógio da emissão — FN:786 (`dataHoraLocalComFuso`) | hora local com fuso, sem milésimos | não |
+| `verAplic` | código — EP:374 | `SSACE` | não |
+| `serie` | código — FN:791 | `1` (API aceita 1–49999) ⚠ fixo | não |
+| `nDPS` | relógio — EP:1335 (`agora.getTime()`) | instante em ms; não repete | **sim** (a contabilidade disse "pode deixar em branco", sem dizer qual campo) |
+| `Id` do `infDPS` | montado dos campos — EP:207 | `DPS`+município+`2`+CNPJ+série(5)+nDPS(15) | não |
+| `dCompet` | dia local — FN:788 | dia da emissão | **sim** (competência ≠ emissão em nota retroativa) |
+| `tpEmit` | código — FN:793 | `1` (prestador) | não |
+| `finNFSe` | código — EP:474 | `0`, **só em homologação**; em produção só com a trava `fin_nfse_em_producao` (desligada) — ver NT-2 | **sim** (confirmar leiaute de produção) |
+| `cLocEmi` | cadastro (`codigo_municipio`) — FN:794 | IBGE de 7 dígitos | não |
+| `prest/CNPJ` | cadastro (`cnpj`) — FN:797 | só dígitos | não |
+| `prest/IM` | **não vai** — EP:341 comentário (#948) | omitida (E0120 se o município não está no CNC) | **sim** |
+| `regTrib/opSimpNac` | cadastro (`regime_tributario`) — FN:801 | `3` ME/EPP se Simples, senão `1`; MEI (`2`) não é separado no cadastro | **sim** |
+| `regTrib/regApTribSN` | código — FN:803 | `1` (tudo pelo Simples), só se Simples | **sim** |
+| `regTrib/regEspTrib` | código — FN:804 | `0` (nenhum) ⚠ fixo | **sim** |
+| `toma` (CPF/CNPJ, xNome, email) | cliente da OS — FN:806-815 (`cnpj_tomador` em FN:808) | só com documento; sem documento a nota sai sem tomador | não |
+| `toma/end` | cliente da OS — EP:417-433 | só com logradouro+bairro+CEP+município | não |
+| `indDest` | código — FN:833 (`indicador_destinatario: 0`), EP:369 | sempre `0` (o destinatário é o tomador) — NT 009 | **sim** (confirmar que `0` vale também sem tomador) |
+| `serv/locPrest/cLocPrestacao` | cadastro (mesmo município) — FN:835 | serviço feito na loja | não |
+| `cServ/cTribNac` | cadastro (`item_lista_servico`) — FN:836, `codigoTributacaoNacional` FN:761 | item LC 116 + desdobro `01` (`14.01` → `140101`; vazio vale `14.01`) | **sim** |
+| `cServ/cNBS` | tabela — EP:266-274 (`PARAMETRIZACAO_IBSCBS`), EP:415 | `120013110`, só pro 14.01; outro serviço recusa sem linha | **sim** |
+| `xDescServ` | OS + cadastro — FN:837 | discriminação do serviço + frase de tributos aproximados | não |
+| `vServ` | OS — FN:838 | valor do serviço, 2 casas | não |
+| `tribMun/tribISSQN` | código — FN:839 | `1` (tributável) ⚠ fixo | **sim** |
+| `tribMun/tpRetISSQN` | código — FN:840 | `1` (não retido) ⚠ fixo | **sim** |
+| `tribMun/pAliq` | cadastro (`aliquota_iss`) — FN:846 | só fora do Simples (no Simples é E0625) | **sim** |
+| `totTrib/pTotTribSN` | cadastro (`percentual_tributos_simples`) — FN:856 | percentual aproximado; vazio manda `0` | **sim** |
+| `totTrib/indTotTrib` | código — EP:454 | `0` (só fora do Simples) | não |
+| `IBSCBS/cIndOp` | tabela — EP:272/274, EP:412 | `050101` (serviço físico sobre bem móvel no estabelecimento do fornecedor) | **sim** |
+| `IBSCBS/valores/trib/CST` | tabela — EP:272/274, EP:390 | `000` (tributação integral) | **sim** |
+| `IBSCBS/valores/trib/cClassTrib` | tabela — EP:272/274 | `000001`; tem que começar com o CST (EP:394) | **sim** |
+
+### 1.2 NFC-e (modelo 65, NFe 4.00 + NT 2025.002)
+
+| Campo do XML | De onde vem | Valor / hipótese atual | Contador? |
+|---|---|---|---|
+| `cUF` / `cMunFG` | código — EP:510 / cadastro | `35` (SP) ⚠ fixo: loja de outra UF recusa (EP:565) | não |
+| `serie` | código — EP:1289 | `1` ⚠ fixo | não |
+| `nNF` | relógio — EP:1288 | últimos 9 dígitos do instante (sem controle por loja) ⚠ | **sim** (numeração por loja) |
+| `dhEmi` | relógio — EP:591 | hora local com fuso, sem milésimos (corrigido neste PR) | não |
+| `natOp` | código — FN:482 | `VENDA AO CONSUMIDOR` | **sim** |
+| `tpImp`, `tpEmis`, `idDest`, `procEmi` | código — EP:662-667 | `4`, `1`, `1`, `0` | não |
+| `tpAmb` | código — EP:666 | `2` | não |
+| `finNFe`, `indFinal`, `indPres` | código — EP:666-667 | `1`, `1`, `1` (balcão, presencial) | **sim** (entrega a domicílio muda `indPres`) |
+| `emit` (xNome, ender, IE, CNPJ) | cadastro — EP:568-598 | recusa com frase se faltar razão social, IE ou município | não |
+| `emit/CRT` | cadastro (`regime_tributario`) — EP:680 | `1` Simples, senão `3` | **sim** |
+| `dest` | cliente da OS — EP:600-609 | CPF/CNPJ + `indIEDest` `9`; sem documento, sem `dest` | não |
+| `prod/CFOP` | peça — FN:342 | `cfop_padrao` só dígitos; sem valor, `5102` ⚠ | **sim** |
+| `prod/NCM` | peça — FN:335 | obrigatório (recusa se faltar, EP:1272) | não |
+| `ICMS/…/CSOSN` e grupo | peça (`cst_ou_csosn`) — FN:349, EP:548 | só `102` e `500`; outro recusa com frase | **sim** |
+| `ICMS/…/orig` | peça — FN:348 | `0` se vazio | **sim** |
+| ICMS-ST do `500` | **não vai** (vBCSTRet etc.) | OK no consumidor final (contabilidade, 13/10); volta na NF-e 55 | **sim** |
+| `PIS/COFINS` | código — EP:638-639 | `PISOutr`/`COFINSOutr` CST `99` zerado ⚠ fixo | **sim** |
+| `IBSCBS/CST`, `cClassTrib` | código — FN:367-368 | `000` / `000001` ⚠ fixo | **sim** |
+| alíquotas IBS-UF / IBS-Mun / CBS | código — FN:370-374 | `0,10%` / `0,00%` / `0,90%` (teste de 2026 da LC 214) ⚠ fixo; muda em 2027 | **sim** |
+| `total` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens | não |
+| `transp/modFrete` | código — FN:507 | `9` (sem frete) | não |
+| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ | não |
+| `infNFeSupl` (QR Code) | **montado no envio** pelo porteiro, com CSC/ID Token do cofre | nunca no corpo | não |
+
+### 1.3 O que está fixo no código e devia vir do cadastro (ao ligar a 2ª loja)
+
+1. `regEspTrib=0`, `tribISSQN=1`, `tpRetISSQN=1`, `regApTribSN=1` (FN:804, 839-840, 803): uma loja com
+   retenção ou regime especial sairia errada. Hoje só vale o caso Simples/sem retenção.
+2. `serie=1` (DPS e NFC-e): duas máquinas/lojas na mesma série dependem de numeração do servidor.
+3. IBS/CBS da NFC-e (CST, cClassTrib, alíquotas — FN:367-374): constantes de 2026.
+4. PIS/COFINS `99` e `natOp` da NFC-e.
+5. `cUF=35`: só SP.
+6. Tabela `PARAMETRIZACAO_IBSCBS` (EP:266): só o serviço 14.01.
+
+Nada disso foi mexido neste PR (mexer sem a resposta do contador seria chute).
+
+## 2. NT 009, campo a campo (DPS 1.02)
+
+Fonte: o que o repositório documenta (`docs/pendencias-e-futuro.md`, "Exceção (12/2026, #1299)") e a
+estrutura que a Produção Restrita **autorizou** em 09–11/12/2026. O XSD oficial **não está no
+repositório** e o ambiente das sessões não alcança o portal do governo: a conferência abaixo é
+contra o que o código prova, não contra o XSD. Pra conferir contra o XSD de verdade, ver o item
+"XSD" no fim do roteiro (`docs/emissor-proprio-homologacao.md`).
+
+| # | Campo / regra da NT 009 | Situação | Prova |
+|---|---|---|---|
+| NT-1 | `indDest` obrigatório no `infDPS`, entre o tomador e o serviço | **já existe** | EP:485 (`<indDest>`); testes `emissorProprio.test.ts` "o XML traz o indDest presente, logo depois do tomador" e "sem tomador, o indDest continua presente"; o validador (`scripts/validar-xml-emissor-proprio.mjs`) reprova DPS sem ele ou fora de ordem (`scripts/validar-xml-emissor-proprio.test.ts`) |
+| NT-2 | `finNFSe` obrigatório no esquema | **existe só em homologação** (`tpAmb=2`). Em produção (`tpAmb=1`) faltava. **Implementado atrás de trava**: `fin_nfse_em_producao` no corpo, padrão `FIN_NFSE_EM_PRODUCAO_PADRAO = false` (`FIN_NFSE_EM_PRODUCAO_PADRAO`, EP:68). Nenhum caminho do programa liga; a Focus não passa por aqui | testes "NT 009: finNFSe atrás de trava" em `emissorProprio.test.ts` (reprovaram antes do código) |
+| NT-3 | `versao="1.02"` | já existe | EP:64; teste "garante versao 1.02" |
+| NT-4 | grupo `IBSCBS` só com `cIndOp` + `valores/trib` (CST, cClassTrib), **sem** grupo de valores (E1235) | já existe | EP:494-495; validador reprova `gIBSCBS` na DPS |
+| NT-5 | `cNBS` quando há IBS/CBS (E0322) | já existe (só 14.01) | EP:415, 488 |
+| NT-6 | `indFinal` e demais campos "da reforma" (consumidor final, tipo de operação etc.) | **não implementado, de propósito**: a Focus e a contabilidade disseram que só são obrigatórios em 2027, e **sem o XSD não dá pra saber o lugar certo do elemento** — escrever de memória repetiria o erro do #1299. Entra atrás de trava assim que o XSD de produção estiver à mão | `DPS_PENDENCIAS_XSD` (EP:76) |
+
+**Achado extra (corrigido):** a NFC-e do emissor próprio mandava `dhEmi` em UTC com milésimos
+(`2026-12-16T15:30:00.123Z`) — o corpo da Focus usa `new Date().toISOString()` e o montador
+copiava. A SEFAZ pede hora local com fuso, sem milésimos, e o AAMM da chave precisa ser do mesmo
+relógio. O H1 do roteiro passava porque o script gera a data certa; o caminho do programa nunca
+tinha emitido de verdade. Corrigido em `montarNfceXml` (EP:591) sem tocar no corpo da Focus;
+reprovado antes pelo teste "a NFC-e montada passa no validador".
+
+## 3. Checklist "resposta do contador → onde muda"
+
+Preencher a coluna **Resposta**. Em cada linha: onde muda e o teste que segura.
+
+| # | Pergunta ao contador | Resposta | Onde muda | Teste que garante |
+|---|---|---|---|---|
+| C1 | A loja é ME/EPP no Simples Nacional? Vale `opSimpNac=3` e `regApTribSN=1`? Há MEI? | | FN:801-803 (`montarCorpoNFSeNacional`); MEI pede campo novo no cadastro | `focusNfe.test.ts` (corpo NFS-e nacional); `emissorProprio.test.ts` `regimePrestadorIbsCbs` |
+| C2 | `regEspTrib` (regime especial: ME municipal, estimativa, sociedade de profissionais…) é sempre `0`? | | FN:804 | idem C1 (adicionar caso com valor ≠ 0) |
+| C3 | O código de tributação nacional do serviço da loja é `140101`? Outro desdobro? | | cadastro `item_lista_servico` ("14.01.02"); FN:761 | `focusNfe.test.ts` `codigoTributacaoNacional` |
+| C4 | O `cNBS` do serviço (hoje `120013110`) está certo? | | EP:266-274, campo `cNbs` | `emissorProprio.test.ts` `parametrizacaoIbsCbs` |
+| C5 | CST / cClassTrib / cIndOp do IBS/CBS pra esse serviço e regime (hoje `000`/`000001`/`050101`) | | EP:266-274 (uma linha por serviço×regime) | `emissorProprio.test.ts` "PARAMETRIZACAO_IBSCBS" + validador DPS |
+| C6 | ISS: `tribISSQN=1` e `tpRetISSQN=1` (tributável, não retido) valem pra todo cliente? Cliente PJ retém? | | FN:839-840 | `focusNfe.test.ts` |
+| C7 | Alíquota do ISS e `pTotTribSN`: o cadastro da loja tem os valores certos? No Simples não vai alíquota (E0625) | | cadastro `aliquota_iss`, `percentual_tributos_simples`; FN:846, 856 | `focusNfe.test.ts`; validador (`pAliq` com Simples reprova) |
+| C8 | Inscrição municipal do prestador: omitir (como hoje) ou mandar? | | EP:341 (comentário) + `montarDpsXml` | `emissorProprio.test.ts` (IM ausente) |
+| C9 | `dCompet` = dia da emissão serve, ou há nota de competência diferente? | | FN:788 | `focusNfe.test.ts` |
+| C10 | Numeração: qual série e quem controla o `nDPS` (hoje: relógio, série 1)? | | FN:791-792, EP:1335 | `emissorProprio.test.ts` `idDoInfDps` |
+| C11 | `indDest=0` vale também sem tomador (NT 009)? | | FN:833 | validador + `emissorProprio.test.ts` indDest |
+| C12 | `finNFSe` em produção (`tpAmb=1`): vai `0`? **Ligar a trava só depois da resposta** | | EP:68 `FIN_NFSE_EM_PRODUCAO_PADRAO` (ou `fin_nfse_em_producao` por nota) | `emissorProprio.test.ts` "NT 009: finNFSe atrás de trava" |
+| C13 | NFC-e: CSOSN das peças da loja (só `102` e `500` são aceitos) e CFOP padrão (hoje `5102` quando vazio) | | cadastro da peça; EP:548 (novo CSOSN = nova linha) | `emissorProprio.test.ts` "CSOSN que o montador não conhece" |
+| C14 | NFC-e: PIS/COFINS CST `99` zerado serve pro Simples? | | EP:638-639 | validador NFC-e + `emissorProprio.test.ts` |
+| C15 | NFC-e: IBS/CBS de 2026 (CST `000`, cClassTrib `000001`, CBS 0,90 %, IBS-UF 0,10 %) segue valendo? E em 2027? | | FN:367-374 | `focusNfe.test.ts` (item da NFC-e) |
+| C16 | NFC-e: `natOp`, `indPres` (venda presencial) e limite de valor sem destinatário da UF | | FN:482, EP:667; `src/schemas/limiteNFCe.ts` | `focusNfe.test.ts` |
+| C17 | CRT: `1` pra Simples (e `2`, Simples com excesso de sublimite, existe?) | | EP:680 | `emissorProprio.test.ts` (emitente) |
+| C18 | NF-e 55 (venda pra oficina/empresa, ICMS-ST do CSOSN 500) entra nesta fase? | | não existe (#409) | — |
+
+### Perguntas que o código precisa respondidas (resumo pra mandar ao contador)
+
+Não achei no caderno da dona o texto da pergunta já feita ao contador. Se for mandar de novo, a
+lista curta é C1, C3, C5, C6, C7, C8, C11, C12, C13 e C15; as demais são confirmação.

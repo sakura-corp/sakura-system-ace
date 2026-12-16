@@ -1,0 +1,315 @@
+// Validador ESTRUTURAL do XML do emissor próprio (DPS 1.02 e NFC-e 4.00).
+//
+// Por que não é o XSD de verdade: o esquema oficial (DPS_v1.0x.xsd da
+// Produção Restrita, NFe 4.00 + NT 2025.002) não está no repositório e o
+// ambiente das sessões não alcança o portal do governo. Este validador
+// confere o que já foi provado na homologação (ordem e presença dos
+// elementos, formato dos campos, coerência entre Id/chave e os campos).
+// Quando o XSD oficial estiver numa pasta, o `--dry-run` também roda o
+// `xmllint --schema` (opção --xsd-dps=ARQUIVO / --xsd-nfce=ARQUIVO).
+//
+// Só leitura de texto: não manda nada pra lugar nenhum.
+
+// ---------------------------------------------------------------------------
+// Mini-leitor de XML (sem dependência). Devolve a árvore ou lança erro.
+// ---------------------------------------------------------------------------
+
+export function lerXml(xml) {
+  let i = 0;
+  const raiz = { nome: "#raiz", attrs: {}, filhos: [], texto: "" };
+  const pilha = [raiz];
+  const n = xml.length;
+  while (i < n) {
+    const lt = xml.indexOf("<", i);
+    const topo = pilha[pilha.length - 1];
+    if (lt === -1) {
+      topo.texto += xml.slice(i);
+      break;
+    }
+    if (lt > i) topo.texto += xml.slice(i, lt);
+    if (xml.startsWith("<?", lt)) {
+      const fim = xml.indexOf("?>", lt);
+      if (fim === -1) throw new Error("declaração <? sem fim");
+      i = fim + 2;
+      continue;
+    }
+    if (xml.startsWith("<!--", lt)) {
+      const fim = xml.indexOf("-->", lt);
+      if (fim === -1) throw new Error("comentário sem fim");
+      i = fim + 3;
+      continue;
+    }
+    const gt = xml.indexOf(">", lt);
+    if (gt === -1) throw new Error("tag sem >");
+    const dentro = xml.slice(lt + 1, gt);
+    i = gt + 1;
+    if (dentro.startsWith("/")) {
+      const nome = dentro.slice(1).trim();
+      const aberto = pilha.pop();
+      if (!aberto || aberto.nome !== nome) {
+        throw new Error(`</${nome}> não fecha ${aberto?.nome ?? "nada"}`);
+      }
+      continue;
+    }
+    const autoFecha = dentro.endsWith("/");
+    const corpo = autoFecha ? dentro.slice(0, -1) : dentro;
+    const m = corpo.match(/^([^\s/>]+)([\s\S]*)$/);
+    if (!m) throw new Error("tag vazia");
+    const attrs = {};
+    for (const a of m[2].matchAll(/([^\s=]+)\s*=\s*"([^"]*)"/g)) attrs[a[1]] = a[2];
+    const no = { nome: m[1], attrs, filhos: [], texto: "" };
+    pilha[pilha.length - 1].filhos.push(no);
+    if (!autoFecha) pilha.push(no);
+  }
+  if (pilha.length !== 1) throw new Error(`<${pilha[pilha.length - 1].nome}> não foi fechado`);
+  if (raiz.filhos.length !== 1) throw new Error("o XML precisa de um elemento raiz só");
+  return raiz.filhos[0];
+}
+
+const filho = (no, nome) => no?.filhos.find((f) => f.nome === nome);
+const txt = (no, nome) => (filho(no, nome)?.texto ?? "").trim();
+const nomes = (no) => no.filhos.map((f) => f.nome);
+
+/** Confere que os filhos estão na ordem do leiaute (subsequência de `ordem`)
+ *  e que os `obrigatorios` estão presentes. Devolve a lista de problemas. */
+function conferirOrdem(no, ordem, obrigatorios, rotulo) {
+  const problemas = [];
+  const presentes = nomes(no);
+  let ultimo = -1;
+  for (const nome of presentes) {
+    const pos = ordem.indexOf(nome);
+    if (pos === -1) {
+      problemas.push(`${rotulo}: elemento <${nome}> fora do leiaute`);
+      continue;
+    }
+    if (pos < ultimo) problemas.push(`${rotulo}: <${nome}> fora de ordem`);
+    ultimo = Math.max(ultimo, pos);
+  }
+  for (const nome of obrigatorios) {
+    if (!presentes.includes(nome)) problemas.push(`${rotulo}: falta <${nome}>`);
+  }
+  return problemas;
+}
+
+// ---------------------------------------------------------------------------
+// DPS (NFS-e Nacional) 1.02 — Produção Restrita, NT 009.
+// ---------------------------------------------------------------------------
+
+export const ORDEM_INF_DPS = [
+  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit", "finNFSe",
+  "cLocEmi", "prest", "toma", "indDest", "serv", "valores", "IBSCBS",
+];
+const OBRIGATORIOS_INF_DPS = [
+  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit",
+  "cLocEmi", "prest", "indDest", "serv", "valores", "IBSCBS",
+];
+
+/**
+ * Valida a DPS. `opcoes.permitirProducao` só existe pro teste do próprio
+ * validador: o dry-run NUNCA passa isso (tpAmb 1 é reprovado).
+ * @returns {string[]} problemas (vazio = estrutura ok)
+ */
+export function validarDps(xml, opcoes = {}) {
+  const problemas = [];
+  let dps;
+  try {
+    dps = lerXml(xml);
+  } catch (e) {
+    return [`XML malformado: ${e.message}`];
+  }
+  if (xml.includes("{{")) problemas.push("sobrou marcador {{...}} sem substituir");
+  if (dps.nome !== "DPS") return [`raiz é <${dps.nome}>, devia ser <DPS>`];
+  if (dps.attrs.xmlns !== "http://www.sped.fazenda.gov.br/nfse") problemas.push("DPS sem o xmlns da NFS-e Nacional");
+  if (dps.attrs.versao !== "1.02") problemas.push(`versao="${dps.attrs.versao}" (a Produção Restrita só aceita 1.02)`);
+  const inf = filho(dps, "infDPS");
+  if (!inf) return [...problemas, "falta <infDPS>"];
+
+  problemas.push(...conferirOrdem(inf, ORDEM_INF_DPS, OBRIGATORIOS_INF_DPS, "infDPS"));
+
+  const tpAmb = txt(inf, "tpAmb");
+  if (tpAmb !== "2" && !(opcoes.permitirProducao && tpAmb === "1")) {
+    problemas.push(`tpAmb=${tpAmb}: o dry-run e a homologação só aceitam 2 (Produção Restrita)`);
+  }
+  // NT 009: o indDest é obrigatório no infDPS (entre o tomador e o serviço).
+  if (!/^[01]$/.test(txt(inf, "indDest"))) problemas.push("indDest ausente ou fora de 0/1");
+  // finNFSe é obrigatório no esquema da Produção Restrita.
+  if (tpAmb === "2" && txt(inf, "finNFSe") !== "0") problemas.push("finNFSe ausente ou diferente de 0 na Produção Restrita");
+
+  const cLocEmi = txt(inf, "cLocEmi");
+  if (!/^\d{7}$/.test(cLocEmi)) problemas.push("cLocEmi precisa de 7 dígitos");
+  const serie = txt(inf, "serie");
+  if (!/^[1-9]\d{0,4}$/.test(serie) || Number(serie) > 49999) problemas.push("serie fora de 1..49999");
+  const nDps = txt(inf, "nDPS");
+  if (!/^[1-9]\d{0,14}$/.test(nDps)) problemas.push("nDPS: inteiro de 1 a 15 dígitos, sem zero à esquerda");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(txt(inf, "dhEmi"))) problemas.push("dhEmi sem data/hora com fuso");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(txt(inf, "dCompet"))) problemas.push("dCompet fora de AAAA-MM-DD");
+  if (txt(inf, "tpEmit") !== "1") problemas.push("tpEmit diferente de 1 (prestador)");
+
+  const prest = filho(inf, "prest");
+  const cnpj = txt(prest, "CNPJ");
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(cnpj)) problemas.push("prest/CNPJ fora do formato (14 posições)");
+  const reg = filho(prest, "regTrib");
+  let opSimpNac = "";
+  if (!reg) {
+    problemas.push("prest sem regTrib");
+  } else {
+    problemas.push(...conferirOrdem(reg, ["opSimpNac", "regApTribSN", "regEspTrib"], ["opSimpNac", "regEspTrib"], "regTrib"));
+    opSimpNac = txt(reg, "opSimpNac");
+    if (!/^[123]$/.test(opSimpNac)) problemas.push("opSimpNac fora de 1..3");
+    if (opSimpNac === "3" && !txt(reg, "regApTribSN")) problemas.push("opSimpNac=3 pede regApTribSN");
+  }
+
+  // Id do infDPS: "DPS" + cLocEmi(7) + 2 (CNPJ) + CNPJ(14) + série(5) + nDPS(15).
+  const idEsperado = `DPS${cLocEmi}2${cnpj}${serie.padStart(5, "0")}${nDps.padStart(15, "0")}`;
+  if (inf.attrs.Id !== idEsperado) problemas.push(`Id do infDPS (${inf.attrs.Id ?? "ausente"}) não bate com cLocEmi/CNPJ/serie/nDPS`);
+
+  const toma = filho(inf, "toma");
+  if (toma) {
+    const doc = txt(toma, "CNPJ") || txt(toma, "CPF");
+    if (!doc) problemas.push("toma sem CPF/CNPJ");
+    if (!txt(toma, "xNome")) problemas.push("toma sem xNome");
+  }
+
+  const serv = filho(inf, "serv");
+  if (serv) {
+    if (!/^\d{7}$/.test(txt(filho(serv, "locPrest"), "cLocPrestacao"))) problemas.push("serv/locPrest/cLocPrestacao com 7 dígitos");
+    const cServ = filho(serv, "cServ");
+    if (!cServ) problemas.push("serv sem cServ");
+    else {
+      problemas.push(...conferirOrdem(cServ, ["cTribNac", "cTribMun", "cNBS", "xDescServ"], ["cTribNac", "xDescServ"], "cServ"));
+      if (!/^\d{6}$/.test(txt(cServ, "cTribNac"))) problemas.push("cTribNac com 6 dígitos");
+      if (filho(cServ, "cNBS") && !/^\d{9}$/.test(txt(cServ, "cNBS"))) problemas.push("cNBS com 9 dígitos");
+    }
+  }
+
+  const valores = filho(inf, "valores");
+  if (valores) {
+    if (!/^\d+\.\d{2}$/.test(txt(filho(valores, "vServPrest"), "vServ"))) problemas.push("vServ com 2 casas decimais");
+    const trib = filho(valores, "trib");
+    const mun = filho(trib, "tribMun");
+    if (!mun) problemas.push("valores/trib sem tribMun");
+    else {
+      problemas.push(...conferirOrdem(mun, ["tribISSQN", "tpImunidade", "tpRetISSQN", "pAliq"], ["tribISSQN", "tpRetISSQN"], "tribMun"));
+      if (filho(mun, "pAliq") && (opSimpNac === "2" || opSimpNac === "3") && txt(mun, "tpRetISSQN") === "1") {
+        problemas.push("pAliq com optante do Simples sem retenção (recusa E0625)");
+      }
+    }
+    if (!filho(trib, "totTrib")) problemas.push("valores/trib sem totTrib");
+  }
+
+  const ibs = filho(inf, "IBSCBS");
+  if (ibs) {
+    problemas.push(...conferirOrdem(ibs, ["cIndOp", "valores"], ["valores"], "IBSCBS"));
+    const t = filho(filho(ibs, "valores"), "trib");
+    const cst = txt(t, "CST");
+    const cls = txt(t, "cClassTrib");
+    if (!/^\d{3}$/.test(cst)) problemas.push("IBSCBS CST com 3 dígitos");
+    if (!/^\d{6}$/.test(cls) || !cls.startsWith(cst)) problemas.push("cClassTrib com 6 dígitos começando pelo CST");
+    if (filho(filho(ibs, "valores"), "gIBSCBS")) problemas.push("a DPS não leva grupo de valores do IBS/CBS (E1235)");
+    if (cst === "000" && !txt(ibs, "cIndOp")) problemas.push("CST 000 pede cIndOp (E0860)");
+  }
+  return problemas;
+}
+
+// ---------------------------------------------------------------------------
+// NFC-e (modelo 65) — NFe 4.00 + NT 2025.002. A chave, o QR Code e a
+// assinatura entram no envio; aqui só o corpo.
+// ---------------------------------------------------------------------------
+
+const ORDEM_IDE = [
+  "cUF", "cNF", "natOp", "mod", "serie", "nNF", "dhEmi", "tpNF", "idDest", "cMunFG",
+  "tpImp", "tpEmis", "cDV", "tpAmb", "finNFe", "indFinal", "indPres", "procEmi", "verProc",
+];
+
+export function dvChaveNfe(base43) {
+  let soma = 0;
+  let peso = 2;
+  for (let i = base43.length - 1; i >= 0; i--) {
+    soma += Number(base43[i]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  return resto === 0 || resto === 1 ? "0" : String(11 - resto);
+}
+
+const GRUPO_POR_CSOSN = { 102: "ICMSSN102", 500: "ICMSSN500" };
+
+/** @returns {string[]} problemas */
+export function validarNfce(xml) {
+  const problemas = [];
+  let nfe;
+  try {
+    nfe = lerXml(xml);
+  } catch (e) {
+    return [`XML malformado: ${e.message}`];
+  }
+  if (xml.includes("{{")) problemas.push("sobrou marcador {{...}} sem substituir");
+  if (nfe.nome !== "NFe") return [`raiz é <${nfe.nome}>, devia ser <NFe>`];
+  if (nfe.attrs.xmlns !== "http://www.portalfiscal.inf.br/nfe") problemas.push("NFe sem o xmlns da NF-e");
+  const inf = filho(nfe, "infNFe");
+  if (!inf) return [...problemas, "falta <infNFe>"];
+  if (inf.attrs.versao !== "4.00") problemas.push(`infNFe versao="${inf.attrs.versao}" (devia ser 4.00)`);
+  problemas.push(...conferirOrdem(inf, ["ide", "emit", "avulsa", "dest", "det", "total", "transp", "cobr", "pag", "infAdic"],
+    ["ide", "emit", "det", "total", "transp", "pag"], "infNFe"));
+  if (filho(inf, "infNFeSupl") || filho(nfe, "infNFeSupl")) problemas.push("infNFeSupl (QR Code) é montado no envio, não no corpo");
+
+  const ide = filho(inf, "ide");
+  const emit = filho(inf, "emit");
+  if (ide) {
+    problemas.push(...conferirOrdem(ide, ORDEM_IDE, ORDEM_IDE, "ide"));
+    if (txt(ide, "mod") !== "65") problemas.push("mod diferente de 65");
+    if (txt(ide, "tpAmb") !== "2") problemas.push("tpAmb diferente de 2 (homologação)");
+    if (txt(ide, "tpEmis") !== "1") problemas.push("tpEmis diferente de 1 (normal)");
+    if (!/^[1-9]\d{0,8}$/.test(txt(ide, "nNF"))) problemas.push("nNF: 1 a 9 dígitos, sem zero à esquerda (rejeição 225)");
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(txt(ide, "dhEmi"))) problemas.push("dhEmi sem fuso");
+    // Chave: cUF + AAMM + CNPJ + mod + série(3) + nNF(9) + tpEmis + cNF(8) + cDV.
+    const dh = txt(ide, "dhEmi");
+    const base =
+      txt(ide, "cUF") + dh.slice(2, 4) + dh.slice(5, 7) + txt(emit, "CNPJ") + txt(ide, "mod") +
+      txt(ide, "serie").padStart(3, "0") + txt(ide, "nNF").padStart(9, "0") + txt(ide, "tpEmis") +
+      txt(ide, "cNF").padStart(8, "0");
+    const idEsperado = `NFe${base}${dvChaveNfe(base)}`;
+    if (!/^\d{43}$/.test(base)) problemas.push("campos do ide/emit não formam os 43 dígitos da chave");
+    else {
+      if (inf.attrs.Id !== idEsperado) problemas.push("Id da NFe não bate com os campos (chave/DV)");
+      if (txt(ide, "cDV") !== dvChaveNfe(base)) problemas.push("cDV não bate com o módulo 11 da chave");
+    }
+  }
+  if (emit) {
+    problemas.push(...conferirOrdem(emit, ["CNPJ", "xNome", "xFant", "enderEmit", "IE", "IEST", "IM", "CNAE", "CRT"], ["CNPJ", "xNome", "enderEmit", "IE", "CRT"], "emit"));
+    if (!/^[13]$/.test(txt(emit, "CRT"))) problemas.push("CRT fora do que o emissor conhece (1 ou 3)");
+  }
+
+  const dets = inf.filhos.filter((f) => f.nome === "det");
+  let somaProd = 0;
+  dets.forEach((det, idx) => {
+    if (det.attrs.nItem !== String(idx + 1)) problemas.push(`det ${idx + 1}: nItem fora de sequência`);
+    const prod = filho(det, "prod");
+    const imp = filho(det, "imposto");
+    if (!prod || !imp) return problemas.push(`det ${idx + 1}: falta prod ou imposto`);
+    if (!/^\d{8}$/.test(txt(prod, "NCM"))) problemas.push(`det ${idx + 1}: NCM com 8 dígitos`);
+    if (!/^\d{4}$/.test(txt(prod, "CFOP"))) problemas.push(`det ${idx + 1}: CFOP com 4 dígitos (sem ponto)`);
+    somaProd += Number(txt(prod, "vProd"));
+    const icms = filho(imp, "ICMS");
+    const grupo = icms?.filhos[0];
+    const csosn = txt(grupo, "CSOSN");
+    if (!grupo || GRUPO_POR_CSOSN[csosn] !== grupo.nome) problemas.push(`det ${idx + 1}: grupo de ICMS (${grupo?.nome}) não combina com o CSOSN ${csosn}`);
+    const ibs = filho(imp, "IBSCBS");
+    if (ibs) {
+      const cst = txt(ibs, "CST");
+      const cls = txt(ibs, "cClassTrib");
+      if (!/^\d{3}$/.test(cst) || !/^\d{6}$/.test(cls) || !cls.startsWith(cst)) problemas.push(`det ${idx + 1}: IBSCBS CST/cClassTrib incoerentes`);
+    }
+  });
+  if (dets.length === 0) problemas.push("NFC-e sem item");
+
+  const tot = filho(filho(inf, "total"), "ICMSTot");
+  const vProd = Number(txt(tot, "vProd"));
+  const vDesc = Number(txt(tot, "vDesc") || 0);
+  const vNF = Number(txt(tot, "vNF"));
+  if (Math.abs(vProd - somaProd) > 0.005) problemas.push("total vProd não é a soma dos itens");
+  if (Math.abs(vNF - (vProd - vDesc)) > 0.005) problemas.push("vNF diferente de vProd - vDesc");
+  const somaPag = filho(inf, "pag")?.filhos.filter((p) => p.nome === "detPag").reduce((s, p) => s + Number(txt(p, "vPag")), 0) ?? 0;
+  if (Math.abs(somaPag - vNF) > 0.005) problemas.push("soma dos pagamentos diferente de vNF");
+  return problemas;
+}

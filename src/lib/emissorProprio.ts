@@ -18,6 +18,7 @@
 
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { dataHoraLocalComFuso } from "./datas";
 import {
   EsperaVencidaError,
   codigoTributacaoNacional,
@@ -62,6 +63,9 @@ export class EmissorProprioError extends Error {
  * opcionais — uma DPS sem eles continua válida.
  */
 export const VERSAO_DPS = "1.02" as const;
+
+/** Trava global do finNFSe em produção (tpAmb 1). Desligada por padrão. */
+export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
 
 /**
  * O que ainda falta parametrizar na DPS depois da autorização na
@@ -356,6 +360,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     indicador_destinatario?: 0 | 1;
     tp_ambiente?: 1 | 2;
     ver_aplicacao?: string;
+    fin_nfse_em_producao?: boolean;
     codigo_nbs?: string;
     codigo_indicador_operacao_ibscbs?: string;
     situacao_tributaria_ibscbs?: string;
@@ -367,6 +372,12 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // trazer os dois quando a parametrização existir.
   const tpAmb = corpoComVersao.tp_ambiente ?? 2;
   const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
+  // NT 009, finNFSe: o esquema da Produção Restrita pede o campo. Em
+  // produção (tpAmb 1) ele só vai com a trava ligada, e a trava nasce
+  // DESLIGADA (decisão: depende da confirmação do leiaute de produção e do
+  // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
+  // do programa liga isto hoje, e a Focus não passa por aqui.
+  const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
   // IBS/CBS: a parametrização por (serviço, regime) é a tabela
   // PARAMETRIZACAO_IBSCBS. O corpo pode trazer CST/cClassTrib/cNBS/cIndOp
   // explícitos (ex.: 410/410001 pra bonificação, sem incidência) — sem
@@ -460,7 +471,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<nDPS>${corpo.numero_dps}</nDPS>` +
     `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
     `<tpEmit>${corpo.emitente_dps}</tpEmit>` +
-    (tpAmb === 2 ? `<finNFSe>0</finNFSe>` : "") +
+    (tpAmb === 2 || finNfseEmProducao ? `<finNFSe>0</finNFSe>` : "") +
     `<cLocEmi>${corpo.codigo_municipio_emissora}</cLocEmi>` +
     `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ>` +
     `<regTrib><opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
@@ -574,9 +585,13 @@ export function montarNfceXml(
   }
   const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
   const codigoNumerico = Number(String(Date.now()).slice(-8));
+  // O corpo (que é o da Focus) traz a data em UTC com milésimos
+  // ("...T15:30:00.123Z"); o XML da SEFAZ pede o horário local com fuso, sem
+  // milésimos ("...T12:30:00-03:00"), e o AAMM da chave é o do mesmo relógio.
+  const dhEmi = dataHoraLocalComFuso(new Date(corpo.data_emissao));
   const chave = chaveNfce(
     corpo.cnpj_emitente,
-    corpo.data_emissao,
+    dhEmi,
     opcoes.serie,
     opcoes.numero,
     codigoNumerico,
@@ -646,7 +661,7 @@ export function montarNfceXml(
     `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
     `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
     `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
-    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
+    `<dhEmi>${dhEmi}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
     `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
     `<cDV>${chave.slice(-1)}</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal>` +
     `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +

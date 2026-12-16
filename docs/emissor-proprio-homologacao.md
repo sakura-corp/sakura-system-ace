@@ -1,0 +1,93 @@
+# Emissor próprio — roteiro de homologação (H1–H5 e NT 009)
+
+Pra **quem testa no PC**. Tudo em **homologação** (Produção Restrita da NFS-e Nacional e
+homologação da SEFAZ-SP), no banco de teste (`ssace-teste`), com dados inventados. **Nunca em
+produção**: o script recusa loja em produção e só conhece endereços de homologação. A loja de
+verdade segue na Focus. Parâmetros fiscais e o que depende do contador:
+`docs/emissor-proprio-parametros.md`.
+
+## 0. Antes de começar (uma vez)
+
+Marque cada item; se algum faltar, **pare** e peça pra dona (não adivinhe).
+
+- [ ] Node instalado e o repositório atualizado (`git pull`, `npm ci`).
+- [ ] Arquivo `.env` na raiz com **`VITE_SUPABASE_URL`** e **`VITE_SUPABASE_ANON_KEY`** do
+      `ssace-teste` (os mesmos do programa de teste). O dry-run (passo 1) **não** precisa dele.
+- [ ] Uma loja de teste com: ambiente **homologação**, CNPJ, inscrição estadual e município
+      cadastrados, e a flag de teste do emissor próprio ligada.
+- [ ] No cofre do banco de teste: o certificado A1 de homologação da loja e o CSC / ID Token de
+      homologação (o H1 depende do CSC). O script não lê o cofre: quem lê é o porteiro
+      `emissor-proprio`.
+- [ ] Variáveis de ambiente do terminal, **só os nomes** (os valores a dona passa; **nunca**
+      escreva senha no comando nem no histórico):
+      `SSACE_TESTE_USUARIO`, `SSACE_TESTE_SENHA`, `SSACE_TESTE_LOJA_ID`.
+- [ ] Opcional: `EMISSOR_AUTOCORRECAO=off` desliga a autocorreção de leiaute (ligada por padrão).
+
+## 1. Ensaio seco (sem rede, sem variável, sem risco)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+```
+
+**Deve aparecer:** `Tudo certo` e, nas linhas H1, H2 e H3, `XML validado (dry-run)`; H4 e H5
+como `Não rodou` (só existem contra o servidor). Código de saída `0`. Se aparecer `Urgente`,
+leia a frase do caso: ela diz o campo (por exemplo `infDPS: falta <indDest>`). Este passo roda
+sozinho em cada PR (teste `scripts/validar-xml-emissor-proprio.test.ts`).
+
+**XSD oficial (opcional):** com o esquema do governo numa pasta local (não vai pro repositório),
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run --xsd-dps=CAMINHO/DPS.xsd --xsd-nfce=CAMINHO/nfe.xsd
+```
+
+roda também `xmllint --schema` em cada caso. Sem os arquivos, vale só a conferência de
+estrutura (ordem, obrigatórios, formato, Id e chave coerentes), explicada no cabeçalho de
+`scripts/validar-xml-emissor-proprio.mjs`.
+
+## 2. Rodada de verdade (homologação)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao
+```
+
+`--confirmar-token-homologacao` é a sua afirmação de que o token guardado é o de homologação;
+sem ela o script **para** antes de emitir. O script também para sozinho se a loja estiver em
+produção, se existir nota fora da loja de exemplo, ou se o endereço não for de homologação.
+
+### O que cada caso faz e o que deve aparecer
+
+| Caso | O que faz | Deve aparecer | Se não |
+|---|---|---|---|
+| **H1** | NFC-e de peça (balcão, sem documento do cliente) | `Passou` (autorizada, com chave de 44 dígitos) | `Bloqueado por credencial`: falta o CSC/ID Token no cofre (avisar a dona). Recusa com número de rejeição: copiar a frase inteira. |
+| **H2** | NFS-e Nacional com tomador (CST 000 / cClassTrib 000001 / cIndOp 050101, `indDest` 0, `finNFSe` 0) | `Passou` (autorizada) | `Falhou` com `E1235`: leiaute (copiar o texto); `E0239`/`E0187`: tomador/endereço |
+| **H3** | NFS-e Nacional sem tomador | `Passou` (autorizada sem tomador) | idem H2 |
+| **H4** | **Cancela a nota do H2** (esse é o jeito de cancelar a nota de teste) | `Passou` (cancelamento confirmado) | `Não rodou (depende do H2)` se o H2 não autorizou: não é falha |
+| **H5** | Consulta a nota do H2 pela chave (50 dígitos; série da DPS nas posições 41–45) | `Passou` (a consulta devolve a nota) | idem H4. Está depois do H4 no arquivo: a nota pode já aparecer cancelada |
+
+### NT 009 (o que o roteiro prova)
+
+- **`indDest`** (obrigatório no `infDPS`, depois do tomador e antes do serviço): está em H2 e H3.
+  Uma DPS sem ele é recusada com `Element serv: This element is not expected. Expected is (indDest)`.
+- **`finNFSe`**: vai `0` em homologação (H2 e H3). Em produção só com a trava
+  `fin_nfse_em_producao` — **desligada**, e continua desligada até o sim da dona e do contador.
+- **Campos "da reforma" ainda não implementados** (`indFinal` etc.): se a próxima recusa falar
+  deles, **copie a mensagem e pare** (ver `docs/emissor-proprio-parametros.md`, NT-6).
+
+### Notas de teste e como cancelar
+
+- Só a nota do H2 é cancelada pelo roteiro (H4). As do H1 e do H3 ficam como estão: em
+  homologação **não têm valor fiscal** (o XML do H1 diz isso no nome do produto).
+- Se a rodada parou depois do H2 e antes do H4, rode a rodada de novo: cada rodada emite uma nota
+  nova e cancela a **dela**. A nota antiga fica sem valor fiscal em homologação; não há botão
+  de cancelar no programa pro emissor próprio.
+- Nunca cancele nem consulte nota de loja de verdade por este script.
+
+## 3. O que mandar de volta
+
+Cole o relatório que o script imprime (é texto) e, se algum caso falhou, a frase da recusa
+**sem** certificado, token, senha, CNPJ ou chave de loja de verdade (o relatório só tem dados
+de exemplo; confira antes de colar).
+
+## 4. Se for preciso parar
+
+Feche o terminal. Nenhuma tarefa fica rodando em segundo plano, e nada muda em produção.

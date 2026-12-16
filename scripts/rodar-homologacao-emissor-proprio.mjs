@@ -47,6 +47,8 @@ import https from "node:https";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { spawnSync } from "node:child_process";
+import { validarDps, validarNfce } from "./validar-xml-emissor-proprio.mjs";
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CASOS_PADRAO = path.join(RAIZ, "scripts", "casos-homologacao-emissor-proprio.json");
@@ -702,6 +704,7 @@ const ROTULO_STATUS = {
   "recusa-convenio": "🟡 Recusa de convênio",
   "nao-implementado": "⚪ Não implementado",
   "nao-rodou": "⚪ Não rodou",
+  validado: "🔎 XML validado (dry-run)",
 };
 
 export function montarRelatorioTexto(resultado, casos) {
@@ -1139,6 +1142,43 @@ async function tentarEmitir({ supabaseUrl, token, anonKey, hostsPermitidos, pedi
   };
 }
 
+// CNPJ e município INVENTADOS só pro dry-run (nenhum dado de loja).
+const DRY_RUN_CNPJ = "12345678000195";
+const DRY_RUN_MUNICIPIO = "3503208";
+const DRY_RUN_IE = "123456789012";
+
+function xmllintContra(xsd, xml) {
+  const r = spawnSync("xmllint", ["--noout", "--schema", xsd, "-"], { input: xml, encoding: "utf8" });
+  if (r.error) return [`xmllint não rodou: ${r.error.message}`];
+  return r.status === 0 ? [] : [(r.stderr || "").trim().split("\n").slice(0, 3).join(" | ")];
+}
+
+/**
+ * --dry-run: valida o XML de cada caso de emissão contra a estrutura do
+ * leiaute (e contra o XSD oficial, quando passado em --xsd-dps=/--xsd-nfce=),
+ * sem login, sem variável de ambiente e sem tocar em rede.
+ */
+export function rodarDryRun(casosArquivo, argv = []) {
+  const arg = (nome) => argv.find((a) => a.startsWith(`--${nome}=`))?.slice(nome.length + 3);
+  const xsd = { nfsen: arg("xsd-dps"), nfce: arg("xsd-nfce") };
+  const textoCasos = JSON.stringify(casosArquivo);
+  if (/sefin\.nfse\.gov\.br|api\.focusnfe\.com\.br|www\.nfce\.fazenda\.sp\.gov\.br/.test(textoCasos)) {
+    return [{ casoId: "travas", status: "falhou", detalhe: "host de produção no arquivo de casos" }];
+  }
+  const agora = Date.now();
+  return casosArquivo.casos.map((caso) => {
+    if (caso.acao !== "emitir") {
+      return { casoId: caso.id, status: "nao-rodou", detalhe: `Dry-run: ${caso.acao} só existe contra o servidor (usa a nota do H2).` };
+    }
+    const xml = prepararXml(caso.xml, { cnpj: DRY_RUN_CNPJ, agora, cLocEmi: DRY_RUN_MUNICIPIO, ie: DRY_RUN_IE });
+    const problemas = caso.tipo === "nfsen" ? validarDps(xml) : validarNfce(xml);
+    if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], xml));
+    return problemas.length
+      ? { casoId: caso.id, status: "falhou", detalhe: problemas.join("; ") }
+      : { casoId: caso.id, status: "validado", detalhe: `estrutura ${caso.tipo === "nfsen" ? "DPS 1.02" : "NFC-e 4.00"} ok${xsd[caso.tipo] ? " + XSD" : ""}` };
+  });
+}
+
 async function main() {
   const args = new Set(process.argv.slice(2));
   const seco = args.has("--dry-run");
@@ -1149,6 +1189,17 @@ async function main() {
   const casos = casosArquivo.casos;
   const osExemplo = casosArquivo.os_exemplo ?? 18;
 
+  if (seco) {
+    // --dry-run: não precisa de variável nenhuma, não faz login, não chama
+    // rede. Prepara o XML de cada caso de emissão com dados inventados e
+    // valida a estrutura (validar-xml-emissor-proprio.mjs); com --xsd-dps= /
+    // --xsd-nfce= também roda o xmllint contra o esquema oficial.
+    const resultados = rodarDryRun(casosArquivo, process.argv);
+    const resultado = montarResumo(resultados);
+    console.log(montarRelatorioTexto(resultado, casos));
+    process.exit(resultado.passou ? 0 : 1);
+  }
+
   const { url: supabaseUrl, chave: anonKey } = lerEnv();
   const hostSupabase = new URL(supabaseUrl).host;
   const hostsPermitidos = [hostSupabase, ...HOSTS_HOMOLOGACAO];
@@ -1156,28 +1207,6 @@ async function main() {
   // Trava 4 por construção: o script só chama o Supabase de teste.
   if (!hostPermitido(supabaseUrl, hostsPermitidos)) {
     throw new Error(`TRAVADO: o endereço do Supabase (${hostSupabase}) não está na lista de homologação.`);
-  }
-
-  if (seco) {
-    // Só travas estáticas + relatório, sem login e sem emissão: os casos têm
-    // só dados fictícios? Os XMLs têm versao 1.02 e indDest? Nenhum host de
-    // produção aparece no arquivo de casos?
-    const textoCasos = JSON.stringify(casosArquivo);
-    const problemas = [];
-    // No texto stringificado, as aspas do XML vêm escapadas: versao=\"1.02\".
-    if (!textoCasos.includes('versao=\\"1.02\\"')) {
-      problemas.push("algum XML sem versao=\"1.02\"");
-    }
-    if (!textoCasos.includes("<indDest>0</indDest>")) problemas.push("algum DPS sem indDest");
-    if (/sefin\.nfse\.gov\.br|api\.focusnfe\.com\.br|www\.nfce\.fazenda\.sp\.gov\.br/.test(textoCasos)) {
-      problemas.push("host de produção no arquivo de casos");
-    }
-    const resultados = problemas.length
-      ? [{ casoId: "travas", status: "falhou", detalhe: problemas.join("; ") }]
-      : casos.map((c) => ({ casoId: c.id, status: "nao-rodou", detalhe: "Modo --dry-run: só travas, sem emissão." }));
-    const resultado = montarResumo(resultados);
-    console.log(montarRelatorioTexto(resultado, casos));
-    process.exit(problemas.length ? 1 : 0);
   }
 
   const usuario = process.env.SSACE_TESTE_USUARIO || "";
