@@ -179,11 +179,24 @@ function diffDeNaoVersionados(cwd) {
   return saida;
 }
 
+/**
+ * O que o commit leva. Com um merge em andamento (`MERGE_HEAD` existe), o commit
+ * é comparado com a OUTRA ponta do merge: o que veio dela já está no remoto e
+ * é público, então só conta o que a pessoa escreveu (resolução de conflito e o
+ * que é do branch). `git diff --cached` sozinho incluía a main inteira e barrava
+ * à toa. Mesmo raciocínio do conserto do pre-push de 06/11.
+ */
+function diffDoCommit(cwd) {
+  const emMerge = git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], cwd)?.trim();
+  const base = emMerge ? ["diff", "--cached", "MERGE_HEAD"] : ["diff", "--cached"];
+  return git([...base, "--unified=0", "--no-color"], cwd) ?? "";
+}
+
 /** O que vai sair, segundo o tipo de comando. */
 function diffDoQueVaiSair(tipo, cwd) {
   let diff = "";
   if (tipo.commit) {
-    diff += git(["diff", "--cached", "--unified=0", "--no-color"], cwd) ?? "";
+    diff += diffDoCommit(cwd);
     if (tipo.adiciona) {
       diff += git(["diff", "--unified=0", "--no-color"], cwd) ?? "";
       diff += diffDeNaoVersionados(cwd);
@@ -226,7 +239,7 @@ function mensagemAviso(achados) {
 export function modoGit(modo, entrada, cwd = process.cwd()) {
   let diff = "";
   if (modo === "--staged") {
-    diff = git(["diff", "--cached", "--unified=0", "--no-color"], cwd) ?? "";
+    diff = diffDoCommit(cwd);
   } else {
     const zeros = /^0+$/;
     for (const linha of entrada.split("\n").filter(Boolean)) {
