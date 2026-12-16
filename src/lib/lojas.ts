@@ -92,6 +92,9 @@ export const TABELAS_CONFIG_POR_LOJA = [
   "configuracoes_taxas_maquininha",
   // 0094 (#1033): o atendimento e a garantia dos serviços também são só configuração.
   "configuracoes_atendimento",
+  // 0097 (#1177): o "quanto tenho hoje" é um número que o dono digita, não
+  // dado de negócio: apagar junto com a loja não perde nada que não se refaça.
+  "saldos_informados",
   // 0098 (#376): a situação de cada passo da ativação fiscal também é só
   // configuração (acompanhamento de instalação).
   "ativacao_fiscal_passos",
