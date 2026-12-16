@@ -17,23 +17,12 @@
 // diferente da ANTHROPIC_API_KEY (de ler-notas-fiscais), não precisa
 // configurar nenhum secret novo pra publicar esta função.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { gerarSenhaTemporaria, podeRedefinirSenha } from "./regras.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-// Sem caracteres ambíguos (0/O, 1/l/I) — só facilita quando o admin for
-// ditar a senha temporária em voz alta ou por WhatsApp pro operador.
-const ALFABETO_SENHA = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-
-function gerarSenhaTemporaria(): string {
-  let senha = "";
-  for (let i = 0; i < 10; i++) {
-    senha += ALFABETO_SENHA[Math.floor(Math.random() * ALFABETO_SENHA.length)];
-  }
-  return senha;
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -93,6 +82,21 @@ Deno.serve(async (req) => {
       if (erroChamador) throw erroChamador;
       if (!chamador?.admin || !chamador.ativo) {
         throw new Error("Só administradores podem redefinir a senha de outro operador.");
+      }
+
+      // Admin só redefine a senha de quem divide loja com ele (a mesma regra
+      // de `operador_administra()` no banco). Esta função usa a service role,
+      // que ignora RLS, então a regra precisa ser repetida aqui — senão o
+      // admin de uma loja redefine a senha do dono e vira o dono.
+      const { data: vinculos, error: erroVinculos } = await admin
+        .from("operador_lojas")
+        .select("operador_id, loja_id")
+        .in("operador_id", [chamadorId, operadorId]);
+      if (erroVinculos) throw erroVinculos;
+      const lojasDe = (id: string) =>
+        (vinculos ?? []).filter((v) => v.operador_id === id).map((v) => v.loja_id as string);
+      if (!podeRedefinirSenha(chamador, lojasDe(chamadorId), lojasDe(operadorId))) {
+        throw new Error("Você só pode redefinir a senha de operadores das suas lojas.");
       }
 
       const senhaTemporaria = gerarSenhaTemporaria();
