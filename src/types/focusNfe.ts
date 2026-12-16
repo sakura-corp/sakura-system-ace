@@ -26,11 +26,25 @@ export interface RespostaFocusNfe {
   numero?: string;
   serie?: string;
   chave_nfe?: string;
+  // Só no emissor próprio: a chave de acesso da NFS-e Nacional (o
+  // `chaveAcesso` que a SEFIN devolve no 201) e o protocolo de
+  // autorização da NFC-e (o `nProt` do retEnviNFe). A Focus não devolve
+  // nenhum dos dois — por isso são opcionais.
+  chaveAcesso?: string;
+  protocolo?: string;
   caminho_xml_nota_fiscal?: string;
   caminho_danfe?: string;
   caminho_xml_cancelamento?: string;
   codigo_verificacao?: string;
   url?: string;
+  // Só no emissor próprio: o XML da nota autorizada, pronto para guardar
+  // no Storage (ver salvarArquivoEmitido, em lib/notasFiscais.ts). Na
+  // NFS-e é a NFSe que a SEFIN devolve no 201 (o nfseXmlGZipB64
+  // decodificado); na NFC-e é o procNFe (a NFe assinada + o protNFe da
+  // resposta SOAP). Quando a SEFAZ não devolver o documento completo, é
+  // o XML assinado que foi enviado — o registro continua valendo, com a
+  // chave e o protocolo nas colunas da tabela.
+  xmlAutorizado?: string;
   // Só na NFS-e Nacional: o endereço público do PDF (DANFSe). O programa
   // copia pra `caminho_danfe` na consulta (ver consultarNFSe).
   url_danfse?: string;
@@ -153,6 +167,11 @@ export interface NFSeCorpo {
 // (ver docs/pendencias-e-futuro.md). Os números seguem o exemplo oficial (código
 // IBGE e opções como número; CNPJ, CPF e CEP como texto de dígitos).
 export interface NFSeNacionalCorpo {
+  // Versão do leiaute da DPS Nacional. A Focus gera `1.01` por padrão (XSD
+  // `DPS_v1.01.xsd`), mas o datatype `TVerNFSe` só aceita `1.00` e a
+  // homologação recusa com E1235 ("The value '1.01' is invalid ...").
+  // Enviamos `1.00` explícito pra forçar a versão válida.
+  versao: "1.00";
   data_emissao: string;
   data_competencia: string;
   serie_dps: number;
@@ -173,6 +192,9 @@ export interface NFSeNacionalCorpo {
   bairro_tomador?: string;
   codigo_municipio_tomador?: number;
   cep_tomador?: string;
+  // indDest (#1299): obrigatório no infDPS desde a NT 009 (vem logo depois do
+  // tomador e antes do serviço). 0 = o destinatário é o próprio tomador.
+  indicador_destinatario: 0 | 1;
   codigo_municipio_prestacao: number;
   codigo_tributacao_nacional_iss: string;
   descricao_servico: string;

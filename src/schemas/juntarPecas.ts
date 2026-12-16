@@ -183,7 +183,7 @@ export function avisoDoCusto(
   const final = vazio(depois) ? "ficar sem preço de custo" : `usar ${custo(depois)}`;
   return (
     `As duas peças têm preço de custo diferente (${custo(fica.preco_custo)} e ${custo(sai.preco_custo)}). ` +
-    "O lucro e a comissão das OS antigas usam o custo atual da peça: " +
+    "A sobra e a comissão das OS antigas usam o custo atual da peça: " +
     `depois de juntar, as OS das duas passam a ${final}.`
   );
 }

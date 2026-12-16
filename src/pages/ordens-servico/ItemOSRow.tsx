@@ -1,5 +1,5 @@
 import { Trash2 } from "lucide-react";
-import { useId, useState, type ChangeEvent, type FocusEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type ChangeEvent, type FocusEvent, type ReactNode } from "react";
 import type { UseFormRegister, UseFormRegisterReturn, UseFormSetValue, UseFormWatch } from "react-hook-form";
 import {
   AvisoNoCampo,
@@ -95,6 +95,8 @@ export function useAvisosDaLinha({
   const idSemCusto = useId();
   const idAbaixo = useId();
   const [dispensadoAgora, setDispensadoAgora] = useState<string | null>(null);
+  // Pra onde o foco volta depois de "não avisar de novo" (#1294): o preço.
+  const campoPrecoRef = useRef<HTMLInputElement | null>(null);
   const chave = pecaId ? `abaixo_do_custo:${pecaId}` : null;
   const dispensado = chave != null && (dispensadoAgora === chave || avisoDispensado(chave));
 
@@ -129,9 +131,17 @@ export function useAvisosDaLinha({
   }
 
   /** Junta os do `register` com os do aviso (os dois precisam rodar). */
-  function campo(registro: UseFormRegisterReturn, descrito: string | undefined) {
+  function campo(
+    registro: UseFormRegisterReturn,
+    descrito: string | undefined,
+    guardarEm?: { current: HTMLInputElement | null },
+  ) {
     return {
       ...registro,
+      ref: (el: HTMLInputElement | null) => {
+        registro.ref(el);
+        if (guardarEm) guardarEm.current = el;
+      },
       onChange: (e: ChangeEvent<HTMLInputElement>) => {
         linha.aoDigitar();
         return registro.onChange(e);
@@ -160,6 +170,9 @@ export function useAvisosDaLinha({
                     dispensarAviso(chave);
                     setDispensadoAgora(chave);
                   },
+                  focoVoltaPara: campoPrecoRef,
+                  // O botão fica antes dos campos da linha (TabelaDeItens).
+                  atalhoShiftTab: false,
                 }
               : undefined
           }
@@ -172,7 +185,7 @@ export function useAvisosDaLinha({
     avisos,
     campoQuantidade: (registro: UseFormRegisterReturn) => campo(registro, juntar(estoque && idEstoque)),
     campoPreco: (registro: UseFormRegisterReturn) =>
-      campo(registro, juntar(semCusto && idSemCusto, abaixoVisivel && idAbaixo)),
+      campo(registro, juntar(semCusto && idSemCusto, abaixoVisivel && idAbaixo), campoPrecoRef),
     campoDesconto: (registro: UseFormRegisterReturn) => campo(registro, juntar(abaixoVisivel && idAbaixo)),
   };
 }

@@ -39,18 +39,18 @@ export function ApoioDoTotal({
 }
 
 function LucroPrevistoNaTela({ lucro, calculando }: { lucro: LucroPrevisto; calculando: boolean }) {
-  if (calculando) return <span>lucro previsto: calculando…</span>;
+  if (calculando) return <span>sobra prevista: calculando…</span>;
   if (lucro.lucro === null) {
     return (
       <span>
-        lucro previsto:{" "}
+        sobra prevista:{" "}
         {lucro.falta === "custo-nao-informado" ? TEXTO_CUSTO_NAO_INFORMADO : TEXTO_LUCRO_APARECE_AO_SALVAR}
       </span>
     );
   }
   return (
     <span>
-      lucro previsto{" "}
+      sobra prevista{" "}
       <span className="font-semibold">
         {lucro.lucro >= 0 && (
           <span aria-hidden="true" className="mr-1 text-ok">

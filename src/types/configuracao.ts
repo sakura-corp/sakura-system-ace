@@ -37,6 +37,12 @@ export interface ConfiguracaoFiscalLoja {
   // ler de volta.
   focus_nfe_configurado: boolean;
   focus_nfe_ambiente: AmbienteFocusNfe;
+  // Liberação do teste do emissor próprio (frente C, protótipo): a coluna
+  // `emissor_proprio_teste_habilitado` ainda NÃO EXISTE no banco. Este campo
+  // é só documentação — NÃO entra em COLUNAS_FISCAIS (o select quebraria nos
+  // bancos sem a coluna). Quem lê é `lojaTemEmissorProprioTesteHabilitado()`
+  // (lib/configuracoes.ts), que devolve `false` se a coluna não existir.
+  emissor_proprio_teste_habilitado?: boolean;
   // Usados só na emissão de NFS-e (serviço) — NFC-e (peça) não precisa de
   // nenhum destes. codigo_municipio é o código IBGE da cidade da loja;
   // item_lista_servico é o código da LC 116/2003 (padrão "14.01" — manutenção
@@ -93,7 +99,7 @@ export type CartaoMetrica =
 export const CARTAO_METRICA_LABEL: Record<CartaoMetrica, string> = {
   vendas_mes: "Recebido no mês",
   custos_mes: "Custos do mês",
-  lucro_mes: "Lucro do mês",
+  lucro_mes: "Ganho do mês",
   ticket_medio_mes: "Ticket médio do mês",
   contas_pagar_vencendo: "Contas a pagar vencendo",
 };
@@ -122,7 +128,7 @@ export const CARTAO_METRICA_DESCRICAO: Record<CartaoMetrica, string> = {
   lucro_mes:
     "O recebido no mês menos o custo das peças e serviços vendidos, menos as saídas lançadas no caixa.",
   ticket_medio_mes:
-    "Quanto rendeu, em média, cada ordem de serviço faturada no mês — a média é por ordem, não por pagamento, então dividir em duas formas não muda o número. Venda de balcão não entra: ela conta nas vendas e no lucro, mas não é um carro atendido.",
+    "Quanto rendeu, em média, cada ordem de serviço faturada no mês — a média é por ordem, não por pagamento, então dividir em duas formas não muda o número. Venda de balcão não entra: ela conta nas vendas e no ganho, mas não é um carro atendido.",
   contas_pagar_vencendo: `Soma das contas ainda não pagas que vencem nos próximos ${DIAS_DE_CONTAS_VENCENDO} dias, já incluindo as que passaram do vencimento.`,
 };
 

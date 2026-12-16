@@ -635,7 +635,7 @@ export function fraseDaABC({
   if (total === 0) return `Sem ${variosItens} no período`;
   if (total < POUCOS_ITENS_ABC) return "Poucos itens: a curva ainda não diz muito";
   const verbo = quantosNoA === 1 ? "faz" : "fazem";
-  const doQue = criterio === "lucro" ? "do lucro" : "do que entrou";
+  const doQue = criterio === "lucro" ? "da sobra" : "do que entrou";
   return `${quantosNoA} de ${total} ${variosItens} ${verbo} ${Math.round(percentual)}% ${doQue}`;
 }
 
