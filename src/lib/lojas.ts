@@ -92,6 +92,9 @@ export const TABELAS_CONFIG_POR_LOJA = [
   "configuracoes_taxas_maquininha",
   // 0094 (#1033): o atendimento e a garantia dos serviços também são só configuração.
   "configuracoes_atendimento",
+  // 0097 (#1177): o "quanto tenho hoje" é um número que o dono digita, não
+  // dado de negócio: apagar junto com a loja não perde nada que não se refaça.
+  "saldos_informados",
   // Tabela nova com loja_id sem cascade: o teste lojas.tabelasDaLoja.test.ts
   // reprova até ela entrar aqui ou na lista das que travam de propósito.
 ] as const;
