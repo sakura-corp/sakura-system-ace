@@ -70,9 +70,10 @@ export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
 /**
  * Trava dos campos novos da NT 009 pro optante do Simples (Release de
  * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
- * cServ). Desligada por padrão; a Focus não passa por aqui. ATENÇÃO: a
- * POSIÇÃO dos dois elementos é presumida (sem o XSD oficial à mão) —
- * conferir com `--dry-run --xsd-dps=` antes de ligar.
+ * cServ). Desligada por padrão; a Focus não passa por aqui. Os GRUPOS
+ * (`prest/regTrib` e `serv/cServ`) foram confirmados pela dona em fonte
+ * oficial; a ORDEM dentro do grupo (fim do grupo) está "a confirmar contra o
+ * XSD" — conferir com `--dry-run --xsd-dps=` antes de ligar.
  */
 export const CAMPOS_NT009_SIMPLES_PADRAO = false;
 
@@ -500,8 +501,9 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
     (camposNt009 ? `<regApIBSCBSSN>${corpoComVersao.reg_ap_ibscbs_sn}</regApIBSCBSSN>` : "") +
-    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib></regTrib></prest>` +
+    `</regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
     // serviço (#1299). 0 = o destinatário é o próprio tomador.
@@ -509,8 +511,9 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
     (camposNt009 ? `<cAtvSN>${escaparXml(corpoComVersao.c_atv_sn as string)}</cAtvSN>` : "") +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ></cServ></serv>` +
+    `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +
     `</valores>` +

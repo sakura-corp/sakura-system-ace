@@ -1191,10 +1191,10 @@ describe("NT 009 (Release de 24/12): regApIBSCBSSN e cAtvSN atrás de trava desl
     expect(xml).not.toContain("cAtvSN");
   });
 
-  it("trava ligada: regApIBSCBSSN em regTrib (depois de regApTribSN) e cAtvSN em cServ", () => {
+  it("trava ligada: regApIBSCBSSN no fim de regTrib e cAtvSN no fim de cServ (ordem a confirmar)", () => {
     const xml = montarDpsXml({ ...corpoNfsen(), ...dados, campos_nt009_simples: true } as never);
-    expect(xml).toContain("<regApTribSN>1</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>");
-    expect(xml).toContain("<cNBS>120013110</cNBS><cAtvSN>123456</cAtvSN><xDescServ>");
+    expect(xml).toContain("<regEspTrib>0</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN></regTrib>");
+    expect(xml).toContain("</xDescServ><cAtvSN>123456</cAtvSN></cServ>");
     expect(validarDps(xml)).toEqual([]);
   });
 

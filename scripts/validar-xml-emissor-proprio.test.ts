@@ -52,8 +52,8 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
 
   it("campos novos do Simples: H6 passa; fora de ordem reprova", () => {
     expect(validarDps(preparar("H6"))).toEqual([]);
-    const p = validarDps(preparar("H6", (x) => x.replace("<regApIBSCBSSN>1</regApIBSCBSSN>", "").replace("<regEspTrib>", "<regEspTrib>").replace("</regEspTrib>", "</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN>")));
-    expect(p.join()).toMatch(/regApIBSCBSSN/);
+    const p = validarDps(preparar("H6", (x) => x.replace("<regApIBSCBSSN>1</regApIBSCBSSN>", "").replace("<regEspTrib>", "<regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>")));
+    expect(p.join()).toMatch(/regTrib: <regEspTrib> fora de ordem/);
   });
 
   it("XML malformado reprova com a razão", () => {
