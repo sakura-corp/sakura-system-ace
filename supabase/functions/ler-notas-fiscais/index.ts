@@ -5,6 +5,7 @@
 // "secret" do projeto) existe de verdade — o app Electron nunca vê essa
 // chave, só chama esta função (autenticado, com o login normal do operador).
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { conferirQuemChama } from "./porteiro.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -74,6 +75,15 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  // Antes de qualquer coisa (e de gastar a chave): quem chama é operador
+  // ativo com o módulo Estoque? O portão do Supabase sozinho deixa passar a
+  // chave `anon`, que é pública. Ver porteiro.ts.
+  const barrado = await conferirQuemChama(req, {
+    env: (nome) => Deno.env.get(nome),
+    fetch: (...args) => fetch(...args),
+  });
+  if (barrado) return barrado;
 
   try {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
