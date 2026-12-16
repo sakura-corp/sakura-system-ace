@@ -304,7 +304,8 @@ jobs:
     # tabela × comando × papel contra supabase/testes-rls/expectativas.csv.
     services:
       postgres:
-        image: postgres:16
+        # Espelho público da AWS: o Docker Hub está recusando o pull anônimo (limite/oauth).
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
         ports:
