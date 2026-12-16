@@ -317,7 +317,7 @@ export function PerfilDoFuncionario({
           rotulo: "Comissão a pagar",
           valor: pronto ? <Valor valor={conta.aPagar} /> : "…",
           explicacao:
-            "A comissão do período (o lucro das OS dele na porcentagem do cadastro) menos o que já foi pago pra este mesmo período. Só OS já faturada, pela data do faturamento.",
+            "A comissão do período (a base da comissão das OS dele, venda − custo, na porcentagem do cadastro) menos o que já foi pago pra este mesmo período. Só OS já faturada, pela data do faturamento.",
           comparacao: (
             <ContaDasTresLinhas
               conta={conta}
@@ -451,13 +451,13 @@ function ContaDasTresLinhas({
         aria-label="A conta da comissão"
         className="grid w-full max-w-xl grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-2 text-corpo tabular-nums"
       >
-        <span className="text-texto-2">Lucro gerado</span>
+        <span className="text-texto-2">Base da comissão</span>
         <span data-linha="lucro" className="text-right text-texto">
           {pronto ? <Valor valor={conta.lucro} /> : traco}
         </span>
         {pronto && conta.temItemSemCusto && (
           <span className="col-span-2">
-            <FraseDeAtencao>Tem item sem preço de custo: entra como lucro cheio e a comissão sai maior. Confira antes de pagar.</FraseDeAtencao>
+            <FraseDeAtencao>Tem item sem preço de custo: entra inteiro na base e a comissão sai maior. Confira antes de pagar.</FraseDeAtencao>
           </span>
         )}
 

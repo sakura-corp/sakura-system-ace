@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dataCurta, dataHoraLocalComFuso, diaLocal, diasEntre, hojeLocal, primeiroDiaDoMesLocal } from "./datas";
+import {
+  dataCurta,
+  dataHoraLocalComFuso,
+  diaAteHoje,
+  diaLocal,
+  diasEntre,
+  hojeLocal,
+  primeiroDiaDoMesLocal,
+} from "./datas";
 
 describe("diaLocal", () => {
   it("devolve o dia no formato YYYY-MM-DD", () => {
@@ -89,5 +97,24 @@ describe("dataHoraLocalComFuso", () => {
     expect(texto).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
     expect(texto.slice(0, 10)).toBe(diaLocal(instante));
     expect(new Date(texto).getTime()).toBe(Math.floor(instante.getTime() / 1000) * 1000);
+  });
+});
+
+describe("diaAteHoje (#1258, #1287)", () => {
+  const hoje = "2026-12-08";
+  it("um dia passado com sentido fica como está", () => {
+    expect(diaAteHoje("2026-12-07", hoje)).toBe("2026-12-07");
+    expect(diaAteHoje("2000-01-01", hoje)).toBe("2000-01-01");
+    expect(diaAteHoje(hoje, hoje)).toBe(hoje);
+  });
+  it("dia futuro vira hoje", () => {
+    expect(diaAteHoje("2026-12-09", hoje)).toBe(hoje);
+    expect(diaAteHoje("9999-12-31", hoje)).toBe(hoje);
+  });
+  it("dia sem sentido (ano 0001 da seta, antes de 2000, data quebrada) vira hoje", () => {
+    expect(diaAteHoje("0001-12-08", hoje)).toBe(hoje);
+    expect(diaAteHoje("1999-12-31", hoje)).toBe(hoje);
+    expect(diaAteHoje("275760-01-01", hoje)).toBe(hoje);
+    expect(diaAteHoje("2026-1-8", hoje)).toBe(hoje);
   });
 });

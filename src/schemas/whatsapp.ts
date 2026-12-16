@@ -165,7 +165,7 @@ export const MODELOS_WHATSAPP: ModeloWhatsapp[] = [
     padrao:
       "Resumo da {loja}, {periodo}:\n" +
       "Recebido: {vendas}\n" +
-      "Lucro: {lucro}\n" +
+      "Ganho: {lucro}\n" +
       "Ticket médio: {ticket}\n" +
       "OS abertas: {os_abertas}\n" +
       `Contas a pagar vencidas ou vencendo em até ${DIAS_DE_CONTAS_VENCENDO} dias: {contas_vencendo}\n` +

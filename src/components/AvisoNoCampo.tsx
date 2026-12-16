@@ -1,5 +1,5 @@
 import { CircleAlert } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { Botao } from "./Botao";
 
 /**
@@ -25,10 +25,36 @@ import { Botao } from "./Botao";
  * - **Frase que diz o porquê e o que fazer**, e **no máximo um** botão
  *   pequeno de conserto.
  *
+ * - **Anunciado ao aparecer** (`role="status"`, #1294): o aviso surge no
+ *   Tab que sai do campo, e esse mesmo Tab já passou do lugar do botão. Com
+ *   botão, a frase diz o atalho ("Shift+Tab volta pro botão"). O foco NÃO
+ *   pula sozinho pro botão: puxar o cursor sem a pessoa pedir atrapalha quem
+ *   preenche depressa (a dona, 04/12).
+ * - **Botão que some devolve o foco pro campo** (`focoVoltaPara`, #1294):
+ *   sem isso, o navegador manda o foco pro topo da página quando o botão sai
+ *   da tela, e quem usa o teclado perde o lugar.
+ *
  * As frases vêm de `src/schemas/conferencia.ts` (a tabela da #1105): a tela
  * só decide QUANDO mostrar.
  */
-export type AcaoDoAviso = { rotulo: string; aoClicar: () => void };
+export type AcaoDoAviso = {
+  rotulo: string;
+  aoClicar: () => void;
+  /** O campo do aviso: o foco volta pra ele depois do clique. */
+  focoVoltaPara?: RefObject<HTMLElement | null>;
+  /**
+   * Diz "(Shift+Tab volta pro botão)": só é verdade quando o botão vem LOGO
+   * DEPOIS do campo (a km). Na linha da peça o aviso fica na primeira célula,
+   * ANTES da quantidade e do preço, e o Shift+Tab levaria pro campo anterior:
+   * lá, `false`. O padrão é `true`.
+   */
+  atalhoShiftTab?: boolean;
+};
+
+/** Põe o foco no campo. Usar ANTES de o botão sumir da tela. */
+function devolverFoco(alvo: RefObject<HTMLElement | null> | undefined): void {
+  alvo?.current?.focus();
+}
 
 export function AvisoNoCampo({
   id,
@@ -40,18 +66,45 @@ export function AvisoNoCampo({
   frase: string;
   acao?: AcaoDoAviso;
 }) {
+  // O leitor de tela só anuncia com certeza o que MUDA dentro de uma região
+  // "status" que já existe. A região nasce vazia e o texto entra no efeito,
+  // logo depois: é o que dá pra fazer aqui sem mudar quando o aviso aparece
+  // (quem chama só monta este componente com o aviso visível). Se o NVDA
+  // ficar calado no PC, o caminho é a região sempre montada, como o
+  // `AvisoQueSome`.
+  const [anunciar, setAnunciar] = useState(false);
+  useEffect(() => setAnunciar(true), []);
+
   return (
     <div data-aviso-no-campo className="flex min-w-0 flex-col items-start gap-1.5 text-rotulo text-atencao">
-      {/* O texto é o que o leitor de tela lê: só ele leva o id, e não o
-          botão (senão "usar a última" entraria na descrição do campo). */}
-      <p id={id} className="flex min-w-0 items-start gap-1.5">
-        <CircleAlert aria-hidden="true" className="mt-px size-4 shrink-0" />
-        <span className="min-w-0">
-          <span className="font-semibold">Confira:</span> {frase}
-        </span>
+      <p role="status" className="flex min-w-0 items-start gap-1.5">
+        {anunciar && (
+          <>
+            <CircleAlert aria-hidden="true" className="mt-px size-4 shrink-0" />
+            <span className="min-w-0">
+              {/* Só a frase leva o id que o campo lê no `aria-describedby`:
+                  nem o atalho (que fala do botão, não do campo) nem o botão
+                  (senão "usar a última" entraria na descrição do campo). */}
+              <span id={id}>
+                <span className="font-semibold">Confira:</span> {frase}
+              </span>
+              {acao && acao.atalhoShiftTab !== false && <> (Shift+Tab volta pro botão)</>}
+            </span>
+          </>
+        )}
       </p>
       {acao && (
-        <Botao tamanho="pequeno" variante="secundario" className="ml-5.5" onClick={acao.aoClicar}>
+        <Botao
+          tamanho="pequeno"
+          variante="secundario"
+          className="ml-5.5"
+          onClick={() => {
+            // O foco vai pro campo ainda no clique: quando o React tira o
+            // botão da tela, o foco já não está nele (senão iria pro topo).
+            devolverFoco(acao.focoVoltaPara);
+            acao.aoClicar();
+          }}
+        >
           {acao.rotulo}
         </Botao>
       )}

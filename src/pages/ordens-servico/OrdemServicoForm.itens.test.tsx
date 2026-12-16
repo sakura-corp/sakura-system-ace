@@ -237,7 +237,7 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     expect(within(rodape()).getByText(/Peças\s*R\$\s*400,00/)).toBeInTheDocument();
     expect(within(rodape()).getByText(/Serviços\s*R\$\s*60,00/)).toBeInTheDocument();
     // 460 − (250 + 20) = 190
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/▲.*R\$\s*190,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/▲.*R\$\s*190,00/));
   });
 
   it("prejuízo aparece com o sinal de menos e a seta pra baixo", async () => {
@@ -246,14 +246,14 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     const { user } = montar();
     await user.type(busca(), "7891111111111{Enter}"); // vende 400, custa 500
 
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/▼.*−.*R\$\s*100,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/▼.*−.*R\$\s*100,00/));
   });
 
   it("sem a permissão do Estoque, o lucro de uma peça 'aparece ao salvar'", async () => {
     const { user } = montar();
     await user.type(busca(), "7891111111111{Enter}");
 
-    expect(within(rodape()).getByText(/lucro previsto: aparece ao salvar/)).toBeInTheDocument();
+    expect(within(rodape()).getByText(/sobra prevista: aparece ao salvar/)).toBeInTheDocument();
     expect(listarPecas).not.toHaveBeenCalled();
   });
 
@@ -263,13 +263,13 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
 
     expect(buscarCustoDasOrdens).toHaveBeenCalledWith(["os-1"]);
     // 800 de venda − 500 de custo = 300
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/R\$\s*300,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/R\$\s*300,00/));
   });
 
   it("item corrigido recarrega a OS: até o custo novo chegar, o lucro diz 'calculando', nunca o número velho", async () => {
     buscarCustoDasOrdens.mockResolvedValueOnce(new Map([["os-1", { custo: 500, completo: true }]]));
     const { rerender } = montar({ ordemExistente: ordemComPneus() });
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/R\$\s*300,00/));
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/R\$\s*300,00/));
 
     // A OS volta do banco com 3 pneus; o custo novo ainda não chegou.
     buscarCustoDasOrdens.mockReturnValueOnce(new Promise(() => {}));
@@ -296,7 +296,7 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
       />,
     );
     // 1200 de venda − 500 do custo VELHO daria 700, um lucro que não existe.
-    expect(within(rodape()).getByText(/lucro previsto/)).toHaveTextContent(/calculando/);
+    expect(within(rodape()).getByText(/sobra prevista/)).toHaveTextContent(/calculando/);
     expect(rodape()).not.toHaveTextContent(/700,00/);
   });
 
@@ -305,7 +305,7 @@ describe("OrdemServicoForm — total grande e lucro previsto no rodapé", () => 
     buscarCustoDasOrdens.mockRejectedValue(new Error("sem rede"));
     montar({ ordemExistente: ordemComPneus() });
 
-    await waitFor(() => expect(within(rodape()).getByText(/lucro previsto: custo não informado/)).toBeInTheDocument());
+    await waitFor(() => expect(within(rodape()).getByText(/sobra prevista: custo não informado/)).toBeInTheDocument());
     expect(erro).toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Encerrar e receber" })).toBeInTheDocument();
   });
