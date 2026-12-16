@@ -78,8 +78,8 @@ que é pública por desenho.
 `.pem`, `conexao.json`, `.dev.vars` já commitados. Resultado: **nenhum segredo vivo**. Os 3 acertos de formato são
 fixtures de teste (`sk-ant-api03-NAO...`, `sb_publishable_...` em `diagnostico.test.ts`, chave privada
 "fictícia" nos testes do emissor) e `.env.example` está vazio. **O que a varredura não pega**: as 3 credenciais de
-texto comum que vazaram em agosto (CSC, token e senha do portal da prefeitura) não têm formato; foram trocadas em
-19/10 (#505) e o histórico continua público, então a segurança delas depende da troca ter valido . O CI varre a árvore atual com `--no-git` (por decisão registrada em `docs/licoes.md`, item 50).
+texto comum que vazaram em agosto (já tratadas em `docs/licoes.md`, item 50) não têm formato; foram trocadas em
+19/10 (#505) e o histórico continua público, então a segurança delas depende da troca ter valido. O CI varre a árvore atual com `--no-git` (por decisão registrada em `docs/licoes.md`, item 50).
 
 **4. Backup** (`.github/workflows/backup-banco.yml`, `RESTAURAR-BACKUP.md`). O dump sai **cifrado com `age`** por
 chave pública (`:344`), a chave privada fica fora do repositório (no computador da dona e num cofre de senhas); vai
