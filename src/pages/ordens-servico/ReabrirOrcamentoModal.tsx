@@ -28,6 +28,8 @@ import { nomeDocumento } from "@/types/os";
  */
 
 interface ReabrirOrcamentoModalProps {
+  /** Falso pro orçamento de balcão de quem não tem "Faturar e receber" (0.6): aprovar na hora cobraria. */
+  podeAprovarAgora?: boolean;
   ordem: OrdemServico;
   /**
    * `motivo`: o texto do histórico, já com a recusa antiga. `aprovarAgora`:
@@ -39,7 +41,12 @@ interface ReabrirOrcamentoModalProps {
 
 const inputClasse = "rounded-lg border border-borda-campo px-3 py-2 text-corpo text-texto";
 
-export function ReabrirOrcamentoModal({ ordem, onConfirmar, onFechar }: ReabrirOrcamentoModalProps) {
+export function ReabrirOrcamentoModal({
+  ordem,
+  podeAprovarAgora = true,
+  onConfirmar,
+  onFechar,
+}: ReabrirOrcamentoModalProps) {
   const [motivo, setMotivo] = useState<MotivoReabertura>("cliente_voltou");
   const [outroTexto, setOutroTexto] = useState("");
   const [validade, setValidade] = useState(() => validadePadrao());
@@ -139,11 +146,16 @@ export function ReabrirOrcamentoModal({ ordem, onConfirmar, onFechar }: ReabrirO
             <input
               type="checkbox"
               checked={aprovarAgora}
-              disabled={temAvulsa}
+              disabled={temAvulsa || !podeAprovarAgora}
               onChange={(e) => setAprovarAgora(e.target.checked)}
             />
             Já aprovar agora (vira OS em andamento e as peças saem do estoque)
           </label>
+          {!podeAprovarAgora && (
+            <p className="text-rotulo text-texto-2">
+              Aprovar a venda de balcão na hora também cobra: peça a quem tem "Faturar e receber".
+            </p>
+          )}
           {temAvulsa && (
             <p className="text-rotulo text-texto-2">
               Este orçamento tem peça digitada sem cadastro: depois de reabrir, aprove pelo

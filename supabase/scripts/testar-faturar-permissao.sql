@@ -129,6 +129,54 @@ begin
     raise exception 'FALHOU (C2): o admin não faturou pela função antiga';
   end if;
 
+  -- ---- 2b. aprovar o orçamento de BALCÃO também exige a chave ------------------------
+  insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'orcamento', 'venda_balcao') returning id into os;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os, 'servico', 'Serviço', 1, 100);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', mec::text, true);
+  begin
+    perform aprovar_orcamento(os, 'Cliente', mec, '[]'::jsonb);
+    raise exception 'FALHOU (F1): o mecânico (sem a chave) aprovou o orçamento de balcão';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Faturar e receber%' then raise; end if;
+  end;
+  begin
+    update ordens_servico set status = 'em_andamento' where id = os;
+    raise exception 'FALHOU (F2): o mecânico aprovou o orçamento de balcão por update direto';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Faturar e receber%' then raise; end if;
+  end;
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  if (select status from ordens_servico where id = os) <> 'orcamento' then
+    raise exception 'FALHOU (F3): o orçamento de balcão saiu de orçamento';
+  end if;
+  -- o orçamento de OS comum o mecânico ainda aprova (aprovar OS não cobra)
+  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'orcamento') returning id into os;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os, 'servico', 'Serviço', 1, 100);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', mec::text, true);
+  perform aprovar_orcamento(os, 'Cliente', mec, '[]'::jsonb);
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  if (select status from ordens_servico where id = os) <> 'em_andamento' then
+    raise exception 'FALHOU (F4): o mecânico não conseguiu aprovar o orçamento de OS comum';
+  end if;
+  -- e quem tem a chave aprova o de balcão
+  insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'orcamento', 'venda_balcao') returning id into os;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os, 'servico', 'Serviço', 1, 100);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', atend::text, true);
+  perform aprovar_orcamento(os, 'Cliente', atend, '[]'::jsonb);
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  if (select status from ordens_servico where id = os) <> 'em_andamento' then
+    raise exception 'FALHOU (F5): quem tem a chave não aprovou o orçamento de balcão';
+  end if;
+
   -- ---- 3. o inativo, mesmo com a chave, não fatura -----------------------------------
   insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
