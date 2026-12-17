@@ -148,6 +148,12 @@ export function montarChaveNfce({ cnpj, serie, numero, cNF, anoMes }) {
   return base + String(dv);
 }
 
+/** cIndOp pelo local da prestação (mesma regra de cIndOpPorLocalDaPrestacao em
+ *  src/lib/emissorProprio.ts; um teste confere): dentro do município 050101, fora 050102. */
+export function cIndOpPorLocal(municipioPrestador, municipioPrestacao) {
+  return String(municipioPrestacao) === String(municipioPrestador) ? "050101" : "050102";
+}
+
 /** O Id do infDPS (45 caracteres): "DPS" + cLocEmi + tpInsc + CNPJ + série + nDPS. */
 export function montarIdInfDps({ cnpj, serie, numero, cLocEmi = "3500000" }) {
   return (
@@ -188,7 +194,7 @@ function partesDataSP(agora) {
  * {{CLOCEMI}} — código IBGE do município emissor (do cadastro da loja).
  * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
  */
-export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "", perfil }) {
+export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "", perfil, cLocPrest }) {
   // O elemento nDPS não aceita zeros à esquerda (TSNumDPS): sai o inteiro
   // puro. O Id do infDPS é que carrega o número preenchido em 15 posições
   // (montarIdInfDps já preenche).
@@ -206,6 +212,8 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
     .replaceAll("{{IE_LOJA}}", ie)
     .replaceAll("{{REG_AP_IBSCBS_SN}}", perfil ? String(perfil.regApIBSCBSSN) : "{{REG_AP_IBSCBS_SN}}")
     .replaceAll("{{C_ATV_SN}}", perfil ? String(perfil.cAtvSN) : "{{C_ATV_SN}}")
+    .replaceAll("{{CLOCPREST}}", cLocPrest ?? cLocEmi)
+    .replaceAll("{{CINDOP}}", cIndOpPorLocal(cLocEmi, cLocPrest ?? cLocEmi))
     .replaceAll("{{CLOCEMI}}", cLocEmi)
     .replaceAll("{{DHEMI}}", `${data}T${hora}-03:00`)
     .replaceAll("{{DCOMPET}}", data)
@@ -1221,6 +1229,38 @@ export function rodarDryRun(casosArquivo, argv = []) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// --so-gerar: monta e SALVA o XML de homologação do H6 (trava da NT 009
+// ligada, perfil escolhido) nos 2 casos de cIndOp, pra mandar ao contador.
+// NÃO abre conexão, NÃO faz login, NÃO lê cadastro: só dados inventados.
+// ---------------------------------------------------------------------------
+const MUNICIPIO_FORA_EXEMPLO = "3550308"; // diferente do DRY_RUN_MUNICIPIO
+
+export function gerarXmlsParaContador(casosArquivo, { perfilNome, pasta, agora = Date.now() }) {
+  const perfil = PERFIS_NT009[perfilNome];
+  if (!perfil) throw new Error(`TRAVADO: perfil "${perfilNome}" desconhecido.`);
+  const h6 = casosArquivo.casos.find((c) => c.id === "H6");
+  if (!h6) throw new Error("O arquivo de casos não tem o H6.");
+  if (!/<tpAmb>2<\/tpAmb>/.test(h6.xml)) throw new Error("TRAVADO: o H6 não está em tpAmb 2 (homologação).");
+  const variantes = [
+    { sufixo: "cIndOp-050101-dentro-do-municipio", cLocPrest: DRY_RUN_MUNICIPIO },
+    { sufixo: "cIndOp-050102-fora-do-municipio", cLocPrest: MUNICIPIO_FORA_EXEMPLO },
+  ];
+  const saidas = [];
+  for (const v of variantes) {
+    const xml = prepararXml(h6.xml, { cnpj: DRY_RUN_CNPJ, agora, cLocEmi: DRY_RUN_MUNICIPIO, ie: DRY_RUN_IE, perfil, cLocPrest: v.cLocPrest });
+    const problemas = [...validarDps(xml), ...conferirCamposNt009(xml).map((c) => `falta ${c}`)];
+    const cIndOp = xml.match(/<cIndOp>(\d{6})<\/cIndOp>/)?.[1];
+    if (!v.sufixo.includes(cIndOp ?? "?")) problemas.push(`cIndOp ${cIndOp} não bate com o caso ${v.sufixo}`);
+    if (problemas.length) throw new Error(`XML do caso ${v.sufixo} reprovado: ${problemas.join("; ")}`);
+    fs.mkdirSync(pasta, { recursive: true });
+    const arquivo = path.join(pasta, `NFSe-DPS-homologacao-Simples-Anexo-III-sem-Fator-R-${v.sufixo}.xml`);
+    fs.writeFileSync(arquivo, xml, "utf8");
+    saidas.push({ arquivo, cIndOp });
+  }
+  return saidas;
+}
+
 async function main() {
   const args = new Set(process.argv.slice(2));
   const seco = args.has("--dry-run");
@@ -1230,6 +1270,16 @@ async function main() {
   const casosArquivo = JSON.parse(fs.readFileSync(caminhoCasos, "utf8"));
   const casos = casosArquivo.casos;
   const nt009 = lerOpcaoNt009(process.argv, casosArquivo);
+
+  if (args.has("--so-gerar")) {
+    const perfilNome = process.argv.find((a) => a.startsWith("--perfil="))?.slice("--perfil=".length);
+    if (!perfilNome) throw new Error("TRAVADO: --so-gerar exige --perfil=<nome> escolhido de propósito (ex.: --perfil=anexo3_sem_fator_r).");
+    const pasta = process.argv.find((a) => a.startsWith("--saida="))?.slice("--saida=".length) ?? "xml-para-o-contador";
+    const saidas = gerarXmlsParaContador(casosArquivo, { perfilNome, pasta });
+    console.log("XML de homologação gerado (nada foi enviado a lugar nenhum; dados de exemplo):");
+    for (const s of saidas) console.log(`- ${s.arquivo} (cIndOp ${s.cIndOp})`);
+    process.exit(0);
+  }
   const osExemplo = casosArquivo.os_exemplo ?? 18;
 
   if (seco) {

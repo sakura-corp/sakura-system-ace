@@ -91,7 +91,7 @@ describe("VendaBalcaoDetalhe — Corrigir a OS", () => {
   it("quem não é gerente não vê o botão, e lê por quê", () => {
     montar({ gerente: false });
     expect(screen.queryByRole("button", { name: "Corrigir a OS" })).toBeNull();
-    expect(screen.getByText(/Só quem é gerente/)).toBeInTheDocument();
+    expect(screen.getByText(/Só o gerente corrige a OS \(peça, serviço ou valor\)/)).toBeInTheDocument();
   });
 
   it("com nota fiscal emitida, nem o gerente corrige", () => {

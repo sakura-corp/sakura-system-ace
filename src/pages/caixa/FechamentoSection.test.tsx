@@ -501,10 +501,18 @@ describe("FechamentoSection: o dia de começo", () => {
     expect(screen.getByRole("heading", { name: "Fechar o caixa de 03/09/2026" })).toBeInTheDocument();
   });
 
+  // O relógio fica fixo (só o `Date`): com o `hoje` lido quando o arquivo carrega,
+  // a suíte que atravessava a meia-noite abria "hoje" num dia e esperava o outro.
   it("sem ele, abre hoje (como sempre)", () => {
-    renderizar(
-      <FechamentoSection lojaId="l" movimentos={[]} custoDasOrdens={new Map()} fechamentos={[]} podeDesfazer={false} onAtualizado={vi.fn()} />,
-    );
-    expect(screen.getByLabelText("Dia")).toHaveValue(hoje);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 17, 0, 0, 1)); // 17/12/2026, um segundo depois da meia-noite local
+      renderizar(
+        <FechamentoSection lojaId="l" movimentos={[]} custoDasOrdens={new Map()} fechamentos={[]} podeDesfazer={false} onAtualizado={vi.fn()} />,
+      );
+      expect(screen.getByLabelText("Dia")).toHaveValue("2026-12-17");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -6,9 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { PERFIS_SIMPLES } from "../src/lib/emissorProprio";
+import { PERFIS_SIMPLES, cIndOpPorLocalDaPrestacao } from "../src/lib/emissorProprio";
 // @ts-expect-error — .mjs standalone, sem tipos
-import { PERFIS_NT009, conferirCamposNt009, lerOpcaoNt009, prepararXml, rodarDryRun } from "./rodar-homologacao-emissor-proprio.mjs";
+import { PERFIS_NT009, cIndOpPorLocal, conferirCamposNt009, gerarXmlsParaContador, lerOpcaoNt009, prepararXml, rodarDryRun } from "./rodar-homologacao-emissor-proprio.mjs";
 // @ts-expect-error — .mjs standalone, sem tipos
 import { validarDps, validarNfce, lerXml } from "./validar-xml-emissor-proprio.mjs";
 
@@ -140,5 +140,75 @@ describe("H6 emitível em homologação: --com-campos-nt009 --perfil=", () => {
     const r = spawnSync("node", [script, "--dry-run", "--com-campos-nt009"], { env: { PATH: process.env.PATH ?? "" }, encoding: "utf8" });
     expect(r.status).not.toBe(0);
     expect(r.stderr + r.stdout).toContain("exige --perfil");
+  });
+});
+
+describe("--so-gerar: XML de homologação pro contador, sem enviar nada", () => {
+  const script = path.join(__dirname, "rodar-homologacao-emissor-proprio.mjs");
+
+  it("a regra do cIndOp do script é a mesma do código", () => {
+    for (const [a, b] of [[3503208, 3503208], [3503208, 3550308], ["3503208", 3503208]] as const) {
+      expect(cIndOpPorLocal(a, b)).toBe(cIndOpPorLocalDaPrestacao(a, b));
+    }
+  });
+
+  it("gera os 2 arquivos (050101 dentro, 050102 fora), com perfil, sem marcador e sem dado real", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gerar-"));
+    const saidas = gerarXmlsParaContador(CASOS, { perfilNome: "anexo3_sem_fator_r", pasta: dir });
+    expect(saidas.map((x: { cIndOp: string }) => x.cIndOp)).toEqual(["050101", "050102"]);
+    for (const { arquivo, cIndOp } of saidas) {
+      const xml = fs.readFileSync(arquivo, "utf8");
+      expect(path.basename(arquivo)).toContain(`cIndOp-${cIndOp}`);
+      expect(xml).toContain("<tpAmb>2</tpAmb>");
+      expect(xml).toContain("<regApIBSCBSSN>1</regApIBSCBSSN>");
+      expect(xml).toContain("<cAtvSN>7</cAtvSN>");
+      expect(xml).toContain(`<cIndOp>${cIndOp}</cIndOp>`);
+      expect(xml).not.toContain("{{");
+      expect(xml).toContain("<CNPJ>12345678000195</CNPJ>"); // CNPJ de exemplo, não de loja
+      expect(validarDps(xml)).toEqual([]);
+    }
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it("recusa perfil desconhecido e caso fora de tpAmb 2", () => {
+    expect(() => gerarXmlsParaContador(CASOS, { perfilNome: "outro", pasta: os.tmpdir() })).toThrow(/desconhecido/);
+    const prod = JSON.parse(JSON.stringify(CASOS));
+    prod.casos.find((c: { id: string }) => c.id === "H6").xml = caso("H6").xml.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>");
+    expect(() => gerarXmlsParaContador(prod, { perfilNome: "anexo3_sem_fator_r", pasta: os.tmpdir() })).toThrow(/tpAmb 2/);
+  });
+
+  it("pelo comando: gera os arquivos com toda conexão proibida (qualquer tentativa de rede derruba o processo)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "semrede-"));
+    const bloqueio = path.join(dir, "sem-rede.cjs");
+    fs.writeFileSync(
+      bloqueio,
+      [
+        'const boom = () => { process.stderr.write("TENTOU ABRIR CONEXAO\\n"); process.exit(97); };',
+        'require("net").Socket.prototype.connect = boom;',
+        'require("dns").lookup = boom; require("dns").resolve = boom;',
+        'globalThis.fetch = boom;',
+        'require("https").request = boom; require("http").request = boom;',
+      ].join("\n"),
+    );
+    const saida = path.join(dir, "saida");
+    const r = spawnSync("node", ["--require", bloqueio, script, "--so-gerar", "--perfil=anexo3_sem_fator_r", `--saida=${saida}`], {
+      env: { PATH: process.env.PATH ?? "" },
+      encoding: "utf8",
+    });
+    expect(r.stderr).not.toContain("TENTOU");
+    expect(r.status).toBe(0);
+    expect(fs.readdirSync(saida)).toHaveLength(2);
+    // Prova que o bloqueio funciona: o mesmo stub derruba uma tentativa de conexão.
+    const sonda = spawnSync("node", ["--require", bloqueio, "-e", 'fetch("https://exemplo.invalid")'], { encoding: "utf8" });
+    expect(sonda.status).toBe(97);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  it("sem --perfil o comando recusa e não grava nada", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "semperfil-"));
+    const r = spawnSync("node", [script, "--so-gerar", `--saida=${path.join(dir, "x")}`], { env: { PATH: process.env.PATH ?? "" }, encoding: "utf8" });
+    expect(r.status).not.toBe(0);
+    expect(fs.existsSync(path.join(dir, "x"))).toBe(false);
+    fs.rmSync(dir, { recursive: true });
   });
 });

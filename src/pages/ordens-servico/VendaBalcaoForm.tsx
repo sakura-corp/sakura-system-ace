@@ -9,10 +9,12 @@ import { Dica } from "@/components/Dica";
 import type { DadosVendaBalcao, PagamentoDaVenda } from "@/lib/ordensServico";
 import { avisoPecaSemCusto, avisoSaldoInsuficiente } from "@/schemas/avisosOrdemServico";
 import type { ResultadoDaBusca } from "@/schemas/buscaDeItens";
+import { mensagemDeErro } from "@/lib/errors";
 import type { MapaCusto } from "@/schemas/metricasCaixa";
 import { origemParaGravar, origemSugerida } from "@/schemas/origemCliente";
 import {
   comoItensDaOrdem,
+  itensDoOrcamento,
   incluirPeca,
   lucroPrevistoDaVenda,
   paraItensDaVenda,
@@ -27,7 +29,7 @@ import { CLIENTE_CONSUMIDOR_ID, ehConsumidor } from "@/types/cliente";
 import type { Cliente, NovoCliente } from "@/types/cliente";
 import type { JurosParcela } from "@/types/configuracao";
 import type { FuncionarioPublico } from "@/types/funcionario";
-import type { NovoItemOS } from "@/types/os";
+import { nomeDocumento, type NovoItemOS, type OrdemServico } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import { Botao } from "@/components/Botao";
 import { NovoClienteVendaModal } from "./CadastroRapidoModais";
@@ -77,6 +79,18 @@ interface VendaBalcaoFormProps {
     itens: NovoItemOS[],
     pagamento: PagamentoDaVenda,
   ) => Promise<void>;
+  /**
+   * Guarda a venda como orçamento (#888): o cliente perguntou o preço e não
+   * levou. Mesmas regras da venda (exige peça; sem cliente, fica no
+   * Consumidor), mas sem pagamento. Sem esta função, o botão não aparece.
+   */
+  onSalvarOrcamento?: (venda: DadosVendaBalcao, itens: NovoItemOS[]) => Promise<void>;
+  /**
+   * "Virar venda" (#888): o orçamento de balcão que o cliente voltou pra
+   * levar. As peças vêm dele e ficam travadas (preço e estoque são os do
+   * orçamento); cliente, vendedor e origem continuam editáveis.
+   */
+  orcamento?: OrdemServico;
   /** A última forma de pagamento do cliente (#1106), pra sugerir no pagamento. */
   formaSugeridaDoCliente?: (clienteId: string) => string | null;
   /** Cadastra o cliente e devolve o id dele, já pra ficar escolhido. */
@@ -96,6 +110,8 @@ export function VendaBalcaoForm({
   saldoCarregado,
   jurosParcelas,
   onRegistrar,
+  onSalvarOrcamento,
+  orcamento,
   onCadastrarCliente,
   formaSugeridaDoCliente,
   onCancelar,
@@ -104,6 +120,10 @@ export function VendaBalcaoForm({
   const [itensDoPagamento, setItensDoPagamento] = useState<NovoItemOS[] | null>(null);
   const [cadastrandoCliente, setCadastrandoCliente] = useState(false);
   const buscaRef = useRef<HTMLInputElement>(null);
+  const [salvandoOrcamento, setSalvandoOrcamento] = useState(false);
+  const [erroDoOrcamento, setErroDoOrcamento] = useState<string | null>(null);
+  // Virando venda: as peças são as do orçamento e não mudam aqui.
+  const pecasTravadas = !!orcamento;
 
   const {
     register,
@@ -114,7 +134,15 @@ export function VendaBalcaoForm({
     formState: { errors },
   } = useForm<VendaBalcaoFormValues>({
     resolver: zodResolver(vendaBalcaoFormSchema),
-    defaultValues: vendaVazia(funcionarioAtualId),
+    defaultValues: orcamento
+      ? {
+          cliente_id: orcamento.cliente_id,
+          vendedor_id: orcamento.vendedor_id || funcionarioAtualId,
+          origem: orcamento.origem ?? "",
+          origem_detalhe: orcamento.origem_detalhe ?? "",
+          itens: itensDoOrcamento(orcamento.itens ?? []),
+        }
+      : vendaVazia(funcionarioAtualId),
   });
   const { fields, remove, replace } = useFieldArray({ control, name: "itens" });
 
@@ -143,6 +171,29 @@ export function VendaBalcaoForm({
     replace(incluirPeca(watch("itens"), peca));
   }
 
+  // O que a venda grava no cliente, no vendedor e na origem: o mesmo pra
+  // registrar e pra guardar como orçamento.
+  function dadosDaVenda(valores: VendaBalcaoFormValues): DadosVendaBalcao {
+    return {
+      cliente_id: valores.cliente_id,
+      vendedor_id: valores.vendedor_id || null,
+      ...origemParaGravar(valores.origem, valores.origem_detalhe),
+    };
+  }
+
+  async function salvarComoOrcamento(valores: VendaBalcaoFormValues) {
+    if (!onSalvarOrcamento) return;
+    setErroDoOrcamento(null);
+    setSalvandoOrcamento(true);
+    try {
+      await onSalvarOrcamento(dadosDaVenda(valores), paraItensDaVenda(valores.itens));
+    } catch (err) {
+      console.error("Erro ao guardar o orçamento de balcão:", err);
+      setErroDoOrcamento(mensagemDeErro(err));
+      setSalvandoOrcamento(false);
+    }
+  }
+
   function irParaPagamento(valores: VendaBalcaoFormValues) {
     setItensDoPagamento(paraItensDaVenda(valores.itens));
   }
@@ -164,11 +215,12 @@ export function VendaBalcaoForm({
           <BotaoVoltar onClick={onCancelar} />
           <div>
             <h2 className="text-subtitulo font-semibold text-texto">
-              Venda de balcão
+              {orcamento ? `Virar venda — ${nomeDocumento(orcamento)}` : "Venda de balcão"}
             </h2>
             <p className="text-rotulo text-texto-2">
-              Peça pra quem não vai deixar o carro. Baixa o estoque, lança no caixa e emite a
-              NFC-e.
+              {orcamento
+                ? "O cliente voltou e levou. As peças e os preços são os do orçamento; confira o cliente e receba."
+                : "Peça pra quem não vai deixar o carro. Baixa o estoque, lança no caixa e emite a NFC-e."}
             </p>
           </div>
         </div>
@@ -233,14 +285,16 @@ export function VendaBalcaoForm({
           </section>
 
           <section className="space-y-4">
-            <BuscaDeItens
-              pecas={pecasAtivas}
-              saldoPorPeca={saldoPorPeca}
-              saldoCarregado={saldoCarregado}
-              desabilitado={noPagamento}
-              onEscolher={adicionar}
-              inputRef={buscaRef}
-            />
+            {!pecasTravadas && (
+              <BuscaDeItens
+                pecas={pecasAtivas}
+                saldoPorPeca={saldoPorPeca}
+                saldoCarregado={saldoCarregado}
+                desabilitado={noPagamento}
+                onEscolher={adicionar}
+                inputRef={buscaRef}
+              />
+            )}
 
             <TabelaDeItens
               comTecnico={false}
@@ -263,6 +317,7 @@ export function VendaBalcaoForm({
                     saldoCarregado={saldoCarregado}
                     custoPeca={custoPeca}
                     erroItem={erroItem}
+                    travada={pecasTravadas}
                     onRemover={() => remove(indice)}
                   />
                 );
@@ -284,16 +339,31 @@ export function VendaBalcaoForm({
               da própria janela. */}
           <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
             <TotalGrande rotulo="Total" valor={total} />
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Botao variante="fantasma" tamanho="grande" onClick={onCancelar}>
                 Cancelar
               </Botao>
+              {onSalvarOrcamento && !orcamento && (
+                <Botao
+                  variante="secundario"
+                  tamanho="grande"
+                  onClick={handleSubmit(salvarComoOrcamento)}
+                  ocupado={salvandoOrcamento}
+                >
+                  Salvar como orçamento
+                </Botao>
+              )}
               <Botao variante="principal" tamanho="grande" type="submit">
                 Ir para o pagamento
               </Botao>
             </div>
           </div>
         </div>
+        {erroDoOrcamento && (
+          <p role="alert" className="text-rotulo text-perigo">
+            {erroDoOrcamento}
+          </p>
+        )}
       </form>
 
       {/* Fora do <form> das peças: o pagamento é outro <form>, e um dentro
@@ -317,11 +387,7 @@ export function VendaBalcaoForm({
           jurosParcelas={jurosParcelas}
           onConfirmar={(pagamentos, parcelas, previsaoRecebimento) =>
             onRegistrar(
-              {
-                cliente_id: clienteId,
-                vendedor_id: vendedorId || null,
-                ...origemParaGravar(watch("origem"), watch("origem_detalhe")),
-              },
+              dadosDaVenda(watch()),
               itensDoPagamento,
               { pagamentos, parcelas, previsaoRecebimento },
             )
@@ -354,6 +420,7 @@ function LinhaDaVenda({
   saldoCarregado,
   custoPeca,
   erroItem,
+  travada,
   onRemover,
 }: {
   indice: number;
@@ -364,6 +431,8 @@ function LinhaDaVenda({
   saldoCarregado: boolean;
   custoPeca: MapaCusto | null;
   erroItem: string | undefined;
+  /** Linha vinda do orçamento no "Virar venda" (#888): quantidade, preço e desconto travados. */
+  travada: boolean;
   onRemover: () => void;
 }) {
   const nome = item?.descricao ?? "peça";
@@ -396,6 +465,7 @@ function LinhaDaVenda({
           min="0"
           aria-label={`Quantidade de ${nome}`}
           {...avisosDaLinha.campoQuantidade(register(`itens.${indice}.quantidade`))}
+          readOnly={travada}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }
@@ -406,6 +476,7 @@ function LinhaDaVenda({
           min="0"
           aria-label={`Preço de ${nome}`}
           {...avisosDaLinha.campoPreco(register(`itens.${indice}.preco_unitario`))}
+          readOnly={travada}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }
@@ -416,20 +487,23 @@ function LinhaDaVenda({
           min="0"
           aria-label={`Desconto de ${nome}`}
           {...avisosDaLinha.campoDesconto(register(`itens.${indice}.desconto`))}
+          readOnly={travada}
           className={CLASSE_CAMPO_DA_LINHA}
         />
       }
       total={item ? totalDoItem(item) : null}
       acao={
-        <Dica texto="Tirar da venda">
-          <Botao
-            soIcone
-            variante="fantasma"
-            icone={<Trash2 />}
-            aria-label={`Tirar ${nome} da venda`}
-            onClick={onRemover}
-          />
-        </Dica>
+        travada ? null : (
+          <Dica texto="Tirar da venda">
+            <Botao
+              soIcone
+              variante="fantasma"
+              icone={<Trash2 />}
+              aria-label={`Tirar ${nome} da venda`}
+              onClick={onRemover}
+            />
+          </Dica>
+        )
       }
     />
   );

@@ -28,7 +28,7 @@
 Todo dia às 3 da manhã, um robô do GitHub tira uma cópia do banco de **cada empresa** e guarda
 **nos dois lugares ao mesmo tempo**:
 
-1. **Repositório privado** `caranovavidanova/ssace-backups` → aba **Releases** → uma release por
+1. **Repositório privado de backups da empresa** (o nome está no secret `BACKUP_REPO`, no cofre `backup`) → aba **Releases** → uma release por
    empresa (ex: `backup-pneus-amigao`), com os arquivos anexados
 2. **Cloudflare R2** → bucket `sakura-backups` → pasta com o nome da empresa
 

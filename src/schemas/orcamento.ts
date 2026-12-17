@@ -1,8 +1,8 @@
 import { diaBrasileiro, diaLocal, hojeLocal } from "@/lib/datas";
 import { arredondarCentavo, formatarMoeda } from "./dinheiro";
 import type { MapaCusto } from "./metricasCaixa";
-import { totalOrdem } from "@/types/os";
-import type { ItemOS, OrdemServico, StatusOS } from "@/types/os";
+import { ehVendaBalcao, totalOrdem } from "@/types/os";
+import type { ItemOS, OrdemServico, StatusOS, TipoOrdem } from "@/types/os";
 
 /**
  * Os dois status da etapa de orçamento da OS (#379). Um orçamento aberto
@@ -160,6 +160,27 @@ export const MOTIVO_RECUSA_LABEL: Record<MotivoRecusa, string> = {
   desistiu: "Desistiu",
   outro: "Outro",
 };
+
+/**
+ * O filtro da lista de Orçamentos (#888): os da OS e os do balcão moram na
+ * mesma lista, e o filtro separa. Sem `tipo` (banco anterior à migration
+ * 0064) é OS.
+ */
+export type FiltroTipoOrcamento = "todos" | "os" | "balcao";
+
+export const FILTRO_TIPO_ORCAMENTO_LABEL: Record<FiltroTipoOrcamento, string> = {
+  todos: "Todos",
+  os: "OS",
+  balcao: "Balcão",
+};
+
+export function filtrarOrcamentosPorTipo<T extends { tipo?: TipoOrdem | null }>(
+  ordens: readonly T[],
+  filtro: FiltroTipoOrcamento,
+): T[] {
+  if (filtro === "todos") return [...ordens];
+  return ordens.filter((ordem) => ehVendaBalcao(ordem) === (filtro === "balcao"));
+}
 
 /** O número ao lado de "Orçamentos" no menu: só os que esperam resposta. */
 export function contarOrcamentosAbertos(ordens: readonly { status: StatusOS }[]): number {
