@@ -82,7 +82,7 @@ begin
     (o_painel), (o_admin), (o_admin_ab), (o_inativo), (o_orfao), (o_os_ab), (o_rec_ab)
     on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_os,      't367_os',      'Só OS',               false, array['painel','ordens_servico'], true),
+    (o_os,      't367_os',      'Só OS',               false, array['painel','ordens_servico','os_faturar'], true),
     (o_caixa,   't367_caixa',   'Só Caixa',            false, array['painel','caixa'],          true),
     (o_gar,     't367_gar',     'Só Garantias',        false, array['painel','garantias'],      true),
     (o_rel,     't367_rel',     'Só Relações',         false, array['painel','relatorios'],     true),
@@ -99,7 +99,7 @@ begin
     (o_orfao,   't367_orfao',   'Sem loja',            false,
        array['painel','ordens_servico','caixa','garantias','relatorios','notas_fiscais',
              'funcionarios','clientes','contas_receber'], true),
-    (o_os_ab,   't367_os_ab',   'OS nas duas',         false, array['painel','ordens_servico'], true),
+    (o_os_ab,   't367_os_ab',   'OS nas duas',         false, array['painel','ordens_servico','os_faturar'], true),
     (o_rec_ab,  't367_rec_ab',  'Receber nas duas',    false, array['painel','contas_receber'], true)
     on conflict (id) do nothing;
   insert into operador_lojas (operador_id, loja_id) values

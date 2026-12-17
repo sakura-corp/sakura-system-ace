@@ -2,17 +2,11 @@ import { supabase } from "./supabase";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import { buscarDepositoPadraoId } from "./depositos";
 import { ehErroDeRede, mensagemDeErro } from "./errors";
-<<<<<<< HEAD
 import { diaLocal, hojeLocal } from "./datas";
-import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
-import { somar } from "@/schemas/dinheiro";
-=======
-import { diaLocal } from "./datas";
 import { TaxasDoFaturamento } from "./taxasMaquininha";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
 import { somar } from "@/schemas/dinheiro";
 import { formaECartao } from "@/schemas/taxaMaquininha";
->>>>>>> origin/main
 import { idsDeFuncionarios, nomearFuncionarios } from "@/schemas/ordemServico";
 import {
   baixaEstoqueAoLancarItem,
@@ -1194,58 +1188,8 @@ export async function faturarOrdem(
     throw error;
   }
 
-<<<<<<< HEAD
   // Desde a 0104 a taxa da maquininha é gravada na mesma transação: se ela
   // falhasse, a venda inteira falharia. Não há mais "faturou, mas a taxa não
   // foi guardada"; o campo fica pra não mexer em quem já o lê.
   return { avisoTaxa: null };
 }
-=======
-  // Sem previsão de recebimento = cliente já pagou na hora, lança a Entrada
-  // no Caixa direto (comportamento de sempre) — um lançamento por forma de
-  // pagamento usada, pra cobrir o caso de pagamento dividido (ex: metade
-  // Pix, metade cartão). Com previsão = cliente ainda vai pagar depois; em
-  // vez de lançar a Entrada agora, cria uma conta a receber pendente — o
-  // Caixa só recebe o lançamento quando ela for marcada como recebida de
-  // verdade (Contas a Receber).
-  if (!previsaoRecebimento) {
-    const lancados: { movimentoId: string; pagamento: PagamentoOrdem }[] = [];
-    for (const pagamento of pagamentos) {
-      const movimentoId = await criarMovimentoCaixa(
-        {
-          ordem_servico_id: ordem.id,
-          tipo: "entrada",
-          forma_pagamento: pagamento.formaPagamento,
-          valor: pagamento.valor,
-          descricao: `Faturamento da ${nomeDocumento(ordem)}`,
-          categoria_id: null,
-        },
-        ordem.loja_id,
-      );
-      lancados.push({ movimentoId, pagamento });
-    }
-    // A taxa da maquininha (#387) só depois de TODOS os lançamentos: ela é
-    // informação e não pode atrasar o Pix que vem depois do cartão (se a rede
-    // caísse no meio, o Caixa ficaria sem ele).
-    const taxas = new TaxasDoFaturamento(ordem.loja_id);
-    for (const { movimentoId, pagamento } of lancados) {
-      await taxas.gravar(movimentoId, pagamento, parcelas);
-    }
-    return { avisoTaxa: taxas.aviso() };
-  } else {
-    await criarContaReceber(
-      {
-        cliente_id: ordem.cliente_id,
-        ordem_servico_id: ordem.id,
-        descricao: `Faturamento da ${nomeDocumento(ordem)}`,
-        valor: valorTotal,
-        vencimento: previsaoRecebimento,
-      },
-      ordem.loja_id,
-    );
-    // "Receber depois" não passa pela maquininha agora: sem taxa (#387).
-    return { avisoTaxa: null };
-  }
-}
-
->>>>>>> origin/main

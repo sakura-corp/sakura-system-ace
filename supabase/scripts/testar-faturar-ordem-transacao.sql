@@ -42,7 +42,7 @@ begin
     on conflict (id) do nothing;
   insert into auth.users (id) values (o_os), (o_caixa) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_os,    't104_os',    'Só OS',    false, array['painel','ordens_servico'], true),
+    (o_os,    't104_os',    'Só OS',    false, array['painel','ordens_servico','os_faturar'], true),
     (o_caixa, 't104_caixa', 'Só Caixa', false, array['painel','caixa'], true)
     on conflict (id) do nothing;
   insert into operador_lojas (operador_id, loja_id) values (o_os, loja_a), (o_caixa, loja_a)
