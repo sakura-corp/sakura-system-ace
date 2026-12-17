@@ -8,9 +8,7 @@ import { cabecalhoDeOrigem, comCors } from "./cors";
 
 describe("CORS das Edge Functions: * por decisão", () => {
   it("responde * para o programa instalado (Origin null), para o dev e para qualquer outro", () => {
-    for (const origem of [null, "null", "file://", "http://localhost:5173", "https://qualquer.example"]) {
-      expect(cabecalhoDeOrigem(origem)["Access-Control-Allow-Origin"]).toBe("*");
-    }
+    expect(cabecalhoDeOrigem()["Access-Control-Allow-Origin"]).toBe("*");
   });
 
   it("comCors põe o * na resposta e preserva status e corpo", async () => {

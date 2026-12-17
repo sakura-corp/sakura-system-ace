@@ -13,14 +13,14 @@
 export const ORIGEM_PERMITIDA = "*";
 
 /** O cabeçalho de CORS de qualquer resposta das funções. */
-export function cabecalhoDeOrigem(_origem: string | null): Record<string, string> {
+export function cabecalhoDeOrigem(): Record<string, string> {
   return { "Access-Control-Allow-Origin": ORIGEM_PERMITIDA };
 }
 
 /** Devolve a mesma resposta, com o CORS certo. */
 export function comCors(req: Request, resposta: Response): Response {
   const nova = new Response(resposta.body, resposta);
-  for (const [nome, valor] of Object.entries(cabecalhoDeOrigem(req.headers.get("Origin")))) {
+  for (const [nome, valor] of Object.entries(cabecalhoDeOrigem())) {
     nova.headers.set(nome, valor);
   }
   return nova;
