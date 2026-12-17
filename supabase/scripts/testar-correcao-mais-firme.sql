@@ -731,7 +731,15 @@ begin
    where id = '1195aaaa-0000-0000-0000-000000000005';
 end $$;
 
+-- Numa transação só, como o SQL Editor e o botão de atualizar os bancos
+-- aplicam: é assim que o erro 55006 aparecia (o passo 5 da migration grava
+-- nas chaves conferidas só no fim da transação e o passo 6 faz alter table
+-- na mesma transação). Sem transação aqui, o psql confirma cada comando e
+-- o erro não aparece — foi por isso que ele passou no CI e só quebrou ao
+-- aplicar de verdade no banco de teste em 17/12/2026.
+begin;
 \ir ../migrations/0099_correcao_mais_firme.sql
+commit;
 
 do $$
 declare
