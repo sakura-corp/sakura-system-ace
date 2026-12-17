@@ -14,6 +14,9 @@ import { Abas } from "@/components/Abas";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { BotaoWhatsapp } from "@/components/BotaoWhatsapp";
+import { Chips } from "@/components/Chips";
+import { Modal } from "@/components/Modal";
+import { AvisoDeErro } from "@/components/Aviso";
 import { LinhaDeLista, type ItemDoMais } from "@/components/molde/LinhaDeLista";
 import { MoldeLista } from "@/components/molde/MoldeLista";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,6 +30,7 @@ import { temPermissao } from "@/types/operador";
 import { diaBrasileiro, dataCurta } from "@/lib/datas";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
 import { mensagemDeErro } from "@/lib/errors";
+import { listarJurosParcelas } from "@/lib/configuracoes";
 import { listarSaldos } from "@/lib/estoque";
 import { listarFuncionariosPublico } from "@/lib/funcionarios";
 import {
@@ -46,20 +50,31 @@ import {
   listarTrocasDaOrdem,
   reabrirOrcamento,
   recusarOrcamento,
+  virarVendaDoOrcamento,
+  VendaSemFaturamentoError,
+  VirarVendaSemConfirmacaoError,
 } from "@/lib/ordensServico";
+import type { DadosVendaBalcao, PagamentoDaVenda } from "@/lib/ordensServico";
 import { listarPecasJanela } from "@/lib/pecas";
 import { listarServicos } from "@/lib/servicos";
 import { avisarOrcamentosMudaram } from "@/hooks/useNumerosDoMenu";
 import {
   contarOrcamentosAbertos,
   ehOrcamento,
+  filtrarOrcamentosPorTipo,
+  FILTRO_TIPO_ORCAMENTO_LABEL,
+  MOTIVO_RECUSA_LABEL,
+  MOTIVOS_RECUSA,
   podeReabrir,
   valoresMensagemOrcamento,
+  type FiltroTipoOrcamento,
   type MotivoRecusa,
 } from "@/schemas/orcamento";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { preencherModelo } from "@/schemas/whatsapp";
+import { ehConsumidor } from "@/types/cliente";
 import type { Cliente, NovoCliente, VeiculoFormulario } from "@/types/cliente";
+import type { JurosParcela } from "@/types/configuracao";
 import type { FuncionarioPublico } from "@/types/funcionario";
 import type {
   ItemOS,
@@ -70,13 +85,85 @@ import type {
   PatchOrdemServico,
   TrocaDeOsFaturada,
 } from "@/types/os";
-import { nomeDocumento, totalOrdem } from "@/types/os";
+import { ehVendaBalcao, nomeDocumento, totalOrdem } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { OrcamentoVisualModal } from "./OrcamentoVisualModal";
 import { OrdemServicoForm, type JanelaDoOrcamento } from "./OrdemServicoForm";
 import { ReabrirOrcamentoModal } from "./ReabrirOrcamentoModal";
 import { SeloDaOrdem } from "./SeloDaOrdem";
+import { VendaBalcaoForm } from "./VendaBalcaoForm";
+import { inputClasse } from "./campos/FormCompartilhado";
+
+/**
+ * A janela de recusar o orçamento de balcão (#888). O da OS recusa pela janela
+ * do `OrdemServicoForm`, que é de OS (veículo, KM...); o do balcão não tem
+ * nada disso, então a janela é só o motivo e o botão.
+ */
+function RecusarOrcamentoBalcaoModal({
+  ordem,
+  onRecusar,
+  onFechar,
+}: {
+  ordem: OrdemServico;
+  onRecusar: (motivo: MotivoRecusa | null) => Promise<void>;
+  onFechar: () => void;
+}) {
+  const [motivo, setMotivo] = useState<MotivoRecusa | "">("");
+  const [enviando, setEnviando] = useState(false);
+  const [erroDaJanela, setErroDaJanela] = useState<string | null>(null);
+
+  async function recusar() {
+    setErroDaJanela(null);
+    setEnviando(true);
+    try {
+      await onRecusar(motivo || null);
+    } catch (err) {
+      console.error("Erro ao recusar orçamento de balcão:", err);
+      setErroDaJanela(mensagemDeErro(err));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal
+      titulo={`Recusar o ${nomeDocumento(ordem)}?`}
+      descricao="O orçamento vai pra aba Recusados e fica só como histórico."
+      onFechar={() => {
+        if (!enviando) onFechar();
+      }}
+      rodape={
+        <>
+          <Botao variante="fantasma" onClick={onFechar} disabled={enviando}>
+            Cancelar
+          </Botao>
+          <Botao variante="perigo" onClick={() => void recusar()} ocupado={enviando}>
+            Recusar orçamento
+          </Botao>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {erroDaJanela && <AvisoDeErro className="text-corpo">{erroDaJanela}</AvisoDeErro>}
+        <label className="flex flex-col gap-2 text-corpo">
+          Motivo da recusa (opcional)
+          <select
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value as MotivoRecusa | "")}
+            className={inputClasse}
+          >
+            <option value="">Sem motivo</option>
+            {MOTIVOS_RECUSA.map((m) => (
+              <option key={m} value={m}>
+                {MOTIVO_RECUSA_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </Modal>
+  );
+}
 
 /** O detalhe da linha: cada pedaço no seu lugar, separados por " · ". */
 // Ver o comentário em volta da lista. A caixa das ações também tem largura
@@ -136,6 +223,13 @@ export function OrcamentosPage() {
   // "Recusar" do "⋯"). Abrindo pelo nome, nenhuma.
   const [janelaInicial, setJanelaInicial] = useState<JanelaDoOrcamento | null>(null);
   const [lista, setLista] = useState<"abertos" | "recusados">("abertos");
+  // Todos / OS / Balcão (#888): os dois tipos moram na mesma lista.
+  const [tipo, setTipo] = useState<FiltroTipoOrcamento>("todos");
+  // O orçamento de balcão que está virando venda (a tela de venda, com as
+  // peças dele) e o que está sendo recusado (a janela do motivo).
+  const [virando, setVirando] = useState<OrdemServico | null>(null);
+  const [recusandoBalcao, setRecusandoBalcao] = useState<OrdemServico | null>(null);
+  const [jurosParcelas, setJurosParcelas] = useState<JurosParcela[]>([]);
   const [busca, setBusca] = useState("");
   const [imprimindo, setImprimindo] = useState<OrdemServico | null>(null);
   // A janela "Reabrir o Orçamento N?" (#1181): da linha da aba Recusados ou
@@ -152,7 +246,7 @@ export function OrcamentosPage() {
   const quantosRecusados = orcamentos.length - quantosAbertos;
   const daLista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
-    return orcamentos
+    return filtrarOrcamentosPorTipo(orcamentos, tipo)
       .filter((o) => (o.status === "orcamento") === (lista === "abertos"))
       .filter(
         (o) =>
@@ -160,9 +254,9 @@ export function OrcamentosPage() {
           (o.cliente?.nome?.toLowerCase() ?? "").includes(termo) ||
           (o.veiculo?.placa?.toLowerCase() ?? "").includes(termo),
       );
-  }, [orcamentos, lista, busca]);
+  }, [orcamentos, lista, busca, tipo]);
 
-  const nadaAberto = !mostrarFormulario && !aberto;
+  const nadaAberto = !mostrarFormulario && !aberto && !virando;
   // A lista nem chegou: o erro fica dentro dela, com o "Tentar de novo".
   const listaComErro = !!erro && nadaAberto && ordens.length === 0;
   // O erro de uma ação da linha (o WhatsApp, por exemplo) aparece no aviso lá
@@ -221,7 +315,7 @@ export function OrcamentosPage() {
   }, [lojaAtual?.id]);
 
   // O saldo só serve pro formulário aberto (mesma ideia da lista de OS).
-  const formularioAberto = mostrarFormulario || !!aberto;
+  const formularioAberto = mostrarFormulario || !!aberto || !!virando;
   useEffect(() => {
     if (!formularioAberto || !lojaAtual) {
       setSaldos(null);
@@ -359,9 +453,26 @@ export function OrcamentosPage() {
   ) {
     // Sem operador a janela ficaria "enviando" pra sempre: vira erro nela.
     if (!operador) throw new Error("Sua sessão não foi encontrada. Saia e entre de novo.");
-    const resultado = await reabrirOrcamento(orcamento, motivo, validade, operador.id, aprovarAgora ?? undefined);
+    // Balcão (#888): aprovar sozinho deixaria a venda "em andamento", sem
+    // cobrar. Então só reabre, e o "Já aprovar agora" abre o Virar venda, que
+    // aprova e cobra junto.
+    const balcao = ehVendaBalcao(orcamento);
+    const resultado = await reabrirOrcamento(
+      orcamento,
+      motivo,
+      validade,
+      operador.id,
+      balcao ? undefined : (aprovarAgora ?? undefined),
+    );
     avisarOrcamentosMudaram();
     setReabrindo(null);
+    if (balcao && aprovarAgora) {
+      setLista("abertos");
+      const recarregadas = await carregar();
+      const reaberto = recarregadas?.find((o) => o.id === orcamento.id);
+      if (reaberto) await abrirVirarVenda(reaberto);
+      return;
+    }
     if (resultado.aprovada && !resultado.erroDaAprovacao) {
       navigate("/ordens-servico", { state: { abrirOrdemId: resultado.aprovada.id } });
       return;
@@ -380,6 +491,74 @@ export function OrcamentosPage() {
       return;
     }
     setAviso(`${nomeDocumento(orcamento)} reaberto.`);
+  }
+
+  // O orçamento de balcão não abre a janela da OS: recusa pela janelinha própria.
+  async function handleRecusarBalcao(orcamento: OrdemServico, motivo: MotivoRecusa | null) {
+    await handleRecusar(orcamento, motivo);
+    setRecusandoBalcao(null);
+  }
+
+  // "Virar venda" (#888): o cliente voltou e levou. Os juros do cartão vêm na
+  // hora de abrir (a tela de pagamento precisa deles); se não vierem, o erro
+  // aparece e a venda não abre com juros errados.
+  async function abrirVirarVenda(ordem: OrdemServico) {
+    if (!lojaAtual) return;
+    setAviso(null);
+    setErro(null);
+    try {
+      setJurosParcelas(await listarJurosParcelas(lojaAtual.id));
+    } catch (err) {
+      console.error("Erro ao carregar os juros das parcelas:", err);
+      setErro(mensagemDeErro(err));
+      return;
+    }
+    setVirando(ordem);
+  }
+
+  // Duas saídas de erro, como na venda de balcão (`registrarVendaBalcao`):
+  // erro comum volta pra tela de pagamento (nada mudou, tentar de novo é
+  // seguro); `VendaSemFaturamentoError` NÃO volta: a venda já existe e já
+  // baixou o estoque, então fecha, recarrega e o erro vai pro topo.
+  async function handleVirarVenda(
+    orcamento: OrdemServico,
+    venda: DadosVendaBalcao,
+    pagamento: PagamentoDaVenda,
+  ) {
+    if (!operador) return;
+    try {
+      const { ordem: vendida, avisoTaxa } = await virarVendaDoOrcamento(
+        orcamento,
+        venda,
+        pagamento,
+        operador.id,
+      );
+      avisarOrcamentosMudaram();
+      if (avisoTaxa) {
+        // A venda saiu; só a taxa da maquininha não foi guardada (#387). Fica
+        // aqui pra o aviso ser lido (na lista de OS ele se perderia).
+        setVirando(null);
+        await carregar();
+        setAviso(`${nomeDocumento(vendida)} registrada. Ela está em "Vendas de balcão".`);
+        setErro(avisoTaxa);
+        return;
+      }
+      navigate("/ordens-servico", { state: { abrirOrdemId: vendida.id } });
+    } catch (err) {
+      if (!(err instanceof VendaSemFaturamentoError) && !(err instanceof VirarVendaSemConfirmacaoError)) {
+        throw err;
+      }
+      setVirando(null);
+      avisarOrcamentosMudaram();
+      await carregar();
+      setErro(err.message);
+    }
+  }
+
+  async function handleCadastrarClienteDaVenda(cliente: NovoCliente) {
+    const { clienteId } = await cadastrarClienteRapido(cliente, null);
+    setClientes(await listarClientesParaEscolha(podeVerCadastro));
+    return clienteId;
   }
 
   async function handleCadastrarCliente(cliente: NovoCliente, veiculos: VeiculoFormulario[]) {
@@ -472,6 +651,13 @@ export function OrcamentosPage() {
   function linhaDoOrcamento(ordem: OrdemServico) {
     const carro = [ordem.veiculo?.marca, ordem.veiculo?.modelo].filter(Boolean).join(" ");
     const aberto = ordem.status === "orcamento";
+    const balcao = ehVendaBalcao(ordem);
+    // Abrir o orçamento: o de balcão vira a tela de venda; o da OS, a OS.
+    const abrirDaLinha = balcao
+      ? aberto
+        ? () => void abrirVirarVenda(ordem)
+        : undefined
+      : () => abrir(ordem);
     const detalhe = (
       <DetalheDaLinha
         partes={[
@@ -489,7 +675,8 @@ export function OrcamentosPage() {
     const mais: ItemDoMais[] = [];
     // Sem o módulo Clientes o telefone não chega (a janela da migration 0068
     // só tem o nome): o "Enviar" diria "cadastro sem telefone", que é mentira.
-    if (aberto && podeVerCadastro) {
+    // No balcão do Consumidor não há pra quem mandar.
+    if (aberto && podeVerCadastro && !(balcao && ehConsumidor(ordem.cliente_id))) {
       mais.push({
         rotulo: "Enviar pelo WhatsApp",
         icone: <MessageCircle />,
@@ -499,7 +686,7 @@ export function OrcamentosPage() {
     if (aberto) {
       mais.push({ rotulo: "Imprimir", icone: <Printer />, aoClicar: () => setImprimindo(ordem) });
     }
-    if (ordem.veiculo_id) {
+    if (ordem.veiculo_id && !balcao) {
       const veiculoId = ordem.veiculo_id;
       mais.push({
         rotulo: "Ficha do veículo",
@@ -507,13 +694,25 @@ export function OrcamentosPage() {
         aoClicar: () => navigate(`/veiculos/${veiculoId}`),
       });
     }
-    mais.push({ rotulo: "Abrir o orçamento", icone: <FolderOpen />, aoClicar: () => abrir(ordem) });
+    // O balcão não tem a tela da OS: o aberto vira venda pela linha, e o
+    // recusado só tem o "Reabrir".
+    if (!balcao) {
+      mais.push({ rotulo: "Abrir o orçamento", icone: <FolderOpen />, aoClicar: () => abrir(ordem) });
+    }
     if (aberto) {
       mais.push({
         rotulo: "Recusar",
         icone: <CircleX />,
         perigosa: true,
-        aoClicar: () => abrir(ordem, "recusar"),
+        aoClicar: () => {
+          if (balcao) {
+            setAviso(null);
+            setErro(null);
+            setRecusandoBalcao(ordem);
+          } else {
+            abrir(ordem, "recusar");
+          }
+        },
       });
     }
     return (
@@ -522,11 +721,16 @@ export function OrcamentosPage() {
           <>
             <span>{ordem.cliente?.nome ?? "—"}</span>
             {carro && <span className="font-normal text-texto-2"> · {carro}</span>}
+            {balcao && (
+              <span className="ml-2 rounded-full border border-linha-forte px-2 py-0.5 align-middle text-rotulo font-medium text-texto-2">
+                Balcão
+              </span>
+            )}
           </>
         }
         descricao={nomeDocumento(ordem)}
         detalhe={detalhe}
-        aoAbrir={() => abrir(ordem)}
+        aoAbrir={abrirDaLinha}
         lado={
           <div className="flex items-center gap-4">
             <div className="w-36">
@@ -541,7 +745,9 @@ export function OrcamentosPage() {
         // tela continua sendo o "Novo orçamento".
         acao={
           aberto
-            ? { rotulo: "Aprovar", aoClicar: () => abrir(ordem, "aprovar") }
+            ? balcao
+              ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+              : { rotulo: "Aprovar", aoClicar: () => abrir(ordem, "aprovar") }
             : podeReabrir(ordem)
               ? { rotulo: "Reabrir", aoClicar: () => pedirReabertura(ordem) }
               : undefined
@@ -603,7 +809,7 @@ export function OrcamentosPage() {
           <div className="min-w-0">
             <h1 className="text-titulo font-semibold text-texto">Orçamentos</h1>
             <p className="text-corpo text-texto-2">
-              Preço combinado antes de virar ordem de serviço. Não baixa estoque até ser aprovado.
+              Preço combinado antes de virar OS ou venda. Não baixa estoque até ser aprovado.
             </p>
           </div>
         </div>
@@ -631,6 +837,32 @@ export function OrcamentosPage() {
           acoesExtras={acoesDoOrcamento(aberto)}
           trocas={historico}
           onCancelar={() => setAberto(null)}
+        />
+      )}
+
+      {virando && operador && (
+        <VendaBalcaoForm
+          key={virando.id}
+          orcamento={virando}
+          clientes={clientes}
+          podeVerCadastro={podeVerCadastro}
+          pecas={pecas}
+          funcionarios={funcionarios}
+          funcionarioAtualId={funcionarioAtualId}
+          saldoPorPeca={saldoPorPeca}
+          saldoCarregado={saldos !== null}
+          jurosParcelas={jurosParcelas}
+          onRegistrar={(venda, _itens, pagamento) => handleVirarVenda(virando, venda, pagamento)}
+          onCadastrarCliente={handleCadastrarClienteDaVenda}
+          onCancelar={() => setVirando(null)}
+        />
+      )}
+
+      {recusandoBalcao && (
+        <RecusarOrcamentoBalcaoModal
+          ordem={recusandoBalcao}
+          onRecusar={(motivo) => handleRecusarBalcao(recusandoBalcao, motivo)}
+          onFechar={() => setRecusandoBalcao(null)}
         />
       )}
 
@@ -669,6 +901,18 @@ export function OrcamentosPage() {
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span className="min-w-0">{erro}</span>
         </p>
+      )}
+
+      {nadaAberto && orcamentos.length > 0 && (
+        <Chips
+          rotulo="Tipo de orçamento"
+          valor={tipo}
+          aoEscolher={setTipo}
+          opcoes={(Object.keys(FILTRO_TIPO_ORCAMENTO_LABEL) as FiltroTipoOrcamento[]).map((valor) => ({
+            valor,
+            nome: FILTRO_TIPO_ORCAMENTO_LABEL[valor],
+          }))}
+        />
       )}
 
       {nadaAberto && orcamentos.length > 0 && (

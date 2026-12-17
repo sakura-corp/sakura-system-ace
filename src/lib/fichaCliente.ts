@@ -147,7 +147,7 @@ async function buscarContas(clienteId: string): Promise<ContaDaFicha[]> {
   const linhas = await buscarTudoEmPaginas((de, ate) =>
     supabase
       .from("contas_receber")
-      .select("id, loja_id, ordem_servico_id, descricao, valor, vencimento, status, data_recebimento")
+      .select("id, loja_id, ordem_servico_id, descricao, valor, vencimento, status, data_recebimento, origem, caixa_movimento_id")
       .eq("cliente_id", clienteId)
       .order("vencimento", { ascending: true })
       .order("id", { ascending: true })

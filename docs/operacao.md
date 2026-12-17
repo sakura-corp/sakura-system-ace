@@ -113,6 +113,17 @@ Painel do projeto → **Edge Functions** → **"Deploy a new function"** → **"
 nome (ex: `focus-nfe`) **no campo "Function name" ANTES de clicar em Deploy** → apagar o exemplo,
 colar todo o `supabase/functions/<nome>/index.ts` → **Deploy function**.
 
+**Funções com mais de um arquivo** (desde dez/2026): `ler-notas-fiscais` (`porteiro.ts`),
+`redefinir-senha-operador` (`regras.ts`) e todas as que importam de `supabase/functions/_shared/`
+(CORS). Colar só o `index.ts` **não basta**: a função publicada falharia ao carregar o import. Publicar
+pela linha de comando (`supabase functions deploy <nome>`, que leva os arquivos junto) ou, no editor
+do painel, criar também os arquivos importados com o mesmo nome e caminho.
+
+**`verify_jwt`**: `supabase/config.toml` é a referência de qual função exige JWT (todas: sim). Ao
+publicar pelo editor do painel, deixar ligado o interruptor "Verify JWT" de cada função. Ele aceita
+qualquer JWT do projeto, inclusive a chave `anon`; o porteiro de dentro da função é quem confere o
+operador. A `checagem-fiscal` só atende a chave de serviço (o agendador) ou um administrador ativo.
+
 **O campo "Name" das configurações é só um apelido**: renomear ali não muda o endereço ("Your slug
 and endpoint URL will remain the same"). Função publicada com o nome errado tem que ser **apagada e
 recriada**. Na dúvida, conferir o endereço nos exemplos de `curl` da tela.
@@ -146,7 +157,7 @@ empresa, conferir à mão que nenhum computador dela ficou abaixo da `v0.9.41`.
 ### Backup do banco (`TR-12.1`)
 
 Todo dia às 3h, o `backup-banco.yml` tira uma cópia do banco de **cada empresa**, cifrada, e guarda
-**em dois lugares fora do Supabase**: o repositório privado `caranovavidanova/ssace-backups` (anexo
+**em dois lugares fora do Supabase**: o repositório privado de backups da empresa (o nome está no secret `BACKUP_REPO`; anexo
 de release) e o Cloudflare R2. Ficam **30 diárias + a primeira de cada um dos últimos 12 meses**.
 Dentro de cada cópia: o schema `public` com as permissões, `auth.users` (senão ninguém entra no
 banco restaurado) e os XMLs das notas fiscais. A chave que **abre** não está no GitHub (está no
@@ -168,7 +179,7 @@ estão no Bitwarden dela, pasta "Sakura System".
 | Nome | O que é |
 |---|---|
 | `BACKUP_CHAVE_PUBLICA` | a chave **pública** do `age` (`age1...`). Só fecha o cadeado |
-| `BACKUP_REPO` | `caranovavidanova/ssace-backups` |
+| `BACKUP_REPO` | `<dono>/<repositório privado de backups>` (nome no cofre de senhas) |
 | `BACKUP_REPO_TOKEN` | token fine-grained do GitHub, **Contents: Read and write**, só nesse repositório |
 | `R2_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` (sem o bucket no fim) |
 | `R2_BUCKET` | `ssace-backups` |
