@@ -15,11 +15,10 @@ const usos = readdirSync(WORKFLOWS)
       .filter((l) => /^\s*-?\s*uses:\s/.test(l.texto)),
   );
 
-// Ações presas por COMMIT (uma tag pode ser movida, um commit não). As outras
-// ainda estão por tag porque o commit delas precisa ser conferido no GitHub
-// por quem tem acesso (o item continua aberto em #1369); quando uma for presa,
-// ela sai desta lista e o teste passa a exigir o commit.
-const AINDA_POR_TAG = new Set(["actions/setup-node", "actions/cache"]);
+// Ações presas por COMMIT (uma tag pode ser movida, um commit não), sempre com
+// o comentário da versão. Nenhuma fica por tag: o commit se lê com
+// `git ls-remote https://github.com/actions/<ação> 'refs/tags/v*'`.
+const AINDA_POR_TAG = new Set<string>();
 
 describe("workflows: ações presas por commit", () => {
   it("encontra os usos de ações", () => {
