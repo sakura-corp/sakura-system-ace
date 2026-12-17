@@ -9,8 +9,11 @@
 -- há coluna nova nem função nova. O que esta migration faz é só dar as chaves
 -- a quem já tinha o acesso, pra que as travas das issues seguintes
 -- (0.6, 0.9, 0.12, 0.13, 0.14) não tirem nada de ninguém no dia em que ligarem:
---   • `os_faturar` e `os_comercial` ("Faturar e receber" e "Preço, desconto e
---     aprovar orçamento"): todo operador que tem o módulo Ordens de Serviço;
+--   • `os_comercial` ("Preço, desconto e aprovar orçamento"): todo operador que
+--     tem o módulo Ordens de Serviço;
+--   • `os_faturar` ("Faturar e receber"): todo operador que tem Ordens de
+--     Serviço, Contas a Receber OU Caixa (decisão da dona, 17/12: ninguém perde
+--     o receber; quem hoje recebe pelo Contas a Receber ou pelo Caixa ganha);
 --   • `ver_custo` ("Ver custo e lucro"): todo operador que hoje vê custo, ou
 --     seja, que tem OS, Caixa, Estoque, Relações ou Funcionários;
 --   • `so_consulta`: ninguém. É a trava que RESTRINGE.
@@ -23,12 +26,18 @@
 update operadores o
    set permissoes = o.permissoes || array(
          select k
-           from unnest(array['os_faturar', 'os_comercial']) as k
+           from unnest(array['os_comercial']) as k
           where not (k = any (o.permissoes))
        )
  where o.admin = false
    and 'ordens_servico' = any (o.permissoes)
-   and not (o.permissoes @> array['os_faturar', 'os_comercial']);
+   and not (o.permissoes @> array['os_comercial']);
+
+update operadores o
+   set permissoes = o.permissoes || array['os_faturar']
+ where o.admin = false
+   and o.permissoes && array['ordens_servico', 'contas_receber', 'caixa']
+   and not ('os_faturar' = any (o.permissoes));
 
 update operadores o
    set permissoes = o.permissoes || array['ver_custo']

@@ -6,8 +6,11 @@
 -- A promessa:
 --   • depois da migration NINGUÉM perde nada: quem tinha módulo continua com
 --     todos os módulos que tinha (e `operador_tem_permissao` dá o mesmo);
---   • quem tem Ordens de Serviço ganha `os_faturar` e `os_comercial`; quem não
---     tem OS (vizinho) não ganha;
+--   • quem tem Ordens de Serviço ganha `os_comercial`; quem não tem OS (vizinho)
+--     não ganha;
+--   • "faturar e receber" (`os_faturar`) vai pra quem tem OS, Contas a Receber
+--     OU Caixa (decisão da dona, 17/12: ninguém perde o receber); quem só tem
+--     Clientes, Garantias, Estoque, Relações, Funcionários ou o Início não ganha;
 --   • quem vê custo hoje (OS, Caixa, Estoque, Relações, Funcionários) ganha
 --     `ver_custo`; quem só tem Clientes ou Garantias não ganha;
 --   • ninguém ganha `so_consulta`; administrador não é tocado;
@@ -31,8 +34,9 @@ declare
   o_painel uuid := '10300000-0000-0000-0000-000000000007';  -- só o Início
   o_admin  uuid := '10300000-0000-0000-0000-000000000008';  -- admin
   o_ja     uuid := '10300000-0000-0000-0000-000000000009';  -- OS e já tem as chaves
+  o_receb  uuid := '10300000-0000-0000-0000-00000000000a';  -- só Contas a Receber
 begin
-  insert into auth.users (id) values (o_os),(o_caixa),(o_estq),(o_rel),(o_func),(o_cli),(o_painel),(o_admin),(o_ja)
+  insert into auth.users (id) values (o_os),(o_caixa),(o_estq),(o_rel),(o_func),(o_cli),(o_painel),(o_admin),(o_ja),(o_receb)
     on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_os,     't103_os',     'Só OS',          false, array['painel','ordens_servico'], true),
@@ -43,7 +47,8 @@ begin
     (o_cli,    't103_cli',    'Clientes',       false, array['painel','clientes','garantias'], true),
     (o_painel, 't103_painel', 'Só o Início',    false, array['painel'], true),
     (o_admin,  't103_admin',  'Admin',          true,  array['painel'], true),
-    (o_ja,     't103_ja',     'Já tem',         false, array['ordens_servico','os_faturar','ver_custo'], true);
+    (o_ja,     't103_ja',     'Já tem',         false, array['ordens_servico','os_faturar','ver_custo'], true),
+    (o_receb,  't103_receb',  'Só Contas a Receber', false, array['painel','contas_receber'], true);
 end;
 $$;
 
@@ -64,14 +69,31 @@ begin
     end if;
   end loop;
 
-  -- 2. OS ganha os_faturar e os_comercial; quem não tem OS não ganha
+  -- 2. OS ganha os_comercial e os_faturar; quem não tem OS não ganha o comercial
   if not exists (select 1 from operadores where usuario = 't103_os' and permissoes @> array['os_faturar','os_comercial']) then
     raise exception 'FALHOU (B1): quem tem OS devia ganhar os_faturar e os_comercial';
   end if;
   select count(*) into quantos from operadores
-   where usuario in ('t103_caixa','t103_estq','t103_rel','t103_func','t103_cli','t103_painel','t103_admin')
-     and (permissoes && array['os_faturar','os_comercial']);
-  if quantos <> 0 then raise exception 'FALHOU (B2): % operador(es) sem OS ganharam os_faturar/os_comercial', quantos; end if;
+   where usuario like 't103\_%' and usuario not in ('t103_os','t103_ja')
+     and 'os_comercial' = any (permissoes);
+  if quantos <> 0 then raise exception 'FALHOU (B2): % operador(es) sem OS ganharam os_comercial', quantos; end if;
+
+  -- 2b. faturar e receber: OS, Contas a Receber e Caixa ganham; os outros não
+  select count(*) into quantos from operadores
+   where usuario in ('t103_os','t103_caixa','t103_receb','t103_ja') and 'os_faturar' = any (permissoes);
+  if quantos <> 4 then raise exception 'FALHOU (B3): esperados 4 operadores com os_faturar (OS, Caixa, Contas a Receber, já tinha), achei %', quantos; end if;
+  select count(*) into quantos from operadores
+   where usuario in ('t103_estq','t103_rel','t103_func','t103_cli','t103_painel','t103_admin')
+     and 'os_faturar' = any (permissoes);
+  if quantos <> 0 then raise exception 'FALHOU (B4): % operador(es) sem OS/Caixa/Contas a Receber ganharam os_faturar', quantos; end if;
+  -- ninguém perde a capacidade de receber: quem tinha a porta (módulo) antes tem a chave agora
+  for r in select a.id, o.usuario, o.permissoes as depois
+             from antes a join operadores o on o.id = a.id
+            where a.permissoes && array['ordens_servico','contas_receber','caixa'] and o.admin = false loop
+    if not ('os_faturar' = any (r.depois)) then
+      raise exception 'FALHOU (B5): % tinha porta de receber e ficou sem a chave os_faturar', r.usuario;
+    end if;
+  end loop;
 
   -- 3. ver_custo: quem vê custo hoje ganha; quem não vê, não
   select count(*) into quantos from operadores
@@ -79,7 +101,7 @@ begin
      and 'ver_custo' = any (permissoes);
   if quantos <> 5 then raise exception 'FALHOU (C1): esperados 5 operadores com ver_custo, achei %', quantos; end if;
   select count(*) into quantos from operadores
-   where usuario in ('t103_cli','t103_painel','t103_admin') and 'ver_custo' = any (permissoes);
+   where usuario in ('t103_cli','t103_painel','t103_admin','t103_receb') and 'ver_custo' = any (permissoes);
   if quantos <> 0 then raise exception 'FALHOU (C2): % operador(es) que não veem custo ganharam ver_custo', quantos; end if;
 
   -- 4. ninguém ganha so_consulta; admin intocado
