@@ -100,6 +100,8 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_ativacao_fiscal_passos_observacao:
     "A observação não pode passar de 500 letras. Se estiver só com espaços, apague.",
   ck_contas_receber_origem: "Essa origem de conta a receber não existe. Atualize a tela e tente de novo.",
+  ck_contas_receber_abatimento: "O abatimento da conta precisa de valor e de data. Atualize a tela e tente de novo.",
+  ck_contas_receber_excedente: "O valor a mais da conta precisa ser maior que zero. Atualize a tela e tente de novo.",
   // Migration 0093 (#1021): "De onde veio", a origem do cliente.
   ck_clientes_origem:
     "Esta origem do cliente não existe no banco desta empresa. Escolha uma da lista ou deixe \"Não informado\".",
@@ -282,8 +284,18 @@ function quedaDeRede(erro: unknown, profundidade: number): boolean {
   return typeof e.message === "string" && FRASE_DE_QUEDA.test(e.message.trim());
 }
 
+/**
+ * O Supabase recusa o e-mail interno do operador (`usuario@sakura.local`,
+ * src/lib/auth.ts) quando o usuário tem espaço, acento ou símbolo, em inglês
+ * (#1195). A tela de Operadores já recusa antes de salvar
+ * (src/schemas/operador.ts); isto é a rede de baixo.
+ */
+export const MENSAGEM_USUARIO_INVALIDO =
+  "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).";
+
 function traduzir(mensagem: string, codigo?: unknown): string {
   if (/violates row-level security policy/.test(mensagem)) return MENSAGEM_SEM_PERMISSAO;
+  if (/Unable to validate email address/i.test(mensagem)) return MENSAGEM_USUARIO_INVALIDO;
   if (/\bdeadlock detected\b/.test(mensagem)) return MENSAGEM_TRAVAMENTO_MUTUO;
   if (bancoAtrasDoPrograma() && ehObjetoQueFalta(codigo, mensagem)) return MENSAGEM_BANCO_DESATUALIZADO;
   return traduzirTrava(mensagem) ?? mensagem;

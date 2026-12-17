@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, userEvent, within } from "@/testes/tela";
 import { validadePadrao } from "@/schemas/orcamento";
+import { CLIENTE_CONSUMIDOR_ID } from "@/types/cliente";
 import type { OrdemServico } from "@/types/os";
 
 const aprovarOrcamento = vi.fn();
@@ -17,11 +18,17 @@ const listarTrocasDaOrdem = vi.fn();
 const listarOrcamentos = vi.fn();
 const listarOrdens = vi.fn();
 const listarOrdensDoVeiculo = vi.fn();
+const virarVendaDoOrcamento = vi.fn();
+const cadastrarClienteRapido = vi.fn();
+const listarJurosParcelas = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({
   listarOrcamentos: (...a: unknown[]) => listarOrcamentos(...a),
   listarOrdens: (...a: unknown[]) => listarOrdens(...a),
   listarOrdensDoVeiculo: (...a: unknown[]) => listarOrdensDoVeiculo(...a),
   aprovarOrcamento: (...a: unknown[]) => aprovarOrcamento(...a),
+  virarVendaDoOrcamento: (...a: unknown[]) => virarVendaDoOrcamento(...a),
+  VendaSemFaturamentoError: class VendaSemFaturamentoError extends Error {},
+  VirarVendaSemConfirmacaoError: class VirarVendaSemConfirmacaoError extends Error {},
   recusarOrcamento: (...a: unknown[]) => recusarOrcamento(...a),
   reabrirOrcamento: (...a: unknown[]) => reabrirOrcamento(...a),
   listarTrocasDaOrdem: (...a: unknown[]) => listarTrocasDaOrdem(...a),
@@ -52,16 +59,19 @@ const buscarConfiguracaoFiscal = vi.fn();
 vi.mock("@/lib/configuracoes", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/configuracoes")>()),
   buscarConfiguracaoFiscal: (...a: unknown[]) => buscarConfiguracaoFiscal(...a),
+  listarJurosParcelas: (...a: unknown[]) => listarJurosParcelas(...a),
+  buscarConfiguracaoPix: async () => null,
 }));
 vi.mock("@/lib/clientes", () => ({
   listarClientesParaEscolha: async () => [
     { id: "c1", nome: "Maria da Silva", telefone: "(16) 99123-4567", veiculos: [] },
   ],
-  cadastrarClienteRapido: vi.fn(),
+  cadastrarClienteRapido: (...a: unknown[]) => cadastrarClienteRapido(...a),
   cadastrarVeiculoRapido: vi.fn(),
 }));
 vi.mock("@/lib/pecas", () => ({
   listarPecasJanela: async () => [{ id: "p-1", descricao: "Palheta 20 pol", codigo_interno: null, codigo_barras: null, medida: null }],
+  listarPecas: async () => [],
 }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
 vi.mock("@/lib/funcionarios", () => ({ listarFuncionariosPublico: async () => [] }));
@@ -138,6 +148,7 @@ beforeEach(() => {
   listarOrdensDoVeiculo.mockResolvedValue([]);
   listarTrocasDaOrdem.mockResolvedValue([]);
   buscarConfiguracaoFiscal.mockResolvedValue({ nome_fantasia: "Loja Centro de Exemplo" });
+  listarJurosParcelas.mockResolvedValue([]);
 });
 
 describe("OrcamentosPage", () => {
@@ -524,5 +535,212 @@ describe("OrcamentosPage — reabrir orçamento recusado", () => {
     expect(await screen.findByText(/Reabertura · Ana · motivo: Recusado por engano/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reabrir orçamento" }));
     expect(screen.getByRole("dialog", { name: "Reabrir o Orçamento 3?" })).toBeInTheDocument();
+  });
+});
+
+// Orçamentos de balcão (#888): a venda guardada sem veículo.
+const itemDeBalcao = {
+  id: "ib1",
+  tipo: "peca",
+  peca_id: "p-1",
+  descricao: "Palheta 20 pol",
+  quantidade: 2,
+  preco_unitario: 30,
+  desconto: 0,
+};
+const balcaoDaMaria = ordem({
+  id: "b1",
+  numero_orcamento: 4,
+  tipo: "venda_balcao",
+  validade: "2099-01-01",
+  cliente_id: "c1",
+  itens: [itemDeBalcao] as never,
+});
+const balcaoConsumidor = ordem({
+  id: "b2",
+  numero_orcamento: 5,
+  tipo: "venda_balcao",
+  validade: "2099-01-01",
+  cliente_id: CLIENTE_CONSUMIDOR_ID,
+  cliente: { nome: "Consumidor" } as never,
+  itens: [itemDeBalcao] as never,
+});
+
+describe("OrcamentosPage: orçamento de balcão (#888)", () => {
+  async function abrirMais(user: ReturnType<typeof userEvent.setup>, documento: string) {
+    await user.click(await screen.findByRole("button", { name: `Mais ações — ${documento}` }));
+  }
+
+  beforeEach(() => {
+    listarOrcamentos.mockResolvedValue([noPrazo, balcaoDaMaria, balcaoConsumidor]);
+  });
+
+  it("o filtro Todos / OS / Balcão separa os dois tipos", async () => {
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    expect(screen.getByText("Orçamento 4")).toBeInTheDocument();
+
+    const filtro = screen.getByRole("group", { name: "Tipo de orçamento" });
+    await user.click(within(filtro).getByRole("button", { name: "Balcão" }));
+    expect(screen.queryByText("Orçamento 1")).not.toBeInTheDocument();
+    expect(screen.getByText("Orçamento 4")).toBeInTheDocument();
+    expect(screen.getByText("Orçamento 5")).toBeInTheDocument();
+
+    await user.click(within(filtro).getByRole("button", { name: "OS" }));
+    expect(screen.getByText("Orçamento 1")).toBeInTheDocument();
+    expect(screen.queryByText("Orçamento 4")).not.toBeInTheDocument();
+
+    await user.click(within(filtro).getByRole("button", { name: "Todos" }));
+    expect(screen.getByText("Orçamento 1")).toBeInTheDocument();
+    expect(screen.getByText("Orçamento 4")).toBeInTheDocument();
+  });
+
+  it("a linha de balcão tem a marca Balcão e o Virar venda, sem Aprovar; a da OS segue com o Aprovar", async () => {
+    montar();
+    const linhaBalcao = (await screen.findByText("Orçamento 4")).closest("li") as HTMLElement;
+    expect(within(linhaBalcao).getByText("Balcão")).toBeInTheDocument();
+    expect(within(linhaBalcao).getByRole("button", { name: "Virar venda — Orçamento 4" })).toBeInTheDocument();
+    expect(within(linhaBalcao).queryByRole("button", { name: /^Aprovar/ })).not.toBeInTheDocument();
+
+    const linhaOs = screen.getByText("Orçamento 1").closest("li") as HTMLElement;
+    expect(within(linhaOs).queryByText("Balcão")).not.toBeInTheDocument();
+    expect(within(linhaOs).getByRole("button", { name: "Aprovar — Orçamento 1" })).toBeInTheDocument();
+  });
+
+  it("no Mais ações do balcão: WhatsApp (cliente com telefone), Imprimir e Recusar; sem a ficha do veículo", async () => {
+    const user = montar();
+    await abrirMais(user, "Orçamento 4");
+    expect(screen.getByRole("menuitem", { name: "Enviar pelo WhatsApp" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Imprimir" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Recusar" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Ficha do veículo" })).not.toBeInTheDocument();
+  });
+
+  it("no Consumidor não há pra quem mandar: sem o WhatsApp", async () => {
+    const user = montar();
+    await abrirMais(user, "Orçamento 5");
+    expect(screen.queryByRole("menuitem", { name: "Enviar pelo WhatsApp" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Imprimir" })).toBeInTheDocument();
+  });
+
+  it("Recusar o balcão pede o motivo numa janela e chama a recusa", async () => {
+    recusarOrcamento.mockResolvedValue(undefined);
+    const user = montar();
+    await abrirMais(user, "Orçamento 4");
+    await user.click(screen.getByRole("menuitem", { name: "Recusar" }));
+    const janela = screen.getByRole("dialog", { name: "Recusar o Orçamento 4?" });
+    await user.selectOptions(within(janela).getByLabelText("Motivo da recusa (opcional)"), "preco");
+    await user.click(within(janela).getByRole("button", { name: "Recusar orçamento" }));
+    expect(recusarOrcamento).toHaveBeenCalledWith("b1", "preco", "op");
+    expect(await screen.findByText("Orçamento 4 recusado.")).toBeInTheDocument();
+  });
+
+  async function pagarOVirarVenda(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Ir para o pagamento" }));
+    // A forma começa vazia (#1106): quem recebe escolhe.
+    await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
+    await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
+    await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
+  }
+
+  it("Virar venda abre a tela de venda com as peças do orçamento e, ao receber, vira venda e leva pra ela", async () => {
+    virarVendaDoOrcamento.mockResolvedValue({ ordem: { id: "b2" }, avisoTaxa: null });
+    const user = montar();
+    await user.click(await screen.findByRole("button", { name: "Virar venda — Orçamento 5" }));
+
+    expect(await screen.findByText(/Virar venda — Orçamento 5/)).toBeInTheDocument();
+    expect(screen.queryByText("Orçamento 1")).not.toBeInTheDocument(); // a lista some
+    expect(screen.getByLabelText(/Quantidade de Palheta 20 pol/)).toHaveValue(2);
+    expect(listarJurosParcelas).toHaveBeenCalledWith("loja-a");
+
+    await pagarOVirarVenda(user);
+
+    expect(virarVendaDoOrcamento).toHaveBeenCalledTimes(1);
+    const [orcamento, venda, pagamento, operadorId] = virarVendaDoOrcamento.mock.calls[0];
+    expect(orcamento.id).toBe("b2");
+    expect(venda.cliente_id).toBe(CLIENTE_CONSUMIDOR_ID);
+    expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60 }]);
+    expect(operadorId).toBe("op");
+    expect(await screen.findByTestId("local")).toHaveTextContent(
+      `/ordens-servico${JSON.stringify({ abrirOrdemId: "b2" })}`,
+    );
+  });
+
+  it("clicar na linha do balcão também abre o Virar venda", async () => {
+    const user = montar();
+    const linha = (await screen.findByText("Orçamento 5")).closest("li") as HTMLElement;
+    await user.click(within(linha).getByRole("button", { name: /Consumidor/ }));
+    expect(await screen.findByText(/Virar venda — Orçamento 5/)).toBeInTheDocument();
+  });
+
+  it("venda gravada mas sem faturar: fecha a tela, recarrega e mostra o erro no topo", async () => {
+    const { VendaSemFaturamentoError } = await import("@/lib/ordensServico");
+    virarVendaDoOrcamento.mockRejectedValue(
+      new (VendaSemFaturamentoError as unknown as new (m: string) => Error)(
+        "A venda foi gravada, mas o pagamento não.",
+      ),
+    );
+    const user = montar();
+    await user.click(await screen.findByRole("button", { name: "Virar venda — Orçamento 5" }));
+    await pagarOVirarVenda(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A venda foi gravada, mas o pagamento não.");
+    expect(screen.queryByText(/Virar venda — Orçamento 5/)).not.toBeInTheDocument();
+  });
+
+  it("a rede caiu na aprovação: fecha a tela e manda conferir antes de tentar de novo", async () => {
+    const { VirarVendaSemConfirmacaoError } = await import("@/lib/ordensServico");
+    virarVendaDoOrcamento.mockRejectedValue(
+      new (VirarVendaSemConfirmacaoError as unknown as new (m: string) => Error)(
+        'Confira em "Vendas de balcão".',
+      ),
+    );
+    const user = montar();
+    await user.click(await screen.findByRole("button", { name: "Virar venda — Orçamento 5" }));
+    await pagarOVirarVenda(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent('Confira em "Vendas de balcão".');
+    expect(screen.queryByText(/Virar venda — Orçamento 5/)).not.toBeInTheDocument();
+  });
+
+  it("a taxa da maquininha não foi guardada: fica nos Orçamentos com a venda registrada e o aviso", async () => {
+    virarVendaDoOrcamento.mockResolvedValue({
+      ordem: { id: "b2", numero: 150, tipo: "venda_balcao", status: "concluida" },
+      avisoTaxa: "A taxa do cartão não foi guardada.",
+    });
+    const user = montar();
+    await user.click(await screen.findByRole("button", { name: "Virar venda — Orçamento 5" }));
+    await pagarOVirarVenda(user);
+
+    expect(await screen.findByText(/Venda 150 registrada/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("A taxa do cartão não foi guardada.");
+  });
+
+  it("balcão recusado reaberto com 'Já aprovar agora' não aprova sozinho: só reabre e abre o Virar venda", async () => {
+    const balcaoRecusado = {
+      ...balcaoConsumidor,
+      status: "recusado",
+      motivo_recusa: "preco",
+      recusado_em: "2026-11-23T14:00:00",
+    } as unknown as OrdemServico;
+    listarOrcamentos.mockResolvedValueOnce([noPrazo, balcaoRecusado]);
+    listarOrcamentos.mockResolvedValue([noPrazo, balcaoConsumidor]);
+    reabrirOrcamento.mockResolvedValue({ aprovada: null, erroDaAprovacao: null });
+    const user = montar();
+    await screen.findByText("Orçamento 1");
+    await user.click(screen.getByRole("tab", { name: "Recusados 1" }));
+    await user.click(screen.getByRole("button", { name: /^Reabrir — / }));
+    await user.click(screen.getByRole("checkbox", { name: /Já aprovar agora/ }));
+    await user.type(screen.getByLabelText("Quem aprovou?"), "o cliente");
+    await user.click(screen.getByRole("button", { name: "Reabrir" }));
+
+    expect(reabrirOrcamento).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "b2" }),
+      expect.any(String),
+      validadePadrao(),
+      "op",
+      undefined,
+    );
+    expect(await screen.findByText(/Virar venda — Orçamento 5/)).toBeInTheDocument();
   });
 });

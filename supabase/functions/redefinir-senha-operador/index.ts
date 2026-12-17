@@ -17,14 +17,14 @@
 // diferente da ANTHROPIC_API_KEY (de ler-notas-fiscais), não precisa
 // configurar nenhum secret novo pra publicar esta função.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { comCors } from "../_shared/cors.ts";
 import { gerarSenhaTemporaria, podeRedefinirSenha } from "./regras.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-Deno.serve(async (req) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -57,6 +57,15 @@ Deno.serve(async (req) => {
     const corpo = await req.json();
 
     if (corpo.acao === "confirmar-troca") {
+      // Escolha documentada (auditoria de segurança, dez/2026): esta ação só
+      // limpa a marca "deve trocar a senha" do PRÓPRIO chamador, e não há como
+      // provar daqui que a senha foi mesmo trocada (a troca é feita pelo
+      // cliente no Supabase Auth, e a função não guarda quando a temporária foi
+      // gerada). O risco é só do próprio operador, que já está logado com a
+      // senha temporária; a marca é um lembrete de conduta, não uma barreira
+      // de acesso. Se um dia virar barreira, é preciso uma coluna com a data
+      // da senha temporária (migration) para comparar com `updated_at` do
+      // usuário.
       const { error } = await admin
         .from("operadores")
         .update({ deve_trocar_senha: false })
@@ -139,4 +148,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+Deno.serve(async (req) => comCors(req, await tratar(req)));
+

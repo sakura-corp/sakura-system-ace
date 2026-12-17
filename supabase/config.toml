@@ -1,0 +1,27 @@
+# Configuração das Edge Functions (a parte que o repositório controla).
+#
+# Por que este arquivo existe: antes, se uma função exigia ou não um JWT dependia
+# de como alguém a tinha publicado (`--no-verify-jwt` ou não), e isso não estava
+# escrito em lugar nenhum. Agora está. O teste `config.test.ts` reprova se uma
+# função nova entrar sem declarar o seu `verify_jwt`.
+#
+# Atenção: o portão do Supabase (`verify_jwt = true`) aceita QUALQUER JWT do
+# projeto, inclusive a chave `anon`, que é pública. Ele NÃO substitui o porteiro
+# de dentro da função, que confere quem é o operador e o que ele pode.
+
+[functions.checagem-fiscal]
+# Chamada pelo agendador (com a chave de serviço) ou por um admin; o porteiro
+# está dentro da função.
+verify_jwt = true
+
+[functions.emissor-proprio]
+verify_jwt = true
+
+[functions.focus-nfe]
+verify_jwt = true
+
+[functions.ler-notas-fiscais]
+verify_jwt = true
+
+[functions.redefinir-senha-operador]
+verify_jwt = true

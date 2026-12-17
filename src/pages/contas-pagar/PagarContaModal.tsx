@@ -11,12 +11,14 @@ import { mensagemDeErro } from "@/lib/errors";
 import { FORMAS_DO_LANCAMENTO } from "@/schemas/caixa";
 import {
   avisoDoValorDiferente,
+  diferencaDoValor,
   quitarContaSchema,
   quitarContaVazio,
   type QuitarContaValues,
 } from "@/schemas/contas";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import type { ContaPagar } from "@/types/contaPagar";
+import type { DiferencaDoRecebimento } from "@/lib/contasReceber";
 import { fraseDoVencimento } from "./vencimento";
 
 /**
@@ -25,8 +27,10 @@ import { fraseDoVencimento } from "./vencimento";
  *
  * - o valor em campo grande, e logo embaixo dele, em amarelo, o aviso quando
  *   o valor digitado é diferente da conta ("R$ 30,00 a mais que a conta").
- *   É AVISO, nunca tranca: pagar com juros ou receber uma parte se salva
- *   assim mesmo (#1079, item 14);
+ *   No pagar é AVISO, nunca tranca: pagar com juros se salva assim mesmo
+ *   (#1079, item 14). No receber (`perguntaADiferenca`, parecer de 14/12 na
+ *   #1195) a janela pergunta: a menos, o restante continua a receber (o que
+ *   já vem escolhido) ou é abatido; a mais, só com a caixinha marcada;
  * - a forma de pagamento escolhida na lista do Caixa (#1089), em vez de digitada;
  * - os botões no rodapé, o principal por último; clicar 2 vezes não paga 2 vezes;
  * - enquanto grava, a janela não fecha (Esc, ✕, Cancelar): se o banco recusar,
@@ -42,6 +46,7 @@ export function JanelaDeQuitarConta({
   rotuloDoValor,
   frasesDoCaixa,
   rotuloDoBotao,
+  perguntaADiferenca = false,
   onConfirmar,
   onFechar,
 }: {
@@ -55,13 +60,22 @@ export function JanelaDeQuitarConta({
   frasesDoCaixa: string;
   /** O verbo do botão: "Confirmar pagamento". */
   rotuloDoBotao: string;
-  onConfirmar: (valor: number, formaPagamento: string) => Promise<void>;
+  /**
+   * Só no receber: o valor diferente da conta pede uma escolha, que vai no
+   * 3º argumento do `onConfirmar` (nulo quando o valor é o da conta).
+   */
+  perguntaADiferenca?: boolean;
+  onConfirmar: (valor: number, formaPagamento: string, diferenca: DiferencaDoRecebimento | null) => Promise<void>;
   onFechar: () => void;
 }) {
   const id = useId();
   const idDoForm = `quitar-${id}`;
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // O receber a menos: o restante continua a receber (já escolhido) ou é
+  // abatido; a mais: a caixinha confirma (parecer de 14/12, #1195).
+  const [restante, setRestante] = useState<"fica_pendente" | "abater">("fica_pendente");
+  const [confirmaAMais, setConfirmaAMais] = useState(false);
   // Clicar duas vezes (ou Enter + clique) não grava duas vezes.
   const gravando = useRef(false);
 
@@ -88,11 +102,24 @@ export function JanelaDeQuitarConta({
 
   async function aoConfirmar(valores: QuitarContaValues) {
     if (gravando.current) return;
+    const valor = Number(valores.valor);
+    let diferenca: DiferencaDoRecebimento | null = null;
+    if (perguntaADiferenca) {
+      const { tipo } = diferencaDoValor(valor, valorDaConta);
+      if (tipo === "a_menos") diferenca = restante;
+      if (tipo === "a_mais") {
+        if (!confirmaAMais) {
+          setErro("Confirme o valor a mais (a caixinha logo abaixo do valor) antes de receber.");
+          return;
+        }
+        diferenca = "excedente";
+      }
+    }
     gravando.current = true;
     setOcupado(true);
     setErro(null);
     try {
-      await onConfirmar(Number(valores.valor), valores.formaPagamento);
+      await onConfirmar(valor, valores.formaPagamento, diferenca);
     } catch (err) {
       console.error(`Erro ao ${rotuloDoBotao.toLowerCase()}:`, err);
       setErro(mensagemDeErro(err));
@@ -110,6 +137,10 @@ export function JanelaDeQuitarConta({
   const valorParaOCaixa = Number.isFinite(valorDigitado) && valorDigitado > 0 ? valorDigitado : 0;
   const aviso = avisoDoValorDiferente(valorDigitado, valorDaConta);
   const forma = watch("formaPagamento");
+  const diferencaAgora =
+    perguntaADiferenca && Number.isFinite(valorDigitado) && valorDigitado > 0
+      ? diferencaDoValor(valorDigitado, valorDaConta)
+      : null;
 
   return (
     <Modal
@@ -172,6 +203,35 @@ export function JanelaDeQuitarConta({
             />
           )}
         </CampoDoMolde>
+
+        {diferencaAgora?.tipo === "a_menos" && (
+          <div className="flex flex-col gap-2">
+            <p className="text-corpo font-medium text-texto">
+              O restante ({formatarMoeda(diferencaAgora.diferenca)})
+            </p>
+            <Chips
+              rotulo="O que fazer com o restante"
+              opcoes={[
+                { valor: "fica_pendente", nome: "Continua a receber" },
+                { valor: "abater", nome: "Abater o restante" },
+              ]}
+              valor={restante}
+              aoEscolher={setRestante}
+            />
+            <p className="text-rotulo text-texto-2">
+              {restante === "fica_pendente"
+                ? `${formatarMoeda(diferencaAgora.diferenca)} continua a receber nesta conta, com o mesmo vencimento.`
+                : `O cliente não vai pagar ${formatarMoeda(diferencaAgora.diferenca)}: a conta fecha, e o abatimento fica registrado na conta (quanto, quem e quando).`}
+            </p>
+          </div>
+        )}
+
+        {diferencaAgora?.tipo === "a_mais" && (
+          <label className="flex items-center gap-2 text-corpo text-texto">
+            <input type="checkbox" checked={confirmaAMais} onChange={(e) => setConfirmaAMais(e.target.checked)} />
+            O cliente pagou {formatarMoeda(diferencaAgora.diferenca)} a mais que a conta (fica registrado na conta)
+          </label>
+        )}
 
         <div className="flex flex-col gap-2">
           <p className="text-corpo font-medium text-texto">Forma de pagamento</p>

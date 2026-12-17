@@ -78,7 +78,7 @@ describe("seriesVendasCustosLucro", () => {
   });
 
   it("a diferença de uma correção de OS faturada não leva o custo da OS (#1182)", () => {
-    const diferenca = { ...entrada(em(2026, 11, 24), 50, "os-1"), descricao: "Correção da OS 1" };
+    const diferenca = { ...entrada(em(2026, 11, 24), 50, "os-1"), descricao: "Correção da OS 1", correcao_id: "linha-1" };
     const r = seriesVendasCustosLucro([diferenca], "mensal", HOJE, custoPorOrdem);
     expect(r.vendas.at(-1)).toBe(50);
     expect(r.custos.at(-1)).toBe(0);

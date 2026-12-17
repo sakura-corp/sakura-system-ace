@@ -5,10 +5,10 @@
 // "secret" do projeto) existe de verdade — o app Electron nunca vê essa
 // chave, só chama esta função (autenticado, com o login normal do operador).
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { comCors } from "../_shared/cors.ts";
 import { conferirQuemChama } from "./porteiro.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
@@ -71,7 +71,7 @@ preenchendo os campos:
 Se um campo não estiver visível ou não se aplicar, use null — não invente
 valor. Devolva todos os itens encontrados, mesmo que a nota tenha muitos.`;
 
-Deno.serve(async (req) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -169,4 +169,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+Deno.serve(async (req) => comCors(req, await tratar(req)));
+
