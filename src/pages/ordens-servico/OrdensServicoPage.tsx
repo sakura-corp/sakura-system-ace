@@ -44,6 +44,7 @@ import {
   adicionarItensOrdem,
   atualizarOrdem,
   concluirOrdem,
+  criarOrcamentoBalcao,
   criarOrdem,
   editarItemOrdem,
   faturarOrdem,
@@ -97,7 +98,13 @@ import {
   situacaoFiscalOrdem,
   temAlgumaNotaValida,
 } from "@/schemas/situacaoFiscal";
-import { contaNosNumeros, lucroDaOrdemPeloBanco, TEXTO_CUSTO_NAO_INFORMADO } from "@/schemas/orcamento";
+import {
+  contaNosNumeros,
+  lucroDaOrdemPeloBanco,
+  TEXTO_CUSTO_NAO_INFORMADO,
+  validadePadrao,
+} from "@/schemas/orcamento";
+import { avisarOrcamentosMudaram } from "@/hooks/useNumerosDoMenu";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { EmitirNotaFiscalModal } from "./EmitirNotaFiscalModal";
@@ -668,7 +675,7 @@ export function OrdensServicoPage() {
 
   async function handleTrocarItensFaturada(ordem: OrdemServico, correcao: ConfirmacaoDaCorrecao) {
     if (!operador || !lojaAtual) throw new Error("Entre de novo no programa e tente outra vez.");
-    await corrigirOrdemFaturada({ ordem, ...correcao, hoje: hojeLocal(), operadorId: operador.id });
+    const { avisoTaxa } = await corrigirOrdemFaturada({ ordem, ...correcao, hoje: hojeLocal(), operadorId: operador.id });
     // Daqui pra baixo a troca já está gravada: recarregar é só mostrar. Se
     // falhar, a janela fecha do mesmo jeito (tentar de novo seria trocar de
     // novo uma lista que já mudou).
@@ -688,6 +695,10 @@ export function OrdensServicoPage() {
       console.error("A correção foi feita, mas a OS não recarregou:", err);
       avisar("A correção foi feita, mas a OS não recarregou. Feche e abra a OS de novo pra ver.");
     }
+    // A diferença paga no cartão: se a taxa da maquininha não foi guardada,
+    // a correção vale do mesmo jeito, mas a falha não fica muda (#1195, como
+    // no faturamento). Depois do recarregar, que limpa o erro da tela.
+    if (avisoTaxa) setErro(avisoTaxa);
   }
 
   // Traz a OS aberta de novo depois de mexer num item: a corrigida acima, ou
@@ -828,6 +839,16 @@ export function OrdensServicoPage() {
       await carregar();
       setErro(err.message);
     }
+  }
+
+  // Guarda a venda como orçamento (#888): fecha a venda e avisa onde ele está.
+  // O erro sobe pro formulário, que o mostra e deixa tentar de novo.
+  async function handleSalvarOrcamentoDaVenda(venda: DadosVendaBalcao, itens: NovoItemOS[]) {
+    if (!operador || !lojaAtual) return;
+    const criado = await criarOrcamentoBalcao(venda, itens, validadePadrao(), operador.id, lojaAtual.id);
+    setMostrarVenda(false);
+    avisarOrcamentosMudaram();
+    avisar(`${nomeDocumento(criado)} salvo. Ele está em Orçamentos.`);
   }
 
   async function handleCadastrarClienteDaVenda(cliente: NovoCliente) {
@@ -1242,6 +1263,7 @@ export function OrdensServicoPage() {
           saldoCarregado={saldoPorPeca !== null}
           jurosParcelas={jurosParcelas}
           onRegistrar={handleRegistrarVenda}
+          onSalvarOrcamento={handleSalvarOrcamentoDaVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
           formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}
           podeVerCadastro={podeVerCadastro}

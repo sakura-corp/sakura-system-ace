@@ -413,7 +413,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   gatilho `definir_numero_ordem_servico` (o da `0037`) agora roda também no **update do
   status** (`before insert or update of status`, só quando o comando mexe no status): quando
   um orçamento vira OS, ganha ali o próximo número **e a data da aprovação vira a
-  `data_abertura`** (a do orçamento fica guardada em `orcado_em`; decisão da Sofia na revisão do
+  `data_abertura`** (a do orçamento fica guardada em `orcado_em`; decisão da dona na revisão do
   PR #705 — a Lucratividade, o Início, a lista de OS e a ficha do veículo contam pela
   `data_abertura`, e um orçamento de 20 dias aprovado hoje é OS de hoje); e pega uma **tranca por loja**
   (`pg_advisory_xact_lock`) antes de procurar o maior número, na aprovação e na OS comum, pra
@@ -465,7 +465,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   programa manda em `p_esperado` os dois resumos que a pessoa viu e os campos das duas peças
   como a tela mostrou (`peca`), e se o banco já estiver diferente (alguém lançou movimento,
   mudou o preço ou juntou outra peça nesse meio-tempo) a função recusa e pede pra conferir de
-  novo; a tela então busca a prévia de agora sozinha (revisão da Sofia, 22/10). Teste repetível em `supabase/scripts/testar-juntar-pecas.sql`,
+  novo; a tela então busca a prévia de agora sozinha (revisão da dona, 22/10). Teste repetível em `supabase/scripts/testar-juntar-pecas.sql`,
   conferido com mais de 12 mutações, todas vermelhas (uma tabela esquecida, a de cascade
   esquecida, sem a rede, erro engolido no último passo, a peça que fica sem conferência de loja,
   sem a linha da junção, sem a comparação da prévia...). **Ordem de subir: migration primeiro** (sem ela, a
@@ -478,7 +478,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   rápido). Numa migration só, uma das duas ordens quebrava as lojas. **Ordem: `0068` → publicar
   e liberar a versão → `0069`.** A `0069` dá às duas tabelas as quatro policies separadas com
   `operador_tem_permissao('clientes')` (o cliente **Consumidor** da `0064` continua visível pra
-  qualquer logado). O que o balcão continua tendo sem o módulo, por decisão da Sofia (22/10), é
+  qualquer logado). O que o balcão continua tendo sem o módulo, por decisão da dona (22/10), é
   tudo da `0068`: (a) a **janela estreita**, duas views com os direitos do dono
   (`clientes_janela`: id e nome; `veiculos_janela`: id, cliente_id, placa, marca, modelo, cor e
   tipo), filtradas por dentro pela função nova `operador_ativo_com_loja()` (o órfão e o operador
@@ -498,7 +498,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   mutações, todas vermelhas.
 - `0073` e `0074`: **Peças e estoque só pra quem tem o módulo** (tarefa #366, lote 5 do TR-04.1).
   Em duas, igual ao lote 4: a `0073` só ACRESCENTA, a versão nova do programa passa a ler por ela
-  (pra todo mundo), e a `0074` FECHA, com `-- versao-minima-do-programa: 0.9.55` (a versão que sai com este código; Sofia, 28/10). **Ordem: `0073` →
+  (pra todo mundo), e a `0074` FECHA, com `-- versao-minima-do-programa: 0.9.55` (a versão que sai com este código; a dona, 28/10). **Ordem: `0073` →
   publicar e liberar a versão → `0074`.** Quem lê `pecas` inteira (com o custo): **Estoque, Relações,
   Funcionários** (as comissões usam o custo de cada peça) ou admin; quem escreve nela direto: só
   Estoque. `estoque_movimentos` e `contagens_estoque`: só Estoque, com acesso à loja; a exceção é o
@@ -548,7 +548,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   **`ordens_servico_notas`** (Notas Fiscais: número, status, data e cliente); e
   **`ordens_servico_clientes`** (Clientes ou OS: a ficha do veículo e "clientes que sumiram", com o
   que essas telas já mostravam: datas, km, veículo, cliente e os itens com descrição, valores e
-  garantia; **a Sofia ainda confirma** na issue #367). Mais duas funções `security definer`:
+  garantia; **a dona ainda confirma** na issue #367). Mais duas funções `security definer`:
   **`ordem_servico_da_loja(ordem, loja)`**, que tirou o `exists` em `ordens_servico` das policies de
   inserção de `caixa_movimentos` e `contas_receber` (sem ela, quem tem só Contas a Receber deixaria
   de lançar no Caixa a entrada de uma conta de OS), e **`ordem_servico_acessivel(ordem)`**, a
@@ -644,7 +644,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   cliente e serviço, então num banco sem a `0084` salvar falha). Teste em
   `supabase/scripts/testar-retorno-do-cliente.sql`.
 - `0085`: **o contato da contabilidade, por loja** (tarefa #383). Número `0085` por decisão da
-  Sofia (11/11/2026): a ordem na `main` é #985 (`0083`) → #987 (`0084`) → #383 (`0085`). Tabela nova
+  A dona (11/11/2026): a ordem na `main` é #985 (`0083`) → #987 (`0084`) → #383 (`0085`). Tabela nova
   `configuracoes_contabilidade` (ver a seção das tabelas). Tabela nova e opcional: sobe **antes**
   da versão, sem `versao-minima-do-programa`.
 - `0086`: **faturar a OS com a linha da OS travada e o total conferido no banco** (tarefa #803,
@@ -661,7 +661,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   em 17/11 (a `0083` e a `0084` entraram antes, e a `0085` é do #1003; aplicar depois dela). Teste em
   `supabase/scripts/testar-faturar-ordem.sql`, com corridas de verdade (`dblink`): acrescentar ou
   corrigir item enquanto fatura, e a ordem inversa; sem o `for update`, a corrida reprova.
-- `0087`: **trocar peça ou serviço de OS já faturada, com o total igual** (tarefa #1145; Sofia,
+- `0087`: **trocar peça ou serviço de OS já faturada, com o total igual** (tarefa #1145; a dona,
   20/11/2026). Tabela nova `ordens_servico_trocas` (o histórico: quem, quando, motivo, itens antes e
   depois, total; lê quem lê a OS, grava só o admin da loja, ninguém altera nem apaga) e a função
   `trocar_itens_os_faturada(ordem, lista final de itens, motivo, dia da fatura, aceita estoque
@@ -670,7 +670,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   total no centavo (diferente: código **`SKTOT`**, nada gravado); acerta o estoque pela diferença de
   cada peça (referência "OS N (troca depois de faturada)"); peça que fica negativa sem confirmação:
   código **`SKNEG`**. Caixa e contas a receber não mudam. As travas da `0071` continuam. Número
-  `0087` por decisão da Sofia (20/11/2026: entra antes, pra loja usar logo); as de #1120, #1121 e
+  `0087` por decisão da dona (20/11/2026: entra antes, pra loja usar logo); as de #1120, #1121 e
   #1123 passam a `0088`, `0089` e `0090`. Teste em `supabase/scripts/testar-trocar-itens-os-faturada.sql`.
 - `0090`: **os tributos aproximados na nota, pela alíquota do Simples** (tarefa #1040, Lei
   12.741/2012). Três colunas novas e opcionais em `configuracoes_fiscais_loja`:
@@ -679,11 +679,11 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `ck_config_fiscal_percentual_tributos_pecas` e `ck_config_fiscal_percentual_estimativa_icms_st`
   (frases em `src/lib/errors.ts`); e `competencia_tributos_confirmada` (`date`, o mês no dia 1º em
   que a loja conferiu os números, do jeito da `0049`). O percentual do **serviço** reaproveita a
-  `percentual_tributos_simples` (`0078`). Vazio = a nota sai sem a linha. Número `0090` (Sofia,
+  `percentual_tributos_simples` (`0078`). Vazio = a nota sai sem a linha. Número `0090` (a dona,
   20/11: #1146 é a `0087`, #1120 a `0088`, #1121 a `0089`): **aplicar depois delas** (o botão só roda as de
   número maior que o do banco). Coluna nova e opcional: sobe **antes** da versão, sem
   `versao-minima-do-programa`. Teste em `supabase/scripts/testar-tributos-aproximados.sql`.
-- `0091`: **reabrir orçamento recusado, com motivo e histórico** (tarefa #1181; Sofia, 24/11/2026).
+- `0091`: **reabrir orçamento recusado, com motivo e histórico** (tarefa #1181; a dona, 24/11/2026).
   `ordens_servico_trocas` vira o **histórico único da OS**: coluna nova `tipo` (`troca` pro que já
   existia, `reabertura`, e já `correcao_valor` pra #1182), check `ck_ordens_servico_trocas_tipo`. A
   policy de inserção continua aceitando o admin da loja e passa a aceitar a linha `reabertura` de quem
@@ -696,9 +696,9 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `sakura.reabrir_orcamento` = id da OS, ligada pela função dentro da transação: o update direto
   continua recusado. OS aprovada nunca volta. O "Já aprovar agora" da tela chama a `aprovar_orcamento`
   de sempre, depois. Matriz de RLS sem mudança (a sonda grava `troca` e continua só admin). Teste em
-  `supabase/scripts/testar-reabrir-orcamento.sql`. Número `0091` por decisão da Sofia (24/11/2026: a `main` e o banco de teste estavam na `0090`); a #1182 é a `0092`, e a #1171 e a #1174 passam a `0093` e `0094`. Aplicação acompanhada na #1185.
+  `supabase/scripts/testar-reabrir-orcamento.sql`. Número `0091` por decisão da dona (24/11/2026: a `main` e o banco de teste estavam na `0090`); a #1182 é a `0092`, e a #1171 e a #1174 passam a `0093` e `0094`. Aplicação acompanhada na #1185.
 - `0092`: **corrigir peça, serviço e VALOR de OS (ou venda) já faturada, com a diferença no Caixa
-  de hoje** (tarefa #1182; Sofia, 24/11/2026). `contas_receber.origem` (`faturamento`/`correcao`):
+  de hoje** (tarefa #1182; a dona, 24/11/2026). `contas_receber.origem` (`faturamento`/`correcao`):
   a constraint `contas_receber_ordem_id_unique` vira o índice único parcial
   `contas_receber_faturamento_unique` (uma conta de FATURAMENTO por OS; as da correção podem ser
   várias). Em `ordens_servico_trocas` (tipo `correcao_valor`, da `0091`): `total_antes`,
@@ -710,12 +710,12 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   dia da fatura não trava mais); total faturado da tela ≠ banco ou acerto que não vale pro caso
   **`SKMUD`**; estoque **`SKNEG`**. O caso é decidido no banco: conta do faturamento em aberto → a
   conta muda de valor; paga e subiu → Entrada no Caixa de hoje (com a OS) ou conta nova `correcao`
-  só da diferença; paga e desceu → Saída "Devolução ao cliente" **ligada à OS** (Sofia, 24/11: é
+  só da diferença; paga e desceu → Saída "Devolução ao cliente" **ligada à OS** (a dona, 24/11: é
   "recebido a menos" da OS; o programa a desconta do recebido nas Relações, mostra nas Saídas do
   Caixa e deixa fora dos pagamentos da OS na NFC-e e na garantia). Paga, desceu e ainda falta
   receber de correção anterior: abate essa conta primeiro (`conta_aberta`, nada sai do Caixa); se a
   descida passa do que falta, numa correção só abate tudo e devolve só o excesso (`devolvido`;
-  Sofia, 24/11: OS de 100 paga, +50 a receber, corrigir pra 80 → a conta de 50 zera e devolve 20).
+  A dona, 24/11: OS de 100 paga, +50 a receber, corrigir pra 80 → a conta de 50 zera e devolve 20).
   A conta que zera não é apagada: fica `recebido` com valor zero, sem lançamento no Caixa, e o
   `conta_receber_id` do histórico aponta pra ela. A categoria
   nasce na primeira devolução, "a classificar". A `0087` fica pra versão antiga do programa; a nova
@@ -731,12 +731,12 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   origem existente nem mexe no Consumidor. `cadastrar_cliente_rapido` (0068) passa a gravar a origem.
   Nenhuma policy nem janela muda (a `clientes_janela` segue só com id e nome). Sem
   `versao-minima-do-programa`; sobe **antes** da versão (o programa novo grava as colunas). Número
-  `0093` (Sofia, 24/11, #1185; nasceu `0091`): **aplicar depois da `0092`**. Teste em
+  `0093` (a dona, 24/11, #1185; nasceu `0091`): **aplicar depois da `0092`**. Teste em
   `supabase/scripts/testar-origem-do-cliente.sql`.
 - `0094`: **o atendimento da loja: WhatsApp, horário de funcionamento e garantia dos serviços**
-  (tarefa #1033; Sofia, 13/11/2026), pro recibo da nota fiscal. Tabela nova `configuracoes_atendimento`
+  (tarefa #1033; a dona, 13/11/2026), pro recibo da nota fiscal. Tabela nova `configuracoes_atendimento`
   (ver a seção das tabelas). Tabela nova e opcional: sobe **antes** da versão, sem
-  `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da Sofia
+  `versao-minima-do-programa`. Nasceu como `0088` (23/11) e passou a `0094` por decisão da dona
   (24/11/2026; a #1171 é a `0093`): **aplicar depois da `0093`**. Não usa nada das migrations 0088 a
   0093. Aplicação acompanhada na #1185. Teste em `supabase/scripts/testar-atendimento-da-loja.sql`.
 - `0095`: **a conta a pagar diz de qual fornecedor ela é** (tarefa #1229). Coluna opcional
@@ -744,10 +744,49 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   set null`**: apagar o fornecedor deixa a conta, sem ele). Luz e aluguel seguem sem fornecedor.
   Índice `contas_pagar_fornecedor_pendentes_idx` em `(loja_id, fornecedor_id)` **só das pendentes**
   (o perfil do fornecedor busca as pendentes da loja). **Nenhuma conta antiga é preenchida por SQL**
-  (adivinhar pela descrição erraria; Sofia, #1229). Nenhuma policy muda (segue a da `0061`); a
+  (adivinhar pela descrição erraria; a dona, #1229). Nenhuma policy muda (segue a da `0061`); a
   auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
   **antes** da versão (o programa novo grava a coluna). Teste em
   `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
+- `0097`: **o "quanto tenho hoje" de cada loja** (tarefa #1177; desenho da #1086, a dona, 24/11/2026),
+  pro cartão "Próximos 30 dias" de Relações começar do saldo de verdade em vez do zero. Tabela nova
+  `saldos_informados` (ver a seção das tabelas). Tabela nova e opcional: sobe **antes** da versão,
+  sem `versao-minima-do-programa`. Número provisório: a `0096` está em PR aberto, e o
+  número final é a dona quem confirma (o teste de numeração não aceita buraco): **aplicar depois da
+  `0096`**. Não usa nada das migrations 0095 e 0096. Teste em
+  `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- `0098`: **a ativação fiscal da loja nova: a lista dos passos dentro do programa** (tarefa #376,
+  TR-11.6). Tabela nova `ativacao_fiscal_passos` (ver a seção das tabelas). Tabela nova e opcional:
+  sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
+  o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
+  `supabase/scripts/testar-ativacao-fiscal.sql`.
+- `0099`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da dona
+  em 25/11/2026). Nasceu como `0095` (03/12), passou a `0096` e depois a `0099` pela fila da Leva 8
+  (a `0096` ficou com a #1272): **aplicar depois da `0095`**. Não depende dela. Colunas novas
+  `caixa_movimentos.correcao_id` e `contas_receber.correcao_id` (a linha do histórico
+  `ordens_servico_trocas` da correção; chave estrangeira conferida só no fim da transação) e
+  `ordens_servico_trocas.contas_receber_ids` (todas as contas que a correção mexeu;
+  `conta_receber_id` continua a mais nova). `corrigir_os_faturada` (mesma assinatura) grava essas
+  ligações e só aceita as formas `dinheiro`, `pix`, `cartao_debito` e `cartao_credito`. Função
+  nova `receber_conta_receber(conta, valor_esperado, valor_recebido, forma, diferenca)`: o
+  "Receber" de Contas a Receber numa transação só, com a conta travada; recusa com `SKMUD`, sem
+  lançar nada, a conta que não está mais pendente ou cujo valor não é o que a tela mostrou.
+  **Recebido diferente da conta (parecer de 14/12)**: nunca encerra a conta em silêncio. A menos
+  pede `diferenca` = `fica_pendente` (a própria conta continua pendente com o saldo; a parte
+  recebida vira uma linha recebida, `origem = 'recebimento_parcial'`, `parcial_de_id` = a conta)
+  ou `abater` (a conta fecha, e `valor_abatido`, `abatido_por_id` e `abatido_em` registram quanto,
+  quem e quando); a mais pede `excedente` (`valor_excedente`). Na conta recebida, `valor` = o que
+  entrou no Caixa. Só as formas da janela (`dinheiro`, `pix`, `cartao_debito`, `cartao_credito`,
+  `transferencia`, `outro`); vazia recusa. Quem recebeu e quem corrigiu a OS vêm do login
+  (`auth.uid()`; o `p_operador` da correção é ignorado). Policies: quem só tem Contas a Receber
+  passa a ler `configuracoes_taxas_maquininha` e a gravar `caixa_taxas_cartao` e
+  `caixa_cartao_a_receber` **só** de uma Entrada ligada a uma conta a receber (a taxa do
+  "Receber" no cartão, que o programa grava como no faturamento). `security invoker`. Preenche as
+  ligações do que a `0092` já gravou. Sobe
+  **antes** da versão (a nova chama `receber_conta_receber`), sem `versao-minima-do-programa`.
+  Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0099` de
+  novo depois que todas as lojas atualizarem preenche. Teste em
+  `supabase/scripts/testar-correcao-mais-firme.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1062,7 +1101,7 @@ outro projeto Supabase do zero (ver seção 9).
   RLS igual à `configuracoes_whatsapp`. Teste em `supabase/scripts/testar-link-avaliacao.sql`.
 - **`configuracoes_contabilidade`** (migration `0085`, #383): loja_id (PK, 1 linha por loja),
   nome, whatsapp, email, atualizado_em. Pra quem a loja manda o pacote do mês (as notas). Tabela
-  própria, e não colunas nos Dados fiscais (Sofia, 10/11/2026): o contato não é fiscal, e quem
+  própria, e não colunas nos Dados fiscais (a dona, 10/11/2026): o contato não é fiscal, e quem
   mexe nele é quem cuida das mensagens. Travas: `ck_configuracoes_contabilidade_nome` (não só
   espaço, até 80), `_whatsapp` (só dígitos, 10 a 13; o programa grava só os dígitos), `_email`
   (um @ com algo dos dois lados, sem espaço, até 120) e `_algum_contato` (WhatsApp **ou** e-mail).
@@ -1079,12 +1118,31 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
+- **`saldos_informados`** (migration `0097`, #1177): loja_id (PK, 1 linha por loja, aponta pra
+  `lojas`), valor (`numeric(14,2)`, pode ser negativo: conta no vermelho), informado_em (`date`, o
+  dia no calendário da loja em que o dono informou; **sem default**, o programa manda o dia local) e
+  atualizado_em. O "quanto tenho hoje" que o dono digita no cartão "Próximos 30 dias" de Relações.
+  **Sem linha, o cartão começa do zero** ("quanto falta cobrir"). Trava `ck_saldos_informados_valor`
+  (de -999.999.999,99 a 999.999.999,99; segura só o dígito a mais). **RLS diferente das outras
+  configurações por loja**: lê só quem tem a loja **e** pode ver Relações (`relatorios`; o admin
+  sempre pode); cria, altera e apaga só o admin da loja. Uma policy por comando, só pra
+  `authenticated`. Sem auditoria. Teste em `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- **`ativacao_fiscal_passos`** (migration `0098`, #376): loja_id + passo (PK), situacao
+  (`nao_comecado`, `em_andamento`, `feito`, `nao_se_aplica`), responsavel (`loja`, `contabilidade`,
+  `sakura`, opcional), observacao (até 500, opcional), mudado_em e mudado_por (carimbados pelo
+  gatilho `ativacao_fiscal_passos_carimbo`, nunca pelo programa). **A lista dos passos é do código**
+  (`src/schemas/ativacaoFiscal.ts`); o banco confere só o formato da chave. Passo sem linha = a
+  situação inicial do código. **Só o admin da loja lê e grava** (as 4 policies com
+  `operador_e_admin_da_loja`). **Informa, nunca tranca**: nada do programa consulta esta tabela pra
+  bloquear (teste `src/lib/ativacaoFiscal.naoTranca.test.ts`). Nenhum segredo: a observação é
+  texto livre e a tela avisa pra não escrever senha, token nem CSC. Entra no "excluir loja"
+  (`TABELAS_CONFIG_POR_LOJA`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,
   desfeito_em, desfeito_por. **Cada importação de planilha é um lote**, sem `loja_id` (clientes e
   veículos são da empresa toda); `clientes` e `veiculos` guardam o lote em `importacao_lote_id`.
-  **RLS: só o administrador com o módulo Clientes** lê, cria e altera (decisão 3 da Sofia); o lote
+  **RLS: só o administrador com o módulo Clientes** lê, cria e altera (decisão 3 da dona); o lote
   nasce sempre em nome de quem está logado; **ninguém apaga lote** (sem policy de delete, lacuna
   declarada na matriz). **Desfazer é pela função `desfazer_importacao(p_lote)`** (`security
   definer`, só admin com Clientes): apaga os veículos e clientes do lote que não estão em uso,

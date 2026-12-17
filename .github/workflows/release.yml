@@ -45,7 +45,7 @@ jobs:
     environment: lojas
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Antes do build (que leva uns 10 minutos), e não depois: chave vencida
       # ou faltando tem que aparecer na hora, com o motivo escrito.
@@ -73,7 +73,7 @@ jobs:
             || echo "::warning::Não consegui apagar o ramo conferir-chave-$GITHUB_RUN_ID em $ENDERECO_DAS_VERSOES (pode apagar à mão; não atrapalha nada)."
           echo "A chave escreve em $ENDERECO_DAS_VERSOES."
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           # Sem cache automático do npm (setup-node v5+): este workflow mexe com

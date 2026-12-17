@@ -37,6 +37,8 @@ function ambienteDeMentira(paginas: Record<string, string | number>): Ambiente {
   };
 }
 
+const COM_SERVICO = { Authorization: "Bearer service-de-mentira" };
+
 const FONTE_EXEMPLO: Fonte = {
   id: "fonte-exemplo",
   nome: "Fonte de exemplo",
@@ -208,7 +210,7 @@ describe("atender — a função completa", () => {
     for (const h of HOSTS_HOMOLOGACAO) paginas[`https://${h}/`] = "ok";
     // A tabela de estado ainda não existe: o GET dela responde 404.
     const amb = ambienteDeMentira(paginas);
-    const resposta = await atender(new Request("https://funcao.exemplo/?escopo=completo"), amb);
+    const resposta = await atender(new Request("https://funcao.exemplo/?escopo=completo", { headers: COM_SERVICO }), amb);
     expect(resposta.status).toBe(200);
     const corpo = (await resposta.json()) as { ok: boolean; nivel: string; texto: string };
     expect(corpo.ok).toBe(true);
@@ -225,10 +227,10 @@ describe("atender — a função completa", () => {
     });
     const amb: Ambiente = {
       env: (nome: string) =>
-        nome === "SUPABASE_URL" ? "https://exemplo.supabase.co" : nome === "SUPABASE_SERVICE_ROLE_KEY" ? "service" : undefined,
+        nome === "SUPABASE_URL" ? "https://exemplo.supabase.co" : nome === "SUPABASE_SERVICE_ROLE_KEY" ? "service-de-mentira" : undefined,
       fetch: fetchFalso as unknown as typeof fetch,
     };
-    const resposta = await atender(new Request("https://funcao.exemplo/?escopo=ping"), amb);
+    const resposta = await atender(new Request("https://funcao.exemplo/?escopo=ping", { headers: COM_SERVICO }), amb);
     expect(resposta.status).toBe(200);
     const corpo = (await resposta.json()) as { achados: { fonteId: string }[] };
     const ids = corpo.achados.map((a) => a.fonteId);
@@ -240,7 +242,55 @@ describe("atender — a função completa", () => {
 
   it("POST é recusado (a checagem só lê)", async () => {
     const amb = ambienteDeMentira({});
-    const resposta = await atender(new Request("https://funcao.exemplo/", { method: "POST" }), amb);
+    const resposta = await atender(new Request("https://funcao.exemplo/", { method: "POST", headers: COM_SERVICO }), amb);
     expect(resposta.status).toBe(405);
+  });
+});
+
+describe("porteiro da checagem fiscal (quem chama)", () => {
+  function comRpc(resposta: () => Response | Promise<Response>) {
+    const chamadas: string[] = [];
+    const amb: Ambiente = {
+      env: (nome: string) =>
+        ({ SUPABASE_URL: "https://exemplo.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "service-de-mentira", SUPABASE_ANON_KEY: "anon" })[nome],
+      fetch: (async (url: string) => {
+        chamadas.push(String(url));
+        if (String(url).includes("/rpc/operador_atual_e_admin")) return resposta();
+        return { ok: false, status: 404, text: async () => "", json: async () => [] };
+      }) as unknown as typeof fetch,
+    };
+    return { amb, chamadas };
+  }
+  const pedido = (auth?: string) =>
+    new Request("https://funcao.exemplo/?escopo=ping", { headers: auth ? { Authorization: auth } : {} });
+
+  it("sem Authorization: 401, sem tocar em nada", async () => {
+    const { amb, chamadas } = comRpc(() => Response.json(true));
+    expect((await atender(pedido(), amb)).status).toBe(401);
+    expect(chamadas).toHaveLength(0);
+  });
+
+  it("a chave anon pública (o banco diz que não é admin): 403, sem ler nenhuma fonte", async () => {
+    const { amb, chamadas } = comRpc(() => Response.json(false));
+    expect((await atender(pedido("Bearer chave-anon-publica"), amb)).status).toBe(403);
+    expect(chamadas.filter((c) => !c.includes("/rpc/"))).toHaveLength(0);
+  });
+
+  it("admin ativo (o banco diz verdadeiro) passa", async () => {
+    const { amb } = comRpc(() => Response.json(true));
+    expect((await atender(pedido("Bearer jwt-do-admin"), amb)).status).toBe(200);
+  });
+
+  it("o agendador (chave de serviço) passa sem perguntar ao banco", async () => {
+    const { amb, chamadas } = comRpc(() => Response.json(false));
+    expect((await atender(pedido("Bearer service-de-mentira"), amb)).status).toBe(200);
+    expect(chamadas.some((c) => c.includes("/rpc/"))).toBe(false);
+  });
+
+  it("JWT vencido (401 do banco) vira 401; banco fora do ar, 502", async () => {
+    expect((await atender(pedido("Bearer velho"), comRpc(() => new Response("{}", { status: 401 })).amb)).status).toBe(401);
+    expect(
+      (await atender(pedido("Bearer x"), comRpc(() => { throw new Error("rede"); }).amb)).status,
+    ).toBe(502);
   });
 });

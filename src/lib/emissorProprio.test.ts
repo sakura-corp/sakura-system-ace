@@ -9,12 +9,14 @@ import {
   EMISSOR_PADRAO,
   EmissorProprioError,
   PARAMETRIZACAO_IBSCBS,
+  PERFIS_SIMPLES,
   VERSAO_DPS,
   aguardarAutorizacaoPropria,
   assinarXml,
   baixarPeloProprio,
   cancelarPeloProprio,
   chaveNfce,
+  cIndOpPorLocalDaPrestacao,
   consultarPeloProprio,
   decodificarCampoGzipBase64,
   decodificarNfseAutorizada,
@@ -37,6 +39,8 @@ import {
   type CondicoesDoTeste,
 } from "./emissorProprio";
 import { montarCorpoNFCe, montarCorpoNFSeNacional } from "./focusNfe";
+// @ts-expect-error — validador standalone em .mjs (sem tipos)
+import { validarDps, validarNfce } from "../../scripts/validar-xml-emissor-proprio.mjs";
 import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
 import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 import type { Cliente } from "@/types/cliente";
@@ -1125,5 +1129,109 @@ describe("aguardar autorização — mantida para a conferência manual", () => 
       3,
     );
     expect(resposta.status).toBe("autorizado");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// NT 009 — conferência campo a campo (frente 5, 16/12/2026) e validador de
+// estrutura (scripts/validar-xml-emissor-proprio.mjs) sobre o que os
+// montadores REALMENTE geram.
+// ---------------------------------------------------------------------------
+describe("NT 009: finNFSe atrás de trava (desligada por padrão)", () => {
+  it("padrão: em tpAmb 1 (produção) o finNFSe NÃO vai — o caminho de hoje não muda", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1 } as never);
+    expect(xml).not.toContain("<finNFSe>");
+  });
+
+  it("trava ligada: em tpAmb 1 o finNFSe vai, no mesmo lugar do leiaute", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1, fin_nfse_em_producao: true } as never);
+    expect(xml).toContain("<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>");
+  });
+
+  it("em homologação (tpAmb 2) o finNFSe vai com a trava ligada ou não, uma vez só", () => {
+    for (const trava of [undefined, true, false]) {
+      const xml = montarDpsXml({ ...corpoNfsen(), fin_nfse_em_producao: trava } as never);
+      expect(xml.match(/<finNFSe>/g)).toHaveLength(1);
+    }
+  });
+});
+
+describe("validador de estrutura × o que os montadores geram", () => {
+  it("a DPS montada (com tomador, com endereço e sem tomador) passa no validador", () => {
+    const comTomador = montarDpsXml(corpoNfsen());
+    const semTomador = montarDpsXml({
+      ...corpoNfsen(),
+      cpf_tomador: undefined,
+      cnpj_tomador: undefined,
+      razao_social_tomador: undefined,
+    } as never);
+    expect(validarDps(comTomador)).toEqual([]);
+    expect(validarDps(semTomador)).toEqual([]);
+  });
+
+  it("a NFC-e montada passa no validador (CSOSN 102 e 500)", () => {
+    for (const csosn of ["102", "500"]) {
+      const corpo = montarCorpoNFCe({
+        ordem: { numero: 18 } as never,
+        itens: [{ peca: peca({ cst_ou_csosn: csosn }), quantidade: 2, precoUnitario: 250, desconto: 0 }],
+        cliente: null,
+        pagamentos: [{ formaPagamento: "pix", valor: 500 }],
+        configuracaoFiscal: configuracaoFiscal(),
+      });
+      const xml = montarNfceXml(corpo, configuracaoFiscal(), { serie: 1, numero: 4321 });
+      expect(validarNfce(xml)).toEqual([]);
+    }
+  });
+});
+
+describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Simples atrás de trava desligada", () => {
+  it("regra pura do cIndOp pelo local da prestação", () => {
+    expect(cIndOpPorLocalDaPrestacao(3503208, 3503208)).toBe("050101");
+    expect(cIndOpPorLocalDaPrestacao(3503208, 3550308)).toBe("050102");
+  });
+
+  it("trava desligada: o XML é IDÊNTICO ao de hoje, mesmo com perfil e município de prestação diferente no corpo", () => {
+    const base = montarDpsXml(corpoNfsen());
+    const comLixo = montarDpsXml({
+      ...corpoNfsen(), perfil_simples: "anexo3_sem_fator_r", reg_ap_ibscbs_sn: 9, c_atv_sn: "9",
+    } as never);
+    expect(comLixo).toBe(base);
+    expect(base).toContain("<cIndOp>050101</cIndOp>");
+    expect(base).not.toContain("regApIBSCBSSN");
+    expect(base).not.toContain("cAtvSN");
+  });
+
+  it("trava ligada + loja do Simples SEM perfil escolhido: recusa com frase clara", () => {
+    expect(() => montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never)).toThrow(
+      /perfil do Simples.*não foi escolhido/,
+    );
+  });
+
+  it("trava ligada COM perfil escolhido: o Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
+    expect(PERFIS_SIMPLES.anexo3_sem_fator_r).toMatchObject({ regApIBSCBSSN: 1, cAtvSN: "7" });
+    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
+    expect(xml).toContain("<regEspTrib>0</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN></regTrib>");
+    expect(xml).toContain("</xDescServ><cAtvSN>7</cAtvSN></cServ>");
+    expect(validarDps(xml)).toEqual([]);
+  });
+
+  it("trava ligada: cIndOp 050101 dentro do município e 050102 fora", () => {
+    const dentro = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
+    expect(dentro).toContain("<cIndOp>050101</cIndOp>");
+    const fora = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r", codigo_municipio_prestacao: 3550308 } as never);
+    expect(fora).toContain("<cIndOp>050102</cIndOp>");
+    expect(fora).not.toContain("<cIndOp>050101</cIndOp>");
+  });
+
+  it("trava ligada com perfil desconhecido: recusa, não chuta", () => {
+    expect(() =>
+      montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "outro" } as never),
+    ).toThrow(/perfil/);
+  });
+
+  it("trava ligada em loja fora do Simples: os campos do Simples não vão", () => {
+    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_opcao_simples_nacional: 1 } as never);
+    expect(xml).not.toContain("cAtvSN");
+    expect(xml).not.toContain("regApIBSCBSSN");
   });
 });

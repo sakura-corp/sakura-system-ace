@@ -126,7 +126,42 @@ function construtor(tabela: string) {
   return q;
 }
 
-vi.mock("./supabase", () => ({ supabase: { from: (t: string) => construtor(t) } }));
+// As duas funções do banco que a venda de balcão usa ao virar venda (#888),
+// do jeito que a lib enxerga: `aprovar_orcamento` (0071) só pega a linha se
+// ela ainda for orçamento (senão devolve null e nada muda) e baixa as peças;
+// `marcar_ordem_faturada` (0086) marca faturada.
+function rpcDeMentira(nome: string, args: Record<string, unknown>) {
+  if (nome === "aprovar_orcamento") {
+    // A rede cai: o fetch não chega (TypeError "Failed to fetch"), sem `code`.
+    if (falharEm.has("rpc:aprovar_orcamento:rede")) throw new TypeError("Failed to fetch");
+    const linha = banco.ordens_servico.find((l) => l.id === args.p_ordem);
+    if (!linha || linha.status !== "orcamento") return { data: null, error: null };
+    return { data: { ordem: aprovarNoBanco(linha.id as string) }, error: null };
+  }
+  if (nome === "marcar_ordem_faturada") {
+    if (falharEm.has("rpc:marcar_ordem_faturada")) {
+      return { data: null, error: { message: "falhou marcar_ordem_faturada" } };
+    }
+    const linha = banco.ordens_servico.find((l) => l.id === args.p_ordem)!;
+    // Como a 0086: o total da tela tem que bater com os itens gravados.
+    const doBanco = (banco.ordens_servico_itens ?? [])
+      .filter((i) => i.ordem_servico_id === linha.id)
+      .reduce((s, i) => s + Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto), 0);
+    if (Math.abs(doBanco - Number(args.p_total_da_tela)) > 0.005) {
+      return { data: null, error: { code: "SK803", message: "a OS mudou" } };
+    }
+    linha.status = "faturada";
+    return { data: null, error: null };
+  }
+  return { data: null, error: { message: `rpc desconhecida ${nome}` } };
+}
+
+vi.mock("./supabase", () => ({
+  supabase: {
+    from: (t: string) => construtor(t),
+    rpc: async (nome: string, args: Record<string, unknown>) => rpcDeMentira(nome, args),
+  },
+}));
 vi.mock("./depositos", () => ({ buscarDepositoPadraoId: async () => "deposito-1" }));
 const caixa = vi.hoisted(() => ({ lancamentos: [] as unknown[] }));
 vi.mock("./caixa", () => ({
@@ -138,8 +173,12 @@ vi.mock("./contasReceber", () => ({ criarContaReceber: async () => undefined }))
 
 const {
   criarOrcamento,
+  criarOrcamentoBalcao,
   faturarOrdem,
   recusarOrcamento,
+  virarVendaDoOrcamento,
+  VendaSemFaturamentoError,
+  VirarVendaSemConfirmacaoError,
 } = await import("./ordensServico");
 
 const pneu: NovoItemOS = {
@@ -186,7 +225,7 @@ function aprovarNoBanco(id: string): OrdemServico {
         peca_id: item.peca_id,
         tipo: "saida",
         quantidade: item.quantidade,
-        referencia: `OS ${linha.numero}`,
+        referencia: `${linha.tipo === "venda_balcao" ? "Venda" : "OS"} ${linha.numero}`,
       });
     }
   }
@@ -220,6 +259,120 @@ describe("criarOrcamento", () => {
     falharEm.add("ordens_servico_itens:insert");
     await expect(orcar()).rejects.toBeTruthy();
     expect(banco.ordens_servico.filter((l) => l.status === "orcamento")).toHaveLength(0);
+  });
+});
+
+describe("orçamento no balcão (#888)", () => {
+  const consumidor = "00000000-0000-0000-0000-00000000c000";
+  const pix = {
+    pagamentos: [{ formaPagamento: "pix", valor: 1200 }],
+    parcelas: 1,
+    previsaoRecebimento: null,
+  };
+
+  async function orcarNoBalcao() {
+    const criado = await criarOrcamentoBalcao(
+      { cliente_id: consumidor, vendedor_id: "func-1" },
+      [pneu],
+      "2026-12-09",
+      "op-1",
+      "loja-1",
+    );
+    // A tela de Orçamentos tem o orçamento com os itens (listarOrcamentos).
+    return {
+      ...criado,
+      itens: banco.ordens_servico_itens.filter((i) => i.ordem_servico_id === criado.id),
+    } as unknown as OrdemServico;
+  }
+
+  it("salvar como orçamento: venda de balcão, sem veículo, no Consumidor, sem estoque e sem caixa", async () => {
+    const criado = await orcarNoBalcao();
+    expect(ordem(criado.id)).toMatchObject({
+      tipo: "venda_balcao",
+      status: "orcamento",
+      veiculo_id: null,
+      cliente_id: consumidor,
+      vendedor_id: "func-1",
+      validade: "2026-12-09",
+      numero: null,
+    });
+    expect(criado.numero_orcamento).toBe(1);
+    expect(estoque()).toHaveLength(0);
+    expect(caixa.lancamentos).toHaveLength(0);
+  });
+
+  it("virar venda: baixa o estoque uma vez, vira Venda 18 e entra no caixa", async () => {
+    const orcamento = await orcarNoBalcao();
+    const { ordem: venda } = await virarVendaDoOrcamento(
+      orcamento,
+      { cliente_id: "cliente-1", vendedor_id: "func-1" },
+      pix,
+      "op-2",
+    );
+    expect(venda.numero).toBe(18);
+    expect(ordem(orcamento.id)).toMatchObject({ status: "faturada", cliente_id: "cliente-1" });
+    expect(estoque()).toEqual([expect.objectContaining({ peca_id: "pneu", quantidade: 4 })]);
+    expect(caixa.lancamentos).toEqual([
+      expect.objectContaining({ descricao: "Faturamento da Venda 18", valor: 1200 }),
+    ]);
+  });
+
+  it("virar venda duas vezes (clique duplo, outro computador) não baixa nem cobra de novo", async () => {
+    const orcamento = await orcarNoBalcao();
+    await virarVendaDoOrcamento(orcamento, { cliente_id: consumidor, vendedor_id: null }, pix, "op-1");
+    await expect(
+      virarVendaDoOrcamento(orcamento, { cliente_id: consumidor, vendedor_id: null }, pix, "op-1"),
+    ).rejects.toThrow(/já foi aprovado ou recusado/);
+    expect(estoque()).toHaveLength(1);
+    expect(caixa.lancamentos).toHaveLength(1);
+  });
+
+  it("a rede caiu na aprovação: o erro manda conferir em Vendas de balcão antes de tentar de novo", async () => {
+    const orcamento = await orcarNoBalcao();
+    falharEm.add("rpc:aprovar_orcamento:rede");
+    const erro = await virarVendaDoOrcamento(
+      orcamento,
+      { cliente_id: consumidor, vendedor_id: null },
+      pix,
+      "op-1",
+    ).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(VirarVendaSemConfirmacaoError);
+    expect((erro as Error).message).toMatch(/Vendas de balcão/);
+    expect(caixa.lancamentos).toHaveLength(0);
+  });
+
+  it("orçamento com item que a venda de balcão não vende (serviço) não vira venda: nada muda", async () => {
+    const criado = await criarOrcamentoBalcao(
+      { cliente_id: consumidor, vendedor_id: null },
+      [pneu, alinhamento],
+      "2026-12-09",
+      "op-1",
+      "loja-1",
+    );
+    const comItens = {
+      ...criado,
+      itens: banco.ordens_servico_itens.filter((i) => i.ordem_servico_id === criado.id),
+    } as unknown as OrdemServico;
+    await expect(
+      virarVendaDoOrcamento(comItens, { cliente_id: consumidor, vendedor_id: null }, pix, "op-1"),
+    ).rejects.toThrow(/só vende peça/);
+    expect(ordem(criado.id).status).toBe("orcamento");
+    expect(estoque()).toHaveLength(0);
+  });
+
+  it("o pagamento falhou depois de virar venda: o erro manda faturar a que existe, nunca virar de novo", async () => {
+    const orcamento = await orcarNoBalcao();
+    falharEm.add("rpc:marcar_ordem_faturada");
+    const erro = await virarVendaDoOrcamento(
+      orcamento,
+      { cliente_id: consumidor, vendedor_id: null },
+      pix,
+      "op-1",
+    ).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(VendaSemFaturamentoError);
+    expect((erro as Error).message).toMatch(/Venda 18 foi registrada/);
+    expect(estoque()).toHaveLength(1);
+    expect(caixa.lancamentos).toHaveLength(0);
   });
 });
 

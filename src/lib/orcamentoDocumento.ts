@@ -5,6 +5,7 @@ import { orcamentoVencido } from "@/schemas/orcamento";
 import { cabecalhoDaLojaHtml, ESTILO_DOCUMENTO } from "@/lib/garantiaDocumento";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { somarValoresLiquidos, valorLiquidoDoItem } from "@/schemas/valorItem";
+import { ehConsumidor } from "@/types/cliente";
 import { nomeDocumento } from "@/types/os";
 import type { ItemOS, OrdemServico } from "@/types/os";
 
@@ -25,6 +26,7 @@ export interface DadosOrcamentoDocumento {
     | "status"
     | "tipo"
     | "data_abertura"
+    | "cliente_id"
     | "validade"
     | "descricao_problema"
     | "cliente"
@@ -136,7 +138,7 @@ ${ESTILO_DOCUMENTO}
 <body>
   ${cabecalhoDaLojaHtml(loja, linhaDoDocumento)}
   ${linhaDaValidade(ordem.validade, hoje)}
-  ${blocoDoCliente(ordem.cliente?.nome, telefoneCliente)}
+  ${ehConsumidor(ordem.cliente_id) ? "" : blocoDoCliente(ordem.cliente?.nome, telefoneCliente)}
   ${blocoDoVeiculo(ordem.veiculo)}
 
   <div class="titulo-secao">Peças / Serviços</div>
