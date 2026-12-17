@@ -38,6 +38,9 @@ export function criarClienteTemporario() {
   return createClient(conexao.url, conexao.chave, { auth });
 }
 
+export const MENSAGEM_OPERADOR_NAO_ALTERAVEL =
+  "Você não pode alterar este operador: ele também trabalha em loja que você não administra.";
+
 export async function criarOperador(
   operador: NovoOperador,
   senha: string,
@@ -81,8 +84,12 @@ export async function atualizarOperador(
   id: string,
   patch: Partial<Pick<Operador, "nome" | "admin" | "permissoes" | "ativo">>,
 ): Promise<void> {
-  const { error } = await supabase.from("operadores").update(patch).eq("id", id);
+  // Confere quantas linhas mudaram: a RLS (`operador_administra`, 0102) não dá erro
+  // quando barra, filtra a zero linhas, e a tela diria "salvo" sem ter salvo
+  // (docs/licoes.md, item 15). O dono só alcança as lojas às quais está ligado.
+  const { data, error } = await supabase.from("operadores").update(patch).eq("id", id).select("id");
   if (error) throw error;
+  if ((data?.length ?? 0) === 0) throw new Error(MENSAGEM_OPERADOR_NAO_ALTERAVEL);
 }
 
 // Só admin consegue de verdade — a Edge Function confere isso de novo do

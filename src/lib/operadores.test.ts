@@ -65,3 +65,36 @@ describe("criarOperador", () => {
     expect(signUp).not.toHaveBeenCalled();
   });
 });
+
+// Leva 9 · 0.2 (#1317/#1370): a RLS nova (`operador_administra`) barra sem dar erro
+// (zero linhas). A lib confere as linhas e a tela mostra o motivo.
+describe("atualizarOperador confere as linhas afetadas", () => {
+  async function comResposta(data: unknown, error: unknown = null) {
+    const select = vi.fn().mockResolvedValue({ data, error });
+    const eq = vi.fn(() => ({ select }));
+    const update = vi.fn(() => ({ eq }));
+    const { supabase } = await import("./supabase");
+    (supabase as unknown as { from: unknown }).from = vi.fn(() => ({ update }));
+    const { atualizarOperador } = await import("./operadores");
+    return { atualizarOperador, update, eq, select };
+  }
+
+  it("com uma linha alterada, segue", async () => {
+    const { atualizarOperador, update } = await comResposta([{ id: "op-2" }]);
+    await expect(atualizarOperador("op-2", { ativo: false })).resolves.toBeUndefined();
+    expect(update).toHaveBeenCalledWith({ ativo: false });
+  });
+
+  it("com zero linhas (a RLS barrou calada), dá o erro com o motivo", async () => {
+    const { atualizarOperador } = await comResposta([]);
+    await expect(atualizarOperador("op-2", { ativo: false })).rejects.toThrow(
+      "Você não pode alterar este operador: ele também trabalha em loja que você não administra.",
+    );
+  });
+
+  it("erro do banco sobe como veio (ex.: a loja ficaria sem admin)", async () => {
+    const erroBanco = { message: 'A loja "Loja A" ficaria sem administrador ativo.', code: "23514" };
+    const { atualizarOperador } = await comResposta(null, erroBanco);
+    await expect(atualizarOperador("op-2", { ativo: false })).rejects.toBe(erroBanco);
+  });
+});
