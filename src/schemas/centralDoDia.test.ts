@@ -597,6 +597,19 @@ describe("o cartão 'O que comprar esta semana' (#1103)", () => {
     expect(cartao.idsDaLista).toEqual(["falta"]);
   });
 
+  it("\"não repor\" desta loja (#1111) tira a peça do cartão, e o resto segue na ordem", () => {
+    const dados = seteAbaixoDoMinimo();
+    const semAjuste = montarCartaoDeCompra(dados, HOJE);
+    expect(semAjuste.idsDaLista).toContain("a");
+    const cartao = montarCartaoDeCompra(
+      { ...dados, ajustes: new Map([["a", { multiplo: null, nao_repor: true, maximo: null, minimo: null }]]) },
+      HOJE,
+    );
+    expect(cartao.idsDaLista).not.toContain("a");
+    expect(cartao.idsDaLista).toEqual(semAjuste.idsDaLista.filter((id) => id !== "a"));
+    expect(cartao.itens.map((i) => i.peca_id)).not.toContain("a");
+  });
+
   it("as linhas 'Estoque baixo' não existem mais: um cartão só, na mesma posição", () => {
     expect(ORDEM_DAS_PENDENCIAS).not.toContain("estoque_baixo");
     const lista = montarCentralDoDia(

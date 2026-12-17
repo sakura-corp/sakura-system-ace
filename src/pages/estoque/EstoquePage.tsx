@@ -252,6 +252,7 @@ export function EstoquePage() {
           onEditar={() => setVista({ tipo: "produtos", editar: pecaDoPerfil })}
           onComprar={onComprar}
           onRecarregar={carregar}
+          lojaId={lojaAtual.id}
         />
       ) : vista.tipo === "movimentacoes" ? (
         <MovimentacoesSection
