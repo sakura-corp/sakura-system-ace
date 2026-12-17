@@ -69,6 +69,11 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('ordens_servico',        $$insert into ordens_servico (numero, loja_id, cliente_id) values (900, '11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa')$$),
 ('ordens_servico_itens',  $$insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade) values ('44444444-0000-0000-0000-0000000000aa', 'servico', 'Item sonda', 1)$$),
 ('ordens_servico_trocas', $$insert into ordens_servico_trocas (ordem_servico_id, loja_id, motivo, total) values ('44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Troca sonda', 100.00)$$),
+-- A loja vai escrita porque a sonda roda com os gatilhos desligados (o da
+-- 0101 que preenche a loja da OS não roda aqui); o operador é o padrão,
+-- auth.uid(), que é o que a policy exige. item_zerado: o cenário já tem
+-- km_faltando nessa OS, e a unique (ordem, regra) não pode dar erro.
+('liberacoes',            $$insert into liberacoes (loja_id, ordem_id, regra, motivo) values ('11111111-1111-1111-1111-1111111111aa', '44444444-0000-0000-0000-0000000000aa', 'item_zerado', 'Sonda')$$),
 ('caixa_movimentos',      $$insert into caixa_movimentos (loja_id, tipo, valor) values ('11111111-1111-1111-1111-1111111111aa', 'entrada', 1.00)$$),
 -- A taxa de cartão (0089) pendurada no lançamento da loja A (que não tem
 -- taxa no cenário). As datas não precisam da fotografia aqui: o `replica`

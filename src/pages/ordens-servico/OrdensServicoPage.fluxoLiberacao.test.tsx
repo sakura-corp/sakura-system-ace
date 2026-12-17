@@ -1,0 +1,164 @@
+// @vitest-environment jsdom
+/**
+ * #1108, ponta a ponta na tela de OS (banco de mentira em memória): quem tem só
+ * "ordens_servico" (não é admin) tenta encerrar uma OS sem km, pede a
+ * liberação, o admin libera noutro computador, ela confere de novo, encerra, a
+ * OS segue pro receber, e na lista a linha mostra o selo "liberada" com o motivo.
+ */
+import { render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@/testes/tela";
+import { hojeLocal } from "@/lib/datas";
+import type { LiberacaoDaOrdem } from "@/types/os";
+
+// O "banco": a OS e as liberações vivem aqui, e só as funções mockadas mexem.
+const banco = vi.hoisted(() => ({
+  ordem: null as unknown as Record<string, unknown>,
+  liberacoes: [] as unknown[],
+}));
+const pedirLiberacao = vi.fn();
+const concluirOrdem = vi.fn();
+vi.mock("@/lib/ordensServico", () => ({
+  listarOrdens: async () => [{ ...banco.ordem }],
+  listarLiberacoes: async (ids: string[]) => {
+    const mapa = new Map<string, unknown[]>();
+    for (const l of banco.liberacoes as { ordem_id: string }[]) {
+      if (!ids.includes(l.ordem_id)) continue;
+      mapa.set(l.ordem_id, [...(mapa.get(l.ordem_id) ?? []), l]);
+    }
+    return mapa;
+  },
+  pedirLiberacao: (...a: unknown[]) => pedirLiberacao(...a),
+  concluirOrdem: (...a: unknown[]) => concluirOrdem(...a),
+  liberarConferencia: vi.fn(),
+  adicionarItensOrdem: vi.fn(),
+  atualizarOrdem: vi.fn(),
+  criarOrdem: vi.fn(),
+  editarItemOrdem: vi.fn(),
+  faturarOrdem: vi.fn(),
+  registrarVendaBalcao: vi.fn(),
+  VendaSemFaturamentoError: class extends Error {},
+  OrdemMudouError: class extends Error {},
+}));
+vi.mock("@/lib/supabase", () => ({ supabase: {}, aoMudarARede: () => () => {} }));
+vi.mock("@/lib/clientes", () => ({
+  listarClientesParaEscolha: async () => [
+    {
+      id: "c1", nome: "Maria", telefone: null,
+      veiculos: [{ id: "v1", placa: "ABC1D23", marca: "VW", modelo: "Gol" }],
+    },
+  ],
+  cadastrarClienteRapido: vi.fn(),
+  cadastrarVeiculoRapido: vi.fn(),
+}));
+vi.mock("@/lib/pecas", () => ({ listarPecasJanela: async () => [], listarPecas: async () => [] }));
+vi.mock("@/lib/caixa", () => ({ buscarCustoDasOrdens: async () => new Map() }));
+vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
+vi.mock("@/lib/funcionarios", () => ({ listarFuncionariosPublico: async () => [] }));
+vi.mock("@/lib/configuracoes", () => ({
+  listarJurosParcelas: async () => [],
+  buscarTextoGarantia: async () => "",
+  buscarConfiguracaoAtendimento: async () => ({ garantia_servico_dias: 90 }),
+  buscarConfiguracaoFiscal: async () => null,
+  buscarConfiguracaoPix: async () => null,
+  buscarLinkAvaliacao: async () => null,
+}));
+vi.mock("@/lib/notasFiscais", () => ({ listarArquivosDasOrdens: async () => [] }));
+vi.mock("@/lib/avisoDaOrdem", () => ({ quandoAvisouCarroPronto: async () => null }));
+vi.mock("@/lib/estoque", () => ({ listarSaldos: async () => new Map() }));
+vi.mock("@/lib/whatsapp", () => ({ abrirConversaWhatsapp: vi.fn() }));
+vi.mock("@/lib/modelosWhatsapp", () => ({
+  listarModelosWhatsapp: async () => ({}),
+  textoDoModelo: () => "",
+  registrarMensagemAberta: vi.fn(),
+}));
+// Quem opera: só com "ordens_servico", e não é admin.
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({
+    operador: { id: "op", admin: false, permissoes: ["ordens_servico"] },
+    lojaAtual: { id: "loja-a", nome: "Loja Centro" },
+  }),
+}));
+
+const { OrdensServicoPage } = await import("./OrdensServicoPage");
+
+beforeEach(() => {
+  localStorage.clear();
+  pedirLiberacao.mockReset().mockImplementation(async () => {
+    banco.ordem.liberacao_pedida_em = "2026-12-01T10:00:00.000Z";
+    return "gravada";
+  });
+  concluirOrdem.mockReset().mockImplementation(async (ordemId: string) => {
+    const liberada = (banco.liberacoes as LiberacaoDaOrdem[]).some(
+      (l) => l.ordem_id === ordemId && l.regra === "km_faltando",
+    );
+    if (!liberada) throw { code: "SK108", message: "trava_conferencia:km_faltando" };
+    banco.ordem.status = "concluida";
+  });
+  banco.liberacoes = [];
+  banco.ordem = {
+    id: "os1", numero: 77, tipo: "os", loja_id: "loja-a", cliente_id: "c1", veiculo_id: "v1",
+    cliente: { nome: "Maria" }, veiculo: { placa: "ABC1D23" },
+    data_abertura: `${hojeLocal()}T15:00:00.000Z`,
+    status: "em_andamento", km_entrada: null, parcelas: 1,
+    // A chave existe (nula): é o sinal de banco com a trava.
+    liberacao_pedida_em: null,
+    itens: [
+      { id: "i1", tipo: "servico", descricao: "Alinhamento", quantidade: 1, preco_unitario: 200, desconto: 0 },
+    ],
+  } as unknown as Record<string, unknown>;
+});
+
+describe("OrdensServicoPage — pedir e receber a liberação, ponta a ponta (#1108)", () => {
+  it("sem km: pede, o admin libera noutro computador, ela encerra e a lista mostra 'liberada'", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <OrdensServicoPage />
+      </MemoryRouter>,
+    );
+
+    // 1. Abre a OS pela linha da lista.
+    await user.click(await screen.findByText("Maria"));
+
+    // 2. "Encerrar e receber": a lista trava, com "Pedir liberação" e sem "Liberar mesmo assim".
+    await user.click(await screen.findByRole("button", { name: "Encerrar e receber" }));
+    const janela = await screen.findByRole("dialog", { name: "Conferir antes de encerrar" });
+    expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+    expect(within(janela).queryByText("Liberar mesmo assim")).toBeNull();
+    const pedir = await within(janela).findByRole("button", { name: "Pedir liberação" });
+
+    // 3. Pede: "Pedido enviado", e o banco guardou o pedido.
+    await user.click(pedir);
+    expect(await within(janela).findByText(/Pedido enviado/)).toBeInTheDocument();
+    expect(pedirLiberacao).toHaveBeenCalledWith("os1", "op");
+    expect(banco.ordem.liberacao_pedida_em).not.toBeNull();
+    expect(concluirOrdem).not.toHaveBeenCalled();
+
+    // 4. Noutro computador, o admin libera.
+    banco.liberacoes.push({
+      id: "l1", ordem_id: "os1", regra: "km_faltando", motivo: "odômetro quebrado",
+      operador_id: "op-admin", operador_nome: "Ana", criado_em: "2026-12-02T10:00:00.000Z",
+    } satisfies LiberacaoDaOrdem);
+
+    // 5. "Conferir de novo": o botão liga, e o "Salvar e continuar" encerra.
+    await user.click(within(janela).getByRole("button", { name: "Conferir de novo" }));
+    const salvar = within(janela).getByRole("button", { name: "Salvar e continuar" });
+    await waitFor(() => expect(salvar).toBeEnabled());
+    await user.click(salvar);
+    await waitFor(() => expect(concluirOrdem).toHaveBeenCalledWith("os1", "op"));
+    // A OS segue pro receber: a janela do Faturar abre por cima dela.
+    expect(await screen.findByRole("dialog", { name: "Faturar OS 77" })).toBeInTheDocument();
+    expect(banco.ordem.status).toBe("concluida");
+
+    // 6. Volta pra lista: fecha o Faturar e a OS.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Faturar OS 77" })).toBeNull());
+    await user.click((await screen.findAllByRole("button", { name: "Voltar" }))[0]);
+    const linha = (await screen.findByText("Maria")).closest("li") as HTMLElement;
+    expect(within(linha).getByText("liberada")).toBeInTheDocument();
+    expect(within(linha).getByText(/KM de entrada: odômetro quebrado \(por Ana\)/)).toBeInTheDocument();
+  });
+});
