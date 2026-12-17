@@ -760,7 +760,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
   o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
   `supabase/scripts/testar-ativacao-fiscal.sql`.
-- `0099`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da Sofia
+- `0099`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da dona
   em 25/11/2026). Nasceu como `0095` (03/12), passou a `0096` e depois a `0099` pela fila da Leva 8
   (a `0096` ficou com a #1272): **aplicar depois da `0095`**. Não depende dela. Colunas novas
   `caixa_movimentos.correcao_id` e `contas_receber.correcao_id` (a linha do histórico

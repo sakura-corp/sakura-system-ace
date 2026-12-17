@@ -73,7 +73,7 @@
 - **O aviso "a taxa da maquininha não foi guardada" não aparece na tela** (achado 1 do revisor).
   A função devolve `avisoTaxa`, mas mostrar exige uma linha em
   `src/pages/ordens-servico/OrdensServicoPage.tsx`, fora da lista de arquivos da issue. Pela regra,
-  parei e deixei pra Sofia decidir.
+  parei e deixei para a dona decidir.
 - **Cruzamento de travas** (achado 3): se o Receber e uma correção da mesma OS se cruzarem no mesmo
   instante, o Postgres pode derrubar uma com "deadlock". Não sai dinheiro errado (tudo volta atrás),
   e a tela mostra a mensagem de travamento em vez do "atualize a tela". Travar a OS antes no
@@ -85,21 +85,21 @@
 - **Conta do faturamento que a correção leva a R$ 0,00** (achado 6, pré-existente da #1182): fica
   "pendente" com zero e não dá pra receber. Não mexi (regra de acerto da #1182, fora do escopo).
 - A diferença paga agora no **crédito é sempre à vista (1x)**: a janela não pergunta parcelas.
-- Os passos "No PC de quem fez" do Pronto quando: só depois que a Sofia aplicar a migration no
+- Os passos "No PC de quem fez" do Pronto quando: só depois que a dona aplicar a migration no
   Supabase de teste.
 
 ## O que depende de alguém
-- **Sofia**:
+- **A dona**:
   - aplicar a migration **`0095`** (sem `versao-minima-do-programa`; aplicar **antes** da versão do
     programa);
   - a `0095` também está nos PRs #1265 e #1272 (e a `0098`/`0097` nos #1268/#1279): quem entrar
     depois renumera, e a ordem é dela;
   - decidir o achado 1 (mostrar o aviso da taxa: uma linha fora da lista);
   - rodar a `0095` de novo depois que todas as lojas atualizarem (achado 4).
-- **Gustavo**, depois que a Sofia aplicar: os 4 testes "No PC de quem fez", com login de gerente.
+- **Quem testa no PC**, depois que a dona aplicar: os 4 testes "No PC de quem fez", com login de gerente.
 
 ## Onde parou
-Terminei. O PR fica esperando a revisão da Sofia. A CI do último commit estava rodando quando este
+Terminei. O PR fica esperando a revisão da dona. A CI do último commit estava rodando quando este
 relatório foi escrito.
 
 ## Como eu agi
