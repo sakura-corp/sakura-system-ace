@@ -54,6 +54,8 @@ export type AcaoPorteiro = "emitir" | "consultar" | "cancelar" | "baixar";
 // (`/v2/nfsen`) e outro formato de corpo.
 export type TipoNota = "nfce" | "nfse" | "nfsen";
 
+import { comCors } from "../_shared/cors.ts";
+
 export interface Ambiente {
   env: (nome: string) => string | undefined;
   fetch: typeof fetch;
@@ -73,7 +75,6 @@ const HOSTS_PERMITIDOS = new Set(Object.values(HOSTS_DA_FOCUS_NFE));
 const HOST_PUBLICO_DO_DANFSE = "focusnfe.s3.sa-east-1.amazonaws.com";
 
 export const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -408,13 +409,13 @@ declare const Deno: {
 
 if (typeof Deno !== "undefined") {
   Deno.serve((req) =>
-    atender(req, { env: (nome) => Deno.env.get(nome), fetch: (...args) => fetch(...args) }).catch(
+    (atender(req, { env: (nome) => Deno.env.get(nome), fetch: (...args) => fetch(...args) }).catch(
       (erro: unknown) =>
         recusar(
           500,
           "inesperado",
           erro instanceof Error ? erro.message : "Erro inesperado no porteiro da Focus NFe.",
         ),
-    ),
+    )).then((resposta) => comCors(req, resposta)),
   );
 }

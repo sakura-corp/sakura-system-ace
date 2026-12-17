@@ -17,14 +17,14 @@
 // diferente da ANTHROPIC_API_KEY (de ler-notas-fiscais), não precisa
 // configurar nenhum secret novo pra publicar esta função.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { comCors } from "../_shared/cors.ts";
 import { gerarSenhaTemporaria, podeRedefinirSenha } from "./regras.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-Deno.serve(async (req) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -139,4 +139,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+Deno.serve(async (req) => comCors(req, await tratar(req)));
+
