@@ -25,7 +25,10 @@
 # FUROS ESCRITOS COMO ESTÃO HOJE (cada issue seguinte muda o número e o diff
 # do PR dela é a revisão):
 #   ordens_servico,delete      mecanico_a e atendimento_a apagam OS (0.11)
-#   notas_fiscais_arquivos     inativo_a ainda lê e grava (0.2)
+#   inativo_a (0.2, migration 0102): zerou onde só a loja era conferida. Ainda lê
+#                              (e em parte grava) o que é aberto a qualquer logado:
+#                              catálogos (categorias*, servicos), lojas, operadores,
+#                              operador_lojas e schema_versao
 #   servicos,insert/update/delete   qualquer logado altera a tabela (0.13)
 #   consulta_a em toda escrita     grava (0.14)
 #
@@ -250,10 +253,10 @@ contas_receber,select,2,1,0,0,0,0,0,0,0,0,o módulo, ou Funcionários (aba Comis
 contas_receber,insert,1,1,0,0,0,0,0,0,0,0,o módulo, ou quem fatura OS — amarrada a uma OS
 contas_receber,update,2,1,0,0,0,0,0,0,0,0,
 contas_receber,delete,2,1,0,0,0,0,0,0,0,0,
-notas_fiscais_arquivos,select,2,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,insert,1,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,update,2,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,delete,2,1,1,0,0,1,1,1,1,1,
+notas_fiscais_arquivos,select,2,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,insert,1,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,update,2,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,delete,2,1,1,0,0,1,1,1,1,0,
 pedidos_compra,select,2,1,0,0,0,0,0,1,0,0,só com o módulo Fornecedores, na loja dele (0080)
 pedidos_compra,insert,1,1,0,0,0,0,0,1,0,0,
 pedidos_compra,update,2,1,0,0,0,0,0,1,0,0,
@@ -286,14 +289,14 @@ funcionario_filhos,delete,2,1,0,0,0,0,0,0,0,0,
 # dela — e o 1 do balconista é a promessa de que ele ainda monta uma OS. As
 # três linhas de escrita zeradas são o `revoke`: a view é auto-atualizável, e
 # sem ele daria pra escrever na tabela base por dentro dela.
-funcionarios_publico,select,2,1,1,0,0,1,1,1,1,1,só nome e cargo — nada de salário ou CPF
+funcionarios_publico,select,2,1,1,0,0,1,1,1,1,0,só nome e cargo — nada de salário ou CPF
 funcionarios_publico,insert,0,0,0,0,0,0,0,0,0,0,só leitura: o revoke da 0056
 funcionarios_publico,update,0,0,0,0,0,0,0,0,0,0,
 funcionarios_publico,delete,0,0,0,0,0,0,0,0,0,0,
-whatsapp_mensagens,select,2,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,update,2,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,1,
+whatsapp_mensagens,select,2,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,update,2,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,0,
 
 # ---------------------------------------------------------------------------
 # CONFIGURAÇÃO DA LOJA
@@ -301,10 +304,10 @@ whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,1,
 # no cenário — por isso a leitura delas é 1,0,0,0,0 e não 2,1,1,0,0. O motivo
 # está no cabeçalho de cenario.sql (item 1).
 # ---------------------------------------------------------------------------
-configuracoes_juros_parcelas,select,2,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,insert,1,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,update,2,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,delete,2,1,1,0,0,1,1,1,1,1,
+configuracoes_juros_parcelas,select,2,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,insert,1,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,update,2,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,delete,2,1,1,0,0,1,1,1,1,0,
 # A tabela de taxas da maquininha (0089, #387): lê quem tem Caixa, Relações
 # ou OS; grava só o admin daquela loja, como o Pix.
 configuracoes_taxas_maquininha,select,2,1,1,0,0,1,1,0,1,0,o balconista do caixa lê a taxa (o lucro do Caixa desconta ela)
@@ -318,24 +321,24 @@ ativacao_fiscal_passos,select,2,1,0,0,0,0,0,0,0,0,só o admin da loja lê (nem o
 ativacao_fiscal_passos,insert,1,1,0,0,0,0,0,0,0,0,
 ativacao_fiscal_passos,update,2,1,0,0,0,0,0,0,0,0,
 ativacao_fiscal_passos,delete,2,1,0,0,0,0,0,0,0,0,
-configuracoes_whatsapp,select,2,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,insert,1,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,update,2,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,delete,2,1,1,0,0,1,1,1,1,1,
+configuracoes_whatsapp,select,2,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,insert,1,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,update,2,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,delete,2,1,1,0,0,1,1,1,1,0,
 configuracoes_garantia,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B
-configuracoes_garantia,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_garantia,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_garantia,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_garantia,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_avaliacao,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o link de avaliação, #459)
-configuracoes_avaliacao,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_avaliacao,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_avaliacao,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_avaliacao,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_contabilidade,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o contato da contabilidade, #383)
-configuracoes_contabilidade,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_contabilidade,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_contabilidade,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_contabilidade,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_atendimento,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o atendimento da loja, #1033)
-configuracoes_atendimento,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_atendimento,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_atendimento,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_atendimento,delete,1,0,0,0,0,0,0,0,0,0,
 # O "quanto tenho hoje" (#1177): lê só quem tem a loja E pode ver Relações; grava
@@ -346,7 +349,7 @@ saldos_informados,insert,1,1,0,0,0,0,0,0,0,0,
 saldos_informados,update,1,0,0,0,0,0,0,0,0,0,
 saldos_informados,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_fiscais_loja,select,1,0,0,0,0,0,0,0,0,0,ainda carrega uma cópia do token até a parte 2 do TR-04.2 limpar a coluna
-configuracoes_fiscais_loja,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_fiscais_loja,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_fiscais_loja,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_fiscais_loja,delete,1,0,0,0,0,0,0,0,0,0,
 segredos_fiscais_loja,select,0,0,0,0,0,0,0,0,0,0,o cofre do token da Focus NFe: nem o dono lê — só o porteiro (service role)
@@ -354,7 +357,7 @@ segredos_fiscais_loja,insert,0,0,0,0,0,0,0,0,0,0,gravar é só por definir_token
 segredos_fiscais_loja,update,0,0,0,0,0,0,0,0,0,0,
 segredos_fiscais_loja,delete,0,0,0,0,0,0,0,0,0,0,sai junto com a loja (on delete cascade)
 configuracoes_painel_inicio,select,1,0,0,0,0,0,0,0,0,0,
-configuracoes_painel_inicio,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_painel_inicio,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_painel_inicio,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_painel_inicio,delete,1,0,0,0,0,0,0,0,0,0,
 # Pix da loja (#456): todo mundo da loja lê (precisa pra montar a cobrança),
@@ -367,7 +370,7 @@ configuracoes_pix,delete,1,0,0,0,0,0,0,0,0,0,
 # ---------------------------------------------------------------------------
 # ADMINISTRAÇÃO — aqui o balconista tem que parar
 # ---------------------------------------------------------------------------
-depositos,select,2,1,1,0,0,1,1,1,1,1,ler é por loja...
+depositos,select,2,1,1,0,0,1,1,1,1,0,ler é por loja...
 depositos,insert,1,1,0,0,0,0,0,0,0,0,...mas criar/editar/excluir é só do admin DAQUELA loja
 depositos,update,2,1,0,0,0,0,0,0,0,0,
 depositos,delete,2,1,0,0,0,0,0,0,0,0,
