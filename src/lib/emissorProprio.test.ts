@@ -1201,18 +1201,24 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
     expect(base).not.toContain("cAtvSN");
   });
 
-  it("trava ligada: o perfil Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
+  it("trava ligada + loja do Simples SEM perfil escolhido: recusa com frase clara", () => {
+    expect(() => montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never)).toThrow(
+      /perfil do Simples.*não foi escolhido/,
+    );
+  });
+
+  it("trava ligada COM perfil escolhido: o Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
     expect(PERFIS_SIMPLES.anexo3_sem_fator_r).toMatchObject({ regApIBSCBSSN: 1, cAtvSN: "7" });
-    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never);
+    const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
     expect(xml).toContain("<regEspTrib>0</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN></regTrib>");
     expect(xml).toContain("</xDescServ><cAtvSN>7</cAtvSN></cServ>");
     expect(validarDps(xml)).toEqual([]);
   });
 
   it("trava ligada: cIndOp 050101 dentro do município e 050102 fora", () => {
-    const dentro = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true } as never);
+    const dentro = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
     expect(dentro).toContain("<cIndOp>050101</cIndOp>");
-    const fora = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_municipio_prestacao: 3550308 } as never);
+    const fora = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r", codigo_municipio_prestacao: 3550308 } as never);
     expect(fora).toContain("<cIndOp>050102</cIndOp>");
     expect(fora).not.toContain("<cIndOp>050101</cIndOp>");
   });

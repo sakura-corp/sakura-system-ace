@@ -92,14 +92,24 @@ homologação que a Release aceita os campos**.
 1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
    tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
    oficial, `--xsd-dps=`: é ele que confirma a **ordem** dos campos dentro dos grupos (hoje "a confirmar").
-2. **Trava só no teste**: ligar `campos_nt009_simples` **só** no ambiente de teste. Os valores vêm
-   do perfil "Simples Nacional · Anexo III · sem Fator R" (`regApIBSCBSSN` 1, `cAtvSN` 7). Ligar é
-   decisão da dona; no código a trava nasce desligada.
-3. **Emitir 1 nota de teste** (H2) e **cancelar** (H4). Deve aparecer `Passou` nos dois. Recusa
-   citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`: copiar a mensagem e parar (a ordem presumida pode
-   estar errada).
-4. **Conferir**: a nota autorizada devolve os valores de IBS/CBS calculados; a consulta (H5) devolve a chave.
-5. Desligar a trava no teste se a dona mandar. Produção **não é tocada neste dia**.
+2. **Rodada com os campos novos, só em teste.** A trava do código continua desligada; esta
+   opção a liga **só nesta execução**, só em homologação (recusa se algum caso não for `tpAmb` 2) e
+   só com perfil escolhido de propósito (sem `--perfil=` ela recusa):
+
+   ```
+   node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-campos-nt009 --perfil=anexo3_sem_fator_r
+   ```
+
+   O perfil `anexo3_sem_fator_r` ("Simples Nacional · Anexo III · sem Fator R") entrega
+   `regApIBSCBSSN` 1 e `cAtvSN` 7.
+3. **Deve aparecer:** H1–H5 como no passo 2 e, **além deles**, **H6 `Passou`** (a nota de teste
+   com os campos novos autoriza) e **H7 `Passou`** (o cancelamento dela). Antes de enviar o H6, o
+   script confere no XML que vai ser enviado que `regApIBSCBSSN`, `cAtvSN` e `cIndOp` estão lá;
+   se faltar algum, o H6 **falha sem enviar**. Recusa citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`:
+   copiar a mensagem e parar (a ordem presumida pode estar errada).
+4. **Conferir**: só dê o teste por feito se o H6 e o H7 passaram **e** a nota do H6 tem os campos
+   no XML enviado (o relatório diz isso na linha do H6). A consulta (H5) devolve a chave do H2.
+5. Produção **não é tocada neste dia**. Sem `--com-campos-nt009`, H6 e H7 não rodam (só o dry-run).
 
 ## 2c. Antes da 1ª emissão real
 

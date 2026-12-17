@@ -79,8 +79,9 @@ export const CAMPOS_NT009_SIMPLES_PADRAO = false;
 
 /**
  * PERFIS do Simples Nacional pros campos novos da NT 009. Um perfil é um
- * conjunto de valores, NUNCA ligado a loja ou CNPJ: a loja que usa o perfil
- * recebe os dois campos. Resposta do contador da loja piloto, 16/12/2026:
+ * conjunto de valores, NUNCA ligado a loja ou CNPJ: a loja que ESCOLHE o
+ * perfil (`perfil_simples` no corpo) recebe os dois campos; sem escolha, a
+ * trava recusa (não há perfil padrão). Resposta do contador da loja piloto, 16/12/2026:
  * "Simples Nacional · Anexo III · sem Fator R" → regApIBSCBSSN = 1 e
  * cAtvSN = 7. A obrigação dos campos é só de 01/01/2027; 24/12/2026 é a
  * liberação (a Release da NFS-e Nacional passa a aceitá-los).
@@ -92,7 +93,6 @@ export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBS
     cAtvSN: "7",
   },
 };
-export const PERFIL_SIMPLES_PADRAO = "anexo3_sem_fator_r";
 
 /**
  * cIndOp pelo local da prestação (resposta do contador, 16/12/2026):
@@ -426,7 +426,14 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   const camposNt009 =
     (corpoComVersao.campos_nt009_simples ?? CAMPOS_NT009_SIMPLES_PADRAO) &&
     (corpo.codigo_opcao_simples_nacional === 2 || corpo.codigo_opcao_simples_nacional === 3);
-  const perfilSimples = PERFIS_SIMPLES[corpoComVersao.perfil_simples ?? PERFIL_SIMPLES_PADRAO];
+  // NÃO existe perfil padrão: o perfil vale pra loja que o escolheu, e só.
+  if (camposNt009 && !corpoComVersao.perfil_simples) {
+    throw new EmissorProprioError(
+      "O perfil do Simples (regApIBSCBSSN/cAtvSN) não foi escolhido para esta loja. " +
+        "A nota não foi enviada: o contador da loja diz qual perfil vale.",
+    );
+  }
+  const perfilSimples = corpoComVersao.perfil_simples ? PERFIS_SIMPLES[corpoComVersao.perfil_simples] : undefined;
   if (camposNt009 && !perfilSimples) {
     throw new EmissorProprioError(
       `Perfil do Simples "${corpoComVersao.perfil_simples}" desconhecido. A nota não foi enviada: confira o perfil com o contador da loja.`,

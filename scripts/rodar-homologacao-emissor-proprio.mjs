@@ -188,7 +188,7 @@ function partesDataSP(agora) {
  * {{CLOCEMI}} — código IBGE do município emissor (do cadastro da loja).
  * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
  */
-export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "" }) {
+export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "", perfil }) {
   // O elemento nDPS não aceita zeros à esquerda (TSNumDPS): sai o inteiro
   // puro. O Id do infDPS é que carrega o número preenchido em 15 posições
   // (montarIdInfDps já preenche).
@@ -204,6 +204,8 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
     .replaceAll("{{IE_LOJA}}", ie)
+    .replaceAll("{{REG_AP_IBSCBS_SN}}", perfil ? String(perfil.regApIBSCBSSN) : "{{REG_AP_IBSCBS_SN}}")
+    .replaceAll("{{C_ATV_SN}}", perfil ? String(perfil.cAtvSN) : "{{C_ATV_SN}}")
     .replaceAll("{{CLOCEMI}}", cLocEmi)
     .replaceAll("{{DHEMI}}", `${data}T${hora}-03:00`)
     .replaceAll("{{DCOMPET}}", data)
@@ -1142,6 +1144,43 @@ async function tentarEmitir({ supabaseUrl, token, anonKey, hostsPermitidos, pedi
   };
 }
 
+// ---------------------------------------------------------------------------
+// NT 009 — campos novos do Simples (regApIBSCBSSN, cAtvSN, cIndOp). A trava
+// do código nasce desligada; esta opção a liga SÓ nesta execução, SÓ em
+// homologação (tpAmb 2) e SÓ com perfil escolhido de propósito.
+// Os valores do perfil repetem os de PERFIS_SIMPLES (src/lib/emissorProprio.ts);
+// um teste confere que os dois não se afastam.
+// ---------------------------------------------------------------------------
+export const PERFIS_NT009 = {
+  anexo3_sem_fator_r: { nome: "Simples Nacional · Anexo III · sem Fator R", regApIBSCBSSN: 1, cAtvSN: "7" },
+};
+const PERFIL_DRY_RUN = "anexo3_sem_fator_r";
+
+/** Lê --com-campos-nt009 e --perfil=. Recusa sem perfil, com perfil desconhecido
+ *  ou com algum XML de caso que não seja tpAmb 2. Não envia nada. */
+export function lerOpcaoNt009(argv, casosArquivo) {
+  const ligado = argv.includes("--com-campos-nt009");
+  const nome = argv.find((a) => a.startsWith("--perfil="))?.slice("--perfil=".length);
+  if (!ligado) return { ligado: false };
+  if (!nome) throw new Error("TRAVADO: --com-campos-nt009 exige --perfil=<nome> escolhido de propósito (ex.: --perfil=anexo3_sem_fator_r).");
+  if (!PERFIS_NT009[nome]) throw new Error(`TRAVADO: perfil "${nome}" desconhecido (conhecidos: ${Object.keys(PERFIS_NT009).join(", ")}).`);
+  for (const c of casosArquivo.casos.filter((x) => x.so_nt009 && x.acao === "emitir")) {
+    if (!/<tpAmb>2<\/tpAmb>/.test(c.xml)) {
+      throw new Error(`TRAVADO: o caso ${c.id} não está em tpAmb 2 (homologação); --com-campos-nt009 recusa produção.`);
+    }
+  }
+  return { ligado: true, perfil: PERFIS_NT009[nome] };
+}
+
+/** Os 3 campos que o H6 promete: devolve os que NÃO estão no XML. */
+export function conferirCamposNt009(xml) {
+  const faltando = [];
+  if (!/<regApIBSCBSSN>\d+<\/regApIBSCBSSN>/.test(xml)) faltando.push("regApIBSCBSSN");
+  if (!/<cAtvSN>[^<]+<\/cAtvSN>/.test(xml)) faltando.push("cAtvSN");
+  if (!/<cIndOp>\d{6}<\/cIndOp>/.test(xml)) faltando.push("cIndOp");
+  return faltando;
+}
+
 // CNPJ e município INVENTADOS só pro dry-run (nenhum dado de loja).
 const DRY_RUN_CNPJ = "12345678000195";
 const DRY_RUN_MUNICIPIO = "3503208";
@@ -1168,9 +1207,12 @@ export function rodarDryRun(casosArquivo, argv = []) {
   const agora = Date.now();
   return casosArquivo.casos.map((caso) => {
     if (caso.acao !== "emitir") {
-      return { casoId: caso.id, status: "nao-rodou", detalhe: `Dry-run: ${caso.acao} só existe contra o servidor (usa a nota do H2).` };
+      return { casoId: caso.id, status: "nao-rodou", detalhe: `Dry-run: ${caso.acao} só existe contra o servidor (usa a nota do ${caso.depende_de ?? "H2"}).` };
     }
-    const xml = prepararXml(caso.xml, { cnpj: DRY_RUN_CNPJ, agora, cLocEmi: DRY_RUN_MUNICIPIO, ie: DRY_RUN_IE });
+    const xml = prepararXml(caso.xml, {
+      cnpj: DRY_RUN_CNPJ, agora, cLocEmi: DRY_RUN_MUNICIPIO, ie: DRY_RUN_IE,
+      perfil: caso.so_nt009 ? PERFIS_NT009[arg("perfil") ?? PERFIL_DRY_RUN] : undefined,
+    });
     const problemas = caso.tipo === "nfsen" ? validarDps(xml) : validarNfce(xml);
     if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], xml));
     return problemas.length
@@ -1187,6 +1229,7 @@ async function main() {
 
   const casosArquivo = JSON.parse(fs.readFileSync(caminhoCasos, "utf8"));
   const casos = casosArquivo.casos;
+  const nt009 = lerOpcaoNt009(process.argv, casosArquivo);
   const osExemplo = casosArquivo.os_exemplo ?? 18;
 
   if (seco) {
@@ -1265,19 +1308,19 @@ async function main() {
   // Emite os casos em ordem. H4/H5 usam a ref do H2 (e a chave que o H2
   // devolveu); se o H2 não autorizar, viram "não rodou (depende do H2)".
   const resultados = [];
-  let refH2 = null;
-  let chaveH2 = null;
-  let h2Autorizou = false;
+  const emitidas = {}; // casoId → { ref, chave, autorizou }
   for (const caso of casos) {
-    if (caso.so_dry_run) {
-      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só existe no --dry-run (trava da NT 009 desligada)." });
+    const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
+    // Casos da NT 009 (H6 e o cancelamento dele) só rodam com --com-campos-nt009.
+    if (caso.so_nt009 && !nt009.ligado) {
+      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-campos-nt009 (trava da NT 009 desligada)." });
       continue;
     }
-    if ((caso.id === "H4" || caso.id === "H5") && !h2Autorizou) {
+    if (pai && !emitidas[pai]?.autorizou) {
       resultados.push({
         casoId: caso.id,
         status: "nao-rodou",
-        detalhe: "Depende do H2 — a nota do H2 não autorizou nesta rodada.",
+        detalhe: `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`,
       });
       continue;
     }
@@ -1286,16 +1329,26 @@ async function main() {
     // H4/H5 consultam/cancelam A NOTA DO H2: a ref é a dele, não uma nova
     // (ref nova nunca estaria registrada nem teria chave — o porteiro
     // recusaria com nota_desconhecida).
-    const ref = caso.id === "H4" || caso.id === "H5" ? refH2 : `os${osExemplo}-${tipo}-proprio-${agora}`;
+    const ref = pai ? emitidas[pai].ref : `os${osExemplo}-${tipo}-proprio-${agora}`;
     const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
     if (caso.acao === "emitir") {
-      pedido.xml = prepararXml(caso.xml, { cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja });
+      pedido.xml = prepararXml(caso.xml, {
+        cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja, perfil: caso.so_nt009 ? nt009.perfil : undefined,
+      });
+      if (caso.so_nt009) {
+        // Confere no XML que VAI ser enviado: sem os 3 campos, não envia.
+        const faltando = conferirCamposNt009(pedido.xml);
+        if (faltando.length) {
+          resultados.push({ casoId: caso.id, status: "falhou", detalhe: `XML sem ${faltando.join(", ")}: não enviado.` });
+          continue;
+        }
+      }
     }
     if (caso.acao === "cancelar") {
       pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
     }
-    if ((caso.acao === "cancelar" || caso.acao === "consultar") && chaveH2) {
-      pedido.chave = chaveH2;
+    if ((caso.acao === "cancelar" || caso.acao === "consultar") && emitidas[pai]?.chave) {
+      pedido.chave = emitidas[pai].chave;
     }
     // `emitir` em duas partes: o porteiro prepara (valida + assina) e
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
@@ -1422,10 +1475,12 @@ async function main() {
         classificado.detalhe = `A chave devolvida não bate: ${validacao.motivo}`;
       }
     }
-    if (caso.id === "H2") {
-      refH2 = ref;
-      chaveH2 = dadosSefaz?.chaveAcesso ?? null;
-      h2Autorizou = classificado.status === "passou";
+    if (caso.acao === "emitir") {
+      emitidas[caso.id] = {
+        ref,
+        chave: dadosSefaz?.chaveAcesso ?? null,
+        autorizou: classificado.status === "passou",
+      };
     }
     resultados.push(classificado);
   }
