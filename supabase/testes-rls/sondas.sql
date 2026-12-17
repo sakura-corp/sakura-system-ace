@@ -84,6 +84,7 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('comissoes_fechamentos', $$insert into comissoes_fechamentos (loja_id, funcionario_id, funcionario_nome, periodo_inicio, periodo_fim, valor_calculado, valor_pago, data_pagamento) values ('11111111-1111-1111-1111-1111111111aa', '33333333-0000-0000-0000-0000000000aa', 'Funcionário A', '2026-09-01', '2026-09-30', 1.00, 1.00, '2026-10-05')$$),
 ('estoque_movimentos',    $$insert into estoque_movimentos (loja_id, deposito_id, peca_id, tipo, quantidade, motivo) values ('11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 'entrada', 1, 'ajuste')$$),
 ('contagens_estoque',     $$insert into contagens_estoque (loja_id, deposito_id, peca_id, quantidade_contada, saldo_sistema, diferenca) values ('11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0)$$),
+('pecas_reposicao_loja',  $$insert into pecas_reposicao_loja (peca_id, loja_id, multiplo) values ('eeeeeeee-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111aa', 2)$$),
 ('contas_pagar',          $$insert into contas_pagar (loja_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'Conta sonda', 1.00, current_date)$$),
 ('contas_receber',        $$insert into contas_receber (loja_id, cliente_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa', 'Receber sonda', 1.00, current_date)$$),
 ('notas_fiscais_arquivos',$$insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path) values ('11111111-1111-1111-1111-1111111111aa', 'nfe', date_trunc('month', current_date), 'sonda.xml', 'nfe/sonda.xml')$$),
@@ -105,6 +106,7 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('configuracoes_avaliacao',      $$insert into configuracoes_avaliacao (loja_id, link_google) values ('11111111-1111-1111-1111-1111111111aa', 'https://g.page/r/sonda/review')$$),
 ('configuracoes_contabilidade',  $$insert into configuracoes_contabilidade (loja_id, nome, email) values ('11111111-1111-1111-1111-1111111111aa', 'Sonda', 'sonda@exemplo.com.br')$$),
 ('configuracoes_atendimento',    $$insert into configuracoes_atendimento (loja_id, whatsapp) values ('11111111-1111-1111-1111-1111111111aa', '16955500199')$$),
+('estoque_config_loja',          $$insert into estoque_config_loja (loja_id, prazo_padrao_dias) values ('11111111-1111-1111-1111-1111111111aa', 7)$$),
 ('saldos_informados',            $$insert into saldos_informados (loja_id, valor, informado_em) values ('11111111-1111-1111-1111-1111111111aa', 100.00, '2026-12-01')$$),
 -- A ativação fiscal (#376): a chave é (loja, passo), então a sonda usa um
 -- passo que o cenário deixou livre na loja A.
