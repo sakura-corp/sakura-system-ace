@@ -50,6 +50,9 @@ export interface ContaDaFicha {
   vencimento: string;
   status: StatusContaReceber;
   data_recebimento: string | null;
+  /** Pra reconhecer a conta que uma correção abateu até zero (#1195); a consulta da ficha precisa trazer. */
+  origem?: "faturamento" | "correcao";
+  caixa_movimento_id?: string | null;
 }
 
 /**

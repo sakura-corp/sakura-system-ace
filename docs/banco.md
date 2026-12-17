@@ -760,6 +760,33 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
   o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
   `supabase/scripts/testar-ativacao-fiscal.sql`.
+- `0099`: **a correção de valor mais firme** (tarefa #1195, detalhes da #1182; decisões da dona
+  em 25/11/2026). Nasceu como `0095` (03/12), passou a `0096` e depois a `0099` pela fila da Leva 8
+  (a `0096` ficou com a #1272): **aplicar depois da `0095`**. Não depende dela. Colunas novas
+  `caixa_movimentos.correcao_id` e `contas_receber.correcao_id` (a linha do histórico
+  `ordens_servico_trocas` da correção; chave estrangeira conferida só no fim da transação) e
+  `ordens_servico_trocas.contas_receber_ids` (todas as contas que a correção mexeu;
+  `conta_receber_id` continua a mais nova). `corrigir_os_faturada` (mesma assinatura) grava essas
+  ligações e só aceita as formas `dinheiro`, `pix`, `cartao_debito` e `cartao_credito`. Função
+  nova `receber_conta_receber(conta, valor_esperado, valor_recebido, forma, diferenca)`: o
+  "Receber" de Contas a Receber numa transação só, com a conta travada; recusa com `SKMUD`, sem
+  lançar nada, a conta que não está mais pendente ou cujo valor não é o que a tela mostrou.
+  **Recebido diferente da conta (parecer de 14/12)**: nunca encerra a conta em silêncio. A menos
+  pede `diferenca` = `fica_pendente` (a própria conta continua pendente com o saldo; a parte
+  recebida vira uma linha recebida, `origem = 'recebimento_parcial'`, `parcial_de_id` = a conta)
+  ou `abater` (a conta fecha, e `valor_abatido`, `abatido_por_id` e `abatido_em` registram quanto,
+  quem e quando); a mais pede `excedente` (`valor_excedente`). Na conta recebida, `valor` = o que
+  entrou no Caixa. Só as formas da janela (`dinheiro`, `pix`, `cartao_debito`, `cartao_credito`,
+  `transferencia`, `outro`); vazia recusa. Quem recebeu e quem corrigiu a OS vêm do login
+  (`auth.uid()`; o `p_operador` da correção é ignorado). Policies: quem só tem Contas a Receber
+  passa a ler `configuracoes_taxas_maquininha` e a gravar `caixa_taxas_cartao` e
+  `caixa_cartao_a_receber` **só** de uma Entrada ligada a uma conta a receber (a taxa do
+  "Receber" no cartão, que o programa grava como no faturamento). `security invoker`. Preenche as
+  ligações do que a `0092` já gravou. Sobe
+  **antes** da versão (a nova chama `receber_conta_receber`), sem `versao-minima-do-programa`.
+  Entrada recebida pela versão **anterior** depois da migration fica sem ligação: rodar a `0099` de
+  novo depois que todas as lojas atualizarem preenche. Teste em
+  `supabase/scripts/testar-correcao-mais-firme.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

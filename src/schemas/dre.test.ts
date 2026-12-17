@@ -166,6 +166,7 @@ const movimentos: MovimentoDoDre[] = [
     ordem_servico_id: "os-3",
     forma_pagamento: "cartao_credito",
     descricao: "Correção da OS 3",
+    correcao_id: "linha-3",
   }),
   // Devolução da correção da OS 1: não é despesa.
   mov("m7", "2026-10-15", "saida", 15, { ordem_servico_id: "os-1", descricao: "Devolução da correção da OS 1" }),
@@ -387,6 +388,7 @@ describe("montarDre: a taxa da maquininha", () => {
         ordem_servico_id: "os-c",
         forma_pagamento: "cartao_credito",
         descricao: "Correção da OS 7",
+        correcao_id: "linha-7",
       }),
     ],
     categorias: [],

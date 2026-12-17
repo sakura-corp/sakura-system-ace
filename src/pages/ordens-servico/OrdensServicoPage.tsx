@@ -643,7 +643,7 @@ export function OrdensServicoPage() {
 
   async function handleTrocarItensFaturada(ordem: OrdemServico, correcao: ConfirmacaoDaCorrecao) {
     if (!operador || !lojaAtual) throw new Error("Entre de novo no programa e tente outra vez.");
-    await corrigirOrdemFaturada({ ordem, ...correcao, hoje: hojeLocal(), operadorId: operador.id });
+    const { avisoTaxa } = await corrigirOrdemFaturada({ ordem, ...correcao, hoje: hojeLocal(), operadorId: operador.id });
     // Daqui pra baixo a troca já está gravada: recarregar é só mostrar. Se
     // falhar, a janela fecha do mesmo jeito (tentar de novo seria trocar de
     // novo uma lista que já mudou).
@@ -663,6 +663,10 @@ export function OrdensServicoPage() {
       console.error("A correção foi feita, mas a OS não recarregou:", err);
       avisar("A correção foi feita, mas a OS não recarregou. Feche e abra a OS de novo pra ver.");
     }
+    // A diferença paga no cartão: se a taxa da maquininha não foi guardada,
+    // a correção vale do mesmo jeito, mas a falha não fica muda (#1195, como
+    // no faturamento). Depois do recarregar, que limpa o erro da tela.
+    if (avisoTaxa) setErro(avisoTaxa);
   }
 
   // Traz a OS aberta de novo depois de mexer num item: a corrigida acima, ou

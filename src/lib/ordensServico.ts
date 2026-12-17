@@ -4,15 +4,11 @@ import { criarMovimentoCaixa } from "./caixa";
 import { criarContaReceber } from "./contasReceber";
 import { buscarDepositoPadraoId } from "./depositos";
 import { ehErroDeRede, mensagemDeErro } from "./errors";
-import { diaLocal, hojeLocal } from "./datas";
-import { listarTaxasMaquininha, registrarTaxaDoCartao } from "./taxasMaquininha";
+import { diaLocal } from "./datas";
+import { TaxasDoFaturamento } from "./taxasMaquininha";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
 import { somar } from "@/schemas/dinheiro";
-import {
-  calcularTaxaDaMaquininha,
-  formaECartao,
-  type TaxaMaquininha,
-} from "@/schemas/taxaMaquininha";
+import { formaECartao } from "@/schemas/taxaMaquininha";
 import { idsDeFuncionarios, nomearFuncionarios } from "@/schemas/ordemServico";
 import {
   baixaEstoqueAoLancarItem,
@@ -757,11 +753,16 @@ export interface CorrecaoDaOrdem {
 // total igual também passa por aqui (acerto nulo): o caixa do dia da fatura
 // fechado não trava mais. A `trocarItensOsFaturada` (0087) fica pra versão
 // antiga do programa.
-export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<void> {
+//
+// A diferença "paga agora" no cartão ganha a taxa da maquininha e as datas
+// do "Cartão a receber", exatamente como no faturamento (#1195, decisão 1;
+// #387): depois da correção, pendurada na Entrada que ela lançou. A taxa é
+// informação: se falhar, a correção continua feita e volta `avisoTaxa`.
+export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<{ avisoTaxa: string | null }> {
   if (c.ordem.status !== "faturada") {
     throw new Error("Esta OS ainda não foi faturada: corrija os itens direto na OS.");
   }
-  const { error } = await supabase.rpc("corrigir_os_faturada", {
+  const { data: linhaId, error } = await supabase.rpc("corrigir_os_faturada", {
     p_ordem: c.ordem.id,
     p_itens: c.itens.map((item) => ({
       ...(item.id ? { id: item.id } : {}),
@@ -794,6 +795,37 @@ export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<void> {
     if (codigo === "SKMUD") throw new CorrecaoMudouError(error.message);
     throw error;
   }
+
+  if (c.acerto !== "pago_agora" || !c.formaPagamento || !formaECartao(c.formaPagamento)) {
+    return { avisoTaxa: null };
+  }
+  const taxas = new TaxasDoFaturamento(c.ordem.loja_id, "A OS foi corrigida");
+  try {
+    // A Entrada que a correção lançou, e o valor DELA (não refeito pelos
+    // totais: o banco arredonda a diferença uma vez só, e a taxa tem que
+    // bater com o lançamento, senão `registrar_taxa_do_cartao` recusa).
+    const { data: linha, error: erroLinha } = await supabase
+      .from("ordens_servico_trocas")
+      .select("caixa_movimento_id")
+      .eq("id", linhaId as string)
+      .maybeSingle();
+    if (erroLinha) throw erroLinha;
+    const movimentoId = (linha as { caixa_movimento_id: string | null } | null)?.caixa_movimento_id;
+    if (!movimentoId) throw new Error("o lançamento da diferença não foi encontrado");
+    const { data: movimento, error: erroMovimento } = await supabase
+      .from("caixa_movimentos")
+      .select("valor")
+      .eq("id", movimentoId)
+      .maybeSingle();
+    if (erroMovimento) throw erroMovimento;
+    if (!movimento) throw new Error("o lançamento da diferença não foi encontrado");
+    const valor = Number((movimento as { valor: number | string }).valor);
+    // A janela não pergunta parcelas: a diferença no crédito é à vista (1x).
+    await taxas.gravar(movimentoId, { formaPagamento: c.formaPagamento, valor }, 1);
+  } catch (erro) {
+    taxas.anotar(erro);
+  }
+  return { avisoTaxa: taxas.aviso() };
 }
 
 /** A OS tem nota fiscal emitida (#1182): a janela leva ao "Cancelar nota". */
@@ -1065,59 +1097,3 @@ export async function faturarOrdem(
   }
 }
 
-/**
- * A taxa da maquininha de um faturamento (#387): lê a tabela da loja uma vez
- * só (e só se houver alguma linha de cartão), calcula e grava a taxa de cada
- * lançamento de cartão.
- *
- * A taxa é informação, não a venda: nada aqui lança erro. Se ler a tabela ou
- * gravar a taxa falhar, registra no console e junta o motivo pro aviso que o
- * faturamento devolve. Tabela sem a linha (a loja não informou) não é erro e
- * não avisa: o DRE mostra "não informada".
- */
-class TaxasDoFaturamento {
-  private tabela: Promise<readonly TaxaMaquininha[] | null> | null = null;
-  private readonly motivos: string[] = [];
-  private readonly dia = hojeLocal();
-
-  constructor(private readonly lojaId: string) {}
-
-  private lerTabela(): Promise<readonly TaxaMaquininha[] | null> {
-    this.tabela ??= listarTaxasMaquininha(this.lojaId).catch((erro: unknown) => {
-      console.error("Não deu pra ler a tabela de taxas da maquininha:", erro);
-      this.motivos.push(mensagemDeErro(erro));
-      return null;
-    });
-    return this.tabela;
-  }
-
-  async gravar(movimentoId: string, pagamento: PagamentoOrdem, parcelasDoFaturamento: number) {
-    if (!formaECartao(pagamento.formaPagamento)) return;
-    // Só aqui, na primeira linha de cartão, a tabela é lida (e uma vez só).
-    const tabela = await this.lerTabela();
-    if (!tabela) return;
-    const parcelas =
-      pagamento.parcelas ??
-      (pagamento.formaPagamento === "cartao_credito" ? parcelasDoFaturamento : 1);
-    const calculo = calcularTaxaDaMaquininha(
-      pagamento.valor,
-      pagamento.formaPagamento,
-      parcelas,
-      tabela,
-      this.dia,
-    );
-    if (!calculo.informada) return;
-    try {
-      await registrarTaxaDoCartao(movimentoId, calculo);
-    } catch (erro) {
-      console.error("Não deu pra guardar a taxa da maquininha:", erro);
-      this.motivos.push(mensagemDeErro(erro));
-    }
-  }
-
-  aviso(): string | null {
-    const motivos = [...new Set(this.motivos)];
-    if (motivos.length === 0) return null;
-    return `A venda foi faturada, mas a taxa da maquininha não foi guardada: ${motivos.join("; ")}`;
-  }
-}

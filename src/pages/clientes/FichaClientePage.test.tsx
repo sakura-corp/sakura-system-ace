@@ -221,6 +221,34 @@ describe("FichaClientePage", () => {
     expect(screen.queryByText(/não tem acesso/)).not.toBeInTheDocument();
   });
 
+  it("conta zerada pela correção aparece como abatida, sem 'recebida em' nem R$ 0,00 (#1195)", async () => {
+    buscarFichaDoCliente.mockResolvedValue(
+      ficha({
+        contas: [
+          {
+            id: "z",
+            loja_id: "loja-a",
+            ordem_servico_id: "os4",
+            descricao: "Diferença da correção da OS 4 (abatida na correção)",
+            valor: 0,
+            vencimento: diaDeCalendario(-2),
+            status: "recebido",
+            data_recebimento: new Date().toISOString(),
+            origem: "correcao",
+            caixa_movimento_id: null,
+          },
+        ],
+      }),
+    );
+    montar();
+
+    await screen.findByRole("heading", { name: "Carlos Eduardo Lima" });
+    const linha = screen.getByText(/Diferença da correção da OS 4/).closest("li") as HTMLElement;
+    expect(within(linha).getByText(/Abatida na correção da OS 4/)).toBeInTheDocument();
+    expect(within(linha).queryByText(/recebida/)).toBeNull();
+    expect(within(linha).queryByText(/R[$].0,00/)).toBeNull();
+  });
+
   it("'O que comprou' tem a coluna 'Forma', e a lista repetida de 'Como pagou' não existe mais", async () => {
     buscarFichaDoCliente.mockResolvedValue(ficha());
     montar();

@@ -9,9 +9,11 @@ import {
   casaComABusca,
   contasDoMes,
   diferencaDoValor,
+  fraseDoRecebimento,
   mesDoDia,
   mesesParaEscolher,
   nomeDoMes,
+  notaDoRecebimento,
   ordenarParaALista,
   resumoDasAtrasadas,
   resumoDoMes,
@@ -141,5 +143,36 @@ describe("o valor pago diferente da conta (aviso, nunca tranca)", () => {
   it("campo vazio ou zero não avisa (quem reclama é a validação do campo)", () => {
     expect(avisoDoValorDiferente(0, 100)).toBeNull();
     expect(avisoDoValorDiferente(Number.NaN, 100)).toBeNull();
+  });
+});
+
+describe("o recebido diferente da conta (parecer de 14/12, #1195)", () => {
+  const conta = { descricao: "Faturamento da OS 12", valor: 100 };
+
+  it("a frase do aviso diz o que aconteceu com o restante", () => {
+    expect(fraseDoRecebimento(conta, 100, null)).toBe("Conta recebida: Faturamento da OS 12");
+    expect(fraseDoRecebimento(conta, 30, "fica_pendente")).toBe(
+      "Recebido R$ 30,00 de Faturamento da OS 12: R$ 70,00 continua a receber",
+    );
+    expect(fraseDoRecebimento(conta, 30, "abater")).toBe(
+      "Conta recebida: Faturamento da OS 12 (R$ 70,00 abatido)",
+    );
+    expect(fraseDoRecebimento(conta, 110, "excedente")).toBe(
+      "Conta recebida: Faturamento da OS 12 (R$ 10,00 a mais)",
+    );
+  });
+
+  it("os centavos vizinhos não viram dízima", () => {
+    expect(fraseDoRecebimento(conta, 99.99, "fica_pendente")).toMatch(/R\$\u00a00,01 continua a receber$/);
+    expect(fraseDoRecebimento({ descricao: "X", valor: 0.3 }, 0.1, "fica_pendente")).toMatch(
+      /R\$\u00a00,20 continua a receber$/,
+    );
+  });
+
+  it("a nota da linha mostra o abatido ou o a mais registrado na conta", () => {
+    expect(notaDoRecebimento({ valor_abatido: 70 })).toBe("R$ 70,00 abatido no recebimento");
+    expect(notaDoRecebimento({ valor_excedente: "10.00" })).toBe("R$ 10,00 recebido a mais");
+    expect(notaDoRecebimento({ valor_abatido: null, valor_excedente: null })).toBeNull();
+    expect(notaDoRecebimento({})).toBeNull();
   });
 });

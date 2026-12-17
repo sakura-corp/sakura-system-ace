@@ -81,6 +81,22 @@ export async function listarMovimentosCaixaPorOrdem(
 }
 
 /**
+ * Todos os lançamentos ligados à OS, entradas E a devolução de uma correção
+ * (#1182, saída ligada à OS). É o que a garantia usa pra mostrar o valor pago
+ * já descontada a devolução (#1195); a conta fica em `src/schemas/`.
+ */
+export async function listarPagamentosEDevolucoesDaOrdem(
+  ordemServicoId: string,
+): Promise<MovimentoCaixa[]> {
+  const { data, error } = await supabase
+    .from("caixa_movimentos")
+    .select("*")
+    .eq("ordem_servico_id", ordemServicoId);
+  if (error) throw error;
+  return data as MovimentoCaixa[];
+}
+
+/**
  * Lança no Caixa e devolve o id do lançamento.
  *
  * O id é gerado AQUI, antes de gravar, e o insert não pede a linha de volta
