@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModuloChave, NovoOperador, Operador } from "@/types/operador";
+import type { NovoOperador, Operador, PermissaoChave } from "@/types/operador";
 
 const USUARIO_VALIDO = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
@@ -56,7 +56,7 @@ export function paraNovoOperador(valores: OperadorFormValues): NovoOperador {
     usuario: valores.usuario.trim().toLowerCase(),
     nome: valores.nome.trim(),
     admin: valores.admin,
-    permissoes: valores.permissoes as ModuloChave[],
+    permissoes: valores.permissoes as PermissaoChave[],
     ativo: valores.ativo,
   };
 }
