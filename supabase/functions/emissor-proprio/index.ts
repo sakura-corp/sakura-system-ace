@@ -63,6 +63,8 @@
 export type AcaoPorteiroProprio = "emitir" | "preparar" | "consultar" | "cancelar" | "baixar";
 export type TipoNotaPropria = "nfce" | "nfsen";
 
+import { comCors } from "../_shared/cors.ts";
+
 export interface Ambiente {
   env: (nome: string) => string | undefined;
   fetch: typeof fetch;
@@ -183,7 +185,6 @@ export function enderecoSefaz(tipo: TipoNotaPropria, servico: string): string | 
 }
 
 export const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -1692,7 +1693,7 @@ declare const Deno: {
 
 if (typeof Deno !== "undefined") {
   Deno.serve((req) =>
-    atender(req, {
+    (atender(req, {
       env: (nome) => Deno.env.get(nome),
       fetch: (...args) => fetch(...args),
       clienteMtls: clienteMtlsDeno,
@@ -1703,6 +1704,6 @@ if (typeof Deno !== "undefined") {
           "inesperado",
           erro instanceof Error ? erro.message : "Erro inesperado no porteiro do emissor próprio.",
         ),
-    ),
+    )).then((resposta) => comCors(req, resposta)),
   );
 }

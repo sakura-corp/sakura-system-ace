@@ -2,9 +2,17 @@ import { supabase } from "./supabase";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import { buscarDepositoPadraoId } from "./depositos";
 import { ehErroDeRede, mensagemDeErro } from "./errors";
+<<<<<<< HEAD
 import { diaLocal, hojeLocal } from "./datas";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
 import { somar } from "@/schemas/dinheiro";
+=======
+import { diaLocal } from "./datas";
+import { TaxasDoFaturamento } from "./taxasMaquininha";
+import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
+import { somar } from "@/schemas/dinheiro";
+import { formaECartao } from "@/schemas/taxaMaquininha";
+>>>>>>> origin/main
 import { idsDeFuncionarios, nomearFuncionarios } from "@/schemas/ordemServico";
 import {
   baixaEstoqueAoLancarItem,
@@ -270,12 +278,12 @@ export async function criarOrdem(
  * não gravam, o orçamento é apagado — não há estoque a desfazer, então
  * tentar de novo é seguro.
  *
- * `dados` é o mesmo da OS, sem `tipo` (orçamento no balcão está fora da
- * tarefa) nem `status`. `validade` é dia de calendário ("AAAA-MM-DD"); o
- * padrão é `validadePadrao()` de `src/schemas/orcamento.ts`.
+ * `dados` é o mesmo da OS, sem `status`; o `tipo` só vem do orçamento do
+ * balcão (`criarOrcamentoBalcao`, #888). `validade` é dia de calendário
+ * ("AAAA-MM-DD"); o padrão é `validadePadrao()` de `src/schemas/orcamento.ts`.
  */
 export async function criarOrcamento(
-  dados: Omit<NovaOrdemServico, "tipo" | "status">,
+  dados: Omit<NovaOrdemServico, "status">,
   itens: NovoItemOS[],
   validade: string,
   operadorId: string,
@@ -749,11 +757,16 @@ export interface CorrecaoDaOrdem {
 // total igual também passa por aqui (acerto nulo): o caixa do dia da fatura
 // fechado não trava mais. A `trocarItensOsFaturada` (0087) fica pra versão
 // antiga do programa.
-export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<void> {
+//
+// A diferença "paga agora" no cartão ganha a taxa da maquininha e as datas
+// do "Cartão a receber", exatamente como no faturamento (#1195, decisão 1;
+// #387): depois da correção, pendurada na Entrada que ela lançou. A taxa é
+// informação: se falhar, a correção continua feita e volta `avisoTaxa`.
+export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<{ avisoTaxa: string | null }> {
   if (c.ordem.status !== "faturada") {
     throw new Error("Esta OS ainda não foi faturada: corrija os itens direto na OS.");
   }
-  const { error } = await supabase.rpc("corrigir_os_faturada", {
+  const { data: linhaId, error } = await supabase.rpc("corrigir_os_faturada", {
     p_ordem: c.ordem.id,
     p_itens: c.itens.map((item) => ({
       ...(item.id ? { id: item.id } : {}),
@@ -786,6 +799,37 @@ export async function corrigirOrdemFaturada(c: CorrecaoDaOrdem): Promise<void> {
     if (codigo === "SKMUD") throw new CorrecaoMudouError(error.message);
     throw error;
   }
+
+  if (c.acerto !== "pago_agora" || !c.formaPagamento || !formaECartao(c.formaPagamento)) {
+    return { avisoTaxa: null };
+  }
+  const taxas = new TaxasDoFaturamento(c.ordem.loja_id, "A OS foi corrigida");
+  try {
+    // A Entrada que a correção lançou, e o valor DELA (não refeito pelos
+    // totais: o banco arredonda a diferença uma vez só, e a taxa tem que
+    // bater com o lançamento, senão `registrar_taxa_do_cartao` recusa).
+    const { data: linha, error: erroLinha } = await supabase
+      .from("ordens_servico_trocas")
+      .select("caixa_movimento_id")
+      .eq("id", linhaId as string)
+      .maybeSingle();
+    if (erroLinha) throw erroLinha;
+    const movimentoId = (linha as { caixa_movimento_id: string | null } | null)?.caixa_movimento_id;
+    if (!movimentoId) throw new Error("o lançamento da diferença não foi encontrado");
+    const { data: movimento, error: erroMovimento } = await supabase
+      .from("caixa_movimentos")
+      .select("valor")
+      .eq("id", movimentoId)
+      .maybeSingle();
+    if (erroMovimento) throw erroMovimento;
+    if (!movimento) throw new Error("o lançamento da diferença não foi encontrado");
+    const valor = Number((movimento as { valor: number | string }).valor);
+    // A janela não pergunta parcelas: a diferença no crédito é à vista (1x).
+    await taxas.gravar(movimentoId, { formaPagamento: c.formaPagamento, valor }, 1);
+  } catch (erro) {
+    taxas.anotar(erro);
+  }
+  return { avisoTaxa: taxas.aviso() };
 }
 
 /** A OS tem nota fiscal emitida (#1182): a janela leva ao "Cancelar nota". */
@@ -846,6 +890,22 @@ export class VendaSemFaturamentoError extends Error {
         `Faturar — fature por lá, não registre a venda de novo.`,
     );
     this.name = "VendaSemFaturamentoError";
+  }
+}
+
+/**
+ * "Virar venda" (#888): a conexão caiu durante a aprovação, e não dá pra
+ * saber se ela entrou. Como o `VendaSemFaturamentoError`, pede pra NÃO virar
+ * (nem refazer) a venda antes de conferir a lista.
+ */
+export class VirarVendaSemConfirmacaoError extends Error {
+  constructor(readonly orcamento: OrdemServico) {
+    super(
+      `A conexão caiu e não deu pra saber se o ${nomeDocumento(orcamento)} virou venda. ` +
+        `Confira em "Vendas de balcão": se a venda estiver lá, fature por lá. Não faça a venda ` +
+        "de novo antes de conferir (o estoque baixaria duas vezes).",
+    );
+    this.name = "VirarVendaSemConfirmacaoError";
   }
 }
 
@@ -960,6 +1020,116 @@ export async function registrarVendaBalcao(
   return { ordem, avisoTaxa: resultado.avisoTaxa };
 }
 
+/**
+ * O cliente do balcão perguntou o preço e não levou (#888): a venda fica
+ * salva como orçamento. É o mesmo orçamento da OS (`criarOrcamento`): número
+ * de orçamento próprio, sem baixar estoque e fora de todos os números. Só
+ * nasce marcado como venda de balcão e sem veículo; o cliente é opcional (o
+ * Consumidor, como na venda).
+ */
+export async function criarOrcamentoBalcao(
+  venda: DadosVendaBalcao,
+  itens: NovoItemOS[],
+  validade: string,
+  operadorId: string,
+  lojaId: string,
+): Promise<OrdemServico> {
+  if (itens.length === 0) throw new Error("O orçamento não tem nenhuma peça.");
+  return criarOrcamento(
+    {
+      cliente_id: venda.cliente_id,
+      vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
+      veiculo_id: null,
+      km_entrada: null,
+      descricao_problema: null,
+      tipo: "venda_balcao",
+    },
+    itens,
+    validade,
+    operadorId,
+    lojaId,
+  );
+}
+
+/**
+ * O cliente voltou e levou (#888): o orçamento do balcão vira a venda, na
+ * mesma linha. Os passos:
+ *   1. grava o cliente, o vendedor e a origem que a pessoa conferiu, só se
+ *      a linha ainda é orçamento;
+ *   2. aprova (`aprovarOrcamento`): ganha o número de venda e as peças saem
+ *      do estoque, uma vez só — a função do banco trava a linha e, se ela já
+ *      não é orçamento (clique duplo, outro computador), nada muda e o erro
+ *      diz isso;
+ *   3. conclui e fatura, como a venda de balcão de sempre.
+ *
+ * Falhou nos passos 1 ou 2: nada mudou, tentar de novo é seguro. Falhou no 3:
+ * a venda já existe e já baixou o estoque, então o erro é o mesmo
+ * `VendaSemFaturamentoError` da venda de balcão (fature pela lista, nunca
+ * vire de novo). Os itens e o total são os do orçamento gravado: a tela não
+ * muda peça nem preço aqui.
+ */
+export async function virarVendaDoOrcamento(
+  orcamento: OrdemServico,
+  venda: DadosVendaBalcao,
+  pagamento: PagamentoDaVenda,
+  operadorId: string,
+): Promise<{ ordem: OrdemServico } & ResultadoFaturamento> {
+  // A tela da venda só mostra (e só cobra) peça com cadastro. Um serviço ou
+  // uma peça digitada no orçamento ficaria fora do pagamento: recusa antes de
+  // mexer em qualquer coisa.
+  const itens = orcamento.itens ?? [];
+  if (itens.length === 0 || itens.some((item) => item.tipo !== "peca" || !item.peca_id)) {
+    throw new Error(
+      `A venda de balcão só vende peça do cadastro, e o ${nomeDocumento(orcamento)} tem outro ` +
+        "tipo de item. Recuse este orçamento e faça a venda de novo.",
+    );
+  }
+
+  const { data: conferido, error: erroCliente } = await supabase
+    .from("ordens_servico")
+    .update({
+      cliente_id: venda.cliente_id,
+      vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
+      atualizado_por_id: operadorId,
+    })
+    .eq("id", orcamento.id)
+    .eq("status", "orcamento")
+    .select();
+  if (erroCliente) throw erroCliente;
+  if (!conferido || (conferido as unknown[]).length === 0) throw new Error(MENSAGEM_JA_RESPONDIDO);
+
+  let aprovada: OrdemServico;
+  try {
+    aprovada = await aprovarOrcamento(orcamento, "Venda de balcão", operadorId);
+  } catch (erroAprovacao) {
+    // A rede caiu com a aprovação a caminho: ela pode ter entrado (a venda
+    // existe e já baixou o estoque) sem a resposta chegar. Virar de novo
+    // daria "já aprovado"; refazer a venda baixaria o estoque duas vezes.
+    if (ehErroDeRede(erroAprovacao)) throw new VirarVendaSemConfirmacaoError(orcamento);
+    throw erroAprovacao;
+  }
+
+  let resultado: ResultadoFaturamento;
+  try {
+    await concluirOrdem(aprovada.id, operadorId);
+    resultado = await faturarOrdem(
+      { ...aprovada, status: "concluida" },
+      pagamento.pagamentos,
+      pagamento.parcelas,
+      pagamento.previsaoRecebimento,
+      operadorId,
+      totalOrdem(orcamento.itens ?? []),
+    );
+  } catch (erroPagamento) {
+    throw new VendaSemFaturamentoError(aprovada, mensagemDeErro(erroPagamento));
+  }
+  return { ordem: aprovada, avisoTaxa: resultado.avisoTaxa };
+}
+
 // Marca a OS como "concluída" — usado pelo botão "Encerrar OS", que já leva
 // direto pra tela de faturamento em seguida.
 export async function concluirOrdem(id: string, operadorId: string): Promise<void> {
@@ -1024,8 +1194,58 @@ export async function faturarOrdem(
     throw error;
   }
 
+<<<<<<< HEAD
   // Desde a 0104 a taxa da maquininha é gravada na mesma transação: se ela
   // falhasse, a venda inteira falharia. Não há mais "faturou, mas a taxa não
   // foi guardada"; o campo fica pra não mexer em quem já o lê.
   return { avisoTaxa: null };
 }
+=======
+  // Sem previsão de recebimento = cliente já pagou na hora, lança a Entrada
+  // no Caixa direto (comportamento de sempre) — um lançamento por forma de
+  // pagamento usada, pra cobrir o caso de pagamento dividido (ex: metade
+  // Pix, metade cartão). Com previsão = cliente ainda vai pagar depois; em
+  // vez de lançar a Entrada agora, cria uma conta a receber pendente — o
+  // Caixa só recebe o lançamento quando ela for marcada como recebida de
+  // verdade (Contas a Receber).
+  if (!previsaoRecebimento) {
+    const lancados: { movimentoId: string; pagamento: PagamentoOrdem }[] = [];
+    for (const pagamento of pagamentos) {
+      const movimentoId = await criarMovimentoCaixa(
+        {
+          ordem_servico_id: ordem.id,
+          tipo: "entrada",
+          forma_pagamento: pagamento.formaPagamento,
+          valor: pagamento.valor,
+          descricao: `Faturamento da ${nomeDocumento(ordem)}`,
+          categoria_id: null,
+        },
+        ordem.loja_id,
+      );
+      lancados.push({ movimentoId, pagamento });
+    }
+    // A taxa da maquininha (#387) só depois de TODOS os lançamentos: ela é
+    // informação e não pode atrasar o Pix que vem depois do cartão (se a rede
+    // caísse no meio, o Caixa ficaria sem ele).
+    const taxas = new TaxasDoFaturamento(ordem.loja_id);
+    for (const { movimentoId, pagamento } of lancados) {
+      await taxas.gravar(movimentoId, pagamento, parcelas);
+    }
+    return { avisoTaxa: taxas.aviso() };
+  } else {
+    await criarContaReceber(
+      {
+        cliente_id: ordem.cliente_id,
+        ordem_servico_id: ordem.id,
+        descricao: `Faturamento da ${nomeDocumento(ordem)}`,
+        valor: valorTotal,
+        vencimento: previsaoRecebimento,
+      },
+      ordem.loja_id,
+    );
+    // "Receber depois" não passa pela maquininha agora: sem taxa (#387).
+    return { avisoTaxa: null };
+  }
+}
+
+>>>>>>> origin/main

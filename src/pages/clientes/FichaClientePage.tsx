@@ -32,6 +32,7 @@ import { tempoDesde } from "@/schemas/fichaVeiculo";
 import { nomeOrdem, totalOrdem } from "@/types/os";
 import { ehConsumidor } from "@/types/cliente";
 import { temPermissao } from "@/types/operador";
+import { contaAbatidaNaCorrecao } from "@/schemas/trocaFaturada";
 import { SeloDoStatusDaOrdem } from "./SeloDoStatusDaOrdem";
 
 /**
@@ -261,19 +262,22 @@ export function FichaClientePage() {
   }
 
   function linhaDaRecebida(conta: ContaRecebida) {
+    // Conta zerada por uma correção (#1195): não entrou dinheiro, então nada de "recebida em" nem R$ 0,00.
+    const abatida = contaAbatidaNaCorrecao(conta);
     return (
       <LinhaDeLista
         nome={conta.descricao}
         descricao={`a conta ${conta.descricao}`}
         detalhe={[
-          conta.diaRecebimento ? `recebida em ${diaBrasileiro(conta.diaRecebimento)}` : "recebida",
+          abatida ??
+            (conta.diaRecebimento ? `recebida em ${diaBrasileiro(conta.diaRecebimento)}` : "recebida"),
           lojaDaLinha(conta.loja_id),
         ]
           .filter(Boolean)
           .join(" · ")}
         lado={
           <div className="w-28 text-right font-medium text-texto">
-            <Valor valor={conta.valor} />
+            {!abatida && <Valor valor={conta.valor} />}
           </div>
         }
       />
