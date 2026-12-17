@@ -190,6 +190,8 @@ interface OrdemServicoFormProps {
   notaParaCancelar?: NotaFiscalArquivo;
   /** Depois de cancelar a nota pela faixa: a página recarrega as notas da OS (#1182). */
   onNotaCancelada?: () => void;
+  /** Depois de emitir a nota pela trilha: a página recarrega as notas da lista (#1387). */
+  onNotaEmitida?: () => void;
   /**
    * O histórico da OS (trocas depois de faturada, reaberturas de orçamento,
    * correções de valor), da mais nova pra mais velha.
@@ -297,6 +299,7 @@ export function OrdemServicoForm({
   buscarSituacaoDaCorrecao,
   notaParaCancelar,
   onNotaCancelada,
+  onNotaEmitida,
   trocas = [],
   onReceber,
   avisoCarroPronto,
@@ -476,9 +479,10 @@ export function OrdemServicoForm({
   const ehRecusado = ordemExistente?.status === "recusado";
   const ehFaturada = ordemExistente?.status === "faturada";
   // Se a OS já tem nota: o que a página sabe, ou o que a trilha acabou de
-  // buscar (#1204). A página só busca as notas de novo quando a OS fecha; a
-  // trilha busca logo depois de emitir. Sem isto, a faixa seguia oferecendo
-  // "Corrigir a OS" (que é só pra OS sem nota) com a nota já emitida.
+  // buscar (#1204). A trilha busca logo depois de emitir; a página busca
+  // também (`onNotaEmitida`, #1387), mas a resposta dela pode chegar depois.
+  // Sem isto, a faixa seguia oferecendo "Corrigir a OS" (que é só pra OS sem
+  // nota) com a nota já emitida.
   // A nota cancelada aqui não conta mais, mesmo se a busca das notas que vem
   // depois falhar: a lista da trilha ficaria com ela ainda valendo.
   const notaVigenteDaTrilha = fechamento.notas.find(
@@ -1164,6 +1168,7 @@ export function OrdemServicoForm({
           fechamento={fechamento}
           erroAviso={erroAviso}
           onItensMudaram={onItensMudaram}
+          onNotaEmitida={onNotaEmitida}
           aoAdiantarGarantia={() => setPassoEscolhido("garantia")}
           aReceberDaCorrecao={
             aReceberDaCorrecao?.ordem === ordemExistente ? aReceberDaCorrecao.valor : 0

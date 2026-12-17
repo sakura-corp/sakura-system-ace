@@ -1229,6 +1229,7 @@ export function OrdensServicoPage() {
           buscarSituacaoDaCorrecao={situacaoDaCorrecao}
           notaParaCancelar={notaVigenteDaOrdem(notasPorOrdem.get(ordemEmEdicao.id) ?? [])}
           onNotaCancelada={recarregarNotas}
+          onNotaEmitida={recarregarNotas}
           trocas={trocasDaOrdem}
           liberacaoDaConferencia={{
             liberadas: liberacoesPorOrdem.get(ordemEmEdicao.id) ?? [],
@@ -1249,6 +1250,9 @@ export function OrdensServicoPage() {
               return;
             }
             setOrdemEmEdicao(null);
+            // Rede de segurança (#1387): uma nota pode ter saído (ou sido
+            // cancelada) com a OS aberta; a lista não pode voltar velha.
+            void recarregarNotas();
           }}
         />
       )}
@@ -1288,6 +1292,7 @@ export function OrdensServicoPage() {
             onConfirmar: (c) => handleTrocarItensFaturada(vendaAberta, c),
             onNotaCancelada: recarregarNotas,
           }}
+          onNotaEmitida={recarregarNotas}
           onVoltar={() => {
             if (voltarAoFechar) {
               navigate(-1);
@@ -1295,6 +1300,8 @@ export function OrdensServicoPage() {
             }
             setVendaAberta(null);
             setOrdemFaturando(null);
+            // A mesma rede de segurança da OS (#1387).
+            void recarregarNotas();
           }}
         />
       )}
