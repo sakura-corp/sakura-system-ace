@@ -157,7 +157,7 @@ empresa, conferir à mão que nenhum computador dela ficou abaixo da `v0.9.41`.
 ### Backup do banco (`TR-12.1`)
 
 Todo dia às 3h, o `backup-banco.yml` tira uma cópia do banco de **cada empresa**, cifrada, e guarda
-**em dois lugares fora do Supabase**: o repositório privado `caranovavidanova/ssace-backups` (anexo
+**em dois lugares fora do Supabase**: o repositório privado de backups da empresa (o nome está no secret `BACKUP_REPO`; anexo
 de release) e o Cloudflare R2. Ficam **30 diárias + a primeira de cada um dos últimos 12 meses**.
 Dentro de cada cópia: o schema `public` com as permissões, `auth.users` (senão ninguém entra no
 banco restaurado) e os XMLs das notas fiscais. A chave que **abre** não está no GitHub (está no
@@ -179,7 +179,7 @@ estão no Bitwarden dela, pasta "Sakura System".
 | Nome | O que é |
 |---|---|
 | `BACKUP_CHAVE_PUBLICA` | a chave **pública** do `age` (`age1...`). Só fecha o cadeado |
-| `BACKUP_REPO` | `caranovavidanova/ssace-backups` |
+| `BACKUP_REPO` | `<dono>/<repositório privado de backups>` (nome no cofre de senhas) |
 | `BACKUP_REPO_TOKEN` | token fine-grained do GitHub, **Contents: Read and write**, só nesse repositório |
 | `R2_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` (sem o bucket no fim) |
 | `R2_BUCKET` | `ssace-backups` |
