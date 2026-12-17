@@ -129,7 +129,8 @@ function construtor(tabela: string) {
 // As duas funções do banco que a venda de balcão usa ao virar venda (#888),
 // do jeito que a lib enxerga: `aprovar_orcamento` (0071) só pega a linha se
 // ela ainda for orçamento (senão devolve null e nada muda) e baixa as peças;
-// `marcar_ordem_faturada` (0086) marca faturada.
+// `faturar_ordem` (0104) marca faturada e lança o Caixa na mesma transação (o
+// banco de mentira faz as duas coisas, em `caixa.lancamentos`).
 function rpcDeMentira(nome: string, args: Record<string, unknown>) {
   if (nome === "aprovar_orcamento") {
     // A rede cai: o fetch não chega (TypeError "Failed to fetch"), sem `code`.
@@ -138,7 +139,7 @@ function rpcDeMentira(nome: string, args: Record<string, unknown>) {
     if (!linha || linha.status !== "orcamento") return { data: null, error: null };
     return { data: { ordem: aprovarNoBanco(linha.id as string) }, error: null };
   }
-  if (nome === "marcar_ordem_faturada") {
+  if (nome === "faturar_ordem" || nome === "marcar_ordem_faturada") {
     if (falharEm.has("rpc:marcar_ordem_faturada")) {
       return { data: null, error: { message: "falhou marcar_ordem_faturada" } };
     }
@@ -151,6 +152,13 @@ function rpcDeMentira(nome: string, args: Record<string, unknown>) {
       return { data: null, error: { code: "SK803", message: "a OS mudou" } };
     }
     linha.status = "faturada";
+    if (nome === "faturar_ordem") {
+      // O Caixa sai da MESMA chamada (o programa não lança mais nada por conta própria).
+      const nomeDoc = `${linha.tipo === "venda_balcao" ? "Venda" : "OS"} ${linha.numero}`;
+      for (const l of args.p_linhas as { forma: string; valor: number }[]) {
+        caixa.lancamentos.push({ descricao: `Faturamento da ${nomeDoc}`, valor: l.valor, forma_pagamento: l.forma });
+      }
+    }
     return { data: null, error: null };
   }
   return { data: null, error: { message: `rpc desconhecida ${nome}` } };

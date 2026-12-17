@@ -11,7 +11,7 @@ import {
   type OperadorFormValues,
 } from "@/schemas/operador";
 import type { Loja } from "@/types/loja";
-import { MODULOS } from "@/types/operador";
+import { MODULOS, PERMISSOES_FINAS } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 import { AvisoDeErro } from "@/components/Aviso";
 
@@ -156,6 +156,21 @@ export function OperadorForm({
                     className={CAIXINHA}
                   />
                   <span className="text-texto">{modulo.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <h4 className="mb-3 mt-6 text-corpo font-semibold text-texto">Permissões do dia a dia</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {PERMISSOES_FINAS.map((permissao) => (
+                <label key={permissao.chave} className="flex items-center gap-2 text-corpo">
+                  <input
+                    type="checkbox"
+                    value={permissao.chave}
+                    {...register("permissoes")}
+                    className={CAIXINHA}
+                  />
+                  <span className="text-texto">{permissao.label}</span>
                 </label>
               ))}
             </div>

@@ -312,7 +312,7 @@ export function FaturamentoCard({
     const recebidoAgora = valores.recebidoAgora || !permiteAReceber;
     try {
       await onConfirmar(
-        paraPagamentos({ ...valores, recebidoAgora }, valorCobrado, jurosParcelas),
+        paraPagamentos({ ...valores, recebidoAgora }, total, jurosParcelas),
         parcelasDaOrdem({ ...valores, recebidoAgora }),
         recebidoAgora ? null : valores.previsaoRecebimento,
       );

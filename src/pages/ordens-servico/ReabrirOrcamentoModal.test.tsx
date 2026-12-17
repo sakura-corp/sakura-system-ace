@@ -115,4 +115,18 @@ describe("ReabrirOrcamentoModal", () => {
     expect(await screen.findByText(/Este orçamento não está recusado/)).toBeInTheDocument();
     expect(onFechar).not.toHaveBeenCalled();
   });
+
+  it("sem \"Faturar e receber\" no orçamento de balcão (0.6): \"Já aprovar agora\" fica desligada, com a frase", () => {
+    const onConfirmar = vi.fn();
+    renderizar(
+      <ReabrirOrcamentoModal
+        ordem={recusado()}
+        podeAprovarAgora={false}
+        onConfirmar={onConfirmar}
+        onFechar={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("checkbox", { name: /Já aprovar agora/ })).toBeDisabled();
+    expect(screen.getByText(/também cobra: peça a quem tem "Faturar e receber"/)).toBeInTheDocument();
+  });
 });

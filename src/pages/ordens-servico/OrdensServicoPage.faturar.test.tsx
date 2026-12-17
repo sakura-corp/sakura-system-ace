@@ -90,7 +90,7 @@ vi.mock("@/lib/modelosWhatsapp", async () => {
 const operador: Partial<Operador> = {
   id: "op",
   admin: false,
-  permissoes: ["ordens_servico", "clientes"],
+  permissoes: ["ordens_servico", "clientes", "os_faturar"],
 };
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ operador, lojaAtual: { id: "loja-a", nome: "Loja Centro" } }),
@@ -140,10 +140,11 @@ describe("OrdensServicoPage — o Faturar em janela", () => {
     await waitFor(() => expect(faturarOrdem).toHaveBeenCalledTimes(1));
     const [ordem, pagamentos, parcelas, previsao] = faturarOrdem.mock.calls[0];
     expect(ordem.id).toBe("os148");
-    // 500 no Pix; 500 no cartão em 3x com 5% de juros = 525.
+    // 500 no Pix; 500 no cartão em 3x. O valor de cada linha é o combinado ANTES
+    // dos juros (os 5% do 3x o banco calcula: 525), pra o SQL ser a única conta.
     expect(pagamentos).toEqual([
       { formaPagamento: "pix", valor: 500, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 525, parcelas: 3 },
+      { formaPagamento: "cartao_credito", valor: 500, parcelas: 3 },
     ]);
     expect(parcelas).toBe(3);
     expect(previsao).toBeNull();
