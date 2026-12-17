@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { renderizar, screen } from "@/testes/tela";
 
 const loja = { id: "loja-a", nome: "Loja Teste", cidade: "Cidade Teste" };
@@ -146,13 +146,19 @@ describe("Configurações: ?secao=categorias-caixa", () => {
     expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(1);
   });
 
+  // A rolagem acontece num efeito que só dispara depois que os dados da loja
+  // carregam (`secoesDaLoja`); o botão da seção já aparece antes disso. Esperar o
+  // botão e conferir na hora corria contra o efeito (falhava de vez em quando).
   it("rola até a seção quando o navegador sabe rolar", async () => {
     const rolar = vi.fn();
     Element.prototype.scrollIntoView = rolar;
-    naRota("/configuracoes?secao=categorias-caixa");
-    await screen.findByRole("button", { name: new RegExp(TITULO.replace(/[()]/g, "\\$&")) });
-    expect(rolar).toHaveBeenCalled();
-    // @ts-expect-error limpeza do que o teste pôs no jsdom
-    delete Element.prototype.scrollIntoView;
+    try {
+      naRota("/configuracoes?secao=categorias-caixa");
+      await screen.findByRole("button", { name: new RegExp(TITULO.replace(/[()]/g, "\\$&")) });
+      await waitFor(() => expect(rolar).toHaveBeenCalled());
+    } finally {
+      // @ts-expect-error limpeza do que o teste pôs no jsdom
+      delete Element.prototype.scrollIntoView;
+    }
   });
 });
