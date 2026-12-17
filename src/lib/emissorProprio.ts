@@ -18,6 +18,7 @@
 
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { dataHoraLocalComFuso } from "./datas";
 import {
   EsperaVencidaError,
   codigoTributacaoNacional,
@@ -62,6 +63,48 @@ export class EmissorProprioError extends Error {
  * opcionais — uma DPS sem eles continua válida.
  */
 export const VERSAO_DPS = "1.02" as const;
+
+/** Trava global do finNFSe em produção (tpAmb 1). Desligada por padrão. */
+export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
+
+/**
+ * Trava dos campos novos da NT 009 pro optante do Simples (Release de
+ * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
+ * cServ). Desligada por padrão; a Focus não passa por aqui. Os GRUPOS
+ * (`prest/regTrib` e `serv/cServ`) foram confirmados pela dona em fonte
+ * oficial; a ORDEM dentro do grupo (fim do grupo) está "a confirmar contra o
+ * XSD" — conferir com `--dry-run --xsd-dps=` antes de ligar.
+ */
+export const CAMPOS_NT009_SIMPLES_PADRAO = false;
+
+/**
+ * PERFIS do Simples Nacional pros campos novos da NT 009. Um perfil é um
+ * conjunto de valores, NUNCA ligado a loja ou CNPJ: a loja que ESCOLHE o
+ * perfil (`perfil_simples` no corpo) recebe os dois campos; sem escolha, a
+ * trava recusa (não há perfil padrão). Resposta do contador da loja piloto, 16/12/2026:
+ * "Simples Nacional · Anexo III · sem Fator R" → regApIBSCBSSN = 1 e
+ * cAtvSN = 7. A obrigação dos campos é só de 01/01/2027; 24/12/2026 é a
+ * liberação (a Release da NFS-e Nacional passa a aceitá-los).
+ */
+export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBSSN: number; cAtvSN: string }>> = {
+  anexo3_sem_fator_r: {
+    nome: "Simples Nacional · Anexo III · sem Fator R",
+    regApIBSCBSSN: 1,
+    cAtvSN: "7",
+  },
+};
+
+/**
+ * cIndOp pelo local da prestação (resposta do contador, 16/12/2026):
+ * serviço prestado dentro do município do prestador → 050101; fora → 050102.
+ * Só vale com a trava `campos_nt009_simples` ligada.
+ */
+export function cIndOpPorLocalDaPrestacao(
+  municipioPrestador: number | string,
+  municipioPrestacao: number | string,
+): "050101" | "050102" {
+  return String(municipioPrestacao) === String(municipioPrestador) ? "050101" : "050102";
+}
 
 /**
  * O que ainda falta parametrizar na DPS depois da autorização na
@@ -356,6 +399,11 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     indicador_destinatario?: 0 | 1;
     tp_ambiente?: 1 | 2;
     ver_aplicacao?: string;
+    fin_nfse_em_producao?: boolean;
+    campos_nt009_simples?: boolean;
+    perfil_simples?: string;
+    reg_ap_ibscbs_sn?: number;
+    c_atv_sn?: string;
     codigo_nbs?: string;
     codigo_indicador_operacao_ibscbs?: string;
     situacao_tributaria_ibscbs?: string;
@@ -367,6 +415,32 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // trazer os dois quando a parametrização existir.
   const tpAmb = corpoComVersao.tp_ambiente ?? 2;
   const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
+  // NT 009, finNFSe: o esquema da Produção Restrita pede o campo. Em
+  // produção (tpAmb 1) ele só vai com a trava ligada, e a trava nasce
+  // DESLIGADA (decisão: depende da confirmação do leiaute de produção e do
+  // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
+  // do programa liga isto hoje, e a Focus não passa por aqui.
+  const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
+  // Campos novos do Simples (trava): só pro optante. Valores do perfil
+  // (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil desconhecido recusa.
+  const camposNt009 =
+    (corpoComVersao.campos_nt009_simples ?? CAMPOS_NT009_SIMPLES_PADRAO) &&
+    (corpo.codigo_opcao_simples_nacional === 2 || corpo.codigo_opcao_simples_nacional === 3);
+  // NÃO existe perfil padrão: o perfil vale pra loja que o escolheu, e só.
+  if (camposNt009 && !corpoComVersao.perfil_simples) {
+    throw new EmissorProprioError(
+      "O perfil do Simples (regApIBSCBSSN/cAtvSN) não foi escolhido para esta loja. " +
+        "A nota não foi enviada: o contador da loja diz qual perfil vale.",
+    );
+  }
+  const perfilSimples = corpoComVersao.perfil_simples ? PERFIS_SIMPLES[corpoComVersao.perfil_simples] : undefined;
+  if (camposNt009 && !perfilSimples) {
+    throw new EmissorProprioError(
+      `Perfil do Simples "${corpoComVersao.perfil_simples}" desconhecido. A nota não foi enviada: confira o perfil com o contador da loja.`,
+    );
+  }
+  const regApIbscbsSn = corpoComVersao.reg_ap_ibscbs_sn ?? perfilSimples?.regApIBSCBSSN;
+  const cAtvSn = corpoComVersao.c_atv_sn ?? perfilSimples?.cAtvSN;
   // IBS/CBS: a parametrização por (serviço, regime) é a tabela
   // PARAMETRIZACAO_IBSCBS. O corpo pode trazer CST/cClassTrib/cNBS/cIndOp
   // explícitos (ex.: 410/410001 pra bonificação, sem incidência) — sem
@@ -398,7 +472,13 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // porque exige tomador com endereço nacional. A homologação de
   // 09/12/2026 autorizou sem cIndOp porque o CST 410 (não incidência)
   // não exige cIndOp.
-  const cIndOp = corpoComVersao.codigo_indicador_operacao_ibscbs ?? param.cIndOp;
+  // Com a trava dos campos novos ligada, o cIndOp varia pelo local da
+  // prestação (050101 dentro do município, 050102 fora). Desligada, nada muda.
+  const cIndOp =
+    corpoComVersao.codigo_indicador_operacao_ibscbs ??
+    (camposNt009
+      ? cIndOpPorLocalDaPrestacao(corpo.codigo_municipio_emissora, corpo.codigo_municipio_prestacao)
+      : param.cIndOp);
   // NBS: obrigatória quando há IBS/CBS declarado (E0322). Vem do corpo,
   // senão da tabela (14.01 → 120013110).
   const cNbs = corpoComVersao.codigo_nbs ?? param.cNbs;
@@ -460,14 +540,16 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<nDPS>${corpo.numero_dps}</nDPS>` +
     `<dCompet>${escaparXml(corpo.data_competencia)}</dCompet>` +
     `<tpEmit>${corpo.emitente_dps}</tpEmit>` +
-    (tpAmb === 2 ? `<finNFSe>0</finNFSe>` : "") +
+    (tpAmb === 2 || finNfseEmProducao ? `<finNFSe>0</finNFSe>` : "") +
     `<cLocEmi>${corpo.codigo_municipio_emissora}</cLocEmi>` +
     `<prest><CNPJ>${escaparXml(corpo.cnpj_prestador)}</CNPJ>` +
     `<regTrib><opSimpNac>${corpo.codigo_opcao_simples_nacional}</opSimpNac>` +
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
-    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib></regTrib></prest>` +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
+    (camposNt009 ? `<regApIBSCBSSN>${regApIbscbsSn}</regApIBSCBSSN>` : "") +
+    `</regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
     // serviço (#1299). 0 = o destinatário é o próprio tomador.
@@ -475,7 +557,9 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ></cServ></serv>` +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
+    (camposNt009 ? `<cAtvSN>${escaparXml(String(cAtvSn))}</cAtvSN>` : "") +
+    `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +
     `</valores>` +
@@ -574,9 +658,13 @@ export function montarNfceXml(
   }
   const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
   const codigoNumerico = Number(String(Date.now()).slice(-8));
+  // O corpo (que é o da Focus) traz a data em UTC com milésimos
+  // ("...T15:30:00.123Z"); o XML da SEFAZ pede o horário local com fuso, sem
+  // milésimos ("...T12:30:00-03:00"), e o AAMM da chave é o do mesmo relógio.
+  const dhEmi = dataHoraLocalComFuso(new Date(corpo.data_emissao));
   const chave = chaveNfce(
     corpo.cnpj_emitente,
-    corpo.data_emissao,
+    dhEmi,
     opcoes.serie,
     opcoes.numero,
     codigoNumerico,
@@ -646,7 +734,7 @@ export function montarNfceXml(
     `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
     `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
     `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
-    `<dhEmi>${escaparXml(corpo.data_emissao)}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
+    `<dhEmi>${dhEmi}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
     `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
     `<cDV>${chave.slice(-1)}</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal>` +
     `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +
