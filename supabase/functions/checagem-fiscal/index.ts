@@ -29,6 +29,8 @@
 // ainda não existir, a checagem continua funcionando (tudo vira "primeira
 // leitura") e o relatório avisa que não guardou nada.
 
+import { comCors } from "../_shared/cors.ts";
+
 export interface Ambiente {
   env: (nome: string) => string | undefined;
   fetch: typeof fetch;
@@ -344,7 +346,6 @@ export function montarRelatorioTexto(relatorio: Relatorio, secaoHomologacao?: st
 }
 
 export const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
 };
@@ -354,6 +355,50 @@ function responder(status: number, corpo: unknown): Response {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+}
+
+/** Devolve `null` quando quem chama pode; senão, a resposta de recusa. */
+export async function conferirQuemChama(
+  req: Request,
+  amb: Ambiente,
+  supabaseUrl: string,
+  serviceKey: string,
+): Promise<Response | null> {
+  const autorizacao = req.headers.get("Authorization") ?? "";
+  if (!autorizacao.startsWith("Bearer ")) {
+    return responder(401, { erro: "sem_login", motivo: "Sessão inválida — faça login de novo." });
+  }
+  // O agendador chama com a chave de serviço (comparação de tamanho fixo).
+  if (iguaisEmTempoConstante(autorizacao, `Bearer ${serviceKey}`)) return null;
+
+  const anonKey = amb.env("SUPABASE_ANON_KEY");
+  if (!anonKey) {
+    return responder(500, { erro: "configuracao", motivo: "Configuração do Supabase incompleta nesta função." });
+  }
+  let resposta: Response;
+  try {
+    resposta = await amb.fetch(`${supabaseUrl}/rest/v1/rpc/operador_atual_e_admin`, {
+      method: "POST",
+      headers: { apikey: anonKey, Authorization: autorizacao, "Content-Type": "application/json" },
+      body: "{}",
+    });
+  } catch {
+    return responder(502, { erro: "banco", motivo: "Não consegui conferir o seu acesso agora." });
+  }
+  if (resposta.status === 401) {
+    return responder(401, { erro: "sem_login", motivo: "Sessão inválida — faça login de novo." });
+  }
+  if (!resposta.ok || (await resposta.json()) !== true) {
+    return responder(403, { erro: "sem_permissao", motivo: "Só administrador ativo (ou o agendador) pode rodar a checagem fiscal." });
+  }
+  return null;
+}
+
+function iguaisEmTempoConstante(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diferenca = 0;
+  for (let i = 0; i < a.length; i++) diferenca |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diferenca === 0;
 }
 
 export async function atender(req: Request, amb: Ambiente): Promise<Response> {
@@ -366,6 +411,13 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
   if (!supabaseUrl || !serviceKey) {
     return responder(500, { erro: "configuracao", motivo: "Configuração do Supabase incompleta nesta função." });
   }
+
+  // Porteiro (auditoria de segurança, dez/2026): esta função usa a service role
+  // e grava em `checagem_fiscal_estado`, e o portão do Supabase deixa passar a
+  // chave `anon` (pública). Só atende (a) o agendador, que chama com a chave de
+  // serviço, ou (b) um administrador ativo, que o banco confirma como ele.
+  const barrado = await conferirQuemChama(req, amb, supabaseUrl, serviceKey);
+  if (barrado) return barrado;
 
   const escopo = new URL(req.url).searchParams.get("escopo") === "ping" ? "ping" : "completo";
   const fontes = escopo === "ping" ? FONTES.filter((f) => f.noPing) : FONTES;
@@ -455,12 +507,12 @@ declare const Deno: {
 
 if (typeof Deno !== "undefined") {
   Deno.serve((req) =>
-    atender(req, { env: (nome) => Deno.env.get(nome), fetch: (...args) => fetch(...args) }).catch(
+    (atender(req, { env: (nome) => Deno.env.get(nome), fetch: (...args) => fetch(...args) }).catch(
       (erro: unknown) =>
         responder(
           500,
           { erro: "inesperado", motivo: erro instanceof Error ? erro.message : "Erro inesperado na checagem fiscal." },
         ),
-    ),
+    )).then((resposta) => comCors(req, resposta)),
   );
 }

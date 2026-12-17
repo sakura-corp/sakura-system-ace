@@ -82,6 +82,9 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
     "O horário de funcionamento não pode ficar em branco nem passar de 80 letras.",
   ck_configuracoes_atendimento_garantia:
     "A garantia dos serviços precisa ser de 1 a 3.650 dias.",
+  // Migration 0097 (#1177): o "quanto tenho hoje" da loja.
+  ck_saldos_informados_valor:
+    "O valor de \"quanto tenho hoje\" passou do limite (999 milhões, pra mais ou pra menos). Confira se não sobrou um dígito.",
   ck_clientes_cnpj_juridica:
     "O CNPJ está incompleto — ele tem 14 caracteres. Complete ou deixe o campo em branco.",
   ck_ordens_servico_trocas_motivo: "Diga o motivo da troca (pelo menos 3 letras).",
@@ -90,7 +93,15 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_ordens_servico_trocas_acerto: "Esse jeito de acertar a diferença não existe. Atualize a OS e tente de novo.",
   ck_ordens_servico_trocas_correcao:
     "A correção de valor ficou sem o total de antes, o de depois ou o acerto. Atualize a OS e tente de novo.",
+  // Migration 0098 (#376): a ativação fiscal da loja.
+  ck_ativacao_fiscal_passos_passo: "Esse passo da ativação fiscal não é válido. Atualize a tela e tente de novo.",
+  ck_ativacao_fiscal_passos_situacao: "Essa situação não existe. Escolha uma da lista.",
+  ck_ativacao_fiscal_passos_responsavel: "Esse responsável não existe. Escolha um da lista ou deixe em branco.",
+  ck_ativacao_fiscal_passos_observacao:
+    "A observação não pode passar de 500 letras. Se estiver só com espaços, apague.",
   ck_contas_receber_origem: "Essa origem de conta a receber não existe. Atualize a tela e tente de novo.",
+  ck_contas_receber_abatimento: "O abatimento da conta precisa de valor e de data. Atualize a tela e tente de novo.",
+  ck_contas_receber_excedente: "O valor a mais da conta precisa ser maior que zero. Atualize a tela e tente de novo.",
   // Migration 0093 (#1021): "De onde veio", a origem do cliente.
   ck_clientes_origem:
     "Esta origem do cliente não existe no banco desta empresa. Escolha uma da lista ou deixe \"Não informado\".",
@@ -286,8 +297,18 @@ function quedaDeRede(erro: unknown, profundidade: number): boolean {
   return typeof e.message === "string" && FRASE_DE_QUEDA.test(e.message.trim());
 }
 
+/**
+ * O Supabase recusa o e-mail interno do operador (`usuario@sakura.local`,
+ * src/lib/auth.ts) quando o usuário tem espaço, acento ou símbolo, em inglês
+ * (#1195). A tela de Operadores já recusa antes de salvar
+ * (src/schemas/operador.ts); isto é a rede de baixo.
+ */
+export const MENSAGEM_USUARIO_INVALIDO =
+  "O usuário não pode ter espaço, acento nem símbolo: use só letras, números, ponto, hífen ou sublinhado (ex.: joao.silva).";
+
 function traduzir(mensagem: string, codigo?: unknown): string {
   if (/violates row-level security policy/.test(mensagem)) return MENSAGEM_SEM_PERMISSAO;
+  if (/Unable to validate email address/i.test(mensagem)) return MENSAGEM_USUARIO_INVALIDO;
   if (/\bdeadlock detected\b/.test(mensagem)) return MENSAGEM_TRAVAMENTO_MUTUO;
   if (bancoAtrasDoPrograma() && ehObjetoQueFalta(codigo, mensagem)) return MENSAGEM_BANCO_DESATUALIZADO;
   return traduzirTrava(mensagem) ?? mensagem;

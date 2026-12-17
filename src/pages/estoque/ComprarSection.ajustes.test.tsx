@@ -56,12 +56,16 @@ const cotacao = (pecaId: string) => ({
 
 // p1 vende todo dia e está quase zerada: entra na sugestão. p2 também vende
 // todo dia, tem 18 no saldo: abaixo do quanto ter, mas longe de acabar.
+// 90 dias de venda: cobrem as 12 semanas e o mês anterior inteiro em qualquer
+// dia do ano. Com 40, a partir de meados do mês o mês anterior ficava com
+// dias sem venda, o ritmo caía e o "adiantar" esvaziava conforme a data.
+const DIAS_DE_VENDA = 90;
 const DADOS = {
   pecas: [peca("p1", "Pastilha"), peca("p2", "Disco de freio")],
   saldos: new Map([["p1", 2], ["p2", 18]]),
   movimentos: [
-    ...Array.from({ length: 40 }, (_, i) => venda("p1", i + 1)),
-    ...Array.from({ length: 40 }, (_, i) => venda("p2", i + 1)),
+    ...Array.from({ length: DIAS_DE_VENDA }, (_, i) => venda("p1", i + 1)),
+    ...Array.from({ length: DIAS_DE_VENDA }, (_, i) => venda("p2", i + 1)),
   ],
   cotacoes: [cotacao("p1"), cotacao("p2")],
   pedidos: [],

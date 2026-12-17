@@ -3,6 +3,7 @@ import {
   custoDaOrdemPelosMapas,
   custoDaOrdemPeloBanco,
   custoDosItens,
+  ehAcertoDeCorrecao,
   lucroPorMovimento,
   mapaCustoPecas,
   mapaCustoServicos,
@@ -239,6 +240,7 @@ describe("diferença de correção de OS faturada (#1182)", () => {
   const diferenca: MovimentoCaixa<ItemOS> = {
     ...entrada("m-dif", 50, "os-400", itensNovos),
     descricao: "Correção da OS 1",
+    correcao_id: "linha-1",
   };
 
   it("a linha da diferença tem lucro zero (não o lucro da OS inteira)", () => {
@@ -257,6 +259,20 @@ describe("diferença de correção de OS faturada (#1182)", () => {
     const recebida = { ...diferenca, id: "m-rec", descricao: "Diferença da correção da OS 1" };
     expect(resumirMovimentos([recebida], custoNovo).custoDeAquisicao).toBe(0);
     expect(lucroPorMovimento([recebida], custoNovo).get("m-rec")).toBe(0);
+  });
+
+  // #1195, decisão 5: o Caixa reconhece a correção pela ligação com a linha
+  // do histórico (`correcao_id`), não pelo começo do texto.
+  it("reconhece a correção pela ligação, com qualquer texto (#1195)", () => {
+    const semOTexto = { ...diferenca, id: "m-x", descricao: "Recebido do cliente" };
+    expect(ehAcertoDeCorrecao(semOTexto)).toBe(true);
+    expect(lucroPorMovimento([semOTexto], custoNovo).get("m-x")).toBe(0);
+  });
+
+  it("o texto sozinho, sem a ligação, não faz de uma venda uma correção (#1195)", () => {
+    const soOTexto = { ...diferenca, id: "m-y", correcao_id: null };
+    expect(ehAcertoDeCorrecao(soOTexto)).toBe(false);
+    expect(resumirMovimentos([soOTexto], custoNovo).custoDeAquisicao).toBe(270);
   });
 
   it("no mesmo dia da fatura, o lucro da OS fica todo na entrada do faturamento", () => {

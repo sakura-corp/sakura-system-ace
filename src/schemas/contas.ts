@@ -167,3 +167,40 @@ export function avisoDoValorDiferente(digitado: number, daConta: number): string
   if (tipo === "igual") return null;
   return `${formatarMoeda(diferenca)} ${tipo === "a_mais" ? "a mais" : "a menos"} que a conta`;
 }
+
+/**
+ * O que fazer quando o recebido não é o valor da conta (parecer de 14/12 na
+ * #1195): a janela do Receber pergunta, e o banco recusa sem a escolha.
+ * "fica_pendente" e "abater" são do recebido a menos; "excedente", do a mais.
+ */
+export type DiferencaDoRecebimento = "fica_pendente" | "abater" | "excedente";
+
+/** A frase do aviso depois de receber: o que aconteceu com o restante. */
+export function fraseDoRecebimento(
+  conta: { descricao: string; valor: number },
+  recebido: number,
+  diferenca: DiferencaDoRecebimento | null,
+): string {
+  const resto = deCentavos(Math.abs(paraCentavos(conta.valor) - paraCentavos(recebido)));
+  if (diferenca === "fica_pendente") {
+    return `Recebido ${formatarMoeda(recebido)} de ${conta.descricao}: ${formatarMoeda(resto)} continua a receber`;
+  }
+  if (diferenca === "abater") return `Conta recebida: ${conta.descricao} (${formatarMoeda(resto)} abatido)`;
+  if (diferenca === "excedente") return `Conta recebida: ${conta.descricao} (${formatarMoeda(resto)} a mais)`;
+  return `Conta recebida: ${conta.descricao}`;
+}
+
+/**
+ * A nota da linha da conta recebida com abatimento ou valor a mais (o banco
+ * registra na conta, migration 0099). `numeric` pode chegar como texto.
+ */
+export function notaDoRecebimento(conta: {
+  valor_abatido?: number | string | null;
+  valor_excedente?: number | string | null;
+}): string | null {
+  const abatido = Number(conta.valor_abatido ?? 0);
+  if (abatido > 0) return `${formatarMoeda(abatido)} abatido no recebimento`;
+  const aMais = Number(conta.valor_excedente ?? 0);
+  if (aMais > 0) return `${formatarMoeda(aMais)} recebido a mais`;
+  return null;
+}

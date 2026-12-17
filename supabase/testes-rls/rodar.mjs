@@ -45,7 +45,19 @@ import { tmpdir } from "node:os";
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(AQUI, "..", "..");
-const PAPEIS = ["admin_ab", "admin_a", "caixa_a", "orfao", "sem_login"];
+const PAPEIS = [
+  "admin_ab",
+  "admin_a",
+  "caixa_a",
+  "orfao",
+  "sem_login",
+  // Os papéis da oficina (Leva 9, onda 0, item 0.1)
+  "mecanico_a",
+  "atendimento_a",
+  "pecas_a",
+  "consulta_a",
+  "inativo_a",
+];
 const COMANDOS = ["select", "insert", "update", "delete"];
 
 const URL_ADMIN =

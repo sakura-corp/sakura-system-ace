@@ -5,9 +5,10 @@
 // "secret" do projeto) existe de verdade — o app Electron nunca vê essa
 // chave, só chama esta função (autenticado, com o login normal do operador).
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { comCors } from "../_shared/cors.ts";
+import { conferirQuemChama } from "./porteiro.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
@@ -70,10 +71,19 @@ preenchendo os campos:
 Se um campo não estiver visível ou não se aplicar, use null — não invente
 valor. Devolva todos os itens encontrados, mesmo que a nota tenha muitos.`;
 
-Deno.serve(async (req) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  // Antes de qualquer coisa (e de gastar a chave): quem chama é operador
+  // ativo com o módulo Estoque? O portão do Supabase sozinho deixa passar a
+  // chave `anon`, que é pública. Ver porteiro.ts.
+  const barrado = await conferirQuemChama(req, {
+    env: (nome) => Deno.env.get(nome),
+    fetch: (...args) => fetch(...args),
+  });
+  if (barrado) return barrado;
 
   try {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
@@ -159,4 +169,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+Deno.serve(async (req) => comCors(req, await tratar(req)));
+

@@ -17,25 +17,14 @@
 // diferente da ANTHROPIC_API_KEY (de ler-notas-fiscais), não precisa
 // configurar nenhum secret novo pra publicar esta função.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { comCors } from "../_shared/cors.ts";
+import { gerarSenhaTemporaria, podeRedefinirSenha } from "./regras.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Sem caracteres ambíguos (0/O, 1/l/I) — só facilita quando o admin for
-// ditar a senha temporária em voz alta ou por WhatsApp pro operador.
-const ALFABETO_SENHA = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-
-function gerarSenhaTemporaria(): string {
-  let senha = "";
-  for (let i = 0; i < 10; i++) {
-    senha += ALFABETO_SENHA[Math.floor(Math.random() * ALFABETO_SENHA.length)];
-  }
-  return senha;
-}
-
-Deno.serve(async (req) => {
+async function tratar(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
@@ -68,6 +57,15 @@ Deno.serve(async (req) => {
     const corpo = await req.json();
 
     if (corpo.acao === "confirmar-troca") {
+      // Escolha documentada (auditoria de segurança, dez/2026): esta ação só
+      // limpa a marca "deve trocar a senha" do PRÓPRIO chamador, e não há como
+      // provar daqui que a senha foi mesmo trocada (a troca é feita pelo
+      // cliente no Supabase Auth, e a função não guarda quando a temporária foi
+      // gerada). O risco é só do próprio operador, que já está logado com a
+      // senha temporária; a marca é um lembrete de conduta, não uma barreira
+      // de acesso. Se um dia virar barreira, é preciso uma coluna com a data
+      // da senha temporária (migration) para comparar com `updated_at` do
+      // usuário.
       const { error } = await admin
         .from("operadores")
         .update({ deve_trocar_senha: false })
@@ -95,6 +93,36 @@ Deno.serve(async (req) => {
         throw new Error("Só administradores podem redefinir a senha de outro operador.");
       }
 
+      // Mesma regra de `operador_administra()` no banco, e mais estrita (ver
+      // regras.ts): esta função usa a service role, que ignora RLS, então a
+      // regra precisa estar aqui — senão o admin de uma loja redefine a senha
+      // do dono e entra na outra loja.
+      const { data: vinculos, error: erroVinculos } = await admin
+        .from("operador_lojas")
+        .select("operador_id, loja_id")
+        .in("operador_id", [chamadorId, operadorId]);
+      if (erroVinculos) throw erroVinculos;
+      const { data: alvo, error: erroAlvo } = await admin
+        .from("operadores")
+        .select("id, admin")
+        .eq("id", operadorId)
+        .maybeSingle();
+      if (erroAlvo) throw erroAlvo;
+      const lojasDe = (id: string) =>
+        (vinculos ?? []).filter((v) => v.operador_id === id).map((v) => v.loja_id as string);
+      if (
+        !podeRedefinirSenha(
+          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo },
+          alvo ? { id: alvo.id as string, admin: !!alvo.admin } : null,
+          lojasDe(chamadorId),
+          lojasDe(operadorId),
+        )
+      ) {
+        throw new Error(
+          "Você só pode redefinir a senha de operadores das suas lojas (e não a sua própria, nem a de outro administrador das mesmas lojas).",
+        );
+      }
+
       const senhaTemporaria = gerarSenhaTemporaria();
       const { error: erroSenha } = await admin.auth.admin.updateUserById(operadorId, {
         password: senhaTemporaria,
@@ -120,4 +148,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+Deno.serve(async (req) => comCors(req, await tratar(req)));
+
