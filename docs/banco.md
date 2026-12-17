@@ -748,6 +748,18 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   auditoria (`0053`) grava a linha inteira e já pega a coluna. Sem `versao-minima-do-programa`; sobe
   **antes** da versão (o programa novo grava a coluna). Teste em
   `supabase/scripts/testar-contas-pagar-fornecedor.sql`.
+- `0097`: **o "quanto tenho hoje" de cada loja** (tarefa #1177; desenho da #1086, Sofia, 24/11/2026),
+  pro cartão "Próximos 30 dias" de Relações começar do saldo de verdade em vez do zero. Tabela nova
+  `saldos_informados` (ver a seção das tabelas). Tabela nova e opcional: sobe **antes** da versão,
+  sem `versao-minima-do-programa`. Número provisório: a `0096` está em PR aberto, e o
+  número final é a Sofia quem confirma (o teste de numeração não aceita buraco): **aplicar depois da
+  `0096`**. Não usa nada das migrations 0095 e 0096. Teste em
+  `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- `0098`: **a ativação fiscal da loja nova: a lista dos passos dentro do programa** (tarefa #376,
+  TR-11.6). Tabela nova `ativacao_fiscal_passos` (ver a seção das tabelas). Tabela nova e opcional:
+  sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
+  o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
+  `supabase/scripts/testar-ativacao-fiscal.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1079,6 +1091,25 @@ outro projeto Supabase do zero (ver seção 9).
   do recibo não aparece**; os três vazios é linha apagada. RLS igual à `configuracoes_avaliacao`
   (quem tem acesso à loja lê e grava; o "só admin edita" é da tela). Teste em
   `supabase/scripts/testar-atendimento-da-loja.sql`.
+- **`saldos_informados`** (migration `0097`, #1177): loja_id (PK, 1 linha por loja, aponta pra
+  `lojas`), valor (`numeric(14,2)`, pode ser negativo: conta no vermelho), informado_em (`date`, o
+  dia no calendário da loja em que o dono informou; **sem default**, o programa manda o dia local) e
+  atualizado_em. O "quanto tenho hoje" que o dono digita no cartão "Próximos 30 dias" de Relações.
+  **Sem linha, o cartão começa do zero** ("quanto falta cobrir"). Trava `ck_saldos_informados_valor`
+  (de -999.999.999,99 a 999.999.999,99; segura só o dígito a mais). **RLS diferente das outras
+  configurações por loja**: lê só quem tem a loja **e** pode ver Relações (`relatorios`; o admin
+  sempre pode); cria, altera e apaga só o admin da loja. Uma policy por comando, só pra
+  `authenticated`. Sem auditoria. Teste em `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- **`ativacao_fiscal_passos`** (migration `0098`, #376): loja_id + passo (PK), situacao
+  (`nao_comecado`, `em_andamento`, `feito`, `nao_se_aplica`), responsavel (`loja`, `contabilidade`,
+  `sakura`, opcional), observacao (até 500, opcional), mudado_em e mudado_por (carimbados pelo
+  gatilho `ativacao_fiscal_passos_carimbo`, nunca pelo programa). **A lista dos passos é do código**
+  (`src/schemas/ativacaoFiscal.ts`); o banco confere só o formato da chave. Passo sem linha = a
+  situação inicial do código. **Só o admin da loja lê e grava** (as 4 policies com
+  `operador_e_admin_da_loja`). **Informa, nunca tranca**: nada do programa consulta esta tabela pra
+  bloquear (teste `src/lib/ativacaoFiscal.naoTranca.test.ts`). Nenhum segredo: a observação é
+  texto livre e a tela avisa pra não escrever senha, token nem CSC. Entra no "excluir loja"
+  (`TABELAS_CONFIG_POR_LOJA`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,
