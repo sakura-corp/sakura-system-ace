@@ -8,7 +8,7 @@
 -- habilitação fiscal por loja nova"), e quem instala acompanhava de cabeça,
 -- loja por loja.
 --
--- A DECISÃO (Sofia, na tarefa #376). A lista passa a viver no programa, em
+-- A DECISÃO (a dona, na tarefa #376). A lista passa a viver no programa, em
 -- Configurações → "Ativação fiscal desta loja". A LISTA DE PASSOS É DO CÓDIGO
 -- (src/schemas/ativacaoFiscal.ts), igual pra toda loja; o banco guarda só a
 -- situação de cada passo, por loja:
