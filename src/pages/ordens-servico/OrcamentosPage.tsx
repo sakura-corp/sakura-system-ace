@@ -200,6 +200,10 @@ export function OrcamentosPage() {
   const { operador, lojaAtual } = useAuth();
   // Sem o módulo Clientes a lista vem pela janela estreita (migration 0068).
   const podeVerCadastro = temPermissao(operador, "clientes");
+  // "Faturar e receber" (Leva 9 · 0.6): o orçamento de balcão vira venda aprovando
+  // (as peças saem do estoque) E cobrando; sem a chave a venda ficaria sem cobrança.
+  // O banco também recusa (0105); aqui só não se oferece o que ia dar erro.
+  const podeFaturar = temPermissao(operador, "os_faturar");
   const navigate = useNavigate();
   // #927: só a carga mais nova mexe na tela; e se a da loja nova der erro, os
   // dados da loja anterior (guardados no estado) não aparecem.
@@ -654,7 +658,7 @@ export function OrcamentosPage() {
     const balcao = ehVendaBalcao(ordem);
     // Abrir o orçamento: o de balcão vira a tela de venda; o da OS, a OS.
     const abrirDaLinha = balcao
-      ? aberto
+      ? aberto && podeFaturar
         ? () => void abrirVirarVenda(ordem)
         : undefined
       : () => abrir(ordem);
@@ -746,7 +750,9 @@ export function OrcamentosPage() {
         acao={
           aberto
             ? balcao
-              ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+              ? podeFaturar
+                ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+                : undefined
               : { rotulo: "Aprovar", aoClicar: () => abrir(ordem, "aprovar") }
             : podeReabrir(ordem)
               ? { rotulo: "Reabrir", aoClicar: () => pedirReabertura(ordem) }
@@ -869,6 +875,7 @@ export function OrcamentosPage() {
       {reabrindo && (
         <ReabrirOrcamentoModal
           ordem={reabrindo}
+          podeAprovarAgora={!ehVendaBalcao(reabrindo) || podeFaturar}
           onConfirmar={(motivo, validade, aprovarAgora) =>
             handleReabrir(reabrindo, motivo, validade, aprovarAgora)
           }

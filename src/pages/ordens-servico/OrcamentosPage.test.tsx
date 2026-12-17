@@ -643,6 +643,24 @@ describe("OrcamentosPage: orçamento de balcão (#888)", () => {
     await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
   }
 
+  it("sem \"Faturar e receber\" (0.6): o balcão não oferece Virar venda (aprovar baixa o estoque e cobrar seria recusado)", async () => {
+    operadorAtual = { id: "op", admin: false, permissoes: ["ordens_servico"] };
+    montar();
+    const linhaBalcao = (await screen.findByText("Orçamento 4")).closest("li") as HTMLElement;
+    expect(within(linhaBalcao).getByText("Balcão")).toBeInTheDocument();
+    expect(within(linhaBalcao).queryByRole("button", { name: "Virar venda — Orçamento 4" })).not.toBeInTheDocument();
+    // o orçamento de OS segue com o Aprovar (aprovar OS não cobra)
+    const linhaOs = screen.getByText("Orçamento 1").closest("li") as HTMLElement;
+    expect(within(linhaOs).getByRole("button", { name: /^Aprovar/ })).toBeInTheDocument();
+  });
+
+  it("com a chave os_faturar o balcão oferece o Virar venda", async () => {
+    operadorAtual = { id: "op", admin: false, permissoes: ["ordens_servico", "os_faturar"] };
+    montar();
+    const linhaBalcao = (await screen.findByText("Orçamento 4")).closest("li") as HTMLElement;
+    expect(within(linhaBalcao).getByRole("button", { name: "Virar venda — Orçamento 4" })).toBeInTheDocument();
+  });
+
   it("Virar venda abre a tela de venda com as peças do orçamento e, ao receber, vira venda e leva pra ela", async () => {
     virarVendaDoOrcamento.mockResolvedValue({ ordem: { id: "b2" }, avisoTaxa: null });
     const user = montar();

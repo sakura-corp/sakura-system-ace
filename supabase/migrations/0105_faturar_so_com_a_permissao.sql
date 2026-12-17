@@ -14,6 +14,11 @@
 --   • gatilho: virar `faturada` (UPDATE ou INSERT) exige `os_faturar` (o
 --     administrador passa; operador inativo não). Só vale pra conta de API
 --     (`authenticated`): SQL direto e função de serviço ficam de fora;
+--   • APROVAR o orçamento de BALCÃO (`tipo = 'venda_balcao'`, de orçamento pra
+--     em andamento ou adiante) também exige `os_faturar`: aprovar baixa o
+--     estoque, e a venda de balcão só termina cobrando. Sem isso o operador só
+--     de OS aprovava (estoque baixado) e depois o faturar era recusado: uma
+--     venda sem cobrança. A aprovação de orçamento de OS comum segue como está;
 --   • as portas da OS no Caixa e em Contas a Receber (0075, e as duas de taxa
 --     de cartão da 0099) trocam o módulo Ordens de Serviço por `os_faturar`;
 --   • quem tem o módulo Caixa ou Contas a Receber continua igual (vizinho): o
@@ -30,8 +35,16 @@ as $$
 begin
   if current_setting('role', true) = 'authenticated'
      and auth.uid() is not null
-     and new.status = 'faturada'
-     and (tg_op = 'INSERT' or old.status is distinct from 'faturada')
+     and (
+       -- virar faturada
+       (new.status = 'faturada'
+         and (tg_op = 'INSERT' or old.status is distinct from 'faturada'))
+       -- aprovar o orçamento de balcão (a venda nasce aqui e só termina cobrando)
+       or (tg_op = 'UPDATE'
+           and new.tipo = 'venda_balcao'
+           and old.status = 'orcamento'
+           and new.status in ('em_andamento', 'concluida', 'faturada'))
+     )
      and not (select operador_tem_permissao('os_faturar')) then
     raise exception 'Você não tem a permissão "Faturar e receber". Peça a um administrador.'
       using errcode = 'insufficient_privilege',
