@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ClipboardCheck,
   CreditCard,
   Download,
   LayoutDashboard,
@@ -60,6 +61,7 @@ import type { Deposito } from "@/types/deposito";
 import type { Loja } from "@/types/loja";
 import { MODULOS } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
+import { AtivacaoFiscalSection } from "./AtivacaoFiscalSection";
 import { CartoesInicioSection } from "./CartoesInicioSection";
 import { CategoriasCaixaSection } from "./CategoriasCaixaSection";
 import { CategoriasSection } from "./CategoriasSection";
@@ -523,6 +525,17 @@ export function ConfiguracoesPage() {
                 onSalvo={recarregar}
               />
             </SecaoDeConfiguracao>
+
+            {operadorLogado?.admin && (
+              <SecaoDeConfiguracao
+                icone={ClipboardCheck}
+                titulo="Ativação fiscal desta loja"
+                descricao="Os passos pra esta loja passar a emitir nota fiscal: a situação de cada um, de quem é e a data. É um guia: não trava nada."
+              >
+                {/* key: trocar de loja remonta a seção e busca os passos da outra. */}
+                <AtivacaoFiscalSection key={lojaAtual.id} lojaId={lojaAtual.id} />
+              </SecaoDeConfiguracao>
+            )}
 
             <TituloDeGrupo>Cadastros de apoio</TituloDeGrupo>
 
