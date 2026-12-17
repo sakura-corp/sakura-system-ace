@@ -2,7 +2,7 @@
 -- Migration 0097: o "quanto tenho hoje" de cada loja (#1177).
 --
 -- NÚMERO PROVISÓRIO. A 0095 e a 0096 estão em PRs abertos; esta nasceu 0097
--- pra não colidir com elas. O número final é a Sofia quem confirma, na hora de
+-- pra não colidir com elas. O número final é a dona quem confirma, na hora de
 -- mesclar (o teste de numeração não aceita buraco, então enquanto a 0095 e a
 -- 0096 não entram na `main`, esta não fica verde sozinha).
 --
@@ -11,7 +11,7 @@
 -- loja tem hoje. Sem esse número, ele não consegue dizer "vai faltar dinheiro?
 -- quando?" — só quanto entra e sai.
 --
--- A DECISÃO (desenho da #1086; Sofia, 24/11/2026). O dono digita, no próprio
+-- A DECISÃO (desenho da #1086; a dona, 24/11/2026). O dono digita, no próprio
 -- cartão, quanto a loja tem hoje. Fica guardado POR LOJA, junto com o dia em
 -- que foi informado ("atualizado em 17/11"). Uma linha por loja, com o
 -- `loja_id` de chave (o desenho das configurações por loja, 0082/0094): loja
