@@ -755,6 +755,11 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   número final é a Sofia quem confirma (o teste de numeração não aceita buraco): **aplicar depois da
   `0096`**. Não usa nada das migrations 0095 e 0096. Teste em
   `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- `0098`: **a ativação fiscal da loja nova: a lista dos passos dentro do programa** (tarefa #376,
+  TR-11.6). Tabela nova `ativacao_fiscal_passos` (ver a seção das tabelas). Tabela nova e opcional:
+  sobe **antes** da versão, sem `versao-minima-do-programa`. **Aplicar depois da `0095`** (#1265):
+  o botão "Atualizar o banco" só aplica número maior que o do banco. Teste em
+  `supabase/scripts/testar-ativacao-fiscal.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
@@ -1095,6 +1100,16 @@ outro projeto Supabase do zero (ver seção 9).
   configurações por loja**: lê só quem tem a loja **e** pode ver Relações (`relatorios`; o admin
   sempre pode); cria, altera e apaga só o admin da loja. Uma policy por comando, só pra
   `authenticated`. Sem auditoria. Teste em `supabase/scripts/testar-quanto-tenho-hoje.sql`.
+- **`ativacao_fiscal_passos`** (migration `0098`, #376): loja_id + passo (PK), situacao
+  (`nao_comecado`, `em_andamento`, `feito`, `nao_se_aplica`), responsavel (`loja`, `contabilidade`,
+  `sakura`, opcional), observacao (até 500, opcional), mudado_em e mudado_por (carimbados pelo
+  gatilho `ativacao_fiscal_passos_carimbo`, nunca pelo programa). **A lista dos passos é do código**
+  (`src/schemas/ativacaoFiscal.ts`); o banco confere só o formato da chave. Passo sem linha = a
+  situação inicial do código. **Só o admin da loja lê e grava** (as 4 policies com
+  `operador_e_admin_da_loja`). **Informa, nunca tranca**: nada do programa consulta esta tabela pra
+  bloquear (teste `src/lib/ativacaoFiscal.naoTranca.test.ts`). Nenhum segredo: a observação é
+  texto livre e a tela avisa pra não escrever senha, token nem CSC. Entra no "excluir loja"
+  (`TABELAS_CONFIG_POR_LOJA`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,
