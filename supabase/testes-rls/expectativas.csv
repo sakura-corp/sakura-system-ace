@@ -25,8 +25,13 @@
 # FUROS ESCRITOS COMO ESTÃO HOJE (cada issue seguinte muda o número e o diff
 # do PR dela é a revisão):
 #   ordens_servico,delete      mecanico_a e atendimento_a apagam OS (0.11)
-#   notas_fiscais_arquivos     inativo_a ainda lê e grava (0.2)
-#   servicos,insert/update/delete   qualquer logado altera a tabela (0.13)
+#   inativo_a (0.2, migration 0102): zerou em toda tabela, menos a PRÓPRIA linha de
+#                              operadores e operador_lojas (o programa a lê pra explicar
+#                              o bloqueio). Catálogos (categorias*, servicos), lojas,
+#                              operadores e operador_lojas passaram a exigir operador
+#                              ativo COM loja (#1366); a escrita dos catálogos, o módulo dono
+#   servicos: a escrita passou a exigir o módulo Serviços (0102); o CUSTO do
+#                              serviço ainda é lido por quem lê a tabela (0.13)
 #   consulta_a em toda escrita     grava (0.14)
 #
 # Como ler os padrões que se repetem:
@@ -49,18 +54,18 @@ tabela,comando,admin_ab,admin_a,caixa_a,orfao,sem_login,mecanico_a,atendimento_a
 # ---------------------------------------------------------------------------
 # CATÁLOGO COMPARTILHADO — sem dono, aberto a qualquer um logado
 # ---------------------------------------------------------------------------
-categorias,select,2,2,2,2,0,2,2,2,2,2,
-categorias,insert,1,1,1,1,0,1,1,1,1,1,
-categorias,update,2,2,2,2,0,2,2,2,2,2,
-categorias,delete,2,2,2,2,0,2,2,2,2,2,
-categorias_servicos,select,2,2,2,2,0,2,2,2,2,2,
-categorias_servicos,insert,1,1,1,1,0,1,1,1,1,1,
-categorias_servicos,update,2,2,2,2,0,2,2,2,2,2,
-categorias_servicos,delete,2,2,2,2,0,2,2,2,2,2,
-categorias_caixa,select,2,2,2,2,0,2,2,2,2,2,
-categorias_caixa,insert,1,1,1,1,0,1,1,1,1,1,
-categorias_caixa,update,2,2,2,2,0,2,2,2,2,2,
-categorias_caixa,delete,2,2,2,2,0,2,2,2,2,2,
+categorias,select,2,2,2,0,0,2,2,2,2,0,
+categorias,insert,1,1,0,0,0,0,0,1,1,0,
+categorias,update,2,2,0,0,0,0,0,2,2,0,
+categorias,delete,2,2,0,0,0,0,0,2,2,0,
+categorias_servicos,select,2,2,2,0,0,2,2,2,2,0,
+categorias_servicos,insert,1,1,0,0,0,0,0,0,0,0,
+categorias_servicos,update,2,2,0,0,0,0,0,0,0,0,
+categorias_servicos,delete,2,2,0,0,0,0,0,0,0,0,
+categorias_caixa,select,2,2,2,0,0,2,2,2,2,0,
+categorias_caixa,insert,1,1,1,0,0,0,0,0,0,0,
+categorias_caixa,update,2,2,2,0,0,0,0,0,0,0,
+categorias_caixa,delete,2,2,2,0,0,0,0,0,0,0,
 #
 # TR-04.1 lote 4 (migration 0069): o cadastro de clientes e veículos exige o
 # módulo Clientes. O balconista (só Caixa) e o órfão zeraram nas oito linhas
@@ -123,10 +128,10 @@ pecas_janela,select,2,2,2,0,0,2,2,2,2,0,código, descrição, unidade, preço de
 pecas_janela,insert,0,0,0,0,0,0,0,0,0,0,só leitura: o revoke da 0073
 pecas_janela,update,0,0,0,0,0,0,0,0,0,0,
 pecas_janela,delete,0,0,0,0,0,0,0,0,0,0,
-servicos,select,2,2,2,2,0,2,2,2,2,2,
-servicos,insert,1,1,1,1,0,1,1,1,1,1,
-servicos,update,2,2,2,2,0,2,2,2,2,2,
-servicos,delete,2,2,2,2,0,2,2,2,2,2,
+servicos,select,2,2,2,0,0,2,2,2,2,0,
+servicos,insert,1,1,0,0,0,0,0,0,0,0,
+servicos,update,2,2,0,0,0,0,0,0,0,0,
+servicos,delete,2,2,0,0,0,0,0,0,0,0,
 #
 # TR-04.1 lote 7 (migration 0080): fornecedores e cotações exigem o módulo
 # Fornecedores (o preço de compra costuma ser o custo da peça). O balconista
@@ -253,10 +258,10 @@ contas_receber,select,2,1,0,0,0,0,0,0,0,0,o módulo, ou Funcionários (aba Comis
 contas_receber,insert,1,1,0,0,0,0,0,0,0,0,o módulo, ou quem fatura OS — amarrada a uma OS
 contas_receber,update,2,1,0,0,0,0,0,0,0,0,
 contas_receber,delete,2,1,0,0,0,0,0,0,0,0,
-notas_fiscais_arquivos,select,2,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,insert,1,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,update,2,1,1,0,0,1,1,1,1,1,
-notas_fiscais_arquivos,delete,2,1,1,0,0,1,1,1,1,1,
+notas_fiscais_arquivos,select,2,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,insert,1,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,update,2,1,1,0,0,1,1,1,1,0,
+notas_fiscais_arquivos,delete,2,1,1,0,0,1,1,1,1,0,
 pedidos_compra,select,2,1,0,0,0,0,0,1,0,0,só com o módulo Fornecedores, na loja dele (0080)
 pedidos_compra,insert,1,1,0,0,0,0,0,1,0,0,
 pedidos_compra,update,2,1,0,0,0,0,0,1,0,0,
@@ -289,14 +294,14 @@ funcionario_filhos,delete,2,1,0,0,0,0,0,0,0,0,
 # dela — e o 1 do balconista é a promessa de que ele ainda monta uma OS. As
 # três linhas de escrita zeradas são o `revoke`: a view é auto-atualizável, e
 # sem ele daria pra escrever na tabela base por dentro dela.
-funcionarios_publico,select,2,1,1,0,0,1,1,1,1,1,só nome e cargo — nada de salário ou CPF
+funcionarios_publico,select,2,1,1,0,0,1,1,1,1,0,só nome e cargo — nada de salário ou CPF
 funcionarios_publico,insert,0,0,0,0,0,0,0,0,0,0,só leitura: o revoke da 0056
 funcionarios_publico,update,0,0,0,0,0,0,0,0,0,0,
 funcionarios_publico,delete,0,0,0,0,0,0,0,0,0,0,
-whatsapp_mensagens,select,2,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,update,2,1,1,0,0,1,1,1,1,1,
-whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,1,
+whatsapp_mensagens,select,2,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,update,2,1,1,0,0,1,1,1,1,0,
+whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,0,
 
 # ---------------------------------------------------------------------------
 # CONFIGURAÇÃO DA LOJA
@@ -304,10 +309,10 @@ whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,1,
 # no cenário — por isso a leitura delas é 1,0,0,0,0 e não 2,1,1,0,0. O motivo
 # está no cabeçalho de cenario.sql (item 1).
 # ---------------------------------------------------------------------------
-configuracoes_juros_parcelas,select,2,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,insert,1,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,update,2,1,1,0,0,1,1,1,1,1,
-configuracoes_juros_parcelas,delete,2,1,1,0,0,1,1,1,1,1,
+configuracoes_juros_parcelas,select,2,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,insert,1,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,update,2,1,1,0,0,1,1,1,1,0,
+configuracoes_juros_parcelas,delete,2,1,1,0,0,1,1,1,1,0,
 # A tabela de taxas da maquininha (0089, #387): lê quem tem Caixa, Relações
 # ou OS; grava só o admin daquela loja, como o Pix.
 configuracoes_taxas_maquininha,select,2,1,1,0,0,1,1,0,1,0,o balconista do caixa lê a taxa (o lucro do Caixa desconta ela)
@@ -321,24 +326,24 @@ ativacao_fiscal_passos,select,2,1,0,0,0,0,0,0,0,0,só o admin da loja lê (nem o
 ativacao_fiscal_passos,insert,1,1,0,0,0,0,0,0,0,0,
 ativacao_fiscal_passos,update,2,1,0,0,0,0,0,0,0,0,
 ativacao_fiscal_passos,delete,2,1,0,0,0,0,0,0,0,0,
-configuracoes_whatsapp,select,2,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,insert,1,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,update,2,1,1,0,0,1,1,1,1,1,
-configuracoes_whatsapp,delete,2,1,1,0,0,1,1,1,1,1,
+configuracoes_whatsapp,select,2,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,insert,1,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,update,2,1,1,0,0,1,1,1,1,0,
+configuracoes_whatsapp,delete,2,1,1,0,0,1,1,1,1,0,
 configuracoes_garantia,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B
-configuracoes_garantia,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_garantia,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_garantia,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_garantia,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_avaliacao,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o link de avaliação, #459)
-configuracoes_avaliacao,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_avaliacao,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_avaliacao,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_avaliacao,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_contabilidade,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o contato da contabilidade, #383)
-configuracoes_contabilidade,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_contabilidade,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_contabilidade,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_contabilidade,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_atendimento,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (o atendimento da loja, #1033)
-configuracoes_atendimento,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_atendimento,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_atendimento,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_atendimento,delete,1,0,0,0,0,0,0,0,0,0,
 # O "quanto tenho hoje" (#1177): lê só quem tem a loja E pode ver Relações; grava
@@ -349,7 +354,7 @@ saldos_informados,insert,1,1,0,0,0,0,0,0,0,0,
 saldos_informados,update,1,0,0,0,0,0,0,0,0,0,
 saldos_informados,delete,1,0,0,0,0,0,0,0,0,0,
 configuracoes_fiscais_loja,select,1,0,0,0,0,0,0,0,0,0,ainda carrega uma cópia do token até a parte 2 do TR-04.2 limpar a coluna
-configuracoes_fiscais_loja,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_fiscais_loja,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_fiscais_loja,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_fiscais_loja,delete,1,0,0,0,0,0,0,0,0,0,
 segredos_fiscais_loja,select,0,0,0,0,0,0,0,0,0,0,o cofre do token da Focus NFe: nem o dono lê — só o porteiro (service role)
@@ -357,7 +362,7 @@ segredos_fiscais_loja,insert,0,0,0,0,0,0,0,0,0,0,gravar é só por definir_token
 segredos_fiscais_loja,update,0,0,0,0,0,0,0,0,0,0,
 segredos_fiscais_loja,delete,0,0,0,0,0,0,0,0,0,0,sai junto com a loja (on delete cascade)
 configuracoes_painel_inicio,select,1,0,0,0,0,0,0,0,0,0,
-configuracoes_painel_inicio,insert,1,1,1,0,0,1,1,1,1,1,
+configuracoes_painel_inicio,insert,1,1,1,0,0,1,1,1,1,0,
 configuracoes_painel_inicio,update,1,0,0,0,0,0,0,0,0,0,
 configuracoes_painel_inicio,delete,1,0,0,0,0,0,0,0,0,0,
 # Pix da loja (#456): todo mundo da loja lê (precisa pra montar a cobrança),
@@ -370,19 +375,19 @@ configuracoes_pix,delete,1,0,0,0,0,0,0,0,0,0,
 # ---------------------------------------------------------------------------
 # ADMINISTRAÇÃO — aqui o balconista tem que parar
 # ---------------------------------------------------------------------------
-depositos,select,2,1,1,0,0,1,1,1,1,1,ler é por loja...
+depositos,select,2,1,1,0,0,1,1,1,1,0,ler é por loja...
 depositos,insert,1,1,0,0,0,0,0,0,0,0,...mas criar/editar/excluir é só do admin DAQUELA loja
 depositos,update,2,1,0,0,0,0,0,0,0,0,
 depositos,delete,2,1,0,0,0,0,0,0,0,0,
-lojas,select,2,2,2,2,0,2,2,2,2,2,todo mundo logado vê a lista de lojas (é o seletor da Sidebar)
+lojas,select,2,2,2,0,0,2,2,2,2,0,todo mundo logado vê a lista de lojas (é o seletor da Sidebar)
 lojas,insert,1,1,0,0,0,0,0,0,0,0,
 lojas,update,2,1,0,0,0,0,0,0,0,0,
 lojas,delete,2,1,0,0,0,0,0,0,0,0,
-operadores,select,9,9,9,9,0,9,9,9,9,9,leitura aberta de propósito (nome e permissões) — seção 5
+operadores,select,9,9,9,1,0,9,9,9,9,1,operador ativo com loja lê a lista; sem loja ou inativo lê só a própria linha (#1366)
 operadores,insert,1,1,0,0,0,0,0,0,0,0,
-operadores,update,8,8,0,0,0,0,0,0,0,0,os 3 que dividem loja com o admin; o órfão fica de fora
-operadores,delete,8,8,0,0,0,0,0,0,0,0,o órfão não pode ser apagado por ninguém — é o §6 item 23
-operador_lojas,select,9,9,9,9,0,9,9,9,9,9,
+operadores,update,8,7,0,0,0,0,0,0,0,0,admin: a própria linha (só nome e usuário) e quem tem TODAS as lojas dentro das dele; admin alvo só por quem tem lojas a mais (#1370)
+operadores,delete,7,6,0,0,0,0,0,0,0,0,o órfão não pode ser apagado por ninguém (§6 item 23); ninguém apaga a si mesmo nem um admin de igual alcance (#1370)
+operador_lojas,select,9,9,9,0,0,9,9,9,9,1,
 operador_lojas,insert,1,1,0,0,0,0,0,0,0,0,dar acesso de loja é ação de admin daquela loja
 operador_lojas,update,9,8,0,0,0,0,0,0,0,0,
 operador_lojas,delete,9,8,0,0,0,0,0,0,0,0,
