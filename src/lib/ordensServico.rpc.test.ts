@@ -224,8 +224,10 @@ describe("aprovarOrcamento", () => {
   });
 });
 
-// #803 (caso 2): faturar passou a ser uma chamada ao banco que trava a OS e
-// confere o total que a tela mostrou com o que está gravado.
+// #803 (caso 2) e Leva 9 · 0.5: faturar é UMA chamada ao banco (`faturar_ordem`,
+// migration 0104), que trava a OS, confere o total que a tela mostrou e lança
+// OS, Caixa, taxa da maquininha e conta a receber numa transação só. O
+// programa não lança mais nada por conta própria.
 describe("faturarOrdem", () => {
   const os = {
     id: "ordem-1",
@@ -237,19 +239,61 @@ describe("faturarOrdem", () => {
   } as unknown as OrdemServico;
   const pix = [{ formaPagamento: "pix" as const, valor: 1200 }];
 
-  it("manda o total dos itens e o operador pra função do banco, sem gravar a ordem direto", async () => {
+  it("manda as formas, o total dos itens e o operador numa chamada só, sem gravar nada direto", async () => {
     sb.rpc.mockResolvedValue({ data: null, error: null });
     await faturarOrdem(os, pix, 1, null, "op-1", 1200);
     expect(sb.rpc).toHaveBeenCalledTimes(1);
-    expect(sb.rpc).toHaveBeenCalledWith("marcar_ordem_faturada", {
+    expect(sb.rpc).toHaveBeenCalledWith("faturar_ordem", {
       p_ordem: "ordem-1",
-      p_forma_pagamento: "Pix",
-      p_parcelas: 1,
+      p_linhas: [{ forma: "pix", valor: 1200, parcelas: 1 }],
+      p_receber_em: null,
       p_total_da_tela: 1200,
+      p_dia: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      p_forma_resumo: "Pix",
       p_operador: "op-1",
     });
     expect(sb.from).not.toHaveBeenCalled();
-    expect(caixa.criarMovimentoCaixa).toHaveBeenCalledTimes(1);
+    expect(caixa.criarMovimentoCaixa).not.toHaveBeenCalled();
+    expect(receber.criarContaReceber).not.toHaveBeenCalled();
+  });
+
+  it("não manda valor calculado: o valor da linha é o combinado ANTES dos juros", async () => {
+    sb.rpc.mockResolvedValue({ data: null, error: null });
+    await faturarOrdem(
+      os,
+      [
+        { formaPagamento: "pix", valor: 300 },
+        { formaPagamento: "cartao_credito", valor: 1195, parcelas: 3 },
+      ],
+      3,
+      null,
+      "op-1",
+      1495,
+    );
+    expect(sb.rpc.mock.calls[0][1].p_linhas).toEqual([
+      { forma: "pix", valor: 300, parcelas: 1 },
+      { forma: "cartao_credito", valor: 1195, parcelas: 3 },
+    ]);
+    expect(sb.rpc.mock.calls[0][1].p_forma_resumo).toBe("Pix + Cartão de crédito");
+  });
+
+  it("sem parcelas na linha: o crédito usa as do faturamento e as outras formas, 1", async () => {
+    sb.rpc.mockResolvedValue({ data: null, error: null });
+    await faturarOrdem(
+      os,
+      [
+        { formaPagamento: "cartao_credito", valor: 100 },
+        { formaPagamento: "cartao_debito", valor: 50 },
+      ],
+      4,
+      null,
+      "op-1",
+      150,
+    );
+    expect(sb.rpc.mock.calls[0][1].p_linhas).toEqual([
+      { forma: "cartao_credito", valor: 100, parcelas: 4 },
+      { forma: "cartao_debito", valor: 50, parcelas: 1 },
+    ]);
   });
 
   it("manda o total da tela sem arredondar (o meio centavo de 1,5 × 85,35 não pode virar 128,02)", async () => {
@@ -271,7 +315,6 @@ describe("faturarOrdem", () => {
     expect(erro.message).toMatch(/mudou em outro computador/);
     expect(erro.message).toMatch(/Nada foi cobrado/);
     expect(caixa.criarMovimentoCaixa).not.toHaveBeenCalled();
-    expect(receber.criarContaReceber).not.toHaveBeenCalled();
     await expect(
       faturarOrdem(os, pix, 1, "2026-12-01", "op-1", 1200),
     ).rejects.toBeInstanceOf(OrdemMudouError);
@@ -285,22 +328,19 @@ describe("faturarOrdem", () => {
     expect(caixa.criarMovimentoCaixa).not.toHaveBeenCalled();
   });
 
-  it("com previsão, cria a conta a receber só depois de o banco aceitar", async () => {
-    const ordemDasChamadas: string[] = [];
-    sb.rpc.mockImplementation(async () => {
-      ordemDasChamadas.push("rpc");
-      return { data: null, error: null };
-    });
-    receber.criarContaReceber.mockImplementation(async () => {
-      ordemDasChamadas.push("receber");
-    });
+  it("com previsão, é a MESMA chamada (o banco cria a conta a receber), sem nenhuma outra", async () => {
+    sb.rpc.mockResolvedValue({ data: null, error: null });
     await faturarOrdem(os, pix, 1, "2026-12-01", "op-1", 1200);
-    expect(ordemDasChamadas).toEqual(["rpc", "receber"]);
-    expect(receber.criarContaReceber).toHaveBeenCalledWith(
-      expect.objectContaining({ ordem_servico_id: "ordem-1", valor: 1200, vencimento: "2026-12-01" }),
-      "loja-1",
-    );
+    expect(sb.rpc).toHaveBeenCalledTimes(1);
+    expect(sb.rpc.mock.calls[0][1]).toMatchObject({ p_receber_em: "2026-12-01" });
+    expect(receber.criarContaReceber).not.toHaveBeenCalled();
     expect(caixa.criarMovimentoCaixa).not.toHaveBeenCalled();
+  });
+
+  it("orçamento não é faturado: nem chama o banco", async () => {
+    const orcamento = { ...os, status: "orcamento" } as unknown as OrdemServico;
+    await expect(faturarOrdem(orcamento, pix, 1, null, "op-1", 1200)).rejects.toThrow(/Orçamento não é faturado/);
+    expect(sb.rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -319,7 +359,7 @@ describe("registrarVendaBalcao", () => {
       "op-1",
       "loja-1",
     );
-    const fatura = sb.rpc.mock.calls.find((c) => c[0] === "marcar_ordem_faturada");
+    const fatura = sb.rpc.mock.calls.find((c) => c[0] === "faturar_ordem");
     expect(fatura?.[1]).toMatchObject({ p_ordem: "venda-1", p_total_da_tela: 1200, p_operador: "op-1" });
   });
 });

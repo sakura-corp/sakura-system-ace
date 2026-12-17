@@ -1,10 +1,8 @@
 import { supabase } from "./supabase";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
-import { criarMovimentoCaixa } from "./caixa";
-import { criarContaReceber } from "./contasReceber";
 import { buscarDepositoPadraoId } from "./depositos";
 import { ehErroDeRede, mensagemDeErro } from "./errors";
-import { diaLocal } from "./datas";
+import { diaLocal, hojeLocal } from "./datas";
 import { TaxasDoFaturamento } from "./taxasMaquininha";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
 import { somar } from "@/schemas/dinheiro";
@@ -1132,6 +1130,20 @@ export async function concluirOrdem(id: string, operadorId: string): Promise<voi
   await atualizarOrdem(id, { status: "concluida" }, operadorId);
 }
 
+/**
+ * Fatura a OS: o banco faz tudo numa transação só (`faturar_ordem`, migration
+ * 0104). Marca a OS como faturada, lança o Caixa por forma de pagamento (com a
+ * taxa da maquininha de cada cartão) ou, com `previsaoRecebimento`, a conta a
+ * receber. Se qualquer passo falhar, NADA fica: nem OS faturada sem Caixa, nem
+ * Caixa sem OS.
+ *
+ * O dinheiro é calculado no banco, nunca aqui. `pagamentos[].valor` é o que o
+ * cliente combinou pagar em cada forma ANTES dos juros do parcelamento; os
+ * juros, o cobrado, a taxa e as datas do cartão saem da função (o que a tela
+ * mostra antes de confirmar é só prévia, e `faturamento.paridadeSql.test.ts`
+ * garante que dão o mesmo). As parcelas de cada linha são as de `pagamento` ou,
+ * sem elas, as `parcelas` do faturamento no crédito e 1 nas outras formas.
+ */
 export async function faturarOrdem(
   ordem: OrdemServico,
   pagamentos: PagamentoOrdem[],
@@ -1149,10 +1161,6 @@ export async function faturarOrdem(
     throw new Error("Orçamento não é faturado: aprove o orçamento antes (ele vira OS).");
   }
 
-  // Fecha no centavo: cada pagamento já vem arredondado, mas somar em ponto
-  // flutuante ainda deixa cauda (0.1 + 0.2 dá 0.30000000000000004) — e esse
-  // valor vai pro banco, em Contas a Receber.
-  const valorTotal = somar(pagamentos.map((p) => p.valor));
   // Resumo legível pra exibir em qualquer lugar (garantia, lista de OS) —
   // uma forma só continua mostrando só ela; duas ou mais aparecem juntas
   // (ex: "Pix + Cartão de crédito").
@@ -1160,66 +1168,28 @@ export async function faturarOrdem(
     .map((forma) => FORMA_PAGAMENTO_LABEL[forma] ?? forma)
     .join(" + ");
 
-  // O banco trava a OS, confere o total e marca como faturada numa transação
-  // só. Só depois de ele aceitar é que o caixa / a conta a receber são lançados.
-  const { error: erroOrdem } = await supabase.rpc("marcar_ordem_faturada", {
+  const { error } = await supabase.rpc("faturar_ordem", {
     p_ordem: ordem.id,
-    p_forma_pagamento: formaPagamentoResumo,
-    p_parcelas: parcelas,
+    p_linhas: pagamentos.map((p) => ({
+      forma: p.formaPagamento,
+      valor: p.valor,
+      parcelas: p.parcelas ?? (p.formaPagamento === "cartao_credito" ? parcelas : 1),
+    })),
+    p_receber_em: previsaoRecebimento,
     // Sem arredondar: o banco compara pela diferença (até meio centavo), e
     // arredondar aqui jogaria o meio centavo pro lado errado.
     p_total_da_tela: totalDosItens,
+    p_dia: hojeLocal(),
+    p_forma_resumo: formaPagamentoResumo,
     p_operador: operadorId,
   });
-  if (erroOrdem) {
-    if ((erroOrdem as { code?: string }).code === "SK803") throw new OrdemMudouError(ordem);
-    throw erroOrdem;
+  if (error) {
+    if ((error as { code?: string }).code === "SK803") throw new OrdemMudouError(ordem);
+    throw error;
   }
 
-  // Sem previsão de recebimento = cliente já pagou na hora, lança a Entrada
-  // no Caixa direto (comportamento de sempre) — um lançamento por forma de
-  // pagamento usada, pra cobrir o caso de pagamento dividido (ex: metade
-  // Pix, metade cartão). Com previsão = cliente ainda vai pagar depois; em
-  // vez de lançar a Entrada agora, cria uma conta a receber pendente — o
-  // Caixa só recebe o lançamento quando ela for marcada como recebida de
-  // verdade (Contas a Receber).
-  if (!previsaoRecebimento) {
-    const lancados: { movimentoId: string; pagamento: PagamentoOrdem }[] = [];
-    for (const pagamento of pagamentos) {
-      const movimentoId = await criarMovimentoCaixa(
-        {
-          ordem_servico_id: ordem.id,
-          tipo: "entrada",
-          forma_pagamento: pagamento.formaPagamento,
-          valor: pagamento.valor,
-          descricao: `Faturamento da ${nomeDocumento(ordem)}`,
-          categoria_id: null,
-        },
-        ordem.loja_id,
-      );
-      lancados.push({ movimentoId, pagamento });
-    }
-    // A taxa da maquininha (#387) só depois de TODOS os lançamentos: ela é
-    // informação e não pode atrasar o Pix que vem depois do cartão (se a rede
-    // caísse no meio, o Caixa ficaria sem ele).
-    const taxas = new TaxasDoFaturamento(ordem.loja_id);
-    for (const { movimentoId, pagamento } of lancados) {
-      await taxas.gravar(movimentoId, pagamento, parcelas);
-    }
-    return { avisoTaxa: taxas.aviso() };
-  } else {
-    await criarContaReceber(
-      {
-        cliente_id: ordem.cliente_id,
-        ordem_servico_id: ordem.id,
-        descricao: `Faturamento da ${nomeDocumento(ordem)}`,
-        valor: valorTotal,
-        vencimento: previsaoRecebimento,
-      },
-      ordem.loja_id,
-    );
-    // "Receber depois" não passa pela maquininha agora: sem taxa (#387).
-    return { avisoTaxa: null };
-  }
+  // Desde a 0104 a taxa da maquininha é gravada na mesma transação: se ela
+  // falhasse, a venda inteira falharia. Não há mais "faturou, mas a taxa não
+  // foi guardada"; o campo fica pra não mexer em quem já o lê.
+  return { avisoTaxa: null };
 }
-
