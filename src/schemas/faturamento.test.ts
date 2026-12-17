@@ -222,7 +222,7 @@ describe("parcelasDaOrdem", () => {
 describe("paraPagamentos com parcelamento por forma", () => {
   const base: FaturamentoFormValues = faturamentoFormVazio(400);
 
-  it("manda pro Caixa o valor de cada forma já com os juros do cartão", () => {
+  it("manda o valor de cada forma ANTES dos juros do cartão (os juros o banco calcula)", () => {
     const valores: FaturamentoFormValues = {
       ...base,
       dividirPagamento: true,
@@ -233,7 +233,18 @@ describe("paraPagamentos com parcelamento por forma", () => {
     };
     expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
       { formaPagamento: "pix", valor: 300, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 105, parcelas: 3 },
+      { formaPagamento: "cartao_credito", valor: 100, parcelas: 3 },
+    ]);
+  });
+
+  it("forma única: uma linha com o TOTAL dos itens, sem juros (o banco aplica)", () => {
+    const valores: FaturamentoFormValues = {
+      ...faturamentoFormVazio(400),
+      formaPagamento: "cartao_credito",
+      parcelas: "3",
+    };
+    expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
+      { formaPagamento: "cartao_credito", valor: 400 },
     ]);
   });
 });

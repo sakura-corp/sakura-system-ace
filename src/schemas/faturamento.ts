@@ -257,21 +257,25 @@ export function parcelasDaOrdem(valores: FaturamentoFormValues): number {
 
 export function paraPagamentos(
   valores: FaturamentoFormValues,
-  valorCobrado: number,
+  total: number,
   jurosParcelas: JurosParcela[] = [],
 ): PagamentoOrdem[] {
+  // Cada linha leva o que o cliente COMBINOU pagar naquela forma, ANTES dos
+  // juros do parcelamento: o banco (`faturar_ordem`, 0104) calcula os juros, o
+  // cobrado, a taxa da maquininha e as datas. Mandar o valor já com juros faria
+  // as duas contas se misturarem.
   if (valores.recebidoAgora && valores.dividirPagamento) {
     return calcularLinhasPagamento(valores.linhasPagamento, jurosParcelas)
       .filter((linha) => linha.valorBase > 0)
       // As parcelas de cada linha vão junto (#387): no dividido, cada parte de
-      // cartão tem a sua taxa da maquininha (à vista ≠ 3x). Não mexe nos juros.
+      // cartão tem a sua taxa da maquininha (à vista ≠ 3x) e o seu juro.
       .map((linha) => ({
         formaPagamento: linha.formaPagamento,
-        valor: linha.valorCobrado,
+        valor: linha.valorBase,
         parcelas: linha.parcelas,
       }));
   }
-  return [{ formaPagamento: valores.formaPagamento, valor: valorCobrado }];
+  return [{ formaPagamento: valores.formaPagamento, valor: total }];
 }
 
 // Divide um total (ex: só a parte de peça de uma OS, que é o que a NFC-e

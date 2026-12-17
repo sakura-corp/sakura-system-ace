@@ -74,16 +74,19 @@ vi.mock("./supabase", () => ({
     from: (t: string) => construtor(t),
     rpc: async (nome: string, args: Record<string, unknown>) => {
       rpcs.push({ nome, args });
+      if (caixa.falhar) return { data: null, error: new Error("sem rede") };
       return { data: null, error: null };
     },
   },
 }));
 vi.mock("./depositos", () => ({ buscarDepositoPadraoId: async () => "deposito-1" }));
 
+// Desde a 0104 o Caixa é lançado DENTRO de `faturar_ordem`: o fake só diz se a
+// chamada ao banco falha. `lancamentos` fica vazio sempre: o programa não grava
+// no Caixa por conta própria.
 const caixa = vi.hoisted(() => ({ lancamentos: [] as unknown[], falhar: false }));
 vi.mock("./caixa", () => ({
   criarMovimentoCaixa: async (mov: unknown) => {
-    if (caixa.falhar) throw new Error("sem rede");
     caixa.lancamentos.push(mov);
   },
 }));
@@ -147,21 +150,16 @@ describe("registrarVendaBalcao", () => {
     expect(estoque?.dados).toEqual([expect.objectContaining({ referencia: "Venda 17", quantidade: 2 })]);
   });
 
-  it("fatura na hora: a entrada no caixa diz que é a Venda 17", async () => {
+  it("fatura na hora numa chamada só ao banco: nenhuma entrada de Caixa sai do programa", async () => {
     await registrar();
-    expect(caixa.lancamentos).toEqual([
-      expect.objectContaining({ descricao: "Faturamento da Venda 17", valor: 70, ordem_servico_id: "venda-1" }),
-    ]);
-  });
-
-  it("marca a venda como faturada pelo banco, mandando o total dos itens e o operador", async () => {
-    await registrar();
-    expect(rpcs).toEqual([
-      {
-        nome: "marcar_ordem_faturada",
-        args: expect.objectContaining({ p_ordem: "venda-1", p_total_da_tela: 70, p_operador: "op-1" }),
-      },
-    ]);
+    expect(rpcs.map((r) => r.nome)).toEqual(["faturar_ordem"]);
+    expect(rpcs[0].args).toMatchObject({
+      p_ordem: "venda-1",
+      p_total_da_tela: 70,
+      p_operador: "op-1",
+      p_receber_em: null,
+    });
+    expect(caixa.lancamentos).toHaveLength(0);
   });
 
   it("se os itens não gravam, a venda é desfeita inteira", async () => {
