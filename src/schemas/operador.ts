@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModuloChave, NovoOperador, Operador } from "@/types/operador";
+import type { NovoOperador, Operador, PermissaoChave } from "@/types/operador";
 
 // Operador sem loja fica trancado fora: some a lista de operadores e não
 // cadastra cliente (#1244). A mesma frase vale no formulário e em `src/lib`.
@@ -42,7 +42,7 @@ export function paraNovoOperador(valores: OperadorFormValues): NovoOperador {
     usuario: valores.usuario.trim().toLowerCase(),
     nome: valores.nome.trim(),
     admin: valores.admin,
-    permissoes: valores.permissoes as ModuloChave[],
+    permissoes: valores.permissoes as PermissaoChave[],
     ativo: valores.ativo,
   };
 }

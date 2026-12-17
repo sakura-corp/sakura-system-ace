@@ -38,12 +38,32 @@ export const MODULOS = [
 
 export type ModuloChave = (typeof MODULOS)[number]["chave"];
 
+/**
+ * As permissões finas (Leva 9, onda 0, item 0.4): vivem na MESMA lista
+ * `operadores.permissoes` dos módulos, mas NÃO são módulo — não entram no menu
+ * nem nas rotas. Por isso a lista é separada de `MODULOS`. O que cada uma
+ * trava no banco vem nas issues seguintes: faturar e receber (0.6), ver custo
+ * e lucro (0.12 e 0.13), preço/desconto/aprovar orçamento (0.9) e só consulta
+ * (0.14). Quem é administrador passa em todas, como nos módulos.
+ */
+export const PERMISSOES_FINAS = [
+  { chave: "os_faturar", label: "Faturar e receber" },
+  { chave: "ver_custo", label: "Ver custo e lucro" },
+  { chave: "os_comercial", label: "Preço, desconto e aprovar orçamento" },
+  { chave: "so_consulta", label: "Só consulta" },
+] as const satisfies readonly { chave: string; label: string }[];
+
+export type PermissaoFinaChave = (typeof PERMISSOES_FINAS)[number]["chave"];
+
+/** Tudo o que pode estar guardado em `operadores.permissoes`. */
+export type PermissaoChave = ModuloChave | PermissaoFinaChave;
+
 export interface Operador {
   id: string;
   usuario: string;
   nome: string;
   admin: boolean;
-  permissoes: ModuloChave[];
+  permissoes: PermissaoChave[];
   ativo: boolean;
   deve_trocar_senha: boolean;
   criado_em: string;
@@ -55,7 +75,7 @@ export type NovoOperador = Omit<Operador, "id" | "criado_em" | "deve_trocar_senh
 
 export function temPermissao(
   operador: Operador | null,
-  modulo: ModuloChave,
+  modulo: PermissaoChave,
 ): boolean {
   if (!operador) return false;
   if (operador.admin) return true;
