@@ -45,3 +45,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# XML de homologação gerado pro contador (scripts/rodar-homologacao-emissor-proprio.mjs --so-gerar)
+/xml-para-o-contador
