@@ -111,12 +111,52 @@ homologação que a Release aceita os campos**.
    no XML enviado (o relatório diz isso na linha do H6). A consulta (H5) devolve a chave do H2.
 5. Produção **não é tocada neste dia**. Sem `--com-campos-nt009`, H6 e H7 não rodam (só o dry-run).
 
-## 2c. Antes da 1ª emissão real
+## 2c. Antes da 1ª emissão real — XML de homologação pro contador
 
-1. Com a trava ligada **só no teste** e o perfil Anexo III sem Fator R, gerar o XML de homologação
-   (a nota do H2 do passo 2b) e **entregar ao contador** pra conferência (o XML tem dados de exemplo).
-2. Esperar a conferência dele.
-3. **Só depois disso, e com o sim da dona e do contador**, ligar em produção. Até lá, a Focus.
+O contador confere o **XML** antes de qualquer emissão real. Este modo monta e salva o XML do H6
+(campos novos da NT 009, perfil Anexo III sem Fator R) **sem enviar a lugar nenhum**: não faz
+login, não lê o cadastro, não abre conexão (um teste prova isso), e só usa dados inventados.
+
+### Gerar
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --so-gerar --perfil=anexo3_sem_fator_r
+```
+
+Sem `--perfil=` o comando recusa. Opcional: `--saida=PASTA` (padrão: `xml-para-o-contador/`, que o
+Git ignora). Saem **dois arquivos**, um por caso do `cIndOp`:
+
+- `NFSe-DPS-homologacao-Simples-Anexo-III-sem-Fator-R-cIndOp-050101-dentro-do-municipio.xml`
+- `NFSe-DPS-homologacao-Simples-Anexo-III-sem-Fator-R-cIndOp-050102-fora-do-municipio.xml`
+
+Cada um é validado (estrutura da DPS 1.02, os 3 campos presentes, `cIndOp` coerente com o local
+da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é gravado.
+
+### O que ele vê e o que NÃO vê
+
+- O XML é de **exemplo**: CNPJ, inscrição, município, tomador e valores são **inventados**
+  (CNPJ `12345678000195`, município de exemplo). Isso basta pra conferir **estrutura e códigos**.
+- **Não existe** certificado, chave, senha, token, CSC nem CNPJ/IE de loja nesse arquivo, e o
+  modo nunca lê o cadastro. **Não troque** os dados de exemplo por dados reais pra mandar por e-mail.
+- Se o contador quiser ver com os dados da loja dele, isso é conversa com a dona, em canal privado,
+  e **fora** deste repositório.
+
+### O que pedir ao contador pra conferir no XML
+
+1. `prest/regTrib/regApIBSCBSSN` = **1**, e o regime (`opSimpNac` 3, `regApTribSN` 1, `regEspTrib` 0) é o da loja.
+2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R).
+3. `IBSCBS/cIndOp`: **050101** quando o serviço é prestado no município do prestador e **050102**
+   quando é fora (os dois arquivos mostram cada caso).
+4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
+5. **Ordem dos grupos**: `regApIBSCBSSN` no fim de `regTrib` e `cAtvSN` no fim de `cServ` é a
+   ordem que **nós supusemos**; se o esquema do governo pedir outra, é o ponto mais provável de
+   ajuste (a ordem está "a confirmar contra o XSD").
+6. `indDest` 0 e `finNFSe` 0 estão lá e fazem sentido.
+
+### Depois
+
+1. Esperar a conferência dele. Ajuste que ele pedir vira mudança de código + teste, não edição do XML.
+2. **Só depois disso, e com o sim da dona e do contador**, ligar em produção. Até lá, a Focus.
 
 ## 3. O que mandar de volta
 
