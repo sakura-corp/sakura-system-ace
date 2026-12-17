@@ -25,6 +25,9 @@
 -- A instalação completa JÁ rodou a 0094; esta segunda rodada é a de
 -- "rodar de novo" (idempotente).
 \ir ../migrations/0094_atendimento_da_loja.sql
+-- A 0106 (#1365) separou leitura e escrita das configurações: depois de rodar de
+-- novo a migration antiga, roda-se a 0106 também (a ordem real da instalação).
+\ir ../migrations/0106_notas_e_configuracoes_so_com_permissao.sql
 
 do $$
 declare
@@ -86,8 +89,8 @@ begin
   select count(*) into n
     from pg_policies
    where schemaname = 'public' and tablename = 'configuracoes_atendimento';
-  if n <> 1 then
-    raise exception 'FALHOU 3: esperava 1 policy em configuracoes_atendimento, achou %', n;
+  if n <> 4 then
+    raise exception 'FALHOU 3: esperava 4 policies (uma por comando, 0106) em configuracoes_atendimento, achou %', n;
   end if;
   if not (select relrowsecurity from pg_class where oid = 'configuracoes_atendimento'::regclass) then
     raise exception 'FALHOU 3: a RLS de configuracoes_atendimento está desligada';
@@ -99,10 +102,13 @@ begin
   insert into lojas (id, nome, cidade, uf) values
     (loja_a, 'Loja A (teste #1033)', 'Araraquara', 'SP'),
     (loja_b, 'Loja B (teste #1033)', 'Araraquara', 'SP');
+  -- Desde a 0106 só o admin da loja grava a configuração: os dois operadores deste
+  -- teste são admins só da loja deles (o balconista comum, que NÃO grava, é
+  -- coberto em testar-notas-e-configuracoes.sql).
   insert into auth.users (id) values (o_balcao_a), (o_balcao_b) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_balcao_a, 't1033_balcao_a', 'Balcão da A (teste #1033)', false, array['painel', 'ordens_servico'], true),
-    (o_balcao_b, 't1033_balcao_b', 'Balcão da B (teste #1033)', false, array['painel', 'ordens_servico'], true);
+    (o_balcao_a, 't1033_balcao_a', 'Balcão da A (teste #1033)', true, array['painel', 'ordens_servico'], true),
+    (o_balcao_b, 't1033_balcao_b', 'Balcão da B (teste #1033)', true, array['painel', 'ordens_servico'], true);
   insert into operador_lojas (operador_id, loja_id) values
     (o_balcao_a, loja_a), (o_balcao_b, loja_b);
 

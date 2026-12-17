@@ -24,6 +24,9 @@
 -- A instalação completa JÁ rodou a 0085; esta segunda rodada é a de
 -- "rodar de novo" (idempotente).
 \ir ../migrations/0085_contato_contabilidade.sql
+-- A 0106 (#1365) separou leitura e escrita das configurações: depois de rodar de
+-- novo a migration antiga, roda-se a 0106 também (a ordem real da instalação).
+\ir ../migrations/0106_notas_e_configuracoes_so_com_permissao.sql
 
 do $$
 declare
@@ -78,8 +81,9 @@ begin
    where tablename = 'configuracoes_contabilidade'
      and policyname = 'configuracoes_contabilidade_acesso_por_loja'
      and cmd = 'ALL';
-  if n <> 1 or (select count(*) from pg_policies where tablename = 'configuracoes_contabilidade') <> 1 then
-    raise exception 'FALHOU 3: esperava só a policy configuracoes_contabilidade_acesso_por_loja (for all)';
+  if (select count(*) from pg_policies where tablename = 'configuracoes_contabilidade') <> 4
+     or exists (select 1 from pg_policies where tablename = 'configuracoes_contabilidade' and cmd = 'ALL') then
+    raise exception 'FALHOU 3: esperava as 4 policies por comando (0106) em configuracoes_contabilidade, sem for all';
   end if;
   if not (select relrowsecurity from pg_class where oid = 'configuracoes_contabilidade'::regclass) then
     raise exception 'FALHOU 3: a RLS de configuracoes_contabilidade está desligada';

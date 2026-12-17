@@ -21,6 +21,9 @@
 -- A instalação completa JÁ rodou a 0082; esta segunda rodada é a de
 -- "rodar de novo" (idempotente).
 \ir ../migrations/0082_link_avaliacao.sql
+-- A 0106 (#1365) separou leitura e escrita das configurações: depois de rodar de
+-- novo a migration antiga, roda-se a 0106 também (a ordem real da instalação).
+\ir ../migrations/0106_notas_e_configuracoes_so_com_permissao.sql
 
 do $$
 declare
@@ -65,8 +68,8 @@ begin
   select count(*) into n
     from pg_policies
    where tablename = 'configuracoes_avaliacao';
-  if n <> 1 then
-    raise exception 'FALHOU 3: esperava 1 policy em configuracoes_avaliacao, achou %', n;
+  if n <> 4 then
+    raise exception 'FALHOU 3: esperava 4 policies (uma por comando, 0106) em configuracoes_avaliacao, achou %', n;
   end if;
   if not (select relrowsecurity from pg_class where oid = 'configuracoes_avaliacao'::regclass) then
     raise exception 'FALHOU 3: a RLS de configuracoes_avaliacao está desligada';
