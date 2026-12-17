@@ -290,6 +290,67 @@ end;
 $$;
 
 -- ===================================================================
+-- Parte 3b: quem faturou vem do login; OS de total zero como hoje
+-- ===================================================================
+do $$
+declare
+  o_os    uuid := '10401111-0000-0000-0000-000000000001';
+  o_caixa uuid := '10401111-0000-0000-0000-000000000002';
+  os      uuid;
+  quem    uuid;
+begin
+  -- `p_operador` de OUTRA pessoa: o gravado é o do login
+  os := pg_temp.t104_os(80.00);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform faturar_ordem(os, '[{"forma":"pix","valor":80}]'::jsonb, null, 80, '2026-12-16', 'x', o_caixa);
+  reset role;
+  select atualizado_por_id into quem from ordens_servico where id = os;
+  if quem is distinct from o_os then
+    raise exception 'FALHOU (Q1): quem faturou ficou % (era pra ser o login %, não o parâmetro %)', quem, o_os, o_caixa;
+  end if;
+
+  -- OS de total R$ 0,00: sem formas, fatura e não lança Caixa nem conta a receber
+  os := pg_temp.t104_os(0);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
+  reset role;
+  if (select status from ordens_servico where id = os) <> 'faturada'
+     or exists (select 1 from caixa_movimentos where ordem_servico_id = os)
+     or exists (select 1 from contas_receber where ordem_servico_id = os) then
+    raise exception 'FALHOU (Z1): OS de total zero (sem formas) devia faturar sem lançar nada';
+  end if;
+
+  -- o mesmo, com uma forma de valor zero e "receber depois"
+  os := pg_temp.t104_os(0);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform faturar_ordem(os, '[{"forma":"dinheiro","valor":0}]'::jsonb, '2027-01-10', 0, '2026-12-16', 'Dinheiro', o_os);
+  reset role;
+  if (select status from ordens_servico where id = os) <> 'faturada'
+     or exists (select 1 from caixa_movimentos where ordem_servico_id = os)
+     or exists (select 1 from contas_receber where ordem_servico_id = os) then
+    raise exception 'FALHOU (Z2): OS de total zero com forma de valor zero devia faturar sem lançar nada';
+  end if;
+
+  -- total ZERO não abre a porta de um total que não é zero: lista vazia numa OS de 150 segue recusada
+  os := pg_temp.t104_os(150);
+  begin
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', o_os::text, true);
+    perform faturar_ordem(os, '[]'::jsonb, null, 150, '2026-12-16', '', o_os);
+    reset role;
+    raise exception 'FALHOU (Z3): OS de 150 faturou sem nenhuma forma';
+  exception when others then
+    reset role;
+    if sqlerrm like 'FALHOU%' then raise; end if;
+    if sqlerrm not like '%Informe como a OS foi paga%' then raise; end if;
+  end;
+end;
+$$;
+
+-- ===================================================================
 -- Parte 4: dois balcões faturando a mesma OS ao mesmo tempo (dblink)
 -- ===================================================================
 create function pg_temp.t104_abrir(p_nome text, p_operador uuid)

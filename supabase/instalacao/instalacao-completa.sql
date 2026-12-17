@@ -11918,7 +11918,15 @@ insert into schema_versao (versao) values (98) on conflict do nothing;
 -- Arredondamento: o SQL arredonda meio centavo EXATO pra cima (numeric); o
 -- programa, em ponto flutuante, pode cair um fio abaixo (`dinheiro.ts`, "1,005
 -- vira 1,00"). Só aparece em conta que cai em meio centavo exato; o valor
--- gravado é sempre o do SQL e a tela mostra o valor devolvido por ele.
+-- gravado é sempre o do SQL.
+--
+-- Quem faturou vem do LOGIN (`auth.uid()`), nunca da tela: `p_operador` fica na
+-- assinatura só pra não mudar a função, e é IGNORADO (mesmo parecer do #1280).
+--
+-- OS de total R$ 0,00: mantido como hoje (nada a lançar). A função aceita zero
+-- formas (ou formas de valor zero) SÓ quando o total dos itens é zero, fatura a
+-- OS e não lança Caixa nem conta a receber. A regra de cortesia (item de graça
+-- de propósito, com motivo) é da 0.7 (#1322), decisão da dona.
 --
 -- Segurança: roda COMO QUEM CHAMA (`security invoker`): a RLS do Caixa, da taxa
 -- e de Contas a Receber vale como se a pessoa gravasse cada linha à mão.
@@ -11941,6 +11949,7 @@ create or replace function faturar_ordem(
   p_dia date,
   -- O texto da lista de OS ("Pix + Cartão de crédito"): só exibição.
   p_forma_resumo text,
+  -- IGNORADO: quem faturou é o login (auth.uid()). Fica só pra não mudar a assinatura.
   p_operador uuid
 )
 returns jsonb
@@ -11952,6 +11961,7 @@ as $$
 declare
   v_ordem ordens_servico%rowtype;
   v_total_do_banco numeric;
+  v_zero boolean;
   v_nome text;
   v_linha jsonb;
   v_forma text;
@@ -11994,8 +12004,11 @@ begin
       using errcode = 'SK803';
   end if;
 
-  -- As formas de pagamento: valida e calcula o cobrado de cada uma.
-  if p_linhas is null or jsonb_typeof(p_linhas) <> 'array' or jsonb_array_length(p_linhas) = 0 then
+  -- As formas de pagamento: valida e calcula o cobrado de cada uma. OS de total
+  -- zero não tem o que pagar: aceita lista vazia e valor zero (e não lança nada).
+  v_zero := abs(v_total_do_banco) < 0.005;
+  if p_linhas is null or jsonb_typeof(p_linhas) <> 'array'
+     or (jsonb_array_length(p_linhas) = 0 and not v_zero) then
     raise exception 'Informe como a OS foi paga.';
   end if;
   for v_linha in select * from jsonb_array_elements(p_linhas) loop
@@ -12004,9 +12017,10 @@ begin
       raise exception 'Forma de pagamento desconhecida: "%".', v_forma;
     end if;
     v_base := (v_linha->>'valor')::numeric;
-    if v_base is null or v_base <= 0 then
+    if v_base is null or v_base < 0 or (v_base = 0 and not v_zero) then
       raise exception 'Cada forma de pagamento precisa ter um valor maior que zero.';
     end if;
+    if v_base = 0 then continue; end if;   -- total zero: nada a lançar
     v_parcelas := case
       when v_forma = 'cartao_credito' then greatest(coalesce((v_linha->>'parcelas')::integer, 1), 1)
       else 1
@@ -12043,7 +12057,7 @@ begin
          forma_pagamento = p_forma_resumo,
          parcelas = v_parcelas_os,
          data_fechamento = now(),
-         atualizado_por_id = p_operador
+         atualizado_por_id = auth.uid()   -- quem faturou vem do login, não da tela
    where id = v_ordem.id;
   -- Defesa barata (como na 0086): se a RLS deixasse travar e ler mas não gravar,
   -- o update passaria calado e o Caixa seria lançado de uma OS que não faturou.
@@ -12096,7 +12110,7 @@ begin
         end if;
       end if;
     end loop;
-  else
+  elsif not v_zero then
     -- Receber depois: uma conta a receber com o total cobrado (juros incluídos).
     insert into contas_receber (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento)
     values (v_ordem.loja_id, v_ordem.cliente_id, v_ordem.id, 'Faturamento da ' || v_nome,
