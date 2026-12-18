@@ -161,4 +161,31 @@ describe("Configurações: ?secao=categorias-caixa", () => {
       delete Element.prototype.scrollIntoView;
     }
   });
+
+  // A causa da corrida, de forma determinística: o botão da seção entra no DOM num
+  // commit e a rolagem só roda no efeito DEPOIS dele. Um observador de mutações
+  // roda logo depois do commit, antes do efeito: ali a rolagem ainda não rodou.
+  // Quem espera o botão e confere "rolou" na hora perde a corrida sempre que o
+  // `findByRole` resolve nesse intervalo (num CI lento, de vez em quando); quem
+  // espera a chamada (`waitFor`) passa sempre.
+  it("a rolagem roda depois de o botão aparecer, então o teste tem que esperar por ela", async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    let chamadasQuandoOBotaoApareceu: number | null = null;
+    const observador = new MutationObserver(() => {
+      if (chamadasQuandoOBotaoApareceu === null && screen.queryByRole("button", { name: /^Categorias de caixa/ })) {
+        chamadasQuandoOBotaoApareceu = rolar.mock.calls.length;
+      }
+    });
+    observador.observe(document.body, { childList: true, subtree: true });
+    try {
+      naRota("/configuracoes?secao=categorias-caixa");
+      await waitFor(() => expect(rolar).toHaveBeenCalled());
+      expect(chamadasQuandoOBotaoApareceu).toBe(0); // quando o botão apareceu, a rolagem ainda não tinha rodado
+    } finally {
+      observador.disconnect();
+      // @ts-expect-error limpeza do que o teste pôs no jsdom
+      delete Element.prototype.scrollIntoView;
+    }
+  });
 });
