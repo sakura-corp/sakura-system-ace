@@ -144,6 +144,16 @@ update caixa_movimentos m
    and c.correcao_id is not null
    and m.correcao_id is null;
 
+-- Os updates do passo 5 mexem nas colunas das chaves estrangeiras
+-- conferidas só no fim da transação (`deferrable initially deferred`,
+-- passo 1): dentro de uma transação só (SQL Editor, botão de atualizar
+-- os bancos), isso deixa evento de gatilho pendente, e o Postgres recusa
+-- o `alter table` do passo 6 na mesma transação (erro 55006, visto no
+-- banco de teste em 17/12/2026). Conferir as chaves agora descarrega o
+-- pendente; o resto da migration não grava nada que dependa da
+-- conferência adiada, e a próxima transação volta ao adiado normal.
+set constraints all immediate;
+
 -- ---------------------------------------------------------------------------
 -- 6. O recebimento a menos ou a mais deixa rastro
 -- ---------------------------------------------------------------------------

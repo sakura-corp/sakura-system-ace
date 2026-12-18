@@ -9,7 +9,7 @@
  * valores velhos por cima.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderizar, screen, waitFor } from "@/testes/tela";
+import { renderizar, screen, userEvent, waitFor } from "@/testes/tela";
 import type { Peca } from "@/types/peca";
 
 const auth = vi.hoisted(() => ({ lojaAtual: { id: "l1", nome: "Matriz" } }));
@@ -26,6 +26,11 @@ vi.mock("@/lib/pecas", async (importOriginal) => ({
 vi.mock("@/lib/estoque", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/estoque")>()),
   listarMovimentos: vi.fn().mockResolvedValue([]),
+}));
+const carregarReposicaoDaPeca = vi.fn();
+vi.mock("@/lib/configuracaoEstoque", () => ({
+  carregarReposicaoDaPeca: (...a: unknown[]) => carregarReposicaoDaPeca(...a),
+  salvarReposicaoDaPeca: vi.fn(),
 }));
 vi.mock("@/lib/categorias", () => ({ listarCategorias: vi.fn().mockResolvedValue([]) }));
 vi.mock("@/lib/depositos", () => ({ listarDepositos: vi.fn().mockResolvedValue([]) }));
@@ -65,6 +70,14 @@ beforeEach(() => {
       ),
   );
   atualizarStatusPeca.mockResolvedValue(undefined);
+  carregarReposicaoDaPeca.mockResolvedValue({
+    peca_id: "p1",
+    loja_id: "l1",
+    multiplo: 12,
+    nao_repor: false,
+    maximo: null,
+    minimo: null,
+  });
 });
 
 describe("EstoquePage — o Editar do perfil da peça abre uma vez só (#1093)", { timeout: 20_000 }, () => {
@@ -81,5 +94,17 @@ describe("EstoquePage — o Editar do perfil da peça abre uma vez só (#1093)",
     await waitFor(() => expect(listarPecas).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText("Carregando...")).toBeNull());
     expect(container.querySelector("form")).toBeNull();
+  });
+});
+
+describe("EstoquePage — o bloco Reposição do perfil (#1111)", { timeout: 20_000 }, () => {
+  it("abre o ajuste da peça na loja atual", async () => {
+    renderizar(<EstoquePage />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Pneu 175\/70 R13/ }));
+    expect(await screen.findByRole("heading", { name: "Reposição" })).toBeTruthy();
+    await waitFor(() => expect(carregarReposicaoDaPeca).toHaveBeenCalledWith("p1", "l1"));
+    await waitFor(() =>
+      expect((screen.getByRole("spinbutton", { name: /^Embalagem/ }) as HTMLInputElement).value).toBe("12"),
+    );
   });
 });

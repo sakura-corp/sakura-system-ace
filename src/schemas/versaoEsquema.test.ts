@@ -45,6 +45,15 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
       "Migration nova com versao-minima-do-programa? Acrescente em src/schemas/versaoEsquema.ts",
     ).toEqual(declaradas);
   });
+
+  // Parecer da dona de 14/12/2026 (#1303): a 0101 declarava a 0.9.62, que já
+  // tinha saído SEM a tela de liberar; aplicada, pararia o balcão. A tela vai
+  // numa versão acima da 0.9.65 (a última publicada em 14/12).
+  it("a 0101 (trava das conferências) espera uma versão acima da 0.9.65", () => {
+    const partes = (v: string) => v.split(".").map(Number);
+    const [a, b, c] = partes(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[101]);
+    expect(a * 1_000_000 + b * 1_000 + c).toBeGreaterThan(0 * 1_000_000 + 9 * 1_000 + 65);
+  });
 });
 
 describe("situacaoDoEsquema", () => {
