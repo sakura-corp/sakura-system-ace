@@ -158,6 +158,8 @@ describe("OrdensServicoPage — pedir e receber a liberação, ponta a ponta (#1
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Faturar OS 77" })).toBeNull());
     await user.click((await screen.findAllByRole("button", { name: "Voltar" }))[0]);
     const linha = (await screen.findByText("Maria")).closest("li") as HTMLElement;
+    // #1387, cenário 8: encerrar já recarrega a lista; ela mostra "Concluída" sem sair da página.
+    expect(within(linha).getByText("Concluída")).toBeInTheDocument();
     expect(within(linha).getByText("liberada")).toBeInTheDocument();
     expect(within(linha).getByText(/KM de entrada: odômetro quebrado \(por Ana\)/)).toBeInTheDocument();
   });
