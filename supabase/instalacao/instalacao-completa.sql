@@ -13774,7 +13774,7 @@ as $$
       join operadores o on o.id = ol.operador_id
      where ol.operador_id = auth.uid()
        and ol.loja_id = p_loja_id
-       and o.ativo = true
+       -- QUEBRA DE PROPÓSITO: sem o ativo = true
   );
 $$;
 
