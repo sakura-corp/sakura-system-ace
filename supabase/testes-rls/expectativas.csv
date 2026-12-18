@@ -153,7 +153,7 @@ cotacoes_pecas,delete,2,2,0,0,0,0,0,2,0,0,
 ordens_servico,select,2,1,0,0,0,1,1,0,1,0,só com o módulo OS, ou Relações (só leitura)
 ordens_servico,insert,1,1,0,0,0,1,1,0,1,0,só com o módulo OS
 ordens_servico,update,2,1,0,0,0,1,1,0,1,0,
-ordens_servico,delete,2,1,0,0,0,1,1,0,1,0,furo de hoje (0.11): quem tem o módulo OS apaga; só o admin deveria
+ordens_servico,delete,2,1,0,0,0,0,1,0,1,0,furo de hoje (0.11): quem tem o módulo OS apaga; só o admin deveria
 ordens_servico_itens,select,2,1,0,0,0,1,1,0,1,0,não tem loja_id próprio: herda pela OS; só com OS ou Relações
 ordens_servico_itens,insert,1,1,0,0,0,1,1,0,1,0,só com o módulo OS
 ordens_servico_itens,update,2,1,0,0,0,1,1,0,1,0,
