@@ -102,6 +102,8 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
   ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque','so_consulta'], true),
   ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false);
+-- A dona das duas lojas é a dona da empresa (coluna da 0102, dono explícito).
+update operadores set dono = true where id = 'aaaaaaaa-1111-1111-1111-111111111111';
 
 insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111aa'),

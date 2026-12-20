@@ -88,7 +88,7 @@ describe("atualizarOperador confere as linhas afetadas", () => {
   it("com zero linhas (a RLS barrou calada), dá o erro com o motivo", async () => {
     const { atualizarOperador } = await comResposta([]);
     await expect(atualizarOperador("op-2", { ativo: false })).rejects.toThrow(
-      "Você não pode alterar este operador: ele também trabalha em loja que você não administra.",
+      "Você não pode alterar este operador: só o dono altera outro administrador, e ninguém altera quem trabalha em loja que não administra.",
     );
   });
 

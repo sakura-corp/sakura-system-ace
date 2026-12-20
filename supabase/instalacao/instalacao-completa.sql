@@ -13735,12 +13735,17 @@ insert into schema_versao (versao) values (101) on conflict do nothing;
 --    tudo. Fora do alcance (anotado no PR): tirar o vínculo `operador_lojas` do
 --    único admin de uma loja.
 --
--- 3. QUEM ADMINISTRA QUEM (#1370, achado 8; a mesma regra do #1361, que já está
---    na `main` em supabase/functions/redefinir-senha-operador/regras.ts).
---    `operador_administra(alvo)`: o chamador é admin ATIVO; o alvo tem loja e
---    TODAS as lojas dele estão entre as do chamador; e, se o alvo também é
---    admin, o chamador precisa ter lojas a mais que ele (dois admins da mesma
---    loja não tomam a conta um do outro, e o dono continua mexendo em todos).
+-- 3. QUEM ADMINISTRA QUEM (#1370, achado 8), com o DONO EXPLÍCITO (decisão da
+--    dona no #1377, 19/12). Nova coluna `operadores.dono`: no máximo um por
+--    empresa, e ele é admin. `operador_administra(alvo)`: o chamador é admin
+--    ATIVO, o alvo tem loja, não é o próprio chamador nem o dono. O dono alcança
+--    todos os outros; os outros admins só alcançam quem NÃO é admin e tem TODAS
+--    as lojas entre as do chamador. Antes era "admin alvo só por quem tem lojas a
+--    mais": travava a empresa de 1 loja com 2 admins, fazia o dono perder o
+--    controle de quem recebia todas as lojas dele, e um admin criava uma loja de
+--    fachada pra mandar no colega (#1395). O campo `dono` não muda pela API
+--    (gatilho): só por SQL direto, pelo suporte. A Edge Function
+--    `redefinir-senha-operador` ainda usa a regra antiga: fica com a #1395.
 --    E ninguém altera o PRÓPRIO `admin`, `ativo` ou `permissoes` (gatilho):
 --    quem edita a si mesmo pode mudar nome e usuário, não os próprios poderes.
 --
@@ -13845,41 +13850,117 @@ create trigger trigger_operadores_2_guardar_ultimo_admin
 revoke all on function operadores_guardar_ultimo_admin() from public, anon, authenticated;
 
 -- ===================================================================
--- 3. Quem administra quem
+-- 3. O dono explícito e quem administra quem
 -- ===================================================================
+alter table operadores add column if not exists dono boolean not null default false;
+
+comment on column operadores.dono is
+  'Leva 9 / 0.2 (0102). O dono da empresa: alcança todos os outros operadores. '
+  'No máximo um, e é admin. Não muda pela API, só por SQL direto (suporte).';
+
+-- Um dono só por empresa (um projeto do Supabase = uma empresa).
+create unique index if not exists operadores_um_dono on operadores (dono) where dono;
+
+alter table operadores drop constraint if exists operadores_dono_e_admin;
+
+-- Quem já instalou: o dono passa a ser o admin ativo ligado a MAIS lojas (o mais
+-- antigo, se empatar). Só se ainda não houver dono. A dona confere antes de
+-- aplicar: select usuario, nome from operadores where dono;
+do $
+declare
+  v_id uuid;
+begin
+  if not exists (select 1 from operadores where dono) then
+    select o.id into v_id
+      from operadores o
+      left join operador_lojas ol on ol.operador_id = o.id
+     where o.admin = true and o.ativo = true
+     group by o.id, o.criado_em
+     order by count(ol.loja_id) desc, o.criado_em asc
+     limit 1;
+    if v_id is not null then
+      update operadores set dono = true where id = v_id;
+    end if;
+  end if;
+end;
+$;
+
+alter table operadores add constraint operadores_dono_e_admin check (not dono or admin);
+
 create or replace function operador_administra(p_operador_alvo_id uuid)
 returns boolean
 language sql
 security definer
 set search_path = public
 stable
-as $$
+as $
   with chamador as (
-    select o.id
+    select o.id, o.dono
       from operadores o
      where o.id = auth.uid() and o.admin = true and o.ativo = true
   ),
-  lojas_dele as (
-    select ol.loja_id from operador_lojas ol join chamador c on c.id = ol.operador_id
-  ),
-  lojas_do_alvo as (
-    select ol.loja_id from operador_lojas ol where ol.operador_id = p_operador_alvo_id
+  alvo as (
+    select t.id, t.admin, t.dono from operadores t where t.id = p_operador_alvo_id
   )
   select exists (select 1 from chamador)
-     -- o alvo tem loja, e TODAS as lojas dele estão entre as do chamador
-     and exists (select 1 from lojas_do_alvo)
-     and not exists (select 1 from lojas_do_alvo a where a.loja_id not in (select loja_id from lojas_dele))
-     -- alvo admin: só quem tem lojas a mais
+     and exists (select 1 from alvo)
+     -- ninguém administra a si mesmo (a própria linha tem policy à parte), nem o dono
+     and p_operador_alvo_id <> auth.uid()
+     and not (select a.dono from alvo a)
+     -- o alvo tem loja (o órfão não é editado nem apagado por ninguém)
+     and exists (select 1 from operador_lojas ol where ol.operador_id = p_operador_alvo_id)
      and (
-       not exists (select 1 from operadores t where t.id = p_operador_alvo_id and t.admin = true)
-       or (select count(*) from lojas_dele) > (select count(*) from lojas_do_alvo)
+       -- o dono alcança todos os outros
+       (select c.dono from chamador c)
+       -- os outros admins: só quem não é admin e tem TODAS as lojas entre as dele
+       or (
+         not (select a.admin from alvo a)
+         and not exists (
+           select 1 from operador_lojas la
+            where la.operador_id = p_operador_alvo_id
+              and la.loja_id not in (select ol.loja_id from operador_lojas ol where ol.operador_id = auth.uid())
+         )
+       )
      );
-$$;
+$;
 
 comment on function operador_administra(uuid) is
-  'Leva 9 / 0.2 (0102, #1370). O chamador é admin ativo, o alvo tem loja e todas as '
-  'lojas dele estão entre as do chamador; alvo admin só por quem tem lojas a mais. '
-  'A mesma regra de podeRedefinirSenha (supabase/functions/redefinir-senha-operador/regras.ts).';
+  'Leva 9 / 0.2 (0102, #1370, dono explícito). O chamador é admin ativo; o alvo tem loja, '
+  'não é o chamador nem o dono. O dono alcança todos; os outros admins só quem não é admin '
+  'e tem todas as lojas entre as do chamador. A Edge Function redefinir-senha-operador '
+  'ainda usa a regra antiga ("lojas a mais"): #1395.';
+
+-- O campo `dono` não muda pela API: nem o próprio dono se desmarca, nem um admin
+-- marca alguém, nem quem cria operador já o cria marcado. SQL direto (suporte) e
+-- a função de serviço ficam de fora.
+create or replace function operadores_proteger_o_dono()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $
+begin
+  if current_setting('role', true) = 'authenticated'
+     and ((tg_op = 'INSERT' and new.dono)
+          or (tg_op = 'UPDATE' and new.dono is distinct from old.dono)) then
+    raise exception 'Quem é o dono da empresa só muda pelo suporte.'
+      using errcode = 'insufficient_privilege',
+            hint = 'dono_da_empresa';
+  end if;
+  return new;
+end;
+$;
+
+comment on function operadores_proteger_o_dono() is
+  'Leva 9 / 0.2 (0102). Gatilho: o campo dono não muda pela conta de API.';
+
+drop trigger if exists trigger_operadores_0_proteger_o_dono on operadores;
+create trigger trigger_operadores_0_proteger_o_dono
+  before insert or update of dono on operadores
+  for each row
+  execute function operadores_proteger_o_dono();
+
+revoke all on function operadores_proteger_o_dono() from public, anon, authenticated;
 
 -- As policies de `operadores`: o administrador ainda edita a PRÓPRIA linha (nome e
 -- usuário; os poderes o gatilho abaixo protege), e os outros casos seguem a regra

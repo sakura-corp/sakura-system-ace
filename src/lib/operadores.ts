@@ -39,7 +39,7 @@ export function criarClienteTemporario() {
 }
 
 export const MENSAGEM_OPERADOR_NAO_ALTERAVEL =
-  "Você não pode alterar este operador: ele também trabalha em loja que você não administra.";
+  "Você não pode alterar este operador: só o dono altera outro administrador, e ninguém altera quem trabalha em loja que não administra.";
 
 export async function criarOperador(
   operador: NovoOperador,
