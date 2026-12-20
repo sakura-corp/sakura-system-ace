@@ -29,7 +29,7 @@ do $$
 declare
   loja_a uuid := '10210000-0000-0000-0000-00000000000a';
   loja_b uuid := '10210000-0000-0000-0000-00000000000b';
-  dono   uuid := '10211111-0000-0000-0000-000000000001';  -- admin das duas lojas
+  v_dono uuid := '10211111-0000-0000-0000-000000000001';  -- admin das duas lojas
   adm_a  uuid := '10211111-0000-0000-0000-000000000002';  -- admin só da A
   adm_a2 uuid := '10211111-0000-0000-0000-000000000003';  -- outro admin só da A
   op_a   uuid := '10211111-0000-0000-0000-000000000004';  -- balconista da A (sem módulos de catálogo)
@@ -43,9 +43,9 @@ declare
   ok boolean;
 begin
   insert into lojas (id, nome, cidade, uf) values (loja_a, 'Loja A (0.2b)', 'Araraquara', 'SP'), (loja_b, 'Loja B (0.2b)', 'Araraquara', 'SP');
-  insert into auth.users (id) values (dono),(adm_a),(adm_a2),(op_a),(op_ab),(orfao),(inat),(estq),(serv),(cx);
+  insert into auth.users (id) values (v_dono),(adm_a),(adm_a2),(op_a),(op_ab),(orfao),(inat),(estq),(serv),(cx);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (dono,  't102b_dono',  'Dono',   true,  array['painel'], true),
+    (v_dono,  't102b_dono',  'Dono',   true,  array['painel'], true),
     (adm_a, 't102b_adm_a', 'Admin A',true,  array['painel'], true),
     (adm_a2,'t102b_adm_a2','Admin A2',true, array['painel'], true),
     (op_a,  't102b_op_a',  'Op A',   false, array['painel','ordens_servico'], true),
@@ -56,7 +56,7 @@ begin
     (serv,  't102b_serv',  'Serviços',false, array['painel','servicos'], true),
     (cx,    't102b_cx',    'Caixa',  false, array['painel','caixa'], true);
   insert into operador_lojas (operador_id, loja_id) values
-    (dono,loja_a),(dono,loja_b),(adm_a,loja_a),(adm_a2,loja_a),(op_a,loja_a),(op_ab,loja_a),(op_ab,loja_b),
+    (v_dono,loja_a),(v_dono,loja_b),(adm_a,loja_a),(adm_a2,loja_a),(op_a,loja_a),(op_ab,loja_a),(op_ab,loja_b),
     (inat,loja_a),(estq,loja_a),(serv,loja_a),(cx,loja_a);
   insert into categorias (nome) values ('Cat peça');
   insert into categorias_servicos (nome) values ('Cat serviço');
@@ -78,18 +78,18 @@ begin
   delete from operador_lojas where loja_id = '10210000-0000-0000-0000-00000000000f';
 
   -- O dono da empresa é marcado (pelo suporte, como SQL direto).
-  update operadores set dono = true where id = dono;
+  update operadores set dono = true where id = v_dono;
 
   -- ---- 1. operador_administra -------------------------------------------
   create temp table t_adm (quem uuid, alvo uuid, esperado boolean, nota text) on commit drop;
   insert into t_adm values
-    (dono,  adm_a,  true,  'dono toca em outro admin'),
-    (dono,  op_ab,  true,  'dono toca em quem é das duas'),
-    (dono,  op_a,   true,  'dono toca em balconista'),
-    (dono,  dono,   false, 'ninguém administra a si mesmo, nem o dono'),
+    (v_dono,  adm_a,  true,  'dono toca em outro admin'),
+    (v_dono,  op_ab,  true,  'dono toca em quem é das duas'),
+    (v_dono,  op_a,   true,  'dono toca em balconista'),
+    (v_dono,  v_dono,   false, 'ninguém administra a si mesmo, nem o dono'),
     (adm_a, op_a,   true,  'admin da A toca em balconista da A'),
     (adm_a, op_ab,  false, 'admin só da A NÃO toca em quem também é da B'),
-    (adm_a, dono,   false, 'admin só da A NÃO toca no dono'),
+    (adm_a, v_dono,   false, 'admin só da A NÃO toca no dono'),
     (adm_a, adm_a2, false, 'dois admins da mesma loja não se tocam'),
     (adm_a, orfao,  false, 'ninguém toca em quem não tem loja'),
     (op_a,  op_a,   false, 'balconista não administra ninguém'),
@@ -109,39 +109,39 @@ begin
 
   -- ---- 2. os próprios poderes ---------------------------------------------
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
-  update operadores set nome = 'Dono Renomeado' where id = dono;        -- o nome pode
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
+  update operadores set nome = 'Dono Renomeado' where id = v_dono;        -- o nome pode
   begin
-    update operadores set admin = false where id = dono;
+    update operadores set admin = false where id = v_dono;
     raise exception 'FALHOU (B1): o dono se rebaixou';
   exception when insufficient_privilege then
     if sqlerrm not like 'Ninguém altera as próprias permissões%' then raise; end if;
   end;
   begin
-    update operadores set ativo = false where id = dono;
+    update operadores set ativo = false where id = v_dono;
     raise exception 'FALHOU (B2): o dono se inativou';
   exception when insufficient_privilege then
     if sqlerrm not like 'Ninguém altera as próprias permissões%' then raise; end if;
   end;
   begin
-    update operadores set permissoes = array['painel','caixa'] where id = dono;
+    update operadores set permissoes = array['painel','caixa'] where id = v_dono;
     raise exception 'FALHOU (B3): o dono mudou as próprias permissões';
   exception when insufficient_privilege then
     if sqlerrm not like 'Ninguém altera as próprias permissões%' then raise; end if;
   end;
   reset role;
-  if (select nome from operadores where id = dono) <> 'Dono Renomeado' then
+  if (select nome from operadores where id = v_dono) <> 'Dono Renomeado' then
     raise exception 'FALHOU (B4): o admin não conseguiu mudar o próprio nome';
   end if;
 
   -- o dono mexe nas permissões de OUTRO (admin só da A), mas o admin da A não mexe nas do dono
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
   update operadores set permissoes = array['painel','ordens_servico','garantias'] where id = op_a;
   get diagnostics qtd = row_count;
   if qtd <> 1 then raise exception 'FALHOU (B5): o dono não alterou as permissões de outro operador'; end if;
   perform set_config('request.jwt.claim.sub', adm_a::text, true);
-  update operadores set permissoes = array['painel'] where id = dono;
+  update operadores set permissoes = array['painel'] where id = v_dono;
   get diagnostics qtd = row_count;
   if qtd <> 0 then raise exception 'FALHOU (B6): admin só da A alterou o dono'; end if;
   update operadores set permissoes = array['painel'] where id = op_ab;
@@ -165,7 +165,7 @@ begin
     (estq,  'servicos',            1, false, 'Estoque não grava serviços'),
     (cx,    'categorias_caixa',    1, true,  'Caixa grava categorias do caixa'),
     (op_a,  'categorias_caixa',    1, false, 'balconista não grava categorias do caixa'),
-    (dono,  'servicos',            1, true,  'admin grava'),
+    (v_dono,  'servicos',            1, true,  'admin grava'),
     (inat,  'categorias',          0, false, 'inativo não lê nem grava'),
     (inat,  'servicos',            0, false, 'inativo não lê nem grava'),
     (orfao, 'categorias',          0, false, 'sem loja não lê nem grava, mesmo com o módulo'),
@@ -216,7 +216,7 @@ begin
   --     contagem empatava e o dono perdia o controle dele.
   insert into operador_lojas (operador_id, loja_id) values (adm_a2, loja_b);
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
   if not operador_administra(adm_a2) then
     raise exception 'FALHOU (E1): o dono deu todas as lojas dele a um admin e perdeu o controle dele';
   end if;
@@ -225,10 +225,10 @@ begin
   delete from operadores where id = adm_a2;
   get diagnostics qtd = row_count;
   if qtd <> 0 then raise exception 'FALHOU (E9): um admin que não é o dono apagou outro admin'; end if;
-  update operadores set admin = false where id = dono;
+  update operadores set admin = false where id = v_dono;
   get diagnostics qtd = row_count;
   if qtd <> 0 then raise exception 'FALHOU (E10): um admin que não é o dono rebaixou o dono'; end if;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
   -- 5b. O dono rebaixa outro admin (a loja A segue com o dono e o Admin A).
   update operadores set admin = false where id = adm_a2;
   get diagnostics qtd = row_count;
@@ -238,14 +238,14 @@ begin
   -- 5b2. Dono inativo (pelo suporte) perde o poder. O Admin A cobre a loja B
   --      enquanto isso, senão a trava do último admin recusa.
   insert into operador_lojas (operador_id, loja_id) values (adm_a, loja_b);
-  update operadores set ativo = false where id = dono;
+  update operadores set ativo = false where id = v_dono;
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
   if operador_administra(op_a) then
     raise exception 'FALHOU (E11): o dono inativo continuou administrando';
   end if;
   reset role;
-  update operadores set ativo = true where id = dono;
+  update operadores set ativo = true where id = v_dono;
   delete from operador_lojas where operador_id = adm_a and loja_id = loja_b;
 
   -- 5c. O dono alcança quem é de loja em que ele não está.
@@ -255,14 +255,14 @@ begin
     values ('10211111-0000-0000-0000-00000000000c', 't102b_op_c', 'Op C', false, array['painel'], true);
   insert into operador_lojas (operador_id, loja_id) values ('10211111-0000-0000-0000-00000000000c', '10210000-0000-0000-0000-00000000000c');
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub', dono::text, true);
+  perform set_config('request.jwt.claim.sub', v_dono::text, true);
   if not operador_administra('10211111-0000-0000-0000-00000000000c') then
     raise exception 'FALHOU (E3): o dono não alcança quem é de uma loja em que ele não está';
   end if;
 
   -- 5d. Ninguém muda o campo `dono` pela API: nem o próprio dono...
   begin
-    update operadores set dono = false where id = dono;
+    update operadores set dono = false where id = v_dono;
     raise exception 'FALHOU (E4): o dono deixou de ser dono pela API';
   exception when insufficient_privilege then
     if sqlerrm not like 'Quem é o dono da empresa só muda pelo suporte%' then raise; end if;
@@ -296,7 +296,7 @@ begin
   exception when unique_violation then null;
   end;
   begin
-    update operadores set dono = false where id = dono;
+    update operadores set dono = false where id = v_dono;
     update operadores set dono = true where id = op_a;
     raise exception 'FALHOU (E8): um operador que não é admin virou dono';
   exception when check_violation then null;
