@@ -170,6 +170,16 @@ ordens_servico_trocas,select,2,1,0,0,0,1,1,0,1,0,histórico da troca em OS fatur
 ordens_servico_trocas,insert,1,1,0,0,0,0,0,0,0,0,só admin da loja (o gerente); desde a 0091 também a linha tipo reabertura de quem tem o módulo OS na loja só de dentro de reabrir_orcamento (nenhum papel daqui tem OS sem ser admin; provado em testar-reabrir-orcamento.sql)
 ordens_servico_trocas,update,0,0,0,0,0,0,0,0,0,0,o histórico não se altera
 ordens_servico_trocas,delete,0,0,0,0,0,0,0,0,0,0,o histórico não se apaga (sai junto com a OS)
+# As liberações das conferências que bloqueiam o encerramento (0101, #1108):
+# lê quem tem o módulo OS ou a permissão liberar_conferencia, na loja (mecanico_a,
+# atendimento_a e consulta_a têm OS; pecas_a não; inativo_a está inativo); grava
+# só quem tem a permissão (o admin sempre), em nome próprio; ninguém altera nem
+# apaga. Quem só tem a permissão, sem OS, está provado em
+# testar-liberacoes-da-conferencia.sql.
+liberacoes,select,2,1,0,0,0,1,1,0,1,0,lê quem tem OS ou liberar_conferencia na loja
+liberacoes,insert,1,1,0,0,0,0,0,0,0,0,só liberar_conferencia (o admin sempre) e em nome próprio
+liberacoes,update,0,0,0,0,0,0,0,0,0,0,a liberação é registro: não se altera
+liberacoes,delete,0,0,0,0,0,0,0,0,0,0,a liberação não se apaga (sai junto com a OS)
 #
 # As cinco janelas da 0075, uma por tela. Rodam com os direitos do dono: o
 # filtro de loja e o de módulo estão escritos DENTRO de cada uma. Por isso o
@@ -235,6 +245,18 @@ contagens_estoque,select,2,1,0,0,0,0,0,1,1,0,só com o módulo Estoque
 contagens_estoque,insert,1,1,0,0,0,0,0,1,1,0,
 contagens_estoque,update,2,1,0,0,0,0,0,1,1,0,
 contagens_estoque,delete,2,1,0,0,0,0,0,1,1,0,
+#
+# Os ajustes do Estoquista (migration 0100, #1111): a mesma regra das
+# contagens — a loja E o módulo Estoque, nos quatro comandos. O balconista
+# só-Caixa não lê nem o da loja dele.
+pecas_reposicao_loja,select,2,1,0,0,0,0,0,1,1,0,o ajuste de reposição da peça na loja; só com o módulo Estoque
+pecas_reposicao_loja,insert,1,1,0,0,0,0,0,1,1,0,
+pecas_reposicao_loja,update,2,1,0,0,0,0,0,1,1,0,
+pecas_reposicao_loja,delete,2,1,0,0,0,0,0,1,1,0,
+estoque_config_loja,select,1,0,0,0,0,0,0,0,0,0,linha só na loja B (os números do Estoquista); só com o módulo Estoque
+estoque_config_loja,insert,1,1,0,0,0,0,0,1,1,0,
+estoque_config_loja,update,1,0,0,0,0,0,0,0,0,0,
+estoque_config_loja,delete,1,0,0,0,0,0,0,0,0,0,
 #
 # O saldo da 0073: uma linha por peça por loja, das lojas de quem pergunta
 # (o where dentro da view, que roda com os direitos do dono). O balconista da

@@ -424,6 +424,11 @@ begin
     parte     record;
     conta     record;
   begin
+    -- A OS já nasce faturada, como as antigas: monta-se como o dono do banco,
+    -- sem o login que ficou da checagem anterior (o set_config local dura a
+    -- transação inteira, e o `reset role` não o apaga). Com o login, a trava
+    -- de conferências da 0101 (#1108) recusaria a OS sem veículo.
+    perform set_config('request.jwt.claim.sub', '', true);
     insert into ordens_servico (id, numero, loja_id, cliente_id, status, forma_pagamento, parcelas, data_fechamento) values
       (os_par, 9509, loja_a, cliente, 'faturada', 'A receber', 1, ontem);
     insert into ordens_servico_itens (id, ordem_servico_id, tipo, servico_id, descricao, quantidade, preco_unitario) values
@@ -731,7 +736,15 @@ begin
    where id = '1195aaaa-0000-0000-0000-000000000005';
 end $$;
 
+-- Numa transação só, como o SQL Editor e o botão de atualizar os bancos
+-- aplicam: é assim que o erro 55006 aparecia (o passo 5 da migration grava
+-- nas chaves conferidas só no fim da transação e o passo 6 faz alter table
+-- na mesma transação). Sem transação aqui, o psql confirma cada comando e
+-- o erro não aparece — foi por isso que ele passou no CI e só quebrou ao
+-- aplicar de verdade no banco de teste em 17/12/2026.
+begin;
 \ir ../migrations/0099_correcao_mais_firme.sql
+commit;
 
 do $$
 declare

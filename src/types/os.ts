@@ -1,6 +1,7 @@
 import type { TipoVeiculo } from "@/types/cliente";
 import type { MotivoRecusa } from "@/schemas/orcamento";
 import type { OrigemCliente } from "@/schemas/origemCliente";
+import type { IdBloqueio } from "@/schemas/conferencia";
 import { somarValoresLiquidos } from "@/schemas/valorItem";
 
 /**
@@ -154,6 +155,27 @@ export interface OrdemServico {
    */
   origem?: OrigemCliente | null;
   origem_detalhe?: string | null;
+  /**
+   * O "Pedir liberação" (#1108, migration 0101): quando e quem pediu. Opcionais:
+   * banco anterior à 0101 não tem as colunas. Nulo = ninguém pediu.
+   */
+  liberacao_pedida_em?: string | null;
+  liberacao_pedida_por?: string | null;
+}
+
+/**
+ * Uma conferência que bloqueava o encerramento e alguém liberou (#1108,
+ * tabela `liberacoes`, migration 0101). Uma por regra em cada OS.
+ */
+export interface LiberacaoDaOrdem {
+  id: string;
+  ordem_id: string;
+  regra: IdBloqueio;
+  motivo: string;
+  operador_id: string;
+  /** Nome de quem liberou (da tabela de operadores); null se não deu pra ler. */
+  operador_nome: string | null;
+  criado_em: string;
 }
 
 /** Guarda de tipo: a ordem já tem número de OS (não é orçamento). */

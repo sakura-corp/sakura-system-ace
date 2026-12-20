@@ -1,6 +1,6 @@
 import { Selo } from "@/components/Selo";
 import { formatarMoeda, formatarPercentual } from "@/schemas/dinheiro";
-import { margemEmTexto, type AltaDePreco, type MargemBaixa } from "@/schemas/estoque";
+import { margemEmTexto, REGRAS_PADRAO_DA_LOJA, type AltaDePreco, type MargemBaixa } from "@/schemas/estoque";
 
 /**
  * A aba "Preços" do Comprar (#1110): o que subiu de preço e o que está com
@@ -8,11 +8,20 @@ import { margemEmTexto, type AltaDePreco, type MargemBaixa } from "@/schemas/est
  * de pedido (o laranja é do "Gerar pedido", na aba Sugestão). As contas e a
  * ordem vêm prontas de `altasDePreco` e `margensBaixas` (src/schemas/estoque.ts).
  */
-export function PrecosDoComprar({ altas, margens }: { altas: readonly AltaDePreco[]; margens: readonly MargemBaixa[] }) {
+export function PrecosDoComprar({
+  altas,
+  margens,
+  altaMinima = REGRAS_PADRAO_DA_LOJA.altaMinimaEmPorcento,
+}: {
+  altas: readonly AltaDePreco[];
+  margens: readonly MargemBaixa[];
+  /** A alta mínima da loja, em % (#1111). Sem ela, o padrão. */
+  altaMinima?: number;
+}) {
   return (
     <div className="min-w-0 space-y-4">
       <p className="text-corpo text-texto-2">
-        Subiu: a última cotação veio 10% ou mais acima da anterior do mesmo fornecedor. Margem: o preço de venda de
+        Subiu: a última cotação veio {altaMinima}% ou mais acima da anterior do mesmo fornecedor. Margem: o preço de venda de
         hoje contra o custo da última compra. Só aviso: nenhum preço muda sozinho.
       </p>
 
@@ -23,7 +32,7 @@ export function PrecosDoComprar({ altas, margens }: { altas: readonly AltaDePrec
           </h2>
         </header>
         {altas.length === 0 ? (
-          <p className="px-4 py-3 text-corpo text-texto-2">Nenhuma peça subiu 10% ou mais na última cotação.</p>
+          <p className="px-4 py-3 text-corpo text-texto-2">Nenhuma peça subiu {altaMinima}% ou mais na última cotação.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="sakura-tabela min-w-[40rem]">
