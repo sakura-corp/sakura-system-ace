@@ -220,11 +220,33 @@ begin
   if not operador_administra(adm_a2) then
     raise exception 'FALHOU (E1): o dono deu todas as lojas dele a um admin e perdeu o controle dele';
   end if;
+  -- 5a2. Um admin que não é o dono não apaga outro admin nem rebaixa o dono.
+  perform set_config('request.jwt.claim.sub', adm_a::text, true);
+  delete from operadores where id = adm_a2;
+  get diagnostics qtd = row_count;
+  if qtd <> 0 then raise exception 'FALHOU (E9): um admin que não é o dono apagou outro admin'; end if;
+  update operadores set admin = false where id = dono;
+  get diagnostics qtd = row_count;
+  if qtd <> 0 then raise exception 'FALHOU (E10): um admin que não é o dono rebaixou o dono'; end if;
+  perform set_config('request.jwt.claim.sub', dono::text, true);
   -- 5b. O dono rebaixa outro admin (a loja A segue com o dono e o Admin A).
   update operadores set admin = false where id = adm_a2;
   get diagnostics qtd = row_count;
   if qtd <> 1 then raise exception 'FALHOU (E2): o dono não conseguiu rebaixar outro admin'; end if;
   reset role;
+
+  -- 5b2. Dono inativo (pelo suporte) perde o poder. O Admin A cobre a loja B
+  --      enquanto isso, senão a trava do último admin recusa.
+  insert into operador_lojas (operador_id, loja_id) values (adm_a, loja_b);
+  update operadores set ativo = false where id = dono;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', dono::text, true);
+  if operador_administra(op_a) then
+    raise exception 'FALHOU (E11): o dono inativo continuou administrando';
+  end if;
+  reset role;
+  update operadores set ativo = true where id = dono;
+  delete from operador_lojas where operador_id = adm_a and loja_id = loja_b;
 
   -- 5c. O dono alcança quem é de loja em que ele não está.
   insert into lojas (id, nome, cidade, uf) values ('10210000-0000-0000-0000-00000000000c', 'Loja C (0.2b)', 'Araraquara', 'SP');

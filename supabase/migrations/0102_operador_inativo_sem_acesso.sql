@@ -152,7 +152,7 @@ alter table operadores drop constraint if exists operadores_dono_e_admin;
 -- Quem já instalou: o dono passa a ser o admin ativo ligado a MAIS lojas (o mais
 -- antigo, se empatar). Só se ainda não houver dono. A dona confere antes de
 -- aplicar: select usuario, nome from operadores where dono;
-do $
+do $$
 declare
   v_id uuid;
 begin
@@ -169,7 +169,7 @@ begin
     end if;
   end if;
 end;
-$;
+$$;
 
 alter table operadores add constraint operadores_dono_e_admin check (not dono or admin);
 
@@ -179,7 +179,7 @@ language sql
 security definer
 set search_path = public
 stable
-as $
+as $$
   with chamador as (
     select o.id, o.dono
       from operadores o
@@ -208,7 +208,7 @@ as $
          )
        )
      );
-$;
+$$;
 
 comment on function operador_administra(uuid) is
   'Leva 9 / 0.2 (0102, #1370, dono explícito). O chamador é admin ativo; o alvo tem loja, '
@@ -224,7 +224,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 begin
   if current_setting('role', true) = 'authenticated'
      and ((tg_op = 'INSERT' and new.dono)
@@ -235,7 +235,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 comment on function operadores_proteger_o_dono() is
   'Leva 9 / 0.2 (0102). Gatilho: o campo dono não muda pela conta de API.';

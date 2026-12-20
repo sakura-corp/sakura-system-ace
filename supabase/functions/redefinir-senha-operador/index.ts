@@ -85,7 +85,7 @@ async function tratar(req: Request): Promise<Response> {
 
       const { data: chamador, error: erroChamador } = await admin
         .from("operadores")
-        .select("admin, ativo")
+        .select("admin, ativo, dono")
         .eq("id", chamadorId)
         .maybeSingle();
       if (erroChamador) throw erroChamador;
@@ -104,7 +104,7 @@ async function tratar(req: Request): Promise<Response> {
       if (erroVinculos) throw erroVinculos;
       const { data: alvo, error: erroAlvo } = await admin
         .from("operadores")
-        .select("id, admin")
+        .select("id, admin, dono")
         .eq("id", operadorId)
         .maybeSingle();
       if (erroAlvo) throw erroAlvo;
@@ -112,14 +112,14 @@ async function tratar(req: Request): Promise<Response> {
         (vinculos ?? []).filter((v) => v.operador_id === id).map((v) => v.loja_id as string);
       if (
         !podeRedefinirSenha(
-          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo },
-          alvo ? { id: alvo.id as string, admin: !!alvo.admin } : null,
+          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo, dono: !!chamador.dono },
+          alvo ? { id: alvo.id as string, admin: !!alvo.admin, dono: !!alvo.dono } : null,
           lojasDe(chamadorId),
           lojasDe(operadorId),
         )
       ) {
         throw new Error(
-          "Você só pode redefinir a senha de operadores das suas lojas (e não a sua própria, nem a de outro administrador das mesmas lojas).",
+          "Você só pode redefinir a senha de operadores das suas lojas que não são administradores (e não a sua própria). Senha de administrador, só o dono redefine.",
         );
       }
 
