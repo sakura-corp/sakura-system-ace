@@ -5,12 +5,12 @@
 -- migration, e NUNCA deve ser rodado no Supabase de verdade.
 --
 -- A promessa:
---   1. `operador_administra(alvo)` segue a regra de `podeRedefinirSenha`
---      (supabase/functions/redefinir-senha-operador/regras.ts): o chamador é
---      admin ativo; o alvo tem loja e TODAS as lojas dele estão entre as do
---      chamador; alvo admin só por quem tem lojas a mais. Admin só da loja A não
---      toca em quem é da A e da B (o dono); o dono toca em todos; dois admins da
---      mesma loja não se tocam.
+--   1. `operador_administra(alvo)`: o chamador é admin ativo e o alvo tem loja.
+--      O DONO (marcado em `operadores.dono`, decisão da dona em 19/12) toca em
+--      todos, menos em si mesmo. Os outros admins só tocam em quem NÃO é admin e
+--      tem TODAS as lojas entre as do chamador. Admin só da loja A não toca em
+--      quem é da A e da B nem no dono; dois admins da mesma loja não se tocam,
+--      nem se um deles criar uma loja de fachada (#1395).
 --   2. Ninguém altera o próprio `admin`, `ativo` ou `permissoes` (nem o dono); o
 --      admin ainda muda o próprio nome. Não admin não edita nem a própria linha.
 --   3. Catálogos (categorias, categorias_servicos, categorias_caixa, servicos):
@@ -18,6 +18,10 @@
 --      tem o módulo dono (e o admin). Operador sem módulo lê mas não grava.
 --   4. `lojas`, `operadores` e `operador_lojas`: operador ativo com loja lê; sem
 --      loja ou inativo lê só a PRÓPRIA linha.
+--   5. O dono explícito: continua mandando no admin a quem deu todas as lojas
+--      dele (antes a contagem empatava); rebaixa outro admin; alcança quem é de
+--      loja em que ele não está; ninguém muda o campo `dono` pela API; um dono
+--      só por empresa, e ele é admin.
 --
 -- Como rodar: `npm run test:sql -- testar-quem-administra-quem`.
 
@@ -59,13 +63,30 @@ begin
   insert into categorias_caixa (nome, tipo) values ('Cat caixa', 'entrada');
   insert into servicos (descricao, ativo) values ('Serviço X', true);
 
+  -- ---- 0. loja de fachada (#1395): criar loja não dá poder sobre outro admin --
+  -- O admin só da A cria a loja Z e se liga a ela (as duas coisas a RLS deixa).
+  -- Com a regra antiga ("lojas a mais"), ele passava a mandar no outro admin da A.
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', adm_a::text, true);
+  insert into lojas (id, nome, cidade, uf) values ('10210000-0000-0000-0000-00000000000f', 'Loja de fachada (0.2b)', 'Araraquara', 'SP');
+  insert into operador_lojas (operador_id, loja_id) values (adm_a, '10210000-0000-0000-0000-00000000000f');
+  ok := operador_administra(adm_a2);
+  reset role;
+  if ok then
+    raise exception 'FALHOU (Z1) loja de fachada: o admin da A criou uma loja, se ligou a ela e passou a administrar o outro admin da A';
+  end if;
+  delete from operador_lojas where loja_id = '10210000-0000-0000-0000-00000000000f';
+
+  -- O dono da empresa é marcado (pelo suporte, como SQL direto).
+  update operadores set dono = true where id = dono;
+
   -- ---- 1. operador_administra -------------------------------------------
   create temp table t_adm (quem uuid, alvo uuid, esperado boolean, nota text) on commit drop;
   insert into t_adm values
-    (dono,  adm_a,  true,  'dono toca em admin só da A (lojas a mais)'),
+    (dono,  adm_a,  true,  'dono toca em outro admin'),
     (dono,  op_ab,  true,  'dono toca em quem é das duas'),
     (dono,  op_a,   true,  'dono toca em balconista'),
-    (dono,  dono,   false, 'ninguém administra a si mesmo (alvo admin com o mesmo alcance)'),
+    (dono,  dono,   false, 'ninguém administra a si mesmo, nem o dono'),
     (adm_a, op_a,   true,  'admin da A toca em balconista da A'),
     (adm_a, op_ab,  false, 'admin só da A NÃO toca em quem também é da B'),
     (adm_a, dono,   false, 'admin só da A NÃO toca no dono'),
@@ -189,6 +210,75 @@ begin
     raise exception 'FALHOU (D4): operador sem loja devia ler só a própria linha de operadores';
   end if;
   reset role;
+
+  -- ---- 5. o dono explícito (decisão da dona, 19/12) --------------------------
+  -- 5a. O dono dá ao admin A2 a loja B: os dois ficam com {A, B}. Antes a
+  --     contagem empatava e o dono perdia o controle dele.
+  insert into operador_lojas (operador_id, loja_id) values (adm_a2, loja_b);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', dono::text, true);
+  if not operador_administra(adm_a2) then
+    raise exception 'FALHOU (E1): o dono deu todas as lojas dele a um admin e perdeu o controle dele';
+  end if;
+  -- 5b. O dono rebaixa outro admin (a loja A segue com o dono e o Admin A).
+  update operadores set admin = false where id = adm_a2;
+  get diagnostics qtd = row_count;
+  if qtd <> 1 then raise exception 'FALHOU (E2): o dono não conseguiu rebaixar outro admin'; end if;
+  reset role;
+
+  -- 5c. O dono alcança quem é de loja em que ele não está.
+  insert into lojas (id, nome, cidade, uf) values ('10210000-0000-0000-0000-00000000000c', 'Loja C (0.2b)', 'Araraquara', 'SP');
+  insert into auth.users (id) values ('10211111-0000-0000-0000-00000000000c');
+  insert into operadores (id, usuario, nome, admin, permissoes, ativo)
+    values ('10211111-0000-0000-0000-00000000000c', 't102b_op_c', 'Op C', false, array['painel'], true);
+  insert into operador_lojas (operador_id, loja_id) values ('10211111-0000-0000-0000-00000000000c', '10210000-0000-0000-0000-00000000000c');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', dono::text, true);
+  if not operador_administra('10211111-0000-0000-0000-00000000000c') then
+    raise exception 'FALHOU (E3): o dono não alcança quem é de uma loja em que ele não está';
+  end if;
+
+  -- 5d. Ninguém muda o campo `dono` pela API: nem o próprio dono...
+  begin
+    update operadores set dono = false where id = dono;
+    raise exception 'FALHOU (E4): o dono deixou de ser dono pela API';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'Quem é o dono da empresa só muda pelo suporte%' then raise; end if;
+  end;
+  -- ...nem um admin que manda no alvo...
+  perform set_config('request.jwt.claim.sub', adm_a::text, true);
+  begin
+    update operadores set dono = true where id = op_a;
+    raise exception 'FALHOU (E5): um admin marcou outro operador como dono';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'Quem é o dono da empresa só muda pelo suporte%' then raise; end if;
+  end;
+  -- ...nem quem cria um operador novo já marcado.
+  reset role;
+  insert into auth.users (id) values ('10211111-0000-0000-0000-00000000000d');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', adm_a::text, true);
+  begin
+    insert into operadores (id, usuario, nome, admin, permissoes, ativo, dono)
+      values ('10211111-0000-0000-0000-00000000000d', 't102b_novo', 'Novo', false, array['painel'], true, true);
+    raise exception 'FALHOU (E6): um admin criou um operador já marcado como dono';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'Quem é o dono da empresa só muda pelo suporte%' then raise; end if;
+  end;
+  reset role;
+
+  -- 5e. Um dono só por empresa, e o dono é admin (mesmo por SQL direto).
+  begin
+    update operadores set dono = true where id = adm_a;
+    raise exception 'FALHOU (E7): a empresa ficou com dois donos';
+  exception when unique_violation then null;
+  end;
+  begin
+    update operadores set dono = false where id = dono;
+    update operadores set dono = true where id = op_a;
+    raise exception 'FALHOU (E8): um operador que não é admin virou dono';
+  exception when check_violation then null;
+  end;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end;
