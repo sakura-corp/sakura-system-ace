@@ -2,13 +2,30 @@ import { describe, expect, it } from "vitest";
 import { ALFABETO_SENHA, gerarSenhaTemporaria, podeRedefinirSenha } from "./regras";
 
 const op = (id: string, admin: boolean, ativo = true) => ({ id, admin, ativo });
+// O dono da empresa (coluna operadores.dono, 0102): sempre admin.
+const dono = (id = "dono") => ({ id, admin: true, ativo: true, dono: true });
 
 describe("podeRedefinirSenha", () => {
   it("admin só da A NÃO redefine o dono (A+B)", () => {
-    expect(podeRedefinirSenha(op("a", true), op("dono", true), ["A"], ["A", "B"])).toBe(false);
+    expect(podeRedefinirSenha(op("a", true), dono(), ["A"], ["A", "B"])).toBe(false);
   });
   it("o dono (A+B) redefine o admin só da A", () => {
-    expect(podeRedefinirSenha(op("dono", true), op("a", true), ["A", "B"], ["A"])).toBe(true);
+    expect(podeRedefinirSenha(dono(), op("a", true), ["A", "B"], ["A"])).toBe(true);
+  });
+  it("loja de fachada: admin com lojas a mais NÃO redefine outro admin (#1395)", () => {
+    expect(podeRedefinirSenha(op("a1", true), op("a2", true), ["A", "Z"], ["A"])).toBe(false);
+  });
+  it("loja de fachada: admin com lojas a mais NÃO redefine o dono (#1395)", () => {
+    expect(podeRedefinirSenha(op("a1", true), dono(), ["A", "Z"], ["A"])).toBe(false);
+  });
+  it("o dono redefine outro admin com as mesmas lojas (empresa de 1 loja)", () => {
+    expect(podeRedefinirSenha(dono(), op("a", true), ["A"], ["A"])).toBe(true);
+  });
+  it("o dono alcança quem é de loja em que ele não está", () => {
+    expect(podeRedefinirSenha(dono(), op("b", false), ["A"], ["C"])).toBe(true);
+  });
+  it("o dono não redefine a própria senha por aqui", () => {
+    expect(podeRedefinirSenha(dono(), dono(), ["A"], ["A"])).toBe(false);
   });
   it("dois admins da mesma loja única não tomam a conta um do outro", () => {
     expect(podeRedefinirSenha(op("a1", true), op("a2", true), ["A"], ["A"])).toBe(false);

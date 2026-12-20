@@ -38,17 +38,20 @@ export interface Operador {
   id: string;
   admin: boolean;
   ativo?: boolean;
+  /** O dono da empresa (coluna operadores.dono, migration 0102). */
+  dono?: boolean;
 }
 
 /**
- * Pode redefinir a senha do alvo? Regras:
+ * Pode redefinir a senha do alvo? A mesma regra de `operador_administra()` no
+ * banco (migration 0102, dono explícito):
  *  - o chamador é admin ATIVO e não é o próprio alvo (a própria senha é pela
  *    troca de senha normal);
- *  - o alvo tem loja, e TODAS as lojas dele estão entre as do chamador (admin
- *    só da loja A não toca em quem também é da B: o dono, por exemplo);
- *  - se o alvo também é admin, o chamador precisa ter lojas a mais que ele
- *    (conjunto estritamente maior): dois admins da mesma loja não tomam a
- *    conta um do outro, e o dono continua redefinindo a de qualquer um.
+ *  - o alvo tem loja e não é o dono (a senha do dono ninguém troca por aqui);
+ *  - o DONO alcança todos os outros, mesmo de loja em que ele não está;
+ *  - os outros admins só alcançam quem NÃO é admin e tem TODAS as lojas entre
+ *    as do chamador. Antes valia "admin alvo só por quem tem lojas a mais", e um
+ *    admin criava uma loja de fachada pra tomar a conta do colega (#1395).
  */
 export function podeRedefinirSenha(
   chamador: Operador | null | undefined,
@@ -58,10 +61,12 @@ export function podeRedefinirSenha(
 ): boolean {
   if (!chamador?.admin || !chamador.ativo || !alvo) return false;
   if (chamador.id === alvo.id) return false;
-  const dele = new Set(lojasDoChamador);
+  if (alvo.dono) return false;
   const doAlvo = new Set(lojasDoAlvo);
   if (doAlvo.size === 0) return false;
+  if (chamador.dono) return true;
+  if (alvo.admin) return false;
+  const dele = new Set(lojasDoChamador);
   for (const loja of doAlvo) if (!dele.has(loja)) return false;
-  if (alvo.admin && dele.size <= doAlvo.size) return false;
   return true;
 }
