@@ -59,3 +59,11 @@ Terminei. Não achei a sessão "Recepção 18/12", então os avisos de começo e
 - **Onde eu errei ou tive que adivinhar**: a tarefa já tinha PR pronto e a skill não diz o que fazer nesse caso. Adivinhei: revisar e provar, sem duplicar. Também perdi tempo pra ler o log de um job com a rodada ainda em andamento (`gh run view --log-failed` só funciona no fim; serve `gh api --allow-escape-sequences .../jobs/<id>/logs`).
 - **O que faltou na skill**: um passo "a tarefa já tem PR aberto? então revise esse PR e prove por CI (ramo de ensaio com a `main` + quebra de propósito), sem abrir um conserto em dobro".
 - **Sugestão de ajuste (opcional)**: pôr esse passo na seção 2 da skill.
+
+## Continuação (19/12): o dono explícito
+A dona decidiu no #1377 marcar o dono de forma explícita (achado 3). Fiz isso no próprio #1377, com o Tiago pedindo pra terminar tudo que não fosse dela:
+- Trouxe a `main`. A 0102 ganhou a coluna `operadores.dono` (um por empresa, sempre admin, não muda pela API). `operador_administra()` passou a usar o dono: ele alcança todos, e os outros admins só alcançam quem não é admin. A Edge Function `redefinir-senha-operador` ficou com a mesma regra. Na `docs/operacao.md`, a instalação nova agora marca o dono.
+- **Vi reprovar**: o teste SQL novo deu `FALHOU (Z1) loja de fachada` antes do conserto, e o vitest da regra de senha reprovou 4 casos antes. Depois: CI 7/7, `test:sql` 47/47, matriz com 2440 células.
+- **Revisor** (forte, 2ª rodada): pegou um erro meu. Numa edição feita com o `String.replace` do Node, seis `$$` viraram `$` (o `$$` na troca vale como um cifrão só), e a migration nem rodava. Também apontou a troca de senha e a instalação sem dono. Corrigi os três.
+- Com isso, a parte "loja de fachada" da #1395 fica resolvida no #1377. Na #1395 sobra o admin da loja apagar o vínculo de outra pessoa, inclusive do dono.
+- **Como eu agi (lição)**: pra trocar texto com `$` dentro, usar `split/join` ou uma função na troca, nunca `replace` com texto puro. Vale anotar em `docs/licoes.md`, se a dona aprovar.
