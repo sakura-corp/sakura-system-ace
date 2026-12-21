@@ -55,8 +55,23 @@ export const PERMISSOES_FINAS = [
 
 export type PermissaoFinaChave = (typeof PERMISSOES_FINAS)[number]["chave"];
 
+/**
+ * Permissões que NÃO são módulo do menu (#1108): moram na mesma lista
+ * `operadores.permissoes` do banco, mas ficam fora de `MODULOS`, que é o menu
+ * (e a página inicial, e o formulário de operador). O banco lê cada uma com
+ * `operador_tem_permissao('<chave>')` (migration 0054), e o admin sempre passa.
+ *
+ * `liberar_conferencia`: liberar uma conferência que bloqueia o encerramento
+ * da OS ("Liberar mesmo assim", migration 0101). Por padrão, só o admin.
+ */
+export const PERMISSOES_EXTRAS = [
+  { chave: "liberar_conferencia", label: "Liberar conferência da OS" },
+] as const;
+
+export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
+
 /** Tudo o que pode estar guardado em `operadores.permissoes`. */
-export type PermissaoChave = ModuloChave | PermissaoFinaChave;
+export type PermissaoChave = ModuloChave | PermissaoFinaChave | PermissaoExtra;
 
 export interface Operador {
   id: string;
@@ -81,21 +96,6 @@ export function temPermissao(
   if (operador.admin) return true;
   return operador.permissoes.includes(modulo);
 }
-
-/**
- * Permissões que NÃO são módulo do menu (#1108): moram na mesma lista
- * `operadores.permissoes` do banco, mas ficam fora de `MODULOS`, que é o menu
- * (e a página inicial, e o formulário de operador). O banco lê cada uma com
- * `operador_tem_permissao('<chave>')` (migration 0054), e o admin sempre passa.
- *
- * `liberar_conferencia`: liberar uma conferência que bloqueia o encerramento
- * da OS ("Liberar mesmo assim", migration 0101). Por padrão, só o admin.
- */
-export const PERMISSOES_EXTRAS = [
-  { chave: "liberar_conferencia", label: "Liberar conferência da OS" },
-] as const;
-
-export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
 
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na
