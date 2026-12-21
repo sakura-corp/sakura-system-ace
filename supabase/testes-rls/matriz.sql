@@ -66,7 +66,8 @@ insert into teste_rls.papeis (papel, ordem, db_role, uid) values
   ('atendimento_a', 7, 'authenticated', 'aaaaaaaa-6666-6666-6666-666666666666'),
   ('pecas_a',       8, 'authenticated', 'aaaaaaaa-7777-7777-7777-777777777777'),
   ('consulta_a',    9, 'authenticated', 'aaaaaaaa-8888-8888-8888-888888888888'),
-  ('inativo_a',    10, 'authenticated', 'aaaaaaaa-9999-9999-9999-999999999999');
+  ('inativo_a',    10, 'authenticated', 'aaaaaaaa-9999-9999-9999-999999999999'),
+  ('login_velho_a', 11, 'authenticated', 'aaaaaaaa-1010-1010-1010-101010101010');
 
 do $$
 declare
@@ -133,6 +134,13 @@ begin
           execute 'set local session_replication_role = replica';
           execute 'set local role ' || quote_ident(r_papel.db_role);
           perform set_config('request.jwt.claim.sub', r_papel.uid, true);
+          -- O crachá (token) inteiro, emitido às 09:00 de 20/12/2026 (0.3, #1318). Só o
+          -- login_velho_a tem "sair de todos" gravado (10:00): pros outros não muda nada.
+          perform set_config('request.jwt.claims',
+            case when r_papel.uid = '' then ''
+                 else json_build_object('sub', r_papel.uid,
+                        'iat', extract(epoch from timestamptz '2026-12-20 09:00:00+00')::bigint)::text end,
+            true);
 
           execute sonda into contagem;
 

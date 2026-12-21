@@ -42,6 +42,20 @@ as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $$;
 
+-- No Supabase real, auth.jwt() devolve o crachá inteiro (o JSON das
+-- "claims"). Mesma definição de lá; a 0103 lê o `iat` daqui. Num teste:
+--   perform set_config('request.jwt.claims', '{"sub":"<uuid>","iat":1700000000}', true);
+create or replace function auth.jwt()
+returns jsonb
+language sql
+stable
+as $$
+  select coalesce(
+    nullif(current_setting('request.jwt.claim', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')
+  )::jsonb;
+$$;
+
 -- --- schema storage (bucket de XML de nota fiscal) ---
 create schema if not exists storage;
 
@@ -84,6 +98,7 @@ $$;
 -- buraco que a RLS existe pra fechar.
 grant usage on schema public, auth, storage to authenticated, anon, service_role;
 grant execute on function auth.uid() to authenticated, anon, service_role;
+grant execute on function auth.jwt() to authenticated, anon, service_role;
 grant select on auth.users to authenticated, service_role;
 
 -- Vale pras tabelas que as migrations criarem DEPOIS deste arquivo.

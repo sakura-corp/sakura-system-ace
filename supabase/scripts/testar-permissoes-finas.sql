@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0104 (Leva 9 · onda 0 · 0.4, #1319): o backfill das 4
+-- TESTE da migration 0105 (Leva 9 · onda 0 · 0.4, #1319): o backfill das 4
 -- permissões finas. NÃO é migration, e NUNCA deve ser rodado no Supabase de
 -- verdade — grava e apaga dado de teste.
 --
@@ -25,36 +25,36 @@
 
 do $$
 declare
-  o_os     uuid := '10400000-0000-0000-0000-000000000001';  -- só OS
-  o_caixa  uuid := '10400000-0000-0000-0000-000000000002';  -- só Caixa
-  o_estq   uuid := '10400000-0000-0000-0000-000000000003';  -- só Estoque
-  o_rel    uuid := '10400000-0000-0000-0000-000000000004';  -- só Relações
-  o_func   uuid := '10400000-0000-0000-0000-000000000005';  -- só Funcionários
-  o_cli    uuid := '10400000-0000-0000-0000-000000000006';  -- só Clientes e Garantias
-  o_painel uuid := '10400000-0000-0000-0000-000000000007';  -- só o Início
-  o_admin  uuid := '10400000-0000-0000-0000-000000000008';  -- admin
-  o_ja     uuid := '10400000-0000-0000-0000-000000000009';  -- OS e já tem as chaves
-  o_receb  uuid := '10400000-0000-0000-0000-00000000000a';  -- só Contas a Receber
+  o_os     uuid := '10500000-0000-0000-0000-000000000001';  -- só OS
+  o_caixa  uuid := '10500000-0000-0000-0000-000000000002';  -- só Caixa
+  o_estq   uuid := '10500000-0000-0000-0000-000000000003';  -- só Estoque
+  o_rel    uuid := '10500000-0000-0000-0000-000000000004';  -- só Relações
+  o_func   uuid := '10500000-0000-0000-0000-000000000005';  -- só Funcionários
+  o_cli    uuid := '10500000-0000-0000-0000-000000000006';  -- só Clientes e Garantias
+  o_painel uuid := '10500000-0000-0000-0000-000000000007';  -- só o Início
+  o_admin  uuid := '10500000-0000-0000-0000-000000000008';  -- admin
+  o_ja     uuid := '10500000-0000-0000-0000-000000000009';  -- OS e já tem as chaves
+  o_receb  uuid := '10500000-0000-0000-0000-00000000000a';  -- só Contas a Receber
 begin
   insert into auth.users (id) values (o_os),(o_caixa),(o_estq),(o_rel),(o_func),(o_cli),(o_painel),(o_admin),(o_ja),(o_receb)
     on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_os,     't104_os',     'Só OS',          false, array['painel','ordens_servico'], true),
-    (o_caixa,  't104_caixa',  'Só Caixa',       false, array['painel','caixa'], true),
-    (o_estq,   't104_estq',   'Só Estoque',     false, array['painel','estoque'], true),
-    (o_rel,    't104_rel',    'Só Relações',    false, array['painel','relatorios'], true),
-    (o_func,   't104_func',   'Só Funcionários',false, array['painel','funcionarios'], true),
-    (o_cli,    't104_cli',    'Clientes',       false, array['painel','clientes','garantias'], true),
-    (o_painel, 't104_painel', 'Só o Início',    false, array['painel'], true),
-    (o_admin,  't104_admin',  'Admin',          true,  array['painel'], true),
-    (o_ja,     't104_ja',     'Já tem',         false, array['ordens_servico','os_faturar','ver_custo'], true),
-    (o_receb,  't104_receb',  'Só Contas a Receber', false, array['painel','contas_receber'], true);
+    (o_os,     't105_os',     'Só OS',          false, array['painel','ordens_servico'], true),
+    (o_caixa,  't105_caixa',  'Só Caixa',       false, array['painel','caixa'], true),
+    (o_estq,   't105_estq',   'Só Estoque',     false, array['painel','estoque'], true),
+    (o_rel,    't105_rel',    'Só Relações',    false, array['painel','relatorios'], true),
+    (o_func,   't105_func',   'Só Funcionários',false, array['painel','funcionarios'], true),
+    (o_cli,    't105_cli',    'Clientes',       false, array['painel','clientes','garantias'], true),
+    (o_painel, 't105_painel', 'Só o Início',    false, array['painel'], true),
+    (o_admin,  't105_admin',  'Admin',          true,  array['painel'], true),
+    (o_ja,     't105_ja',     'Já tem',         false, array['ordens_servico','os_faturar','ver_custo'], true),
+    (o_receb,  't105_receb',  'Só Contas a Receber', false, array['painel','contas_receber'], true);
 end;
 $$;
 
-create temp table antes as select id, permissoes from operadores where usuario like 't104\_%';
+create temp table antes as select id, permissoes from operadores where usuario like 't105\_%';
 
-\ir ../migrations/0104_permissoes_finas_backfill.sql
+\ir ../migrations/0105_permissoes_finas_backfill.sql
 
 do $$
 declare
@@ -70,20 +70,20 @@ begin
   end loop;
 
   -- 2. OS ganha os_comercial e os_faturar; quem não tem OS não ganha o comercial
-  if not exists (select 1 from operadores where usuario = 't104_os' and permissoes @> array['os_faturar','os_comercial']) then
+  if not exists (select 1 from operadores where usuario = 't105_os' and permissoes @> array['os_faturar','os_comercial']) then
     raise exception 'FALHOU (B1): quem tem OS devia ganhar os_faturar e os_comercial';
   end if;
   select count(*) into quantos from operadores
-   where usuario like 't104\_%' and usuario not in ('t104_os','t104_ja')
+   where usuario like 't105\_%' and usuario not in ('t105_os','t105_ja')
      and 'os_comercial' = any (permissoes);
   if quantos <> 0 then raise exception 'FALHOU (B2): % operador(es) sem OS ganharam os_comercial', quantos; end if;
 
   -- 2b. faturar e receber: OS, Contas a Receber e Caixa ganham; os outros não
   select count(*) into quantos from operadores
-   where usuario in ('t104_os','t104_caixa','t104_receb','t104_ja') and 'os_faturar' = any (permissoes);
+   where usuario in ('t105_os','t105_caixa','t105_receb','t105_ja') and 'os_faturar' = any (permissoes);
   if quantos <> 4 then raise exception 'FALHOU (B3): esperados 4 operadores com os_faturar (OS, Caixa, Contas a Receber, já tinha), achei %', quantos; end if;
   select count(*) into quantos from operadores
-   where usuario in ('t104_estq','t104_rel','t104_func','t104_cli','t104_painel','t104_admin')
+   where usuario in ('t105_estq','t105_rel','t105_func','t105_cli','t105_painel','t105_admin')
      and 'os_faturar' = any (permissoes);
   if quantos <> 0 then raise exception 'FALHOU (B4): % operador(es) sem OS/Caixa/Contas a Receber ganharam os_faturar', quantos; end if;
   -- ninguém perde a capacidade de receber: quem tinha a porta (módulo) antes tem a chave agora
@@ -97,32 +97,32 @@ begin
 
   -- 3. ver_custo: quem vê custo hoje ganha; quem não vê, não
   select count(*) into quantos from operadores
-   where usuario in ('t104_os','t104_caixa','t104_estq','t104_rel','t104_func')
+   where usuario in ('t105_os','t105_caixa','t105_estq','t105_rel','t105_func')
      and 'ver_custo' = any (permissoes);
   if quantos <> 5 then raise exception 'FALHOU (C1): esperados 5 operadores com ver_custo, achei %', quantos; end if;
   select count(*) into quantos from operadores
-   where usuario in ('t104_cli','t104_painel','t104_admin','t104_receb') and 'ver_custo' = any (permissoes);
+   where usuario in ('t105_cli','t105_painel','t105_admin','t105_receb') and 'ver_custo' = any (permissoes);
   if quantos <> 0 then raise exception 'FALHOU (C2): % operador(es) que não veem custo ganharam ver_custo', quantos; end if;
 
   -- 4. ninguém ganha so_consulta; admin intocado
-  if exists (select 1 from operadores where usuario like 't104\_%' and 'so_consulta' = any (permissoes)) then
+  if exists (select 1 from operadores where usuario like 't105\_%' and 'so_consulta' = any (permissoes)) then
     raise exception 'FALHOU (D1): alguém ganhou so_consulta';
   end if;
-  if (select permissoes from operadores where usuario = 't104_admin') <> array['painel'] then
+  if (select permissoes from operadores where usuario = 't105_admin') <> array['painel'] then
     raise exception 'FALHOU (D2): o admin foi alterado';
   end if;
 
   -- 5. quem já tinha as chaves não duplica
-  if (select cardinality(permissoes) from operadores where usuario = 't104_ja')
-     <> (select count(distinct k) from operadores o, unnest(o.permissoes) k where o.usuario = 't104_ja') then
+  if (select cardinality(permissoes) from operadores where usuario = 't105_ja')
+     <> (select count(distinct k) from operadores o, unnest(o.permissoes) k where o.usuario = 't105_ja') then
     raise exception 'FALHOU (E1): chave duplicada em quem já tinha';
   end if;
-  if not exists (select 1 from operadores where usuario = 't104_ja' and permissoes @> array['os_comercial']) then
+  if not exists (select 1 from operadores where usuario = 't105_ja' and permissoes @> array['os_comercial']) then
     raise exception 'FALHOU (E2): quem já tinha parte das chaves devia ganhar a que faltava';
   end if;
 
   -- 6. o módulo continua valendo: operador_tem_permissao dá o mesmo de antes
-  perform set_config('request.jwt.claim.sub', '10400000-0000-0000-0000-000000000001', true);
+  perform set_config('request.jwt.claim.sub', '10500000-0000-0000-0000-000000000001', true);
   if not (select operador_tem_permissao('ordens_servico')) then raise exception 'FALHOU (F1): perdeu o módulo OS'; end if;
   if not (select operador_tem_permissao('os_faturar')) then raise exception 'FALHOU (F2): operador_tem_permissao não enxerga a chave nova'; end if;
   if (select operador_tem_permissao('so_consulta')) then raise exception 'FALHOU (F3): operador_tem_permissao deu so_consulta a quem não tem'; end if;
@@ -130,8 +130,8 @@ end;
 $$;
 
 -- 7. idempotente: de novo, nada muda
-create temp table depois_1 as select id, permissoes from operadores where usuario like 't104\_%';
-\ir ../migrations/0104_permissoes_finas_backfill.sql
+create temp table depois_1 as select id, permissoes from operadores where usuario like 't105\_%';
+\ir ../migrations/0105_permissoes_finas_backfill.sql
 
 do $$
 begin
@@ -142,10 +142,10 @@ begin
   end if;
 
   -- 8. operador criado DEPOIS nasce sem as chaves
-  insert into auth.users (id) values ('10400000-0000-0000-0000-0000000000ff') on conflict do nothing;
+  insert into auth.users (id) values ('10500000-0000-0000-0000-0000000000ff') on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, ativo)
-    values ('10400000-0000-0000-0000-0000000000ff', 't104_novo', 'Novo', false, true);
-  if (select permissoes from operadores where usuario = 't104_novo') <> '{}' then
+    values ('10500000-0000-0000-0000-0000000000ff', 't105_novo', 'Novo', false, true);
+  if (select permissoes from operadores where usuario = 't105_novo') <> '{}' then
     raise exception 'FALHOU (H1): operador novo nasceu com permissões';
   end if;
 

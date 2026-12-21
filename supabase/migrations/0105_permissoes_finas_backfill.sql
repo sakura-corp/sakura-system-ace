@@ -1,8 +1,20 @@
--- Migration 0104: as 4 permissões finas existem, sem tirar nada de ninguém
+-- Migration 0105: as 4 permissões finas existem, sem tirar nada de ninguém
 -- (Leva 9 · onda 0 · 0.4, #1319)
 --
--- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona (a fila da
--- Leva 8 vai primeiro).
+-- NUMERAÇÃO. Escrita como 0103 e renumerada no merge, decisão da dona
+-- (21/12/2026): a 0103 (#1398) e a 0104 (#1396) entraram antes; esta é a 0105.
+--
+-- ESPERA OS COMPUTADORES. O formulário de operador até a 0.9.66 só tem as
+-- caixinhas de módulo: quem clica em qualquer caixinha e salva apaga as chaves
+-- que não têm caixinha (as 4 desta migration). A 0.9.67 traz as 4 caixinhas.
+-- Então, ao contrário do normal:
+--   1. publicar e liberar a 0.9.67. Ela funciona SEM esta migration (as
+--      caixinhas aparecem desmarcadas e nada trava ainda);
+--   2. só então rodar esta (o botão a solta quando todos estão na 0.9.67).
+-- Se a versão com as caixinhas sair com outro número, mudar esta linha E o
+-- `105:` de src/schemas/versaoEsquema.ts (um teste confere que os dois batem).
+-- Decisão da dona, 21/12/2026.
+-- versao-minima-do-programa: 0.9.67
 --
 -- As permissões finas moram na MESMA lista `operadores.permissoes` dos módulos
 -- (é um `text[]`, e `operador_tem_permissao(text)` aceita qualquer texto): não
@@ -45,4 +57,4 @@ update operadores o
    and o.permissoes && array['ordens_servico', 'caixa', 'estoque', 'relatorios', 'funcionarios']
    and not ('ver_custo' = any (o.permissoes));
 
-insert into schema_versao (versao) values (104) on conflict do nothing;
+insert into schema_versao (versao) values (105) on conflict do nothing;
