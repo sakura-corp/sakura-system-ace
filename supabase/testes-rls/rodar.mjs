@@ -57,6 +57,8 @@ const PAPEIS = [
   "pecas_a",
   "consulta_a",
   "inativo_a",
+  // Leva 9 · 0.3 (#1318): ativo, mas com o crachá anterior ao "sair de todos"
+  "login_velho_a",
 ];
 const COMANDOS = ["select", "insert", "update", "delete"];
 
