@@ -69,6 +69,11 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('ordens_servico',        $$insert into ordens_servico (numero, loja_id, cliente_id) values (900, '11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa')$$),
 ('ordens_servico_itens',  $$insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade) values ('44444444-0000-0000-0000-0000000000aa', 'servico', 'Item sonda', 1)$$),
 ('ordens_servico_trocas', $$insert into ordens_servico_trocas (ordem_servico_id, loja_id, motivo, total) values ('44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Troca sonda', 100.00)$$),
+-- A loja vai escrita porque a sonda roda com os gatilhos desligados (o da
+-- 0101 que preenche a loja da OS não roda aqui); o operador é o padrão,
+-- auth.uid(), que é o que a policy exige. item_zerado: o cenário já tem
+-- km_faltando nessa OS, e a unique (ordem, regra) não pode dar erro.
+('liberacoes',            $$insert into liberacoes (loja_id, ordem_id, regra, motivo) values ('11111111-1111-1111-1111-1111111111aa', '44444444-0000-0000-0000-0000000000aa', 'item_zerado', 'Sonda')$$),
 ('caixa_movimentos',      $$insert into caixa_movimentos (loja_id, tipo, valor) values ('11111111-1111-1111-1111-1111111111aa', 'entrada', 1.00)$$),
 -- A taxa de cartão (0089) pendurada no lançamento da loja A (que não tem
 -- taxa no cenário). As datas não precisam da fotografia aqui: o `replica`
@@ -79,6 +84,7 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('comissoes_fechamentos', $$insert into comissoes_fechamentos (loja_id, funcionario_id, funcionario_nome, periodo_inicio, periodo_fim, valor_calculado, valor_pago, data_pagamento) values ('11111111-1111-1111-1111-1111111111aa', '33333333-0000-0000-0000-0000000000aa', 'Funcionário A', '2026-09-01', '2026-09-30', 1.00, 1.00, '2026-10-05')$$),
 ('estoque_movimentos',    $$insert into estoque_movimentos (loja_id, deposito_id, peca_id, tipo, quantidade, motivo) values ('11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 'entrada', 1, 'ajuste')$$),
 ('contagens_estoque',     $$insert into contagens_estoque (loja_id, deposito_id, peca_id, quantidade_contada, saldo_sistema, diferenca) values ('11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0)$$),
+('pecas_reposicao_loja',  $$insert into pecas_reposicao_loja (peca_id, loja_id, multiplo) values ('eeeeeeee-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111aa', 2)$$),
 ('contas_pagar',          $$insert into contas_pagar (loja_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'Conta sonda', 1.00, current_date)$$),
 ('contas_receber',        $$insert into contas_receber (loja_id, cliente_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa', 'Receber sonda', 1.00, current_date)$$),
 ('notas_fiscais_arquivos',$$insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path) values ('11111111-1111-1111-1111-1111111111aa', 'nfe', date_trunc('month', current_date), 'sonda.xml', 'nfe/sonda.xml')$$),
@@ -100,6 +106,7 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('configuracoes_avaliacao',      $$insert into configuracoes_avaliacao (loja_id, link_google) values ('11111111-1111-1111-1111-1111111111aa', 'https://g.page/r/sonda/review')$$),
 ('configuracoes_contabilidade',  $$insert into configuracoes_contabilidade (loja_id, nome, email) values ('11111111-1111-1111-1111-1111111111aa', 'Sonda', 'sonda@exemplo.com.br')$$),
 ('configuracoes_atendimento',    $$insert into configuracoes_atendimento (loja_id, whatsapp) values ('11111111-1111-1111-1111-1111111111aa', '16955500199')$$),
+('estoque_config_loja',          $$insert into estoque_config_loja (loja_id, prazo_padrao_dias) values ('11111111-1111-1111-1111-1111111111aa', 7)$$),
 ('saldos_informados',            $$insert into saldos_informados (loja_id, valor, informado_em) values ('11111111-1111-1111-1111-1111111111aa', 100.00, '2026-12-01')$$),
 -- A ativação fiscal (#376): a chave é (loja, passo), então a sonda usa um
 -- passo que o cenário deixou livre na loja A.

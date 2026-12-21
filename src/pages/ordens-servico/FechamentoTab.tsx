@@ -42,6 +42,11 @@ interface FechamentoTabProps {
   /** Uma peça avulsa ganhou cadastro na janela da nota (#655): recarrega a OS. */
   onItensMudaram?: () => void | Promise<void>;
   /**
+   * A nota foi emitida e gravada (#1387): avisa quem guarda as notas fora
+   * daqui (a lista da página), além de recarregar as deste painel.
+   */
+  onNotaEmitida?: () => void;
+  /**
    * Ir pra garantia e o aviso com a nota ainda faltando (#1203): a nota que
    * não sai não segura o carro. Sem isto (a venda de balcão), não aparece.
    */
@@ -124,6 +129,7 @@ function PainelDoFechamento({
   fechamento,
   erroAviso,
   onItensMudaram,
+  onNotaEmitida,
   aoAdiantarGarantia,
   aReceberDaCorrecao = 0,
   aoAbrirContasAReceber,
@@ -478,6 +484,7 @@ function PainelDoFechamento({
           onFechar={() => setNotaParaEmitir(null)}
           onEmitido={() => {
             void recarregarNotas();
+            onNotaEmitida?.();
           }}
           onItensMudaram={onItensMudaram}
         />

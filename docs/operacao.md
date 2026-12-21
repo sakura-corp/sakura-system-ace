@@ -99,6 +99,9 @@ segue ao vender. Não reescrever aqui; o essencial pra uma sessão entender:
   2. Criar o primeiro admin (Authentication → Users → Add user) e rodar o `insert` comentado no fim
      da `0007`, com o "User UID" gerado, **e o vínculo em `operador_lojas`** (item 37 da seção 6: é
      o erro mais fácil de cometer).
+     **E marcar esse admin como dono** (desde a 0102): `update operadores set dono = true where id =
+     '<User UID>';`. Sem dono, nenhum admin rebaixa, desativa nem troca a senha de outro admin, e
+     o campo `dono` não muda pelo programa, só por SQL.
 - **Edge Functions**: `redefinir-senha-operador` e `focus-nfe` (abaixo). A `ler-notas-fiscais`
   **não** vai nas lojas novas (decisão de 27/09).
 - **Backup e botão**: mais um bloco no `BACKUP_EMPRESAS`, **nos dois cofres** (abaixo).

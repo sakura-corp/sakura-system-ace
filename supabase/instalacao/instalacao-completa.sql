@@ -6,7 +6,7 @@
 -- ARQUIVO GERADO AUTOMATICAMENTE — não editar à mão.
 -- Para regerar: npm run gerar-instalacao
 --
--- Contém as 100 migrations de supabase/migrations/, na ordem.
+-- Contém as 103 migrations de supabase/migrations/, na ordem.
 --
 -- Como usar: painel do Supabase → SQL Editor → New query → colar TUDO
 -- deste arquivo → Run. Leva alguns segundos.
@@ -12032,6 +12032,16 @@ update caixa_movimentos m
    and c.correcao_id is not null
    and m.correcao_id is null;
 
+-- Os updates do passo 5 mexem nas colunas das chaves estrangeiras
+-- conferidas só no fim da transação (`deferrable initially deferred`,
+-- passo 1): dentro de uma transação só (SQL Editor, botão de atualizar
+-- os bancos), isso deixa evento de gatilho pendente, e o Postgres recusa
+-- o `alter table` do passo 6 na mesma transação (erro 55006, visto no
+-- banco de teste em 17/12/2026). Conferir as chaves agora descarrega o
+-- pendente; o resto da migration não grava nada que dependa da
+-- conferência adiada, e a próxima transação volta ao adiado normal.
+set constraints all immediate;
+
 -- ---------------------------------------------------------------------------
 -- 6. O recebimento a menos ou a mais deixa rastro
 -- ---------------------------------------------------------------------------
@@ -12770,10 +12780,1348 @@ insert into schema_versao (versao) values (99) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0103_permissoes_finas_backfill.sql
+-- 0100_estoquista_ajustes.sql
 -- -------------------------------------------------------------------
 
--- Migration 0103: as 4 permissões finas existem, sem tirar nada de ninguém
+-- Sakura System — AutoCenter Edition
+-- Migration 0100: os ajustes do Estoquista, por loja e por peça (tarefa
+-- #1111, Estoquista 6).
+--
+-- O PROBLEMA. A sugestão de compra, o dinheiro parado e a alta de preço usam
+-- números fixos no programa (prazo de entrega de 7 dias, compra a cada 15,
+-- folga por letra A/B/C, 12 semanas de histórico, 90 dias sem saída, 6 meses
+-- de sobra, alta a partir de 10%). Cada loja compra de um jeito, e não dá pra
+-- dizer que uma peça vem em caixa de 4, que não se repõe mais, ou que tem teto.
+--
+-- O QUE ESTA MIGRATION CRIA:
+--   1. `estoque_config_loja`: uma linha por loja com os números da loja.
+--      Coluna vazia (null) = vale o padrão do programa (src/schemas/estoque.ts,
+--      REGRAS_PADRAO_DA_LOJA). Loja sem linha = tudo no padrão; nada a semear.
+--      O desenho é o das outras configurações por loja (0082, 0094): o
+--      `loja_id` é a chave.
+--   2. `fornecedores` ganha `prazo_entrega_dias` (vazio = o programa mede pelo
+--      histórico) e `pedido_minimo` (vazio = sem mínimo). O fornecedor é da
+--      empresa toda, então a RLS dele continua a da 0080 (só com o módulo
+--      Fornecedores); nada muda nas policies.
+--   3. `pecas_reposicao_loja`: o ajuste de uma peça numa loja (peça × loja):
+--      múltiplo da embalagem, "não repor", máximo e mínimo (vazio = vale o
+--      `pecas.estoque_minimo`). Sem linha = peça sem ajuste nenhum.
+--   4. `juntar_pecas` recriada pra levar o ajuste da parte 3 (ver abaixo).
+--
+-- QUEM LÊ E GRAVA. As duas tabelas novas são do módulo Estoque e da loja: os
+-- quatro comandos em policies separadas, cada uma com o módulo E a loja, o
+-- mesmo padrão da 0080. Separadas pelo motivo de sempre (0056): uma `for all`
+-- sobrevivente reabriria o que a nova fecha, e comando sem policy filtra a
+-- zero linhas sem erro (§6 item 15). A função de permissão vai dentro de
+-- `(select ...)`: o Postgres a calcula uma vez por consulta, não por linha.
+-- GRANT: nenhum à mão, como em toda tabela do projeto (0081, 0082, 0089,
+-- 0094): o Supabase já dá acesso às tabelas novas do `public`, e quem tranca
+-- é a RLS. As policies são `to authenticated`: o anônimo não lê nem grava.
+-- Sem auditoria, como as outras configurações por loja (0082, 0094).
+--
+-- APAGAR E JUNTAR PEÇA. As duas tabelas novas caem junto (`on delete
+-- cascade`) quando a loja ou a peça é apagada: o ajuste não vale nada sem
+-- elas. Na JUNÇÃO de peças (`juntar_pecas`, 0067), que esta migration
+-- recria no fim (parte 4), o ajuste vai junto: na loja onde só a peça que
+-- sai tem ajuste, ele passa pra peça que fica; na loja onde as duas têm,
+-- vale o da peça que fica e o da que sai é apagado, guardado inteiro na
+-- linha da junção da auditoria. Sem isso, a rede de segurança da 0067
+-- recusaria qualquer junção de peça com ajuste (docs/banco.md: tabela nova
+-- com chave pra `pecas` entra na `juntar_pecas`).
+--
+-- ORDEM DE SUBIR. Só cria coisa nova e opcional: o programa antigo nem sabe
+-- que ela existe. A `juntar_pecas` recriada tem a mesma assinatura e a mesma
+-- resposta, então o programa antigo continua chamando igual. Sobe ANTES da versão do programa, como as outras, e por
+-- isso NÃO declara versão mínima do programa. O botão "Atualizar o banco de
+-- todas as empresas" aplica em ordem: ela entra depois da 0099 (fila da Leva 8).
+--
+-- Cada trava tem nome `ck_<tabela>_<regra>` porque a tela traduz cada uma numa
+-- frase em português (src/lib/errors.ts). Os limites são os da tela
+-- (src/schemas/estoque.ts). As tabelas novas nascem vazias e as colunas novas
+-- de `fornecedores` nascem vazias, então nenhum dado que já existe fica fora
+-- da regra. Trava com null passa: vazio é sempre permitido.
+--
+-- Idempotente: seguro rodar de novo.
+
+-- ===================================================================
+-- 1. estoque_config_loja: os números de cada loja
+-- ===================================================================
+
+create table if not exists estoque_config_loja (
+  loja_id uuid primary key references lojas (id) on delete cascade,
+  prazo_padrao_dias integer,
+  dias_entre_compras integer,
+  folga_a integer,
+  folga_b integer,
+  folga_c integer,
+  semanas_historico integer,
+  dias_parado integer,
+  meses_sobrando integer,
+  alta_preco_percentual integer,
+  atualizado_em timestamptz not null default now()
+);
+
+-- Prazo de entrega padrão (fornecedor sem prazo e sem histórico): 0 a 365
+-- dias. Padrão 7.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_prazo_padrao;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_prazo_padrao
+  check (prazo_padrao_dias between 0 and 365);
+
+-- De quanto em quanto tempo a loja compra (a cobertura da sugestão): 1 a 365
+-- dias. Padrão 15.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_dias_entre_compras;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_dias_entre_compras
+  check (dias_entre_compras between 1 and 365);
+
+-- A folga de cada letra da curva (A, B e C), em dias: 0 a 90. Padrão 5/3/0.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_folgas;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_folgas
+  check (folga_a between 0 and 90 and folga_b between 0 and 90 and folga_c between 0 and 90);
+
+-- Quantas semanas de histórico medem o ritmo de saída: 4 a 52. Padrão 12.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_semanas_historico;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_semanas_historico
+  check (semanas_historico between 4 and 52);
+
+-- Quantos dias sem saída fazem a peça contar como parada: 7 a 3650. Padrão 90.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_dias_parado;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_dias_parado
+  check (dias_parado between 7 and 3650);
+
+-- Quantos meses de estoque contam como sobra: 1 a 60 (o programa conta
+-- meses × 30 dias). Padrão 6.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_meses_sobrando;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_meses_sobrando
+  check (meses_sobrando between 1 and 60);
+
+-- A partir de quantos por cento uma compra mais cara vira aviso de alta de
+-- preço: 1 a 100. Padrão 10.
+alter table estoque_config_loja drop constraint if exists ck_estoque_config_loja_alta_preco;
+alter table estoque_config_loja
+  add constraint ck_estoque_config_loja_alta_preco
+  check (alta_preco_percentual between 1 and 100);
+
+comment on table estoque_config_loja is
+  'Os números do Estoquista de cada loja (#1111): prazo padrão, dias entre compras, folga por letra, semanas de histórico, dias parado, meses de sobra e alta de preço. Uma linha por loja; coluna vazia = vale o padrão do programa.';
+
+alter table estoque_config_loja enable row level security;
+
+drop policy if exists "estoque_config_loja_leitura" on estoque_config_loja;
+drop policy if exists "estoque_config_loja_insercao" on estoque_config_loja;
+drop policy if exists "estoque_config_loja_alteracao" on estoque_config_loja;
+drop policy if exists "estoque_config_loja_exclusao" on estoque_config_loja;
+
+create policy "estoque_config_loja_leitura" on estoque_config_loja
+  for select to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "estoque_config_loja_insercao" on estoque_config_loja
+  for insert to authenticated
+  with check ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "estoque_config_loja_alteracao" on estoque_config_loja
+  for update to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id))
+  with check ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "estoque_config_loja_exclusao" on estoque_config_loja
+  for delete to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+-- ===================================================================
+-- 2. fornecedores: prazo de entrega e pedido mínimo
+-- ===================================================================
+
+alter table fornecedores add column if not exists prazo_entrega_dias integer;
+alter table fornecedores add column if not exists pedido_minimo numeric(12, 2);
+
+-- O prazo que o fornecedor promete, em dias: 0 a 365. Vazio = o programa
+-- mede pelo histórico das compras.
+alter table fornecedores drop constraint if exists ck_fornecedores_prazo_entrega;
+alter table fornecedores
+  add constraint ck_fornecedores_prazo_entrega
+  check (prazo_entrega_dias between 0 and 365);
+
+-- O valor mínimo de um pedido, maior que zero. Vazio = sem mínimo.
+alter table fornecedores drop constraint if exists ck_fornecedores_pedido_minimo;
+alter table fornecedores
+  add constraint ck_fornecedores_pedido_minimo
+  check (pedido_minimo > 0);
+
+comment on column fornecedores.prazo_entrega_dias is
+  'Prazo de entrega prometido, em dias (#1111). Vazio = o Estoquista mede pelo histórico das compras.';
+comment on column fornecedores.pedido_minimo is
+  'Valor mínimo de um pedido pra este fornecedor (#1111). Vazio = sem mínimo.';
+
+-- ===================================================================
+-- 3. pecas_reposicao_loja: o ajuste de cada peça em cada loja
+-- ===================================================================
+
+create table if not exists pecas_reposicao_loja (
+  peca_id uuid not null references pecas (id) on delete cascade,
+  loja_id uuid not null references lojas (id) on delete cascade,
+  multiplo numeric(12, 2),
+  nao_repor boolean not null default false,
+  maximo numeric(12, 2),
+  minimo numeric(12, 2),
+  atualizado_em timestamptz not null default now(),
+  primary key (peca_id, loja_id)
+);
+
+-- A tela lê os ajustes da loja inteira de uma vez (por `loja_id`); a chave
+-- começa pela peça, então a loja ganha um índice próprio.
+create index if not exists idx_pecas_reposicao_loja_loja on pecas_reposicao_loja (loja_id);
+
+-- A embalagem: a sugestão compra de tanto em tanto. Maior que zero.
+alter table pecas_reposicao_loja drop constraint if exists ck_pecas_reposicao_loja_multiplo;
+alter table pecas_reposicao_loja
+  add constraint ck_pecas_reposicao_loja_multiplo
+  check (multiplo > 0);
+
+-- O teto: a sugestão não passa disso. Zero ou mais.
+alter table pecas_reposicao_loja drop constraint if exists ck_pecas_reposicao_loja_maximo;
+alter table pecas_reposicao_loja
+  add constraint ck_pecas_reposicao_loja_maximo
+  check (maximo >= 0);
+
+-- O mínimo desta loja. Zero ou mais. Vazio = vale o `pecas.estoque_minimo`.
+alter table pecas_reposicao_loja drop constraint if exists ck_pecas_reposicao_loja_minimo;
+alter table pecas_reposicao_loja
+  add constraint ck_pecas_reposicao_loja_minimo
+  check (minimo >= 0);
+
+comment on table pecas_reposicao_loja is
+  'O ajuste de reposição de uma peça numa loja (#1111): múltiplo da embalagem, não repor, máximo e mínimo (vazio = vale pecas.estoque_minimo). Sem linha = peça sem ajuste.';
+
+alter table pecas_reposicao_loja enable row level security;
+
+drop policy if exists "pecas_reposicao_loja_leitura" on pecas_reposicao_loja;
+drop policy if exists "pecas_reposicao_loja_insercao" on pecas_reposicao_loja;
+drop policy if exists "pecas_reposicao_loja_alteracao" on pecas_reposicao_loja;
+drop policy if exists "pecas_reposicao_loja_exclusao" on pecas_reposicao_loja;
+
+create policy "pecas_reposicao_loja_leitura" on pecas_reposicao_loja
+  for select to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "pecas_reposicao_loja_insercao" on pecas_reposicao_loja
+  for insert to authenticated
+  with check ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "pecas_reposicao_loja_alteracao" on pecas_reposicao_loja
+  for update to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id))
+  with check ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+create policy "pecas_reposicao_loja_exclusao" on pecas_reposicao_loja
+  for delete to authenticated
+  using ((select operador_tem_permissao('estoque')) and operador_tem_acesso_loja(loja_id));
+
+-- ===================================================================
+-- 4. juntar_pecas (0067) passa a levar o ajuste de reposição
+-- ===================================================================
+-- A mesma função da 0067 (nenhuma migration depois dela a recriou), com duas
+-- mudanças, marcadas "0100" no corpo: o tratamento de `pecas_reposicao_loja`
+-- antes da rede de segurança, e os ajustes da peça que sai guardados na linha
+-- da junção da auditoria (`reposicao_da_que_saiu`). O resto (só admin, as
+-- lojas conferidas, a prévia velha, tudo ou nada, security definer e
+-- search_path) é igual. A prévia (`resumo_peca_para_juntar`) não muda.
+-- Mesma assinatura: `create or replace` mantém quem pode chamar, e o
+-- revoke/grant logo abaixo repete o da 0067 por garantia.
+
+create or replace function juntar_pecas(
+  p_fica uuid,
+  p_sai uuid,
+  p_campos_da_que_sai text[] default '{}',
+  p_esperado jsonb default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  -- Os campos que a peça que fica pode herdar da que sai. Fica de fora o que
+  -- não é "dado da peça": id, criado_em e ativo (ativo tem regra própria:
+  -- se qualquer uma das duas estava ativa, a que fica fica ativa).
+  v_permitidos constant text[] := array[
+    'codigo_interno', 'codigo_barras', 'descricao', 'marca', 'modelo',
+    'aplicacao', 'unidade', 'preco_custo', 'preco_venda', 'ncm', 'cest',
+    'cfop_padrao', 'origem', 'cst_ou_csosn', 'aliquota_icms', 'categoria_id',
+    'prazo_garantia_dias', 'estoque_minimo', 'medida',
+    'indice_carga_velocidade', 'dot'
+  ];
+  v_campo text;
+  v_copias text := '';
+  v_achadas int;
+  v_resumo_sai jsonb;
+  v_resumo_fica jsonb;
+  v_ref record;
+  v_resta boolean;
+  v_lado text;
+  v_atual jsonb;
+  v_previa jsonb;
+  v_mudou boolean;
+  v_peca_vista jsonb;
+  v_peca_agora jsonb;
+  v_campos jsonb;
+  v_ids jsonb;
+  v_peca_sai jsonb;
+begin
+  if not operador_atual_e_admin() then
+    raise exception 'Só um administrador pode juntar peças.';
+  end if;
+
+  if p_fica is null or p_sai is null then
+    raise exception 'Escolha as duas peças: a que fica e a que vai sumir.';
+  end if;
+
+  if p_fica = p_sai then
+    raise exception 'Escolha duas peças diferentes: não dá pra juntar uma peça com ela mesma.';
+  end if;
+
+  -- Lista fechada: o nome do campo vira pedaço de SQL logo abaixo, então
+  -- nada fora desta lista passa. `distinct` porque o mesmo campo duas vezes
+  -- daria erro no update.
+  for v_campo in
+    select distinct c from unnest(coalesce(p_campos_da_que_sai, '{}'::text[])) as c
+  loop
+    if v_campo is null or not (v_campo = any (v_permitidos)) then
+      raise exception 'O campo "%" não pode ser trazido da peça que vai sumir.', coalesce(v_campo, '(vazio)');
+    end if;
+    v_copias := v_copias || format('%I = s.%I, ', v_campo, v_campo);
+  end loop;
+  v_campos := to_jsonb(array(
+    select distinct c from unnest(coalesce(p_campos_da_que_sai, '{}'::text[])) as c order by 1
+  ));
+
+  -- Trava as duas peças até o fim (ninguém edita nem junta elas ao mesmo
+  -- tempo). Em ordem de id, pra duas junções cruzadas não se travarem.
+  perform 1 from pecas where id in (p_fica, p_sai) order by id for update;
+
+  select count(*) into v_achadas from pecas where id in (p_fica, p_sai);
+  if v_achadas <> 2 then
+    raise exception 'Uma das peças não existe mais (pode ter sido apagada ou já juntada). Recarregue a tela e tente de novo.';
+  end if;
+
+  -- A peça que sai leva o histórico de cada loja onde aparece: quem não
+  -- administra alguma delas não junta. (A mesma conta da prévia.)
+  v_resumo_sai := resumo_peca_para_juntar(p_sai);
+  if (v_resumo_sai ->> 'lojas_sem_acesso')::int > 0 then
+    raise exception 'A peça que vai sumir tem histórico em % loja(s) que você não administra. Só quem administra todas essas lojas pode juntar estas peças.',
+      (v_resumo_sai ->> 'lojas_sem_acesso')::int;
+  end if;
+
+  -- E a que fica também: o cadastro dela muda (campos escolhidos), e ela é a
+  -- mesma peça que as outras lojas dela usam.
+  v_resumo_fica := resumo_peca_para_juntar(p_fica);
+  if (v_resumo_fica ->> 'lojas_sem_acesso')::int > 0 then
+    raise exception 'A peça que fica tem histórico em % loja(s) que você não administra. Só quem administra todas essas lojas pode juntar estas peças.',
+      (v_resumo_fica ->> 'lojas_sem_acesso')::int;
+  end if;
+
+  -- A prévia que a tela mostrou ainda vale? (decisão 5 do cabeçalho)
+  if p_esperado is not null then
+    foreach v_lado in array array['fica', 'sai'] loop
+      v_atual := case v_lado when 'fica' then v_resumo_fica else v_resumo_sai end;
+      v_previa := p_esperado -> v_lado;
+      begin
+        select exists (
+                 select 1
+                   from unnest(array['movimentos', 'itens_os', 'contagens', 'itens_compra', 'cotacoes']) as k
+                  where (v_previa ->> k)::numeric is distinct from (v_atual ->> k)::numeric
+               )
+            or exists (
+                 select 1
+                   from (select e ->> 'loja_id' as loja, (e ->> 'saldo')::numeric as saldo
+                           from jsonb_array_elements(coalesce(v_previa -> 'estoque', '[]'::jsonb)) e) p
+                   full join
+                        (select e ->> 'loja_id' as loja, (e ->> 'saldo')::numeric as saldo
+                           from jsonb_array_elements(v_atual -> 'estoque') e) a
+                     on a.loja = p.loja
+                  where p.saldo is distinct from a.saldo
+               )
+          into v_mudou;
+      exception when others then
+        -- prévia num formato que não dá pra ler (número torto, estoque que
+        -- não é lista): não dá pra garantir que é a mesma, então não junta.
+        v_mudou := true;
+      end;
+      if v_mudou then
+        raise exception 'Os números das peças mudaram desde a prévia (alguém mexeu nelas agora há pouco). Confira a prévia de novo antes de juntar.';
+      end if;
+
+      -- E os campos que a tela mostrou pra escolher (`peca`): o update logo
+      -- abaixo copia o valor de AGORA da peça que sai, então, se alguém mudou
+      -- o preço de 250 pra 280 com a tela aberta, a pessoa escolheria
+      -- "R$ 250,00" e ficaria gravado 280. Campo que hoje é número compara
+      -- como número (250 e "250.00" são iguais); o resto, como texto ("0012"
+      -- não é "12"). Sem `peca` na prévia, não dá pra garantir: recusa.
+      v_peca_vista := v_previa -> 'peca';
+      select to_jsonb(p) into v_peca_agora from pecas p
+       where p.id = case v_lado when 'fica' then p_fica else p_sai end;
+      begin
+        v_mudou := v_peca_vista is null
+          or jsonb_typeof(v_peca_vista) <> 'object'
+          or exists (
+               select 1
+                 from unnest(v_permitidos) as k
+                where case jsonb_typeof(v_peca_agora -> k)
+                        when 'number' then (v_peca_vista ->> k)::numeric is distinct from (v_peca_agora ->> k)::numeric
+                        else (v_peca_vista ->> k) is distinct from (v_peca_agora ->> k)
+                      end
+             );
+      exception when others then
+        v_mudou := true;
+      end;
+      if v_mudou then
+        raise exception 'Os dados das peças mudaram desde a prévia (alguém mexeu nelas agora há pouco). Confira a prévia de novo antes de juntar.';
+      end if;
+    end loop;
+  end if;
+
+  -- O que era da peça que sai, guardado ANTES de repor (decisão 4).
+  select to_jsonb(p) into v_peca_sai from pecas p where p.id = p_sai;
+  v_ids := jsonb_build_object(
+    'ids_movimentos',   (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from estoque_movimentos   where peca_id = p_sai),
+    'ids_itens_os',     (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from ordens_servico_itens where peca_id = p_sai),
+    'ids_itens_compra', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from pedidos_compra_itens where peca_id = p_sai),
+    'ids_cotacoes',     (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from cotacoes_pecas       where peca_id = p_sai),
+    'ids_contagens',    (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from contagens_estoque    where peca_id = p_sai),
+    -- 0100: o ajuste de reposição não tem id (a chave é peça × loja), então
+    -- vai a linha inteira; o que for apagado logo abaixo só fica aqui.
+    'reposicao_da_que_saiu', (select coalesce(jsonb_agg(to_jsonb(r) order by r.loja_id), '[]'::jsonb) from pecas_reposicao_loja r where r.peca_id = p_sai)
+  );
+
+  -- A peça que fica: os campos escolhidos vêm da que sai, e ativo é "ou".
+  -- Atualizada sempre, mesmo sem campo escolhido, pra trilha de auditoria
+  -- guardar como ela estava antes e depois da junção.
+  execute format(
+    'update pecas f set %s ativo = (f.ativo or s.ativo) from pecas s where f.id = $1 and s.id = $2',
+    v_copias
+  ) using p_fica, p_sai;
+
+  -- Tudo que apontava pra peça que sai passa a apontar pra que fica.
+  update estoque_movimentos   set peca_id = p_fica where peca_id = p_sai;
+  update contagens_estoque    set peca_id = p_fica where peca_id = p_sai;
+  update ordens_servico_itens set peca_id = p_fica where peca_id = p_sai;
+  update pedidos_compra_itens set peca_id = p_fica where peca_id = p_sai;
+  update cotacoes_pecas       set peca_id = p_fica where peca_id = p_sai;
+
+  -- 0100: o ajuste de reposição por loja (chave peça × loja). Na loja onde as
+  -- duas têm ajuste, vale o da peça que fica e o da que sai é apagado (fica
+  -- guardado na linha da junção da auditoria, acima). Na loja onde só a que
+  -- sai tem, o ajuste passa pra que fica, igual.
+  delete from pecas_reposicao_loja s
+   where s.peca_id = p_sai
+     and exists (select 1 from pecas_reposicao_loja f where f.peca_id = p_fica and f.loja_id = s.loja_id);
+  update pecas_reposicao_loja set peca_id = p_fica where peca_id = p_sai;
+
+  -- A rede de segurança (decisão 3 do cabeçalho): pergunta ao banco TODAS as
+  -- tabelas que apontam pra `pecas`, não só as seis acima.
+  for v_ref in
+    select c.conrelid::regclass as tabela, a.attname as coluna
+      from pg_constraint c
+      join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+     where c.contype = 'f'
+       and c.confrelid = 'pecas'::regclass
+       and array_length(c.conkey, 1) = 1
+  loop
+    execute format('select exists (select 1 from %s where %I = $1)', v_ref.tabela, v_ref.coluna)
+      into v_resta using p_sai;
+    if v_resta then
+      raise exception 'A tabela "%" ainda tem registro da peça que vai sumir, e esta função não sabe mexer nela. Nada foi alterado. (Avise o suporte: a tabela precisa entrar em juntar_pecas.)',
+        v_ref.tabela;
+    end if;
+  end loop;
+
+  -- A linha da junção na trilha de auditoria (decisão 4 do cabeçalho).
+  insert into auditoria
+    (tabela, registro_id, acao, operador_id, operador_nome, dados_antes, dados_depois)
+  values (
+    'pecas',
+    p_fica,
+    'atualizar',
+    auth.uid(),
+    (select nome from operadores where id = auth.uid()),
+    jsonb_build_object(
+      'juntada', true,
+      'peca_que_saiu', v_peca_sai,
+      'resumo_fica', v_resumo_fica,
+      'resumo_sai', v_resumo_sai,
+      'campos_da_que_sai', v_campos
+    ) || v_ids,
+    (select to_jsonb(p) from pecas p where p.id = p_fica)
+  );
+
+  delete from pecas where id = p_sai;
+
+  return resumo_peca_para_juntar(p_fica);
+end;
+$$;
+
+comment on function juntar_pecas(uuid, uuid, text[], jsonb) is
+  '#656. Junta a peça p_sai na p_fica: repõe peca_id em todo o histórico, copia '
+  'os campos escolhidos (lista fechada), ativo = fica ou sai, grava a junção na '
+  'auditoria (com os ids do que era de p_sai) e apaga p_sai. Tudo ou nada; só '
+  'admin de todas as lojas onde as duas aparecem; recusa se p_esperado (a prévia '
+  'que a tela mostrou) não bate mais, ou se sobrar qualquer tabela apontando pra '
+  'p_sai. Devolve resumo_peca_para_juntar(p_fica). Desde a 0100 (#1111) leva o '
+  'ajuste de reposição por loja: só a p_sai tem na loja, passa pra p_fica; as '
+  'duas têm, fica o da p_fica.';
+
+revoke all on function juntar_pecas(uuid, uuid, text[], jsonb) from public, anon;
+grant execute on function juntar_pecas(uuid, uuid, text[], jsonb) to authenticated;
+
+insert into schema_versao (versao) values (100) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0101_liberacoes_da_conferencia.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0101: as conferências da OS que BLOQUEIAM passam a valer também
+-- no banco, com a saída "liberar mesmo assim" (tarefa #1108; plano aprovado
+-- pela dona em 17/11/2026, leva 8).
+--
+-- O PROBLEMA. Desde a #1105/#1107 a tela confere, antes de encerrar a OS, três
+-- coisas que precisam de alguém assumindo (`BLOQUEIOS_DO_BANCO`, em
+-- src/schemas/conferencia.ts): falta a quilometragem (`km_faltando`), a OS
+-- está sem veículo (`os_sem_veiculo`) e há item de R$ 0,00 (`item_zerado`).
+-- Só na tela, dá pra passar por cima por outro computador, por uma versão
+-- velha do programa ou pela API. Aqui o banco recusa também, e guarda quem
+-- liberou e por quê.
+--
+-- O QUE ESTA MIGRATION CRIA:
+--   1. A tabela `liberacoes`: uma linha por (OS, regra) liberada, com o motivo
+--      (obrigatório, 3 a 200 letras), quem liberou (sempre quem está logado)
+--      e quando. É registro: ninguém altera nem apaga (sem policy de update e
+--      de delete; sai junto com a OS, on delete cascade). A loja da linha é
+--      SEMPRE a da OS: um gatilho preenche antes de gravar, por cima do que
+--      vier (security definer, pra achar a OS mesmo de quem não lê OS).
+--   2. A permissão `liberar_conferencia`: uma chave a mais em
+--      `operadores.permissoes`, lida por operador_tem_permissao() (0054). O
+--      admin sempre passa por ela, e por isso "dada por padrão só ao admin" já
+--      sai assim, sem mexer em operador nenhum. Não há trava no banco sobre as
+--      chaves de `permissoes` (é um text[] livre), então nada a ajustar.
+--   3. Quem grava: quem tem `liberar_conferencia`, na loja da OS, e só em nome
+--      próprio. Quem lê: quem tem acesso à loja E (`liberar_conferencia` OU o
+--      módulo OS). A issue dizia "lê o admin", mas o "Pronto quando" pede que
+--      o login só com OS veja o selo "liberada" com o motivo na lista; então a
+--      leitura vai pra quem tem o módulo OS (o motivo não é segredo: é o que
+--      a loja quer que fique à vista).
+--   4. O pedido de liberação: `ordens_servico.liberacao_pedida_em` e
+--      `liberacao_pedida_por`. Quem não tem a permissão clica "Pedir
+--      liberação" e grava as duas pelo update normal da OS (as policies da
+--      0076 já deixam quem tem o módulo OS); a OS ganha o selo "esperando
+--      liberação". Só acrescenta colunas; nada é tirado nem renomeado.
+--   5. O gatilho `trigger_trava_conferencia_ao_encerrar`, ANTES do insert e
+--      do update do status. Confere quando a OS NASCE concluída ou faturada
+--      (insert de quem está logado) e quando PASSA pra concluída ou
+--      faturada, inclusive de
+--      concluída pra faturada (parecer da dona de 14/12/2026: eram os dois
+--      atalhos pela API — inserir a OS já encerrada, e concluir certo,
+--      apagar a km e faturar). Assim:
+--        • OS já faturada, inclusive antiga e sem km, não é tocada: pode ser
+--          aberta e atualizada noutros campos como sempre (dado antigo);
+--        • a venda de balcão fica fora da trava inteira (nasce concluída na
+--          0064, ou vem do orçamento de balcão da #888): não tem carro, e
+--          item de R$ 0,00 no balcão não prende a venda. E uma OS não vira
+--          venda de balcão depois de criada (23514,
+--          ck_ordens_servico_tipo_balcao): trocar o tipo não escapa;
+--        • trocar/corrigir itens de OS faturada (0087/0092) não muda o status.
+--      Confere as três regras com a MESMA conta do programa (km zero conta
+--      como faltando; item com valor
+--      em centavos <= 0, round((quantidade × preço − desconto) × 100)). Cada
+--      regra que falha e não tem linha em `liberacoes` entra na lista;
+--      sobrando alguma, recusa com `trava_conferencia:<ids>` e o código
+--      próprio SK108, que o programa traduz (src/lib/errors.ts).
+--   6. O gatilho `trigger_km_do_veiculo_ao_encerrar`, DEPOIS do mesmo update:
+--      o `km_atual` do veículo recebe a km da OS, se for maior (nunca desce).
+--      security definer porque quem tem só o módulo OS não grava em
+--      `veiculos` (0069). Pior caso de abuso pela API: alguém com OS sobe a km
+--      de um veículo encerrando uma OS com km alta, o que ele já consegue
+--      digitando a km na OS. `veiculos` não tem auditoria (0053); quem mexeu
+--      fica na auditoria de `ordens_servico` (a linha do encerramento, com o
+--      login e a km), que é de onde o número veio.
+--
+-- A ORDEM DOS GATILHOS. Gatilhos do mesmo momento rodam em ordem alfabética
+-- do nome: `trigger_definir_numero_ordem_servico` (0065/0091) roda ANTES de
+-- `trigger_trava_conferencia_ao_encerrar`. Assim orçamento/recusado pulando
+-- direto pra concluída continua recusado pela trava de transição de sempre
+-- (testar-orcamento.sql confere), e não por esta.
+--
+-- A FUNÇÃO DE FATURAR (0086). `marcar_ordem_faturada` roda como quem chama e
+-- muda o status com um update, que passa pela trava (de concluída ou de em
+-- andamento pra faturada). A OS liberada ao concluir continua liberada ao
+-- faturar (a liberação fica na OS). A recusa SK108 sai pela própria função,
+-- sem nada gravado (é tudo uma transação). O Caixa só é lançado depois de
+-- ela dar certo. Só a OS concluída ANTES desta migration, sem km e ainda
+-- não faturada, pede a liberação ao faturar.
+--
+-- ORDEM AO SUBIR. Esta migration APERTA uma regra que as versões até a
+-- 0.9.65 deixavam passar: com ela no banco, um programa sem a tela da #1108
+-- encerrando OS sem km, sem veículo ou com item de R$ 0,00 recebe a recusa
+-- crua, sem o botão de liberar, e o balcão fica parado. A 0.9.62 já saiu SEM
+-- esta tela (parecer de 14/12/2026). Decisão da dona (14/12): a tela vai na
+-- PRÓXIMA versão acima da 0.9.65, a 0.9.66. Por isso a linha abaixo: o botão
+-- "Atualizar o banco de todas as empresas" espera os computadores em uso
+-- chegarem nela. Ou seja, AO CONTRÁRIO do normal:
+--   1. publicar e liberar a 0.9.66 (com a tela da #1108). Ela funciona SEM
+--      esta migration: lê as liberações à parte e, se a tabela ainda não
+--      existe, segue como hoje (src/lib/ordensServico.ts);
+--   2. só então rodar esta (o botão a solta quando todos estão na 0.9.66).
+-- Se a versão com esta tela sair com outro número, mudar esta linha E o
+-- `101:` de src/schemas/versaoEsquema.ts (um teste confere que os dois batem).
+-- versao-minima-do-programa: 0.9.66
+--
+-- NUMERAÇÃO. Escrita como 0098, depois 0096, e renumerada pra 0101 em
+-- 09/12/2026: é o número que a fila do painel reservou pra este PR (a 0096
+-- a 0100 são de outros PRs abertos). Até elas entrarem na main, o teste "sem
+-- buraco na numeração" reprova de propósito, e esta só é aplicada depois delas.
+--
+-- Idempotente: seguro rodar de novo.
+
+-- ===================================================================
+-- 1. A tabela das liberações
+-- ===================================================================
+
+create table if not exists liberacoes (
+  id          uuid primary key default gen_random_uuid(),
+  loja_id     uuid not null references lojas (id),
+  ordem_id    uuid not null references ordens_servico (id) on delete cascade,
+  regra       text not null,
+  motivo      text not null,
+  operador_id uuid not null default auth.uid() references operadores (id),
+  criado_em   timestamptz not null default now()
+);
+
+-- Os ids são EXATAMENTE os de BLOQUEIOS_DO_BANCO (src/schemas/conferencia.ts);
+-- src/schemas/conferencia.migration.test.ts lê este arquivo e confere.
+alter table liberacoes drop constraint if exists ck_liberacoes_regra;
+alter table liberacoes add constraint ck_liberacoes_regra
+  check (regra in ('km_faltando', 'os_sem_veiculo', 'item_zerado'));
+
+alter table liberacoes drop constraint if exists ck_liberacoes_motivo;
+alter table liberacoes add constraint ck_liberacoes_motivo
+  check (char_length(trim(motivo)) between 3 and 200);
+
+-- Uma liberação por regra em cada OS: liberar de novo (outro computador, ou
+-- dois cliques) não duplica; o programa grava com "on conflict do nothing".
+alter table liberacoes drop constraint if exists liberacoes_ordem_regra_unique;
+alter table liberacoes add constraint liberacoes_ordem_regra_unique unique (ordem_id, regra);
+
+-- O índice da unique já começa por ordem_id: é ele que a lista de OS e o
+-- gatilho usam. Sem índice a mais.
+
+comment on table liberacoes is
+  '#1108 (0101). Quem liberou uma conferência que bloqueia o encerramento da OS '
+  '(km_faltando, os_sem_veiculo, item_zerado), quando e por quê. Uma linha por '
+  '(OS, regra). Grava quem tem a permissão liberar_conferencia (admin sempre), '
+  'em nome próprio; lê quem tem a permissão ou o módulo OS, na loja. Ninguém '
+  'altera nem apaga: sai junto com a OS.';
+comment on column liberacoes.loja_id is
+  '#1108. Sempre a loja da OS: o gatilho liberacoes_loja_da_ordem preenche antes de gravar.';
+comment on column liberacoes.motivo is
+  '#1108. Obrigatório, de 3 a 200 letras. A tela oferece três prontos: '
+  '"odômetro quebrado", "carro guinchado" e "cortesia".';
+
+-- ===================================================================
+-- 2. A loja da liberação é a da OS
+-- ===================================================================
+-- security definer: quem tem `liberar_conferencia` sem o módulo OS não lê
+-- `ordens_servico` pela RLS, e mesmo assim a loja tem que vir certa. A função
+-- só lê a loja de UMA OS, pelo id que já está na linha; não devolve nada a
+-- ninguém. OS que não existe: a loja fica nula e o `not null` recusa (a chave
+-- estrangeira recusaria do mesmo jeito).
+
+create or replace function liberacoes_loja_da_ordem()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.loja_id := (select o.loja_id from ordens_servico o where o.id = new.ordem_id);
+  return new;
+end;
+$$;
+
+comment on function liberacoes_loja_da_ordem() is
+  '#1108 (0101). Gatilho de liberacoes: a loja da linha é sempre a da OS, '
+  'por cima do que vier. security definer pra achar a OS mesmo de quem não lê OS.';
+
+-- Função de gatilho não se chama direto; o revoke é a regra da casa (0093).
+revoke all on function liberacoes_loja_da_ordem() from public, anon, authenticated;
+
+drop trigger if exists trigger_liberacoes_loja_da_ordem on liberacoes;
+create trigger trigger_liberacoes_loja_da_ordem
+  before insert on liberacoes
+  for each row execute function liberacoes_loja_da_ordem();
+
+-- ===================================================================
+-- 3. RLS das liberações
+-- ===================================================================
+-- Na mesma migration que cria a tabela (docs/licoes.md, item 1). A função de
+-- permissão vai dentro de `(select ...)`, calculada uma vez por consulta
+-- (item 75); a da loja recebe a coluna, como em todas as policies por loja.
+-- Nenhuma delas consulta `liberacoes`: sem risco de recursão (item 13).
+
+alter table liberacoes enable row level security;
+
+drop policy if exists "liberacoes_leitura" on liberacoes;
+drop policy if exists "liberacoes_insercao" on liberacoes;
+
+create policy "liberacoes_leitura" on liberacoes
+  for select to authenticated
+  using (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('liberar_conferencia'))
+      or (select operador_tem_permissao('ordens_servico'))
+    )
+  );
+
+create policy "liberacoes_insercao" on liberacoes
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (select operador_tem_permissao('liberar_conferencia'))
+    and operador_id = (select auth.uid())
+  );
+
+-- Sem policy de update nem de delete, de propósito (lacunas-de-proposito.csv):
+-- a liberação é registro.
+
+-- ===================================================================
+-- 4. O pedido de liberação, na OS
+-- ===================================================================
+
+alter table ordens_servico add column if not exists liberacao_pedida_em timestamptz;
+alter table ordens_servico
+  add column if not exists liberacao_pedida_por uuid references operadores (id);
+
+comment on column ordens_servico.liberacao_pedida_em is
+  '#1108 (0101). Quando alguém sem a permissão liberar_conferencia pediu a liberação '
+  '(o selo "esperando liberação"). Nulo = ninguém pediu.';
+comment on column ordens_servico.liberacao_pedida_por is
+  '#1108 (0101). Quem pediu a liberação.';
+
+-- A hora do pedido é a do BANCO, nunca a do computador (revisão da #1108): o
+-- selo compara o pedido com `liberacoes.criado_em`, que é o now() daqui, e um
+-- computador de balcão com o relógio adiantado deixaria a OS "esperando
+-- liberação" mesmo depois de liberada. Quem pede manda qualquer hora (ou
+-- nenhuma); vale a do banco.
+create or replace function pedido_de_liberacao_no_relogio_do_banco()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.liberacao_pedida_em is not null
+     and new.liberacao_pedida_em is distinct from old.liberacao_pedida_em then
+    new.liberacao_pedida_em := now();
+  end if;
+  return new;
+end;
+$$;
+
+comment on function pedido_de_liberacao_no_relogio_do_banco() is
+  '#1108 (0101). Gatilho de ordens_servico: quando o pedido de liberação é gravado, '
+  'a hora vira o now() do banco (o selo compara com liberacoes.criado_em).';
+
+revoke all on function pedido_de_liberacao_no_relogio_do_banco() from public, anon, authenticated;
+
+drop trigger if exists trigger_pedido_de_liberacao_no_relogio_do_banco on ordens_servico;
+create trigger trigger_pedido_de_liberacao_no_relogio_do_banco
+  before update of liberacao_pedida_em on ordens_servico
+  for each row execute function pedido_de_liberacao_no_relogio_do_banco();
+
+-- ===================================================================
+-- 5. A trava ao encerrar
+-- ===================================================================
+-- A ordem das regras é a da tabela do programa (REGRAS): km, veículo, item.
+-- Cada id entra com um `array_append(v_falta, '<id>')` próprio: é assim que
+-- o teste do programa acha os ids deste gatilho.
+
+create or replace function trava_conferencia_ao_encerrar()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_falta text[] := '{}';
+  v_balcao boolean;
+begin
+  -- Uma OS não vira venda de balcão depois de nascer: o balcão fica fora da
+  -- trava, então trocar o tipo antes de encerrar seria um terceiro atalho.
+  -- O programa nunca troca o tipo (o balcão, inclusive o orçamento de balcão
+  -- da #888, já nasce venda_balcao). O contrário (balcão → OS) só aperta.
+  if tg_op = 'UPDATE'
+     and coalesce(old.tipo, 'os') <> 'venda_balcao'
+     and coalesce(new.tipo, 'os') = 'venda_balcao' then
+    raise exception using
+      errcode    = 'check_violation',
+      message    = 'new row for relation "ordens_servico" violates check constraint "ck_ordens_servico_tipo_balcao"',
+      detail     = 'Uma OS não vira venda de balcão depois de criada.',
+      table      = 'ordens_servico',
+      constraint = 'ck_ordens_servico_tipo_balcao';
+  end if;
+
+  -- Quando confere (parecer da dona, 14/12/2026: os dois atalhos pela API):
+  --   • INSERT já encerrada: uma OS não nasce concluída nem faturada sem
+  --     passar pela conferência (antes, só o update era olhado);
+  --   • UPDATE que muda o status PRA concluída ou faturada, inclusive de
+  --     concluída pra faturada: concluir certo, depois apagar a km, tirar o
+  --     veículo ou zerar um item e faturar não passa mais.
+  -- O que já está faturado e não muda de status não é tocado (OS antiga).
+  if new.status not in ('concluida', 'faturada') then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.status = old.status then
+    return new;
+  end if;
+  -- O INSERT é conferido quando vem de quem está logado (o programa e a API:
+  -- auth.uid() preenchido). O dono do banco (migrations, os scripts de teste
+  -- e de exemplo que montam OS antigas, o SQL Editor) já passa por cima de
+  -- qualquer gatilho e não é atalho de operador; a chave de serviço também
+  -- não tem login. O programa nunca insere OS (que não seja venda de balcão)
+  -- já encerrada: aqui só chega quem tenta contornar a conferência.
+  if tg_op = 'INSERT' and auth.uid() is null then
+    return new;
+  end if;
+
+  -- Venda de balcão fica FORA da trava (não tem carro, e item de R$ 0,00 no
+  -- balcão, inclusive no orçamento de balcão que vira venda, não prende a
+  -- venda: achado 3 do parecer de 14/12). No UPDATE vale o tipo de ANTES e o
+  -- de depois juntos: trocar uma OS pra "venda_balcao" antes de encerrar não
+  -- tira ela da trava.
+  if tg_op = 'INSERT' then
+    v_balcao := coalesce(new.tipo, 'os') = 'venda_balcao';
+  else
+    v_balcao := coalesce(old.tipo, 'os') = 'venda_balcao'
+            and coalesce(new.tipo, 'os') = 'venda_balcao';
+  end if;
+  if v_balcao then
+    return new;
+  end if;
+
+  -- A km é o que prova a garantia; zero não prova nada.
+  if new.veiculo_id is not null and coalesce(new.km_entrada, 0) <= 0 then
+    v_falta := array_append(v_falta, 'km_faltando');
+  end if;
+  if new.veiculo_id is null then
+    v_falta := array_append(v_falta, 'os_sem_veiculo');
+  end if;
+
+  -- A mesma conta do programa (centavosDoItem). No INSERT a OS ainda não
+  -- tem itens: o item zerado é pego ao faturar.
+  if exists (
+    select 1 from ordens_servico_itens i
+     where i.ordem_servico_id = new.id
+       and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0
+  ) then
+    v_falta := array_append(v_falta, 'item_zerado');
+  end if;
+
+  -- Tira as que alguém já liberou nesta OS, mantendo a ordem.
+  select coalesce(array_agg(f.regra order by f.posicao), '{}')
+    into v_falta
+    from unnest(v_falta) with ordinality as f(regra, posicao)
+   where not exists (
+     select 1 from liberacoes l where l.ordem_id = new.id and l.regra = f.regra
+   );
+
+  if cardinality(v_falta) > 0 then
+    raise exception 'trava_conferencia:%', array_to_string(v_falta, ',')
+      using errcode = 'SK108',
+            detail  = 'Esta OS não pode ser encerrada sem a liberação de alguém com a permissão "liberar conferência".',
+            hint    = 'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").';
+  end if;
+
+  return new;
+end;
+$$;
+
+comment on function trava_conferencia_ao_encerrar() is
+  '#1108 (0101). Gatilho de ordens_servico (antes do update do status): quando a OS '
+  'passa pra concluída ou faturada, confere km_faltando, os_sem_veiculo e item_zerado '
+  '(a mesma conta de src/schemas/conferencia.ts) e recusa com '
+  '"trava_conferencia:<ids>" (SK108) as que não têm linha em liberacoes. OS já '
+  'encerrada não é tocada. security definer pra ler liberacoes sem depender da RLS '
+  'de quem encerra.';
+
+revoke all on function trava_conferencia_ao_encerrar() from public, anon, authenticated;
+
+drop trigger if exists trigger_trava_conferencia_ao_encerrar on ordens_servico;
+create trigger trigger_trava_conferencia_ao_encerrar
+  before insert or update of status, tipo on ordens_servico
+  for each row execute function trava_conferencia_ao_encerrar();
+
+-- ===================================================================
+-- 6. A km do veículo ao encerrar
+-- ===================================================================
+
+create or replace function km_do_veiculo_ao_encerrar()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.status in ('concluida', 'faturada')
+     and old.status not in ('concluida', 'faturada')
+     and new.veiculo_id is not null
+     and coalesce(new.km_entrada, 0) > 0 then
+    -- Só sobe: uma OS com km menor (odômetro trocado, dígito a menos) não
+    -- apaga a km maior que o veículo já tinha.
+    update veiculos
+       set km_atual = new.km_entrada
+     where id = new.veiculo_id
+       and (km_atual is null or km_atual < new.km_entrada);
+  end if;
+  return null;
+end;
+$$;
+
+comment on function km_do_veiculo_ao_encerrar() is
+  '#1108 (0101). Gatilho de ordens_servico (depois do update do status): quando a OS '
+  'passa pra concluída ou faturada com km, o km_atual do veículo recebe essa km se '
+  'for maior (nunca desce). security definer porque quem tem só o módulo OS não '
+  'grava em veiculos (0069).';
+
+revoke all on function km_do_veiculo_ao_encerrar() from public, anon, authenticated;
+
+drop trigger if exists trigger_km_do_veiculo_ao_encerrar on ordens_servico;
+create trigger trigger_km_do_veiculo_ao_encerrar
+  after update of status on ordens_servico
+  for each row execute function km_do_veiculo_ao_encerrar();
+
+insert into schema_versao (versao) values (101) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0102_operador_inativo_sem_acesso.sql
+-- -------------------------------------------------------------------
+
+-- Migration 0102: operador inativo perde o acesso na hora, ninguém deixa uma loja
+-- sem admin, quem administra quem fica estrito, e os catálogos abertos se fecham
+-- (Leva 9 · onda 0 · 0.2, #1317; dobra os achados #1370 e #1366 da auditoria)
+--
+-- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona (a fila da
+-- Leva 8 vai primeiro).
+--
+-- Quatro coisas, todas sobre "quem é operador e o que a conta dele alcança":
+--
+-- 1. INATIVO. `operador_tem_permissao()` já exige `ativo = true` desde a 0054, e
+--    as funções de admin também (0031). `operador_tem_acesso_loja()` não: só
+--    olhava `operador_lojas`. Toda policy "da loja" que não passa por módulo
+--    deixava um operador INATIVO ler e gravar até o login dele vencer. Aqui
+--    `ativo = true` entra nessa função.
+--
+-- 2. NENHUMA LOJA SEM ADMIN ATIVO (decisão da dona, 17/12). Gatilho em
+--    `operadores`: um admin ativo não pode se inativar nem deixar de ser admin se
+--    isso deixar alguma loja DELE sem outro admin ativo (loja A com 1 admin não
+--    inativa o admin, mesmo com admin ativo na loja B). A tela só mostra a frase.
+--    Só UPDATE: o programa não apaga operador e os scripts de limpeza apagam
+--    tudo. Fora do alcance (anotado no PR): tirar o vínculo `operador_lojas` do
+--    único admin de uma loja.
+--
+-- 3. QUEM ADMINISTRA QUEM (#1370, achado 8), com o DONO EXPLÍCITO (decisão da
+--    dona no #1377, 19/12). Nova coluna `operadores.dono`: no máximo um por
+--    empresa, e ele é admin. `operador_administra(alvo)`: o chamador é admin
+--    ATIVO, o alvo tem loja, não é o próprio chamador nem o dono. O dono alcança
+--    todos os outros; os outros admins só alcançam quem NÃO é admin e tem TODAS
+--    as lojas entre as do chamador. Antes era "admin alvo só por quem tem lojas a
+--    mais": travava a empresa de 1 loja com 2 admins, fazia o dono perder o
+--    controle de quem recebia todas as lojas dele, e um admin criava uma loja de
+--    fachada pra mandar no colega (#1395). O campo `dono` não muda pela API
+--    (gatilho): só por SQL direto, pelo suporte. A Edge Function
+--    `redefinir-senha-operador` ainda usa a regra antiga: fica com a #1395.
+--    E ninguém altera o PRÓPRIO `admin`, `ativo` ou `permissoes` (gatilho):
+--    quem edita a si mesmo pode mudar nome e usuário, não os próprios poderes.
+--
+-- 4. CATÁLOGOS (#1366, achado 7). `categorias`, `categorias_servicos`,
+--    `categorias_caixa` e `servicos` tinham UMA policy `for all using
+--    (auth.uid() is not null)`: qualquer logado, inclusive inativo e sem loja,
+--    lia e gravava. Agora a leitura exige `operador_ativo_com_loja()` (0068) e a
+--    escrita, além disso, o módulo dono: Estoque (categorias), Serviços
+--    (categorias_servicos e servicos), Caixa (categorias_caixa); o administrador
+--    passa em todos. `lojas`, `operadores` e `operador_lojas` só mudam a
+--    LEITURA: operador ativo com loja lê, e cada um continua lendo a PRÓPRIA
+--    linha mesmo sem loja ou inativo (o programa lê a própria linha logo depois
+--    do login pra explicar o bloqueio: src/lib/auth.ts, `buscarOperadorAtual`).
+--    `schema_versao` continua aberta (o aviso de banco desatualizado).
+--
+-- Idempotente: seguro rodar de novo.
+
+-- ===================================================================
+-- 1. Inativo perde o acesso
+-- ===================================================================
+create or replace function operador_tem_acesso_loja(p_loja_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+      from operador_lojas ol
+      join operadores o on o.id = ol.operador_id
+     where ol.operador_id = auth.uid()
+       and ol.loja_id = p_loja_id
+       and o.ativo = true
+  );
+$$;
+
+comment on function operador_tem_acesso_loja(uuid) is
+  'Leva 9 / 0.2 (0102). Verdadeiro se quem está logado é operador ATIVO e tem '
+  'vínculo com a loja. Inativo = falso na hora, em toda policy que usa esta função.';
+
+-- ===================================================================
+-- 2. Nenhuma loja fica sem admin ativo
+-- ===================================================================
+create or replace function operadores_guardar_ultimo_admin()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_loja text;
+begin
+  -- Só importa quando um admin ATIVO deixa de ser admin ou de estar ativo.
+  if not (old.admin = true and old.ativo = true) then
+    return new;
+  end if;
+  if new.admin = true and new.ativo = true then
+    return new;
+  end if;
+
+  -- Serializa: duas pessoas se inativando ao mesmo tempo não passam juntas.
+  perform pg_advisory_xact_lock(hashtextextended('operadores.ultimo_admin', 0));
+
+  select l.nome into v_loja
+    from operador_lojas ol
+    join lojas l on l.id = ol.loja_id
+   where ol.operador_id = old.id
+     and not exists (
+       select 1
+         from operador_lojas o2
+         join operadores a on a.id = o2.operador_id
+        where o2.loja_id = ol.loja_id
+          and o2.operador_id <> old.id
+          and a.admin = true and a.ativo = true
+     )
+   order by l.nome
+   limit 1;
+
+  if found then
+    raise exception 'A loja "%" ficaria sem administrador ativo. Torne outra pessoa administradora dela antes de desativar ou rebaixar este operador.', v_loja
+      using errcode = 'check_violation',
+            hint = 'ultimo_admin_da_loja';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function operadores_guardar_ultimo_admin() is
+  'Leva 9 / 0.2 (0102). Gatilho: um admin ativo não se inativa nem é rebaixado se alguma loja dele ficar sem outro admin ativo.';
+
+-- O nome começa com 2_ de propósito: os gatilhos disparam em ordem alfabética, e
+-- "ninguém muda os próprios poderes" (1_) tem que falar antes de "nenhuma loja
+-- sem admin" (2_).
+drop trigger if exists trigger_operadores_guardar_ultimo_admin on operadores;
+drop trigger if exists trigger_operadores_2_guardar_ultimo_admin on operadores;
+create trigger trigger_operadores_2_guardar_ultimo_admin
+  before update of ativo, admin on operadores
+  for each row
+  execute function operadores_guardar_ultimo_admin();
+
+revoke all on function operadores_guardar_ultimo_admin() from public, anon, authenticated;
+
+-- ===================================================================
+-- 3. O dono explícito e quem administra quem
+-- ===================================================================
+alter table operadores add column if not exists dono boolean not null default false;
+
+comment on column operadores.dono is
+  'Leva 9 / 0.2 (0102). O dono da empresa: alcança todos os outros operadores. '
+  'No máximo um, e é admin. Não muda pela API, só por SQL direto (suporte).';
+
+-- Um dono só por empresa (um projeto do Supabase = uma empresa).
+create unique index if not exists operadores_um_dono on operadores (dono) where dono;
+
+alter table operadores drop constraint if exists operadores_dono_e_admin;
+
+-- Quem já instalou: o dono passa a ser o admin ativo ligado a MAIS lojas (o mais
+-- antigo, se empatar). Só se ainda não houver dono. A dona confere antes de
+-- aplicar: select usuario, nome from operadores where dono;
+do $$
+declare
+  v_id uuid;
+begin
+  if not exists (select 1 from operadores where dono) then
+    select o.id into v_id
+      from operadores o
+      left join operador_lojas ol on ol.operador_id = o.id
+     where o.admin = true and o.ativo = true
+     group by o.id, o.criado_em
+     order by count(ol.loja_id) desc, o.criado_em asc
+     limit 1;
+    if v_id is not null then
+      update operadores set dono = true where id = v_id;
+    end if;
+  end if;
+end;
+$$;
+
+alter table operadores add constraint operadores_dono_e_admin check (not dono or admin);
+
+create or replace function operador_administra(p_operador_alvo_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  with chamador as (
+    select o.id, o.dono
+      from operadores o
+     where o.id = auth.uid() and o.admin = true and o.ativo = true
+  ),
+  alvo as (
+    select t.id, t.admin, t.dono from operadores t where t.id = p_operador_alvo_id
+  )
+  select exists (select 1 from chamador)
+     and exists (select 1 from alvo)
+     -- ninguém administra a si mesmo (a própria linha tem policy à parte), nem o dono
+     and p_operador_alvo_id <> auth.uid()
+     and not (select a.dono from alvo a)
+     -- o alvo tem loja (o órfão não é editado nem apagado por ninguém)
+     and exists (select 1 from operador_lojas ol where ol.operador_id = p_operador_alvo_id)
+     and (
+       -- o dono alcança todos os outros
+       (select c.dono from chamador c)
+       -- os outros admins: só quem não é admin e tem TODAS as lojas entre as dele
+       or (
+         not (select a.admin from alvo a)
+         and not exists (
+           select 1 from operador_lojas la
+            where la.operador_id = p_operador_alvo_id
+              and la.loja_id not in (select ol.loja_id from operador_lojas ol where ol.operador_id = auth.uid())
+         )
+       )
+     );
+$$;
+
+comment on function operador_administra(uuid) is
+  'Leva 9 / 0.2 (0102, #1370, dono explícito). O chamador é admin ativo; o alvo tem loja, '
+  'não é o chamador nem o dono. O dono alcança todos; os outros admins só quem não é admin '
+  'e tem todas as lojas entre as do chamador. A Edge Function redefinir-senha-operador '
+  'ainda usa a regra antiga ("lojas a mais"): #1395.';
+
+-- O campo `dono` não muda pela API: nem o próprio dono se desmarca, nem um admin
+-- marca alguém, nem quem cria operador já o cria marcado. SQL direto (suporte) e
+-- a função de serviço ficam de fora.
+create or replace function operadores_proteger_o_dono()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated'
+     and ((tg_op = 'INSERT' and new.dono)
+          or (tg_op = 'UPDATE' and new.dono is distinct from old.dono)) then
+    raise exception 'Quem é o dono da empresa só muda pelo suporte.'
+      using errcode = 'insufficient_privilege',
+            hint = 'dono_da_empresa';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function operadores_proteger_o_dono() is
+  'Leva 9 / 0.2 (0102). Gatilho: o campo dono não muda pela conta de API.';
+
+drop trigger if exists trigger_operadores_0_proteger_o_dono on operadores;
+create trigger trigger_operadores_0_proteger_o_dono
+  before insert or update of dono on operadores
+  for each row
+  execute function operadores_proteger_o_dono();
+
+revoke all on function operadores_proteger_o_dono() from public, anon, authenticated;
+
+-- As policies de `operadores`: o administrador ainda edita a PRÓPRIA linha (nome e
+-- usuário; os poderes o gatilho abaixo protege), e os outros casos seguem a regra
+-- acima. Operador que não é admin continua sem editar nem a própria linha.
+drop policy if exists "operadores_atualizacao_admins" on operadores;
+create policy "operadores_atualizacao_admins" on operadores
+  for update
+  using ((id = auth.uid() and operador_atual_e_admin()) or operador_administra(id))
+  with check ((id = auth.uid() and operador_atual_e_admin()) or operador_administra(id));
+
+-- Ninguém altera o próprio admin/ativo/permissoes (nem o dono): SQL Editor e
+-- função de serviço (auth.uid() nulo) ficam de fora.
+create or replace function operadores_proteger_os_proprios_poderes()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Só a conta de API (`authenticated`): SQL direto (SQL Editor, scripts) e a função
+  -- de serviço ficam de fora, mesmo que a sessão ainda traga o id de um login.
+  if current_setting('role', true) = 'authenticated'
+     and auth.uid() is not null and old.id = auth.uid()
+     and (new.admin is distinct from old.admin
+          or new.ativo is distinct from old.ativo
+          or new.permissoes is distinct from old.permissoes) then
+    raise exception 'Ninguém altera as próprias permissões. Peça a outro administrador.'
+      using errcode = 'insufficient_privilege',
+            hint = 'proprios_poderes';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function operadores_proteger_os_proprios_poderes() is
+  'Leva 9 / 0.2 (0102, #1370). Gatilho: o operador logado não muda o próprio admin, ativo nem permissoes.';
+
+drop trigger if exists trigger_operadores_proteger_os_proprios_poderes on operadores;
+drop trigger if exists trigger_operadores_1_proteger_os_proprios_poderes on operadores;
+create trigger trigger_operadores_1_proteger_os_proprios_poderes
+  before update of admin, ativo, permissoes on operadores
+  for each row
+  execute function operadores_proteger_os_proprios_poderes();
+
+revoke all on function operadores_proteger_os_proprios_poderes() from public, anon, authenticated;
+
+-- ===================================================================
+-- 4. Catálogos: leitura só de operador ativo com loja, escrita pelo módulo dono
+-- ===================================================================
+-- categorias (peças): módulo Estoque
+drop policy if exists "categorias_acesso_autenticados" on categorias;
+drop policy if exists "categorias_leitura" on categorias;
+drop policy if exists "categorias_insercao" on categorias;
+drop policy if exists "categorias_alteracao" on categorias;
+drop policy if exists "categorias_exclusao" on categorias;
+create policy "categorias_leitura" on categorias
+  for select to authenticated using ((select operador_ativo_com_loja()));
+create policy "categorias_insercao" on categorias
+  for insert to authenticated
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('estoque')));
+create policy "categorias_alteracao" on categorias
+  for update to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('estoque')))
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('estoque')));
+create policy "categorias_exclusao" on categorias
+  for delete to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('estoque')));
+
+-- categorias_servicos: módulo Serviços
+drop policy if exists "categorias_servicos_acesso_autenticados" on categorias_servicos;
+drop policy if exists "categorias_servicos_leitura" on categorias_servicos;
+drop policy if exists "categorias_servicos_insercao" on categorias_servicos;
+drop policy if exists "categorias_servicos_alteracao" on categorias_servicos;
+drop policy if exists "categorias_servicos_exclusao" on categorias_servicos;
+create policy "categorias_servicos_leitura" on categorias_servicos
+  for select to authenticated using ((select operador_ativo_com_loja()));
+create policy "categorias_servicos_insercao" on categorias_servicos
+  for insert to authenticated
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+create policy "categorias_servicos_alteracao" on categorias_servicos
+  for update to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')))
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+create policy "categorias_servicos_exclusao" on categorias_servicos
+  for delete to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+
+-- categorias_caixa: módulo Caixa
+drop policy if exists "categorias_caixa_acesso_autenticados" on categorias_caixa;
+drop policy if exists "categorias_caixa_leitura" on categorias_caixa;
+drop policy if exists "categorias_caixa_insercao" on categorias_caixa;
+drop policy if exists "categorias_caixa_alteracao" on categorias_caixa;
+drop policy if exists "categorias_caixa_exclusao" on categorias_caixa;
+create policy "categorias_caixa_leitura" on categorias_caixa
+  for select to authenticated using ((select operador_ativo_com_loja()));
+create policy "categorias_caixa_insercao" on categorias_caixa
+  for insert to authenticated
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('caixa')));
+create policy "categorias_caixa_alteracao" on categorias_caixa
+  for update to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('caixa')))
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('caixa')));
+create policy "categorias_caixa_exclusao" on categorias_caixa
+  for delete to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('caixa')));
+
+-- servicos: módulo Serviços (o custo do serviço sai da leitura comum na 0.13)
+drop policy if exists "servicos_acesso_autenticados" on servicos;
+drop policy if exists "servicos_leitura" on servicos;
+drop policy if exists "servicos_insercao" on servicos;
+drop policy if exists "servicos_alteracao" on servicos;
+drop policy if exists "servicos_exclusao" on servicos;
+create policy "servicos_leitura" on servicos
+  for select to authenticated using ((select operador_ativo_com_loja()));
+create policy "servicos_insercao" on servicos
+  for insert to authenticated
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+create policy "servicos_alteracao" on servicos
+  for update to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')))
+  with check ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+create policy "servicos_exclusao" on servicos
+  for delete to authenticated
+  using ((select operador_ativo_com_loja()) and (select operador_tem_permissao('servicos')));
+
+-- lojas, operadores, operador_lojas: só a LEITURA muda
+drop policy if exists "lojas_leitura_autenticados" on lojas;
+create policy "lojas_leitura_autenticados" on lojas
+  for select to authenticated using ((select operador_ativo_com_loja()));
+
+drop policy if exists "operador_lojas_leitura_autenticados" on operador_lojas;
+create policy "operador_lojas_leitura_autenticados" on operador_lojas
+  for select to authenticated
+  -- Sem o `(select …)` em volta: a policy de INSERT desta tabela (0034) consulta a
+  -- própria `operador_lojas`, e um `select` dentro da policy de leitura dá
+  -- "infinite recursion detected in policy".
+  using (operador_ativo_com_loja() or operador_id = auth.uid());
+
+do $$
+declare
+  p record;
+begin
+  -- A policy de leitura de `operadores` tem nome diferente conforme a história do
+  -- banco (0007/0031); troca todas as de SELECT de uma vez, deixando uma só.
+  for p in select policyname from pg_policies where schemaname = 'public' and tablename = 'operadores' and cmd = 'SELECT' loop
+    execute format('drop policy if exists %I on operadores', p.policyname);
+  end loop;
+end;
+$$;
+create policy "operadores_leitura_autenticados" on operadores
+  for select to authenticated
+  using (operador_ativo_com_loja() or id = auth.uid());
+
+insert into schema_versao (versao) values (102) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0104_permissoes_finas_backfill.sql
+-- -------------------------------------------------------------------
+
+-- Migration 0104: as 4 permissões finas existem, sem tirar nada de ninguém
 -- (Leva 9 · onda 0 · 0.4, #1319)
 --
 -- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona (a fila da
@@ -12820,4 +14168,4 @@ update operadores o
    and o.permissoes && array['ordens_servico', 'caixa', 'estoque', 'relatorios', 'funcionarios']
    and not ('ver_custo' = any (o.permissoes));
 
-insert into schema_versao (versao) values (103) on conflict do nothing;
+insert into schema_versao (versao) values (104) on conflict do nothing;

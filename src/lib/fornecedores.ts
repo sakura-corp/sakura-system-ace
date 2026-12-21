@@ -2,6 +2,15 @@ import { supabase } from "./supabase";
 import { buscarTudoEmPaginas } from "./paginacao";
 import type { Fornecedor, NovoFornecedor } from "@/types/fornecedor";
 
+/** O pedido mínimo (#1111) é numeric e chega do banco como texto: vira número aqui. */
+function lerFornecedor(linha: Fornecedor): Fornecedor {
+  return {
+    ...linha,
+    prazo_entrega_dias: linha.prazo_entrega_dias == null ? null : Number(linha.prazo_entrega_dias),
+    pedido_minimo: linha.pedido_minimo == null ? null : Number(linha.pedido_minimo),
+  };
+}
+
 export async function listarFornecedores(): Promise<Fornecedor[]> {
   // Por páginas: o Supabase corta em 1.000 linhas. `id` desempata a ordem.
   const data = await buscarTudoEmPaginas((de, ate) =>
@@ -12,7 +21,7 @@ export async function listarFornecedores(): Promise<Fornecedor[]> {
       .order("id", { ascending: true })
       .range(de, ate),
   );
-  return data as Fornecedor[];
+  return (data as Fornecedor[]).map(lerFornecedor);
 }
 
 export async function criarFornecedor(fornecedor: NovoFornecedor): Promise<Fornecedor> {
@@ -23,7 +32,7 @@ export async function criarFornecedor(fornecedor: NovoFornecedor): Promise<Forne
     .single();
 
   if (error) throw error;
-  return data as Fornecedor;
+  return lerFornecedor(data as Fornecedor);
 }
 
 export async function atualizarFornecedor(

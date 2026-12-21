@@ -1,4 +1,4 @@
--- Migration 0103: as 4 permissões finas existem, sem tirar nada de ninguém
+-- Migration 0104: as 4 permissões finas existem, sem tirar nada de ninguém
 -- (Leva 9 · onda 0 · 0.4, #1319)
 --
 -- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona (a fila da
@@ -45,4 +45,4 @@ update operadores o
    and o.permissoes && array['ordens_servico', 'caixa', 'estoque', 'relatorios', 'funcionarios']
    and not ('ver_custo' = any (o.permissoes));
 
-insert into schema_versao (versao) values (103) on conflict do nothing;
+insert into schema_versao (versao) values (104) on conflict do nothing;
