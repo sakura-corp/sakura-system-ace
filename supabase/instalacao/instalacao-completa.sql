@@ -14148,19 +14148,26 @@ insert into schema_versao (versao) values (102) on conflict do nothing;
 -- digita a senha de novo em menos de 1 segundo.
 --
 -- QUEM GRAVA A DATA (só por estas funções; pela API, ninguém — item 4):
---   • `sair_de_todos_os_aparelhos()`: o próprio operador; data = agora. O
---     programa chama e, em seguida, `signOut({ scope: 'global' })`, que apaga a
---     renovação dos outros aparelhos (sem isso, o crachá renovado nasceria
---     com `iat` novo e voltaria a valer).
+--   • `sair_de_todos_os_aparelhos()`: o próprio operador, com crachá válido;
+--     data = agora. O programa primeiro faz `signOut({ scope: 'others' })`, que
+--     apaga a renovação dos outros aparelhos (sem isso, o crachá renovado
+--     nasceria com `iat` novo e voltaria a valer), depois chama esta função
+--     (mata os crachás que já estão na mão, até os renovados no meio), e por
+--     fim sai deste aparelho.
 --   • `encerrar_minhas_outras_sessoes()`: o próprio operador, depois de trocar
---     a senha; data = a hora do crachá DELE, então este aparelho continua e os
---     crachás mais velhos morrem. Nunca volta a data pra trás.
+--     a senha e RENOVAR o crachá (o programa renova antes de chamar); data = a
+--     hora do crachá DELE, então este aparelho continua e todo crachá emitido
+--     antes da troca morre. Nunca volta a data pra trás.
 --   • `encerrar_sessoes_do_operador(id)`: só a função de serviço (Edge Function
 --     `redefinir-senha-operador`, ação "redefinir"); data = agora.
 --
--- O QUE FICA DE FORA (anotado no PR): a policy de leitura da PRÓPRIA linha de
--- `operadores` (`id = auth.uid()`, 0102) não passa por função de permissão:
--- um crachá velho ainda lê o próprio cadastro (nome, permissões), nada da loja.
+-- A view `estoque_saldos` (0073) tem o filtro escrito à mão e ganha a mesma
+-- conferência (item 3b).
+--
+-- O QUE FICA DE FORA (anotado no PR): a leitura da PRÓPRIA linha de
+-- `operadores` e dos próprios vínculos em `operador_lojas` (`id = auth.uid()`,
+-- 0102), `registrar_computador` (0063, só confere `ativo`) e o bucket de XML
+-- das notas (0023, #1364) não passam por função de permissão.
 --
 -- Sem `versao-minima-do-programa`: o programa antigo não lê a coluna nova nem
 -- chama as funções novas; com a migration aplicada, ele só deixa de ver dado
@@ -14185,8 +14192,11 @@ comment on column operadores.sessoes_validas_desde is
 -- Verdadeiro se nunca houve "sair de todos" (data nula) ou se o crachá de quem
 -- chama foi emitido a partir da data. Sem `iat` no crachá e com data gravada:
 -- falso (na dúvida, recusa).
-drop function if exists sessao_do_operador_vale(timestamptz);
-create function sessao_do_operador_vale(p_desde timestamptz)
+-- `create or replace` (sem drop antes) de propósito: toda policy das lojas passa
+-- por esta função, e um drop no meio de uma reaplicação fora de transação
+-- deixaria as lojas com "function does not exist" por um instante. A
+-- assinatura não muda, então o replace é idempotente.
+create or replace function sessao_do_operador_vale(p_desde timestamptz)
 returns boolean
 language sql
 stable
@@ -14203,7 +14213,11 @@ comment on function sessao_do_operador_vale(timestamptz) is
   'Leva 9 / 0.3 (0103, #1318). Verdadeiro se a data é nula ou se o iat do crachá de quem '
   'chama é >= a data. Usada dentro das 7 funções de permissão.';
 
-revoke all on function sessao_do_operador_vale(timestamptz) from public, anon, authenticated;
+-- `authenticated` executa: a view `estoque_saldos` (item 3b) chama esta função, e
+-- função dentro de view confere o EXECUTE de quem consulta, não do dono. Ela só
+-- lê o próprio crachá de quem chama; não abre nada.
+revoke all on function sessao_do_operador_vale(timestamptz) from public, anon;
+grant execute on function sessao_do_operador_vale(timestamptz) to authenticated;
 
 -- ===================================================================
 -- 3. As 7 funções de permissão passam a conferir o crachá
@@ -14365,6 +14379,40 @@ as $$
 $$;
 
 -- ===================================================================
+-- 3b. A view estoque_saldos (0073) tem o filtro de loja escrito à mão
+-- ===================================================================
+-- Ela roda com os direitos do dono e não passa pelas 7 funções: sem esta linha,
+-- um crachá velho de operador ativo continuava lendo o saldo das lojas dele
+-- (achado da revisão final). Corpo igual ao da 0073, com a linha nova.
+drop view if exists estoque_saldos;
+
+create view estoque_saldos
+with (security_invoker = false, security_barrier = true)
+as
+  select m.peca_id,
+         m.loja_id,
+         sum(case m.tipo when 'entrada' then m.quantidade else -m.quantidade end) as saldo
+    from estoque_movimentos m
+   where m.loja_id in (
+           select ol.loja_id
+             from operador_lojas ol
+             join operadores o on o.id = ol.operador_id
+            where ol.operador_id = auth.uid()
+              and o.ativo
+              and sessao_do_operador_vale(o.sessoes_validas_desde)
+         )
+   group by m.peca_id, m.loja_id;
+
+comment on view estoque_saldos is
+  'TR-04.1 lote 5 (0073); 0103 (#1318). O saldo de cada peça em cada loja (entrada soma, '
+  'saída subtrai — a conta de calcularSaldoPorPeca), só das lojas de quem '
+  'está logado, ativo e com crachá válido. Roda com os direitos do dono: o filtro de loja é o '
+  'where daqui. Só SELECT. Nunca acrescentar custo nem o movimento em si.';
+
+revoke all on estoque_saldos from anon, authenticated;
+grant select on estoque_saldos to authenticated;
+
+-- ===================================================================
 -- 4. A data só muda pelas funções abaixo, nunca pela API
 -- ===================================================================
 -- Sem isto, um crachá roubado de admin que ainda vale (ou outro admin) poderia
@@ -14390,6 +14438,31 @@ $$;
 comment on function operadores_proteger_sessoes_validas_desde() is
   'Leva 9 / 0.3 (0103, #1318). Gatilho: pela API ninguém muda sessoes_validas_desde; só as '
   'funções sair_de_todos_os_aparelhos, encerrar_minhas_outras_sessoes e encerrar_sessoes_do_operador.';
+
+-- No INSERT pela API, a data nasce `now()`: sem isto, quem alcança o operador
+-- apagaria a linha e criaria de novo com o mesmo id e a data nula, e os
+-- crachás velhos daquele login voltariam. O primeiro login vem depois do
+-- cadastro, então não atrapalha ninguém.
+create or replace function operadores_sessoes_validas_desde_ao_criar()
+returns trigger
+language plpgsql
+set search_path = public
+as $
+begin
+  if current_user in ('authenticated', 'anon') then
+    new.sessoes_validas_desde := now();
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function operadores_sessoes_validas_desde_ao_criar() from public, anon, authenticated;
+
+drop trigger if exists trigger_operadores_sessoes_validas_desde_ao_criar on operadores;
+create trigger trigger_operadores_sessoes_validas_desde_ao_criar
+  before insert on operadores
+  for each row
+  execute function operadores_sessoes_validas_desde_ao_criar();
 
 drop trigger if exists trigger_operadores_2_proteger_sessoes_validas_desde on operadores;
 create trigger trigger_operadores_2_proteger_sessoes_validas_desde
@@ -14417,9 +14490,12 @@ begin
     raise exception 'Faça login para sair de todos os aparelhos.'
       using errcode = 'insufficient_privilege';
   end if;
+  -- Crachá já recusado não derruba ninguém: sem isto, um crachá roubado e
+  -- revogado chamaria em laço e derrubaria o dono da conta a cada login.
   update operadores
      set sessoes_validas_desde = now()
-   where id = auth.uid();
+   where id = auth.uid()
+     and sessao_do_operador_vale(sessoes_validas_desde);
 end;
 $$;
 

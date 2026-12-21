@@ -99,20 +99,19 @@ describe("atualizarOperador confere as linhas afetadas", () => {
   });
 });
 
-// Leva 9 · 0.3 (#1318): "Sair de todos os aparelhos". Primeiro o banco grava a
-// hora (o crachá de todo aparelho deixa de valer na hora); depois o signOut
-// GLOBAL apaga a renovação dos outros aparelhos, senão o crachá renovado
-// nasceria novo e voltaria a valer.
+// Leva 9 · 0.3 (#1318): "Sair de todos os aparelhos". 1) signOut "others" apaga a
+// renovação dos outros aparelhos; 2) o banco grava a hora, e todo crachá que já
+// está na mão deixa de valer (até um renovado no meio do passo 1); 3) sai daqui.
 describe("sairDeTodosOsAparelhos", () => {
-  async function comRespostas(erroRpc: unknown = null, erroGlobal: unknown = null) {
+  async function comRespostas(erros: { rpc?: unknown; others?: unknown } = {}) {
     const ordem: string[] = [];
     const rpc = vi.fn(async (nome: string) => {
       ordem.push(`rpc:${nome}`);
-      return { data: null, error: erroRpc };
+      return { data: null, error: erros.rpc ?? null };
     });
     const signOut = vi.fn(async (opcoes?: { scope?: string }) => {
       ordem.push(`signOut:${opcoes?.scope ?? "padrao"}`);
-      return { error: opcoes?.scope === "global" ? erroGlobal : null };
+      return { error: opcoes?.scope === "others" ? (erros.others ?? null) : null };
     });
     const { supabase } = await import("./supabase");
     Object.assign(supabase as object, { rpc, auth: { signOut } });
@@ -120,22 +119,58 @@ describe("sairDeTodosOsAparelhos", () => {
     return { sairDeTodosOsAparelhos, ordem };
   }
 
-  it("grava a hora no banco e só depois sai de todos (global)", async () => {
+  it("apaga a renovação dos outros, grava a hora no banco e só então sai daqui", async () => {
     const { sairDeTodosOsAparelhos, ordem } = await comRespostas();
     await expect(sairDeTodosOsAparelhos()).resolves.toBeUndefined();
-    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos", "signOut:global"]);
+    expect(ordem).toEqual(["signOut:others", "rpc:sair_de_todos_os_aparelhos", "signOut:local"]);
   });
 
-  it("banco recusou: o erro sobe e ninguém sai (dá pra tentar de novo)", async () => {
+  it("os outros não saíram: o erro sobe, nada é gravado e este aparelho fica (dá pra tentar de novo)", async () => {
+    const erro = { message: "rede" };
+    const { sairDeTodosOsAparelhos, ordem } = await comRespostas({ others: erro });
+    await expect(sairDeTodosOsAparelhos()).rejects.toBe(erro);
+    expect(ordem).toEqual(["signOut:others"]);
+  });
+
+  it("o banco recusou: o erro sobe e este aparelho fica (dá pra tentar de novo)", async () => {
     const erroBanco = { message: "sem conexão", code: "08006" };
-    const { sairDeTodosOsAparelhos, ordem } = await comRespostas(erroBanco);
+    const { sairDeTodosOsAparelhos, ordem } = await comRespostas({ rpc: erroBanco });
     await expect(sairDeTodosOsAparelhos()).rejects.toBe(erroBanco);
-    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos"]);
+    expect(ordem).toEqual(["signOut:others", "rpc:sair_de_todos_os_aparelhos"]);
+  });
+});
+
+// Leva 9 · 0.3 (#1318): depois de trocar a senha, renova o crachá ANTES de
+// confirmar. Assim a hora gravada é a do crachá novo, e todo crachá emitido
+// antes da troca (até o de outro PC que entrou com a senha temporária) cai.
+describe("confirmarTrocaSenha", () => {
+  it("renova o crachá e só depois chama a confirmação", async () => {
+    const ordem: string[] = [];
+    const refreshSession = vi.fn(async () => {
+      ordem.push("refreshSession");
+      return { data: {}, error: null };
+    });
+    const invoke = vi.fn(async (nome: string, opcoes: { body: { acao: string } }) => {
+      ordem.push(`invoke:${nome}:${opcoes.body.acao}`);
+      return { data: { ok: true }, error: null };
+    });
+    const { supabase } = await import("./supabase");
+    Object.assign(supabase as object, { auth: { refreshSession }, functions: { invoke } });
+    const { confirmarTrocaSenha } = await import("./operadores");
+    await expect(confirmarTrocaSenha()).resolves.toBeUndefined();
+    expect(ordem).toEqual(["refreshSession", "invoke:redefinir-senha-operador:confirmar-troca"]);
   });
 
-  it("o global falhou: sai pelo menos daqui e avisa pra repetir", async () => {
-    const { sairDeTodosOsAparelhos, ordem } = await comRespostas(null, { message: "rede" });
-    await expect(sairDeTodosOsAparelhos()).rejects.toThrow(/Entre de novo e toque em "Sair de todos os aparelhos"/);
-    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos", "signOut:global", "signOut:local"]);
+  it("não deu pra renovar: o erro sobe antes de confirmar", async () => {
+    const erro = { message: "rede" };
+    const invoke = vi.fn();
+    const { supabase } = await import("./supabase");
+    Object.assign(supabase as object, {
+      auth: { refreshSession: vi.fn(async () => ({ data: {}, error: erro })) },
+      functions: { invoke },
+    });
+    const { confirmarTrocaSenha } = await import("./operadores");
+    await expect(confirmarTrocaSenha()).rejects.toBe(erro);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

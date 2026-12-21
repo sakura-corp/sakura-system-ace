@@ -29,8 +29,10 @@ declare
   -- 20/12/2026 10:00:00 UTC, em segundos (o `iat` do crachá é assim)
   t0       bigint := extract(epoch from timestamptz '2026-12-20 10:00:00+00')::bigint;
   agora_s  bigint := floor(extract(epoch from now()))::bigint;
+  o_novo   uuid := '10301111-0000-0000-0000-000000000004';  -- cadastrado pela API (seção 12)
   quantas  int;
   data_lida timestamptz;
+  r        record;
 begin
   -- ---- preparo -------------------------------------------------------
   insert into lojas (id, nome, cidade, uf) values (loja_a, 'Loja A de Teste (0.3)', 'Araraquara', 'SP')
@@ -199,6 +201,56 @@ begin
     if sqlerrm not like 'Faça login%' then raise; end if;
   end;
   reset role;
+
+  -- ---- 10. crachá morto não derruba ninguém -------------------------------
+  -- o alvo está com a data = agora + 100 s (seção 8); um crachá de agora + 99 s
+  -- já não vale, e chamar sair_de_todos com ele não pode mexer na data
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_alvo::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', o_alvo, 'iat', agora_s + 99)::text, true);
+  perform sair_de_todos_os_aparelhos();
+  reset role;
+  select sessoes_validas_desde into data_lida from operadores where id = o_alvo;
+  if data_lida is distinct from to_timestamp(agora_s + 100) then
+    raise exception 'FALHOU (J1): um crachá morto mexeu na data (ficou %)', data_lida;
+  end if;
+
+  -- ---- 11. as 7 funções, uma a uma, com o admin de data = t0 ---------------
+  -- (o teste de leitura acima passa por 3 delas; aqui cada uma é chamada direto,
+  -- pra que tirar a linha nova de qualquer uma reprove)
+  perform set_config('request.jwt.claim.sub', o_admin::text, true);
+  for r in
+    select * from (values (-1, false), (1, true)) as v(desvio, esperado)
+  loop
+    perform set_config('request.jwt.claims', json_build_object('sub', o_admin, 'iat', t0 + r.desvio)::text, true);
+    if operador_atual_e_admin() is distinct from r.esperado then
+      raise exception 'FALHOU (K1): operador_atual_e_admin com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_tem_acesso_loja(loja_a) is distinct from r.esperado then
+      raise exception 'FALHOU (K2): operador_tem_acesso_loja com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_e_admin_da_loja(loja_a) is distinct from r.esperado then
+      raise exception 'FALHOU (K3): operador_e_admin_da_loja com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_atual_e_admin_de_alguma_loja() is distinct from r.esperado then
+      raise exception 'FALHOU (K4): operador_atual_e_admin_de_alguma_loja com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_tem_permissao('painel') is distinct from r.esperado then
+      raise exception 'FALHOU (K5): operador_tem_permissao com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_ativo_com_loja() is distinct from r.esperado then
+      raise exception 'FALHOU (K6): operador_ativo_com_loja com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+    if operador_administra(o_vizinho) is distinct from r.esperado then
+      raise exception 'FALHOU (K7): operador_administra com iat t0 + (%) s devia ser %', r.desvio, r.esperado; end if;
+  end loop;
+
+  -- ---- 12. operador cadastrado pela API nasce com a data = agora -----------
+  -- (senão: apagar e recriar com o mesmo id e a data nula ressuscitaria crachás)
+  insert into auth.users (id) values (o_novo) on conflict do nothing;
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', o_admin, 'iat', t0 + 1)::text, true);
+  insert into operadores (id, usuario, nome, admin, permissoes, ativo, sessoes_validas_desde)
+    values (o_novo, 't103_novo', 'Novo', false, array['painel'], true, null);
+  reset role;
+  select sessoes_validas_desde into data_lida from operadores where id = o_novo;
+  if data_lida is distinct from now() then
+    raise exception 'FALHOU (L1): operador cadastrado pela API devia nascer com a data = now(), nasceu com %', data_lida;
+  end if;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end;

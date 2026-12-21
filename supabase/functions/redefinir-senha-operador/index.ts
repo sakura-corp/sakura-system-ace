@@ -151,6 +151,12 @@ async function tratar(req: Request): Promise<Response> {
       });
       if (erroSenha) throw erroSenha;
 
+      // De novo, depois da troca: um aparelho que renovou o crachá entre a
+      // primeira chamada e a troca (milissegundos) ganhou hora nova; esta o
+      // derruba. Se falhar, segue: a senha já mudou, o admin precisa ver a
+      // temporária, e a primeira chamada já derrubou o resto.
+      await admin.rpc("encerrar_sessoes_do_operador", { p_operador_id: operadorId });
+
       const { error: erroFlag } = await admin
         .from("operadores")
         .update({ deve_trocar_senha: true })
