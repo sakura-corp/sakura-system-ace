@@ -405,14 +405,14 @@ lojas,select,2,2,2,0,0,2,2,2,2,0,0,todo mundo logado vê a lista de lojas (é o 
 lojas,insert,1,1,0,0,0,0,0,0,0,0,0,
 lojas,update,2,1,0,0,0,0,0,0,0,0,0,
 lojas,delete,2,1,0,0,0,0,0,0,0,0,0,
-operadores,select,9,9,9,1,0,9,9,9,9,1,1,operador ativo com loja lê a lista; sem loja ou inativo lê só a própria linha (#1366)
+operadores,select,10,10,10,1,0,10,10,10,10,1,1,operador ativo com loja lê a lista; sem loja ou inativo lê só a própria linha (#1366)
 operadores,insert,1,1,0,0,0,0,0,0,0,0,0,
-operadores,update,8,7,0,0,0,0,0,0,0,0,0,admin: a própria linha (só nome e usuário) e quem tem TODAS as lojas dentro das dele; admin alvo só por quem tem lojas a mais (#1370)
-operadores,delete,7,6,0,0,0,0,0,0,0,0,0,o órfão não pode ser apagado por ninguém (§6 item 23); ninguém apaga a si mesmo nem um admin de igual alcance (#1370)
-operador_lojas,select,9,9,9,0,0,9,9,9,9,1,1,
+operadores,update,9,8,0,0,0,0,0,0,0,0,0,admin: a própria linha (só nome e usuário) e quem tem TODAS as lojas dentro das dele; admin alvo só por quem tem lojas a mais (#1370)
+operadores,delete,8,7,0,0,0,0,0,0,0,0,0,o órfão não pode ser apagado por ninguém (§6 item 23); ninguém apaga a si mesmo nem um admin de igual alcance (#1370)
+operador_lojas,select,10,10,10,0,0,10,10,10,10,1,1,
 operador_lojas,insert,1,1,0,0,0,0,0,0,0,0,0,dar acesso de loja é ação de admin daquela loja
-operador_lojas,update,9,8,0,0,0,0,0,0,0,0,0,
-operador_lojas,delete,9,8,0,0,0,0,0,0,0,0,0,
+operador_lojas,update,10,9,0,0,0,0,0,0,0,0,0,
+operador_lojas,delete,10,9,0,0,0,0,0,0,0,0,0,
 schema_versao,select,2,2,2,2,0,2,2,2,2,2,2,qualquer um logado lê: o aviso de banco desatualizado precisa aparecer pra quem está no balcão
 schema_versao,insert,0,0,0,0,0,0,0,0,0,0,0,quem grava é a migration no SQL Editor — app que se declara em dia não serve de nada
 schema_versao,update,0,0,0,0,0,0,0,0,0,0,0,
