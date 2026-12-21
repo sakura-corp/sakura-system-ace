@@ -59,7 +59,23 @@ export function OperadorForm({
   async function aoSubmeter(valores: OperadorFormValues) {
     setErro(null);
     try {
-      await onSalvar(paraNovoOperador(valores), valores.senha, valores.lojaIds);
+      // Chave guardada no banco sem caixinha nesta tela (ex.:
+      // `liberar_conferencia`, ou uma permissão futura) não pode sumir só
+      // porque o operador foi editado aqui: o formulário só manda nas chaves
+      // que ele mostra (módulos + permissões finas).
+      const chavesDaTela = new Set<string>([
+        ...MODULOS.map((modulo) => modulo.chave),
+        ...PERMISSOES_FINAS.map((permissao) => permissao.chave),
+      ]);
+      const preservadas = (operadorExistente?.permissoes ?? []).filter(
+        (chave) => !chavesDaTela.has(chave),
+      );
+      const permissoes = [...new Set([...valores.permissoes, ...preservadas])];
+      await onSalvar(
+        paraNovoOperador({ ...valores, permissoes }),
+        valores.senha,
+        valores.lojaIds,
+      );
     } catch (err) {
       console.error("Erro ao salvar operador:", err);
       setErro(mensagemDeErro(err));
