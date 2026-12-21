@@ -59,7 +59,7 @@ import type {
 } from "@/types/configuracao";
 import type { Deposito } from "@/types/deposito";
 import type { Loja } from "@/types/loja";
-import { MODULOS, PERMISSOES_FINAS } from "@/types/operador";
+import { MODULOS, PERMISSOES_EXTRAS, PERMISSOES_FINAS } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 import { AtivacaoFiscalSection } from "./AtivacaoFiscalSection";
 import { CartoesInicioSection } from "./CartoesInicioSection";
@@ -407,6 +407,7 @@ export function ConfiguracoesPage() {
                         >
                           {MODULOS.find((m) => m.chave === chave)?.label ??
                             PERMISSOES_FINAS.find((f) => f.chave === chave)?.label ??
+                            PERMISSOES_EXTRAS.find((f) => f.chave === chave)?.label ??
                             chave}
                         </span>
                       ))
