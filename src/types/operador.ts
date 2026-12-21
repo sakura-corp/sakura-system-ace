@@ -38,29 +38,22 @@ export const MODULOS = [
 
 export type ModuloChave = (typeof MODULOS)[number]["chave"];
 
-export interface Operador {
-  id: string;
-  usuario: string;
-  nome: string;
-  admin: boolean;
-  permissoes: ModuloChave[];
-  ativo: boolean;
-  deve_trocar_senha: boolean;
-  criado_em: string;
-}
+/**
+ * As permissões finas (Leva 9, onda 0, item 0.4): vivem na MESMA lista
+ * `operadores.permissoes` dos módulos, mas NÃO são módulo — não entram no menu
+ * nem nas rotas. Por isso a lista é separada de `MODULOS`. O que cada uma
+ * trava no banco vem nas issues seguintes: faturar e receber (0.6), ver custo
+ * e lucro (0.12 e 0.13), preço/desconto/aprovar orçamento (0.9) e só consulta
+ * (0.14). Quem é administrador passa em todas, como nos módulos.
+ */
+export const PERMISSOES_FINAS = [
+  { chave: "os_faturar", label: "Faturar e receber" },
+  { chave: "ver_custo", label: "Ver custo e lucro" },
+  { chave: "os_comercial", label: "Preço, desconto e aprovar orçamento" },
+  { chave: "so_consulta", label: "Só consulta" },
+] as const satisfies readonly { chave: string; label: string }[];
 
-// `deve_trocar_senha` não é um campo de formulário — nasce `false` (default
-// do banco) e só vira `true` via a Edge Function de redefinir senha.
-export type NovoOperador = Omit<Operador, "id" | "criado_em" | "deve_trocar_senha">;
-
-export function temPermissao(
-  operador: Operador | null,
-  modulo: ModuloChave,
-): boolean {
-  if (!operador) return false;
-  if (operador.admin) return true;
-  return operador.permissoes.includes(modulo);
-}
+export type PermissaoFinaChave = (typeof PERMISSOES_FINAS)[number]["chave"];
 
 /**
  * Permissões que NÃO são módulo do menu (#1108): moram na mesma lista
@@ -76,6 +69,33 @@ export const PERMISSOES_EXTRAS = [
 ] as const;
 
 export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
+
+/** Tudo o que pode estar guardado em `operadores.permissoes`. */
+export type PermissaoChave = ModuloChave | PermissaoFinaChave | PermissaoExtra;
+
+export interface Operador {
+  id: string;
+  usuario: string;
+  nome: string;
+  admin: boolean;
+  permissoes: PermissaoChave[];
+  ativo: boolean;
+  deve_trocar_senha: boolean;
+  criado_em: string;
+}
+
+// `deve_trocar_senha` não é um campo de formulário — nasce `false` (default
+// do banco) e só vira `true` via a Edge Function de redefinir senha.
+export type NovoOperador = Omit<Operador, "id" | "criado_em" | "deve_trocar_senha">;
+
+export function temPermissao(
+  operador: Operador | null,
+  modulo: PermissaoChave,
+): boolean {
+  if (!operador) return false;
+  if (operador.admin) return true;
+  return operador.permissoes.includes(modulo);
+}
 
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na

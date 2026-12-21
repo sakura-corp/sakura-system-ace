@@ -59,7 +59,7 @@ import type {
 } from "@/types/configuracao";
 import type { Deposito } from "@/types/deposito";
 import type { Loja } from "@/types/loja";
-import { MODULOS } from "@/types/operador";
+import { MODULOS, PERMISSOES_EXTRAS, PERMISSOES_FINAS } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 import { AtivacaoFiscalSection } from "./AtivacaoFiscalSection";
 import { CartoesInicioSection } from "./CartoesInicioSection";
@@ -405,7 +405,10 @@ export function ConfiguracoesPage() {
                           key={chave}
                           className="rounded-full bg-texto/[0.08] px-2.5 py-1 text-rotulo font-medium text-texto"
                         >
-                          {MODULOS.find((m) => m.chave === chave)?.label ?? chave}
+                          {MODULOS.find((m) => m.chave === chave)?.label ??
+                            PERMISSOES_FINAS.find((f) => f.chave === chave)?.label ??
+                            PERMISSOES_EXTRAS.find((f) => f.chave === chave)?.label ??
+                            chave}
                         </span>
                       ))
                     )}
