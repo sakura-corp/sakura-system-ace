@@ -14447,14 +14447,14 @@ create or replace function operadores_sessoes_validas_desde_ao_criar()
 returns trigger
 language plpgsql
 set search_path = public
-as $
+as $$
 begin
   if current_user in ('authenticated', 'anon') then
     new.sessoes_validas_desde := now();
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function operadores_sessoes_validas_desde_ao_criar() from public, anon, authenticated;
 
