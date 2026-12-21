@@ -14561,6 +14561,7 @@ grant execute on function encerrar_sessoes_do_operador(uuid) to service_role;
 
 insert into schema_versao (versao) values (103) on conflict do nothing;
 
+
 -- -------------------------------------------------------------------
 -- 0108_revoga_expurgar_auditoria.sql
 -- -------------------------------------------------------------------
