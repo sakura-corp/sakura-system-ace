@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0108 (PROVISÓRIA, #1396): expurgar_auditoria fechada
+-- TESTE da migration 0104 (#1396): expurgar_auditoria fechada
 -- pra anon e authenticated, aberta só pro backend (service_role) e pro
 -- dono do banco. NÃO é migration e NUNCA deve ser rodado no Supabase de
 -- verdade — ele mexe em permissão pra reproduzir o estado antigo.
@@ -14,7 +14,7 @@
 -- Como rodar: `npm run test:sql -- testar-expurgar-auditoria-permissao`.
 -- Terminou imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
 --
--- A instalação completa JÁ rodou a 0108; a rodada do arquivo real abaixo
+-- A instalação completa JÁ rodou a 0104; a rodada do arquivo real abaixo
 -- (\ir) é a que tem que fechar o buraco reproduzido e, de quebra, prova
 -- que rodar a migration de novo não quebra (idempotente).
 
@@ -33,13 +33,13 @@ end;
 $$;
 
 -- ---- a migration de verdade --------------------------------------------
-\ir ../migrations/0108_revoga_expurgar_auditoria.sql
+\ir ../migrations/0104_revoga_expurgar_auditoria.sql
 
 do $$
 begin
   -- ---- 1. a versão ficou registrada ------------------------------------
-  if not exists (select 1 from schema_versao where versao = 108) then
-    raise exception 'FALHOU (1): a 0108 não gravou a versão 108';
+  if not exists (select 1 from schema_versao where versao = 104) then
+    raise exception 'FALHOU (1): a 0104 não gravou a versão 104';
   end if;
 
   -- ---- 2. catálogo: fora anon e authenticated, dentro service_role -----

@@ -14563,17 +14563,15 @@ insert into schema_versao (versao) values (103) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0108_revoga_expurgar_auditoria.sql
+-- 0104_revoga_expurgar_auditoria.sql
 -- -------------------------------------------------------------------
 
--- Migration 0108 (PROVISÓRIA): fecha a expurgar_auditoria pra quem não é
+-- Migration 0104: fecha a expurgar_auditoria pra quem não é
 -- backend (#1396).
 --
--- Número provisório: renumerar na vez da fila, nos três lugares ao mesmo
--- tempo (nome deste arquivo, schema_versao abaixo e
--- src/schemas/versaoEsquema.ts), seguido de `npm run gerar-instalacao`.
--- A fila depois da 0103 é #1379 -> #1381 -> #1383 -> #1382; esta entra
--- depois dela, salvo decisão da dona de furar a fila por segurança.
+-- Furou a fila por segurança, decisão da Sofia em 21/12/2026: entra
+-- logo depois da 0103 (#1398), antes da fila antiga (#1379 -> #1381
+-- -> #1383 -> #1382, que renumera a partir da 0105 no merge de cada um).
 --
 -- O PROBLEMA. expurgar_auditoria(meses) é security definer: apaga a
 -- auditoria mais velha que N meses com o poder do dono da função. A 0053
@@ -14608,4 +14606,4 @@ insert into schema_versao (versao) values (103) on conflict do nothing;
 revoke all on function public.expurgar_auditoria(int) from public, anon, authenticated;
 grant execute on function public.expurgar_auditoria(int) to service_role;
 
-insert into schema_versao (versao) values (108) on conflict do nothing;
+insert into schema_versao (versao) values (104) on conflict do nothing;
