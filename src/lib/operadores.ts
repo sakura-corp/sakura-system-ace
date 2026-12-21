@@ -107,8 +107,32 @@ export async function redefinirSenhaOperador(operadorId: string): Promise<string
   return data.senhaTemporaria as string;
 }
 
+export const MENSAGEM_SAIR_DE_TODOS_PELA_METADE =
+  'Você saiu deste aparelho, mas não deu pra confirmar a saída dos outros. Entre de novo e toque em "Sair de todos os aparelhos" outra vez.';
+
+// Leva 9 · 0.3 (#1318). Derruba o login do operador em TODO aparelho, este
+// incluído. Duas metades, nesta ordem:
+// 1. o banco grava a hora (`sair_de_todos_os_aparelhos`, migration 0103): o
+//    crachá (token) de todo aparelho deixa de valer NA HORA, em toda policy;
+// 2. o signOut GLOBAL apaga a renovação dos outros aparelhos. Sem ele, o
+//    supabase-js de lá renovaria o crachá dentro de 1 hora, com hora nova, e
+//    o aparelho voltaria a entrar.
+// Se a 2 falhar, este aparelho sai mesmo assim (o crachá dele já não vale) e o
+// erro pede pra repetir.
+export async function sairDeTodosOsAparelhos(): Promise<void> {
+  const { error } = await supabase.rpc("sair_de_todos_os_aparelhos");
+  if (error) throw error;
+
+  const { error: erroGlobal } = await supabase.auth.signOut({ scope: "global" });
+  if (erroGlobal) {
+    await supabase.auth.signOut({ scope: "local" });
+    throw new Error(MENSAGEM_SAIR_DE_TODOS_PELA_METADE);
+  }
+}
+
 // Chamado depois que o próprio operador já trocou a senha de verdade (ver
-// trocarSenhaPropria em lib/auth.ts) — limpa a marca de troca obrigatória.
+// trocarSenhaPropria em lib/auth.ts) — limpa a marca de troca obrigatória e,
+// desde a 0103 (#1318), derruba os logins mais velhos que o deste aparelho.
 export async function confirmarTrocaSenha(): Promise<void> {
   const { data, error } = await supabase.functions.invoke("redefinir-senha-operador", {
     body: { acao: "confirmar-troca" },

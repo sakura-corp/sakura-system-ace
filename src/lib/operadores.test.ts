@@ -98,3 +98,44 @@ describe("atualizarOperador confere as linhas afetadas", () => {
     await expect(atualizarOperador("op-2", { ativo: false })).rejects.toBe(erroBanco);
   });
 });
+
+// Leva 9 · 0.3 (#1318): "Sair de todos os aparelhos". Primeiro o banco grava a
+// hora (o crachá de todo aparelho deixa de valer na hora); depois o signOut
+// GLOBAL apaga a renovação dos outros aparelhos, senão o crachá renovado
+// nasceria novo e voltaria a valer.
+describe("sairDeTodosOsAparelhos", () => {
+  async function comRespostas(erroRpc: unknown = null, erroGlobal: unknown = null) {
+    const ordem: string[] = [];
+    const rpc = vi.fn(async (nome: string) => {
+      ordem.push(`rpc:${nome}`);
+      return { data: null, error: erroRpc };
+    });
+    const signOut = vi.fn(async (opcoes?: { scope?: string }) => {
+      ordem.push(`signOut:${opcoes?.scope ?? "padrao"}`);
+      return { error: opcoes?.scope === "global" ? erroGlobal : null };
+    });
+    const { supabase } = await import("./supabase");
+    Object.assign(supabase as object, { rpc, auth: { signOut } });
+    const { sairDeTodosOsAparelhos } = await import("./operadores");
+    return { sairDeTodosOsAparelhos, ordem };
+  }
+
+  it("grava a hora no banco e só depois sai de todos (global)", async () => {
+    const { sairDeTodosOsAparelhos, ordem } = await comRespostas();
+    await expect(sairDeTodosOsAparelhos()).resolves.toBeUndefined();
+    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos", "signOut:global"]);
+  });
+
+  it("banco recusou: o erro sobe e ninguém sai (dá pra tentar de novo)", async () => {
+    const erroBanco = { message: "sem conexão", code: "08006" };
+    const { sairDeTodosOsAparelhos, ordem } = await comRespostas(erroBanco);
+    await expect(sairDeTodosOsAparelhos()).rejects.toBe(erroBanco);
+    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos"]);
+  });
+
+  it("o global falhou: sai pelo menos daqui e avisa pra repetir", async () => {
+    const { sairDeTodosOsAparelhos, ordem } = await comRespostas(null, { message: "rede" });
+    await expect(sairDeTodosOsAparelhos()).rejects.toThrow(/Entre de novo e toque em "Sair de todos os aparelhos"/);
+    expect(ordem).toEqual(["rpc:sair_de_todos_os_aparelhos", "signOut:global", "signOut:local"]);
+  });
+});
