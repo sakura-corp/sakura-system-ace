@@ -5,7 +5,7 @@
 -- verdade — grava e apaga dado de teste, e abre ligações de volta pro próprio
 -- banco (dblink) pra simular dois computadores ao mesmo tempo.
 --
--- A promessa, em quatro partes:
+-- A promessa, em seis partes:
 --   1. PARIDADE: os casos de `supabase/scripts/casos-faturamento.json` (o mesmo
 --      arquivo que o vitest `faturamento.paridadeSql.test.ts` confere contra a
 --      conta do programa) dão exatamente o `esperado` do arquivo: valor cobrado,
@@ -18,6 +18,12 @@
 --      forma desconhecida, OS já faturada, e quem não tem a OS — e nada é gravado.
 --   4. DOIS BALCÕES: dois computadores faturando a MESMA OS ao mesmo tempo: um
 --      passa, o outro recebe "já foi faturada" (a trava `for update`).
+--   5. A TRAVA DAS CONFERÊNCIAS (0101) vale aqui também: OS sem veículo, sem km
+--      ou com item de R$ 0,00 é recusada (SK108) sem gravar NADA, nem Caixa nem
+--      conta a receber; liberada, fatura; a km sobe pro veículo.
+--   6. IGUAL AO ANTES: a OS que teve item trocado fica gravada igual à que a
+--      `marcar_ordem_faturada` (0086) gravava, e a correção depois de faturada
+--      (0092/0099) funciona em cima dela.
 --
 -- Como rodar, DA RAIZ do repositório: `npm run test:sql -- testar-faturar-ordem-transacao`
 -- (lê o JSON por caminho a partir da raiz). Precisa de dblink. Terminou
@@ -36,23 +42,32 @@ declare
   loja_a  uuid := '10400000-0000-0000-0000-00000000000a';
   o_os    uuid := '10401111-0000-0000-0000-000000000001';  -- só OS
   o_caixa uuid := '10401111-0000-0000-0000-000000000002';  -- só Caixa
+  o_lib   uuid := '10401111-0000-0000-0000-000000000003';  -- OS + liberar_conferencia
+  o_adm   uuid := '10401111-0000-0000-0000-000000000004';  -- gerente (corrige OS faturada)
   cliente uuid := '10402222-0000-0000-0000-000000000001';
+  carro   uuid := '10403333-0000-0000-0000-000000000001';
 begin
   insert into lojas (id, nome, cidade, uf) values (loja_a, 'Loja A (teste 0.5)', 'Araraquara', 'SP')
     on conflict (id) do nothing;
-  insert into auth.users (id) values (o_os), (o_caixa) on conflict do nothing;
+  insert into auth.users (id) values (o_os), (o_caixa), (o_lib), (o_adm) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_os,    't104_os',    'Só OS',    false, array['painel','ordens_servico'], true),
-    (o_caixa, 't104_caixa', 'Só Caixa', false, array['painel','caixa'], true)
+    (o_caixa, 't104_caixa', 'Só Caixa', false, array['painel','caixa'], true),
+    (o_lib,   't104_lib',   'Quem libera', false, array['painel','ordens_servico','liberar_conferencia'], true),
+    (o_adm,   't104_adm',   'Gerente',  true,  array['painel'], true)
     on conflict (id) do nothing;
-  insert into operador_lojas (operador_id, loja_id) values (o_os, loja_a), (o_caixa, loja_a)
+  insert into operador_lojas (operador_id, loja_id) values
+    (o_os, loja_a), (o_caixa, loja_a), (o_lib, loja_a), (o_adm, loja_a)
     on conflict do nothing;
   insert into clientes (id, nome, tipo_pessoa) values (cliente, 'Cliente Teste Pipa', 'fisica')
+    on conflict (id) do nothing;
+  insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D20', 1000)
     on conflict (id) do nothing;
 end;
 $$;
 
--- Uma OS em andamento com um item só, do valor do total.
+-- Uma OS em andamento com um item só, do valor do total. Tem veículo e km: sem
+-- eles a trava das conferências (0101) recusa o faturar (a Parte 5 prova).
 create function pg_temp.t104_os(p_total numeric)
 returns uuid
 language plpgsql
@@ -60,13 +75,23 @@ as $$
 declare
   v uuid;
 begin
-  insert into ordens_servico (loja_id, cliente_id, status)
-    values ('10400000-0000-0000-0000-00000000000a', '10402222-0000-0000-0000-000000000001', 'em_andamento')
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status)
+    values ('10400000-0000-0000-0000-00000000000a', '10402222-0000-0000-0000-000000000001',
+            '10403333-0000-0000-0000-000000000001', 1000, 'em_andamento')
     returning id into v;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (v, 'servico', 'Serviço de teste', 1, p_total);
   return v;
 end;
+$$;
+
+-- A liberação de uma conferência, como "Liberar mesmo assim" grava.
+create function pg_temp.t104_liberar(p_ordem uuid, p_regra text)
+returns void
+language sql
+as $$
+  insert into liberacoes (ordem_id, regra, motivo, operador_id)
+    values (p_ordem, p_regra, 'cortesia', '10401111-0000-0000-0000-000000000003');
 $$;
 
 -- ===================================================================
@@ -312,6 +337,7 @@ begin
 
   -- OS de total R$ 0,00: sem formas, fatura e não lança Caixa nem conta a receber
   os := pg_temp.t104_os(0);
+  perform pg_temp.t104_liberar(os, 'item_zerado');   -- item de R$ 0,00 pede liberação (0101)
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_os::text, true);
   perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
@@ -324,6 +350,7 @@ begin
 
   -- o mesmo, com uma forma de valor zero e "receber depois"
   os := pg_temp.t104_os(0);
+  perform pg_temp.t104_liberar(os, 'item_zerado');   -- item de R$ 0,00 pede liberação (0101)
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_os::text, true);
   perform faturar_ordem(os, '[{"forma":"dinheiro","valor":0}]'::jsonb, '2027-01-10', 0, '2026-12-16', 'Dinheiro', o_os);
@@ -347,6 +374,175 @@ begin
     if sqlerrm like 'FALHOU%' then raise; end if;
     if sqlerrm not like '%Informe como a OS foi paga%' then raise; end if;
   end;
+end;
+$$;
+
+-- ===================================================================
+-- Parte 5: a trava das conferências (0101) dentro do faturar
+-- ===================================================================
+do $$
+declare
+  loja_a  uuid := '10400000-0000-0000-0000-00000000000a';
+  o_os    uuid := '10401111-0000-0000-0000-000000000001';
+  carro   uuid := '10403333-0000-0000-0000-000000000001';
+  os      uuid;
+  caso    record;
+  codigo  text;
+  msg     text;
+begin
+  delete from configuracoes_taxas_maquininha where loja_id = loja_a;
+  insert into configuracoes_taxas_maquininha (loja_id, forma, parcelas, taxa_percentual, prazo_dias)
+    values (loja_a, 'cartao_credito', 2, 3, 30);
+
+  for caso in
+    select * from (values
+      ('os_sem_veiculo', null::date),
+      ('os_sem_veiculo', '2027-01-10'::date),
+      ('km_faltando',    null),
+      ('km_faltando',    '2027-01-10')
+    ) as c(regra, receber_em)
+  loop
+    os := pg_temp.t104_os(150);
+    if caso.regra = 'os_sem_veiculo' then
+      update ordens_servico set veiculo_id = null where id = os;
+    else
+      update ordens_servico set km_entrada = null where id = os;
+    end if;
+
+    codigo := null; msg := null;
+    begin
+      set local role authenticated;
+      perform set_config('request.jwt.claim.sub', o_os::text, true);
+      perform faturar_ordem(os,
+        '[{"forma":"cartao_credito","valor":100,"parcelas":2},{"forma":"pix","valor":50}]'::jsonb,
+        caso.receber_em, 150, '2026-12-16', 'x', o_os);
+      reset role;
+    exception when others then
+      reset role;
+      codigo := sqlstate; msg := sqlerrm;
+    end;
+    if codigo is distinct from 'SK108' or msg is distinct from 'trava_conferencia:' || caso.regra then
+      raise exception 'FALHOU (K1) %: devia recusar com SK108, veio % (%)', caso.regra, codigo, msg;
+    end if;
+    if (select status from ordens_servico where id = os) <> 'em_andamento'
+       or exists (select 1 from caixa_movimentos where ordem_servico_id = os)
+       or exists (select 1 from contas_receber where ordem_servico_id = os) then
+      raise exception 'FALHOU (K2) %: a conferência recusou, mas ficou coisa gravada', caso.regra;
+    end if;
+
+    -- liberada, a mesma OS fatura
+    perform pg_temp.t104_liberar(os, caso.regra);
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', o_os::text, true);
+    perform faturar_ordem(os,
+      '[{"forma":"cartao_credito","valor":100,"parcelas":2},{"forma":"pix","valor":50}]'::jsonb,
+      caso.receber_em, 150, '2026-12-16', 'x', o_os);
+    reset role;
+    if (select status from ordens_servico where id = os) <> 'faturada'
+       or (select count(*) from caixa_movimentos where ordem_servico_id = os)
+          <> (case when caso.receber_em is null then 2 else 0 end)
+       or (select count(*) from contas_receber where ordem_servico_id = os)
+          <> (case when caso.receber_em is null then 0 else 1 end) then
+      raise exception 'FALHOU (K3) %: liberada, a OS devia faturar e lançar tudo', caso.regra;
+    end if;
+  end loop;
+
+  -- total zero SEM liberação: a exceção do total zero não fura a conferência
+  os := pg_temp.t104_os(0);
+  codigo := null;
+  begin
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', o_os::text, true);
+    perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
+    reset role;
+  exception when others then
+    reset role;
+    codigo := sqlstate;
+  end;
+  if codigo is distinct from 'SK108' or (select status from ordens_servico where id = os) <> 'em_andamento' then
+    raise exception 'FALHOU (K4): OS de R$ 0,00 sem liberação devia ser recusada com SK108, veio %', codigo;
+  end if;
+
+  -- a km da OS faturada direto (sem passar por concluída) sobe pro veículo
+  os := pg_temp.t104_os(10);
+  update ordens_servico set km_entrada = 1500 where id = os;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform faturar_ordem(os, '[{"forma":"pix","valor":10}]'::jsonb, null, 10, '2026-12-16', 'x', o_os);
+  reset role;
+  if (select km_atual from veiculos where id = carro) is distinct from 1500 then
+    raise exception 'FALHOU (K5): a km da OS não subiu pro veículo (ficou %)', (select km_atual from veiculos where id = carro);
+  end if;
+end;
+$$;
+
+-- ===================================================================
+-- Parte 6: OS com item trocado fatura igual ao antes, e dá pra corrigir depois
+-- ===================================================================
+-- Uma OS com desconto, quantidade quebrada e um item trocado antes de faturar:
+-- 1,5 x 80,00 - 20,00 = 100,00, mais 49,90 = 149,90.
+create function pg_temp.t104_os_trocada()
+returns uuid
+language plpgsql
+as $$
+declare
+  v uuid;
+begin
+  v := pg_temp.t104_os(999);
+  delete from ordens_servico_itens where ordem_servico_id = v;   -- a troca: sai este, entram dois
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto) values
+    (v, 'servico', 'Alinhamento (trocado)', 1.5, 80, 20),
+    (v, 'servico', 'Balanceamento', 1, 49.90, 0);
+  return v;
+end;
+$$;
+
+do $$
+declare
+  o_os    uuid := '10401111-0000-0000-0000-000000000001';
+  o_adm   uuid := '10401111-0000-0000-0000-000000000004';
+  antiga  uuid;
+  nova    uuid;
+  linha_a jsonb;
+  linha_n jsonb;
+  item    uuid;
+begin
+  antiga := pg_temp.t104_os_trocada();
+  nova   := pg_temp.t104_os_trocada();
+
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform marcar_ordem_faturada(antiga, 'Pix', 1, 149.90, o_os);
+  perform faturar_ordem(nova, '[{"forma":"pix","valor":149.90}]'::jsonb, null, 149.90, '2026-12-16', 'Pix', o_os);
+  reset role;
+
+  -- a linha inteira da OS, fora o que é próprio de cada uma (é tudo a mesma
+  -- transação: as horas são iguais)
+  select to_jsonb(o) - 'id' - 'numero' into linha_a from ordens_servico o where id = antiga;
+  select to_jsonb(o) - 'id' - 'numero' into linha_n from ordens_servico o where id = nova;
+  if linha_a is distinct from linha_n then
+    raise exception E'FALHOU (V1): a OS não ficou igual à do jeito antigo:\nantes %\nagora %', linha_a, linha_n;
+  end if;
+  if (select array_agg(valor) from caixa_movimentos where ordem_servico_id = nova) is distinct from array[149.90]::numeric[] then
+    raise exception 'FALHOU (V2): o Caixa devia ter um lançamento de 149,90';
+  end if;
+
+  -- o gerente corrige a OS faturada pela função nova: o Balanceamento vai de 49,90 pra 60,00
+  select id into item from ordens_servico_itens where ordem_servico_id = nova and descricao = 'Balanceamento';
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_adm::text, true);
+  perform corrigir_os_faturada(nova,
+    (select jsonb_agg(case when id = item then jsonb_build_object('id', id, 'preco_unitario', 60)
+                           else jsonb_build_object('id', id) end)
+       from ordens_servico_itens where ordem_servico_id = nova),
+    'preço errado', (now() at time zone 'UTC')::date, 149.90, 'pago_agora', 'pix', null,
+    gen_random_uuid(), false, o_adm);
+  reset role;
+  if (select sum(case tipo when 'entrada' then valor else -valor end)
+        from caixa_movimentos where ordem_servico_id = nova) is distinct from 160.00 then
+    raise exception 'FALHOU (V3): depois da correção o Caixa da OS devia somar 160,00, soma %',
+      (select sum(case tipo when 'entrada' then valor else -valor end) from caixa_movimentos where ordem_servico_id = nova);
+  end if;
 end;
 $$;
 

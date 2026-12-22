@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ItemOS, NovoItemOS, OrdemServico } from "@/types/os";
+import { mensagemDeErro } from "./errors";
 
 // #706: adicionar item, corrigir item e aprovar orçamento passaram a ser UMA
 // chamada ao banco cada (funções da migration 0071), que trava a linha da OS e
@@ -294,6 +295,18 @@ describe("faturarOrdem", () => {
       { forma: "cartao_credito", valor: 100, parcelas: 4 },
       { forma: "cartao_debito", valor: 50, parcelas: 1 },
     ]);
+  });
+
+  it("a trava das conferências (0101) recusa: o erro chega inteiro, com a frase que a janela mostra", async () => {
+    sb.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "SK108", message: "trava_conferencia:km_faltando" },
+    });
+    const erro = await faturarOrdem(os, pix, 1, null, "op-1", 1200).catch((e: unknown) => e);
+    expect(erro).not.toBeInstanceOf(OrdemMudouError);
+    expect(mensagemDeErro(erro)).toMatch(/falta a quilometragem.*Liberar mesmo assim/s);
+    expect(sb.rpc).toHaveBeenCalledTimes(1);
+    expect(sb.from).not.toHaveBeenCalled();
   });
 
   it("manda o total da tela sem arredondar (o meio centavo de 1,5 × 85,35 não pode virar 128,02)", async () => {
