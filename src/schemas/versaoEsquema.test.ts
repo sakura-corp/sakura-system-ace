@@ -49,6 +49,17 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
   // Parecer da dona de 14/12/2026 (#1303): a 0101 declarava a 0.9.62, que já
   // tinha saído SEM a tela de liberar; aplicada, pararia o balcão. A tela vai
   // numa versão acima da 0.9.65 (a última publicada em 14/12).
+  // Redesenho compatível: as finas moram na coluna `permissoes_finas`, que o
+  // programa velho não enxerga — a 0105 aplica sem esperar computador nenhum.
+  it("a 0105 (permissões finas) não espera os computadores", () => {
+    expect(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[105]).toBeUndefined();
+    expect(VERSAO_ESQUEMA_ESPERADA).toBe(105);
+    // Banco ainda na 0104 é atraso de verdade (a faixa avisa), não espera.
+    const situacao = situacaoDoEsquema(104);
+    expect(situacao.estado).toBe("banco_atrasado");
+    expect(situacao.faltando).toEqual(["0105"]);
+  });
+
   it("a 0101 (trava das conferências) espera uma versão acima da 0.9.65", () => {
     const partes = (v: string) => v.split(".").map(Number);
     const [a, b, c] = partes(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[101]);

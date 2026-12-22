@@ -24,7 +24,7 @@ export const VERSAO_ESQUEMA_ESPERADA = 105;
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
  * cada uma. Essas sobem DEPOIS da versão do programa, de propósito: o botão
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0105).
+ * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101).
  * Então o programa novo passa dias num banco sem elas, e isso não é atraso:
  * a faixa amarela nessa espera viraria telefonema em toda loja (#757).
  *
@@ -50,12 +50,14 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // dona (14/12/2026): a tela vai na próxima versão, a 0.9.66, que funciona
   // sem a 0101. Tem que bater com a linha da 0101 (teste em versaoEsquema.test.ts).
   101: "0.9.66",
-  // As 4 permissões finas (#1319): o formulário de operador até a 0.9.66
-  // apaga as chaves sem caixinha quando alguém clica numa caixinha e salva.
-  // A 0.9.67 traz as caixinhas (decisão da dona, 21/12/2026). Tem que bater
-  // com a linha da 0105. Migration depois desta que não precise de versão
-  // ganha a mesma linha, porque o botão a segura junto (o caso da 0077).
-  105: "0.9.67",
+  // A 0105 (as 4 permissões finas, #1319) NÃO está aqui de propósito: ela foi
+  // redesenhada pra ser compatível — as finas moram na coluna nova
+  // `operadores.permissoes_finas`, que o programa velho não enxerga, então o
+  // formulário até a 0.9.66 não as apaga ao salvar um operador e a migration
+  // aplica em todas as lojas sem esperar computador nenhum. O programa novo
+  // lê a fina da coluna ou da lista antiga e, em banco ainda sem a coluna,
+  // grava na lista (o jeito da 0.9.67). Banco atrás da 0105 é atraso de
+  // verdade, e a faixa avisa como qualquer outra migration.
 };
 
 /**
