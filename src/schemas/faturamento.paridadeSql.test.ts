@@ -8,7 +8,7 @@ import { calcularTaxaDaMaquininha, type TaxaMaquininha } from "./taxaMaquininha"
  * Paridade programa × banco do faturamento (Leva 9 · 0.5).
  *
  * O dinheiro do faturamento é calculado pela função `faturar_ordem` do banco
- * (migration 0104): o juro do parcelamento, o cobrado de cada forma, a taxa da
+ * (migration 0106): o juro do parcelamento, o cobrado de cada forma, a taxa da
  * maquininha e as datas em que o cartão cai. O que o programa mostra ANTES de
  * confirmar é só prévia, e esta conta precisa dar o mesmo. Os mesmos casos de
  * `supabase/scripts/casos-faturamento.json` são lidos aqui e por

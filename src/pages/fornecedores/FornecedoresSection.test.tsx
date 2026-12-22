@@ -34,6 +34,8 @@ const DISTRIBUIDORA: Fornecedor = {
   uf: null,
   ativo: true,
   criado_em: "2026-01-01T00:00:00.000Z",
+  prazo_entrega_dias: null,
+  pedido_minimo: null,
 };
 const ATACADO: Fornecedor = { ...DISTRIBUIDORA, id: "f-2", nome: "Atacado Segundo", cidade: "Matão", uf: "SP" };
 

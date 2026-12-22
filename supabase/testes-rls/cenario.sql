@@ -14,7 +14,8 @@
 --
 --   • DEZ papéis, que são as colunas do arquivo de expectativas (os cinco
 --     últimos, da oficina, entraram na Leva 9 · onda 0 · item 0.1: mecanico_a
---     só OS; atendimento_a; pecas_a; consulta_a; inativo_a com ativo = false):
+--     só OS; atendimento_a; pecas_a; consulta_a; inativo_a com ativo = false; e, na 0.3,
+--     login_velho_a: ativo, mas com o crachá anterior ao "sair de todos"):
 --       admin_ab  admin das duas lojas   (o dono/gerente)
 --       admin_a   admin só da loja A     (gerente de uma loja só)
 --       caixa_a   balconista da loja A, permissão só de Caixa
@@ -34,8 +35,8 @@
 --   1. `configuracoes_garantia`, `configuracoes_fiscais_loja`,
 --      `configuracoes_painel_inicio`, `configuracoes_pix`,
 --      `configuracoes_avaliacao`, `configuracoes_contabilidade`,
---      `configuracoes_atendimento`, `saldos_informados` e `segredos_fiscais_loja` têm linha só
---      na loja B, de propósito.
+--      `configuracoes_atendimento`, `estoque_config_loja`, `saldos_informados` e
+--      `segredos_fiscais_loja` têm linha só na loja B, de propósito.
 --      A chave primária delas é o `loja_id` sozinho, então, com a loja A já
 --      ocupada, a sonda de INSERT bateria na chave duplicada — e um erro de
 --      chave se pareceria com "a RLS bloqueou", que é justamente a confusão
@@ -62,8 +63,9 @@ truncate table
   ativacao_fiscal_passos,
   cotacoes_pecas, pedidos_compra_itens, pedidos_compra,
   notas_fiscais_arquivos, contas_receber, contas_pagar,
+  estoque_config_loja, pecas_reposicao_loja,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
-  ordens_servico_trocas, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
+  liberacoes, ordens_servico_trocas, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
   depositos, veiculos, clientes, importacao_lotes, pecas, servicos, fornecedores,
   categorias, categorias_servicos, categorias_caixa,
   operador_lojas, operadores, lojas
@@ -86,7 +88,8 @@ insert into auth.users (id, email) values
   ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a@sakura.local'),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a@sakura.local'),
   ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a@sakura.local'),
-  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a@sakura.local');
+  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a@sakura.local'),
+  ('aaaaaaaa-1010-1010-1010-101010101010', 'login_velho_a@sakura.local');
 
 insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-1111-1111-1111-111111111111', 'admin_ab', 'Dona das duas lojas', true,  array['painel'],          true),
@@ -100,7 +103,15 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
   ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque','so_consulta'], true),
-  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false);
+  ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false),
+  -- Leva 9 · 0.3 (#1318): igual ao inativo, mas ATIVO; saiu de todos os aparelhos às
+  -- 10:00 e o crachá da matriz é das 09:00 (matriz.sql). Tem que ver o mesmo que o inativo.
+  ('aaaaaaaa-1010-1010-1010-101010101010', 'login_velho_a',  'Operador com login velho da loja A', false, array['painel','ordens_servico','caixa'],             true);
+-- A dona das duas lojas é a dona da empresa (coluna da 0102, dono explícito).
+update operadores set dono = true where id = 'aaaaaaaa-1111-1111-1111-111111111111';
+-- O login velho saiu de todos os aparelhos às 10:00 (coluna da 0103).
+update operadores set sessoes_validas_desde = timestamptz '2026-12-20 10:00:00+00'
+  where id = 'aaaaaaaa-1010-1010-1010-101010101010';
 
 insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111aa'),
@@ -111,7 +122,8 @@ insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-6666-6666-6666-666666666666', '11111111-1111-1111-1111-1111111111aa'),
   ('aaaaaaaa-7777-7777-7777-777777777777', '11111111-1111-1111-1111-1111111111aa'),
   ('aaaaaaaa-8888-8888-8888-888888888888', '11111111-1111-1111-1111-1111111111aa'),
-  ('aaaaaaaa-9999-9999-9999-999999999999', '11111111-1111-1111-1111-1111111111aa');
+  ('aaaaaaaa-9999-9999-9999-999999999999', '11111111-1111-1111-1111-1111111111aa'),
+  ('aaaaaaaa-1010-1010-1010-101010101010', '11111111-1111-1111-1111-1111111111aa');
 -- O órfão NÃO ganha linha aqui. É o cenário inteiro dele.
 
 -- ---------- catálogo compartilhado (2 linhas cada) ------------------------
@@ -195,6 +207,13 @@ insert into ordens_servico_trocas (id, ordem_servico_id, loja_id, motivo, total)
   ('44444444-2222-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Troca da loja A', 100.00),
   ('44444444-2222-0000-0000-0000000000bb', '44444444-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 'Troca da loja B', 100.00);
 
+-- Uma liberação de conferência (0101, #1108) em cada loja. A regra é
+-- km_faltando: a sonda de INSERT usa item_zerado, pra não esbarrar na unique
+-- (ordem, regra).
+insert into liberacoes (id, loja_id, ordem_id, regra, motivo, operador_id) values
+  ('44444444-3333-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', '44444444-0000-0000-0000-0000000000aa', 'km_faltando', 'odômetro quebrado', 'aaaaaaaa-1111-1111-1111-111111111111'),
+  ('44444444-3333-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', '44444444-0000-0000-0000-0000000000bb', 'km_faltando', 'odômetro quebrado', 'aaaaaaaa-1111-1111-1111-111111111111');
+
 insert into caixa_movimentos (id, loja_id, tipo, valor, descricao) values
   ('55555555-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'entrada', 100.00, 'Movimento da loja A'),
   ('55555555-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 'entrada', 100.00, 'Movimento da loja B');
@@ -212,6 +231,13 @@ insert into estoque_movimentos (id, loja_id, deposito_id, peca_id, tipo, quantid
 insert into contagens_estoque (id, loja_id, deposito_id, peca_id, quantidade_contada, saldo_sistema, diferenca) values
   ('66666666-1111-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0),
   ('66666666-1111-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', '22222222-0000-0000-0000-0000000000bb', 'eeeeeeee-0000-0000-0000-0000000000bb', 1, 1, 0);
+
+-- O ajuste de reposição da peça na loja (0100, #1111): a chave é (peça,
+-- loja), então cabe uma linha em cada loja (peça 1 na A, peça 2 na B) e a
+-- sonda de INSERT usa a peça 2 na loja A, que fica livre.
+insert into pecas_reposicao_loja (peca_id, loja_id, multiplo, nao_repor) values
+  ('eeeeeeee-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 4, false),
+  ('eeeeeeee-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 2, true);
 
 insert into contas_pagar (id, loja_id, descricao, valor, vencimento) values
   ('77777777-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Conta da loja A', 50.00, current_date),
@@ -286,6 +312,11 @@ insert into configuracoes_contabilidade (loja_id, nome, email) values
 -- O atendimento da loja (#1033). WhatsApp inventado, de exemplo.
 insert into configuracoes_atendimento (loja_id, whatsapp, horario_funcionamento, garantia_servico_dias) values
   ('11111111-1111-1111-1111-1111111111bb', '16955500199', 'Seg a sex, 8h às 18h', 90);
+
+-- Os números do Estoquista da loja (0100, #1111). Chave = a loja: linha só
+-- na loja B, como as configurações acima.
+insert into estoque_config_loja (loja_id, prazo_padrao_dias, dias_entre_compras) values
+  ('11111111-1111-1111-1111-1111111111bb', 10, 20);
 
 -- O "quanto tenho hoje" da loja (#1177). Valor inventado, de exemplo. Lê
 -- só quem pode ver Relações; grava só o admin da loja.

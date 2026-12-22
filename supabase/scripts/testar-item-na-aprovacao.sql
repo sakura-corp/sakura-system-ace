@@ -534,12 +534,13 @@ begin
     item_fat uuid;
     movs int;
   begin
-    insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento')
+    -- Nasce faturada: desde a 0101 (#1108), encerrar OS sem veículo/km pede
+    -- liberação, e não é isso que esta parte mede.
+    insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'faturada')
       returning id into faturada;
     insert into ordens_servico_itens (ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario)
       values (faturada, 'peca', p1, 'Pneu faturado', 2, 250)
       returning id into item_fat;
-    update ordens_servico set status = 'faturada' where id = faturada;
     select count(*) into movs from estoque_movimentos;
 
     set local role authenticated;

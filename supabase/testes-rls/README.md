@@ -24,7 +24,7 @@ do "alguém lembrar".
 |---|---|
 | **`expectativas.csv`** | **A parte que se revisa.** Quantas linhas cada papel lê, insere, altera e apaga em cada tabela. |
 | **`lacunas-de-proposito.csv`** | As tabelas que, de propósito, não têm policy pra algum comando. Entrar nesta lista é dizer por escrito "é assim mesmo". |
-| `cenario.sql` | O cenário fixo: duas lojas da mesma empresa, dez papéis (cinco de base e cinco da oficina: mecânico, atendimento, peças, só consulta e inativo), dado de negócio nas duas. |
+| `cenario.sql` | O cenário fixo: duas lojas da mesma empresa, onze papéis (cinco de base, cinco da oficina: mecânico, atendimento, peças, só consulta e inativo; e o login velho, de antes do "sair de todos"), dado de negócio nas duas. |
 | `sondas.sql` | A menor inserção válida de cada tabela — o "consigo escrever aqui?" de cada papel. |
 | `matriz.sql` | O motor: roda as sondas (hoje 2280 células) e anota o resultado. |
 | `rodar.mjs` | Monta o banco descartável, compara com o esperado, imprime o que não bateu. |

@@ -129,7 +129,7 @@ function construtor(tabela: string) {
 // As duas funções do banco que a venda de balcão usa ao virar venda (#888),
 // do jeito que a lib enxerga: `aprovar_orcamento` (0071) só pega a linha se
 // ela ainda for orçamento (senão devolve null e nada muda) e baixa as peças;
-// `faturar_ordem` (0104) marca faturada e lança o Caixa na mesma transação (o
+// `faturar_ordem` (0106) marca faturada e lança o Caixa na mesma transação (o
 // banco de mentira faz as duas coisas, em `caixa.lancamentos`).
 function rpcDeMentira(nome: string, args: Record<string, unknown>) {
   if (nome === "aprovar_orcamento") {

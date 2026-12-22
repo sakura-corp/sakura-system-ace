@@ -261,7 +261,7 @@ export function paraPagamentos(
   jurosParcelas: JurosParcela[] = [],
 ): PagamentoOrdem[] {
   // Cada linha leva o que o cliente COMBINOU pagar naquela forma, ANTES dos
-  // juros do parcelamento: o banco (`faturar_ordem`, 0104) calcula os juros, o
+  // juros do parcelamento: o banco (`faturar_ordem`, 0106) calcula os juros, o
   // cobrado, a taxa da maquininha e as datas. Mandar o valor já com juros faria
   // as duas contas se misturarem.
   if (valores.recebidoAgora && valores.dividirPagamento) {

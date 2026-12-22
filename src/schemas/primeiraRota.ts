@@ -1,4 +1,4 @@
-import { GRUPOS_DO_MENU, MODULOS, type ModuloChave } from "@/types/operador";
+import { GRUPOS_DO_MENU, MODULOS, type PermissaoChave } from "@/types/operador";
 
 /**
  * Pra onde vai quem abre o programa (#1016): o Início, se o login tem; senão
@@ -10,7 +10,7 @@ import { GRUPOS_DO_MENU, MODULOS, type ModuloChave } from "@/types/operador";
  * A regra é uma só, aqui, pra nenhum caminho decidir diferente.
  */
 export function primeiraRotaPermitida(
-  permissoes: readonly ModuloChave[],
+  permissoes: readonly PermissaoChave[],
   admin: boolean,
 ): string | null {
   if (admin || permissoes.includes("painel")) return "/";

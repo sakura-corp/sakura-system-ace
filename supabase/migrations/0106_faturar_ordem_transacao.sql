@@ -1,8 +1,8 @@
--- Migration 0104: faturar a OS numa transação só — OS, Caixa, taxa da maquininha
+-- Migration 0106: faturar a OS numa transação só — OS, Caixa, taxa da maquininha
 -- e Contas a Receber juntos ou nada (Leva 9 · onda 0 · 0.5, #1320)
 --
--- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona (a fila da
--- Leva 8 vai primeiro).
+-- NUMERAÇÃO. Escrita como 0104 e renumerada pra 0106 (a 0104 e a 0105 entraram
+-- na main antes). Se outra entrar na frente, renumerar de novo no merge.
 --
 -- O problema. Hoje o programa chama `marcar_ordem_faturada` (0086) e SÓ DEPOIS
 -- lança o Caixa, a taxa da maquininha e a conta a receber, em chamadas soltas
@@ -21,11 +21,20 @@
 -- contas de divergir. Valor já calculado vindo do cliente NÃO é aceito.
 --
 -- Convivência. `marcar_ordem_faturada` (0086) continua existindo, sem mudança,
--- pra versão do programa que ainda não conhece a função nova: por isso esta
--- migration NÃO precisa de `versao-minima-do-programa` (o programa novo só
--- chama a função nova depois de a migration estar no banco, a ordem de sempre:
--- migration antes da versão). Quando todas as lojas estiverem na versão nova,
--- a função antiga sai (item 0.10).
+-- pra versão do programa que ainda não conhece a função nova. Quando todas as
+-- lojas estiverem na versão nova, a função antiga sai (item 0.10).
+--
+-- ORDEM DE SUBIR. Esta migration só ACRESCENTA uma função: nada muda pra quem
+-- está na 0.9.67 ou antes. Mas o botão "Atualizar o banco de todas as empresas"
+-- segura tudo que vem depois da 0105 até os computadores chegarem na 0.9.67,
+-- esta inclusive. A linha abaixo só deixa isso escrito, pro aviso "o banco está
+-- atrasado" não acender nas lojas durante essa espera (#757; o caso da 0077).
+-- ATENÇÃO: o programa que chama `faturar_ordem` (a versão seguinte à 0.9.67)
+-- NÃO fatura num banco sem esta migration. Então:
+--   1. todos os computadores na 0.9.67;
+--   2. aplicar a 0105 e esta;
+--   3. só depois LIBERAR a versão que traz a função nova.
+-- versao-minima-do-programa: 0.9.67
 --
 -- Arredondamento: o SQL arredonda meio centavo EXATO pra cima (numeric); o
 -- programa, em ponto flutuante, pode cair um fio abaixo (`dinheiro.ts`, "1,005
@@ -238,9 +247,9 @@ end;
 $$;
 
 comment on function faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid) is
-  'Leva 9 / 0.5 (0104). Fatura a OS, lança o Caixa por forma de pagamento (com a taxa da maquininha e as datas do cartão) ou a conta a receber, TUDO NUMA TRANSAÇÃO. Juros, taxa e totais são calculados aqui; o programa manda só as formas, o dia e o total da tela (SK803 se a OS mudou). Pela RLS de quem chama.';
+  'Leva 9 / 0.5 (0106). Fatura a OS, lança o Caixa por forma de pagamento (com a taxa da maquininha e as datas do cartão) ou a conta a receber, TUDO NUMA TRANSAÇÃO. Juros, taxa e totais são calculados aqui; o programa manda só as formas, o dia e o total da tela (SK803 se a OS mudou). Pela RLS de quem chama.';
 
 revoke all on function faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid) from public, anon;
 grant execute on function faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid) to authenticated;
 
-insert into schema_versao (versao) values (104) on conflict do nothing;
+insert into schema_versao (versao) values (106) on conflict do nothing;

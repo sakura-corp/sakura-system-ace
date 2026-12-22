@@ -11,7 +11,7 @@ import {
   type OperadorFormValues,
 } from "@/schemas/operador";
 import type { Loja } from "@/types/loja";
-import { MODULOS } from "@/types/operador";
+import { MODULOS, PERMISSOES_FINAS } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 import { AvisoDeErro } from "@/components/Aviso";
 
@@ -59,7 +59,23 @@ export function OperadorForm({
   async function aoSubmeter(valores: OperadorFormValues) {
     setErro(null);
     try {
-      await onSalvar(paraNovoOperador(valores), valores.senha, valores.lojaIds);
+      // Chave guardada no banco sem caixinha nesta tela (ex.:
+      // `liberar_conferencia`, ou uma permissão futura) não pode sumir só
+      // porque o operador foi editado aqui: o formulário só manda nas chaves
+      // que ele mostra (módulos + permissões finas).
+      const chavesDaTela = new Set<string>([
+        ...MODULOS.map((modulo) => modulo.chave),
+        ...PERMISSOES_FINAS.map((permissao) => permissao.chave),
+      ]);
+      const preservadas = (operadorExistente?.permissoes ?? []).filter(
+        (chave) => !chavesDaTela.has(chave),
+      );
+      const permissoes = [...new Set([...valores.permissoes, ...preservadas])];
+      await onSalvar(
+        paraNovoOperador({ ...valores, permissoes }),
+        valores.senha,
+        valores.lojaIds,
+      );
     } catch (err) {
       console.error("Erro ao salvar operador:", err);
       setErro(mensagemDeErro(err));
@@ -156,6 +172,21 @@ export function OperadorForm({
                     className={CAIXINHA}
                   />
                   <span className="text-texto">{modulo.label}</span>
+                </label>
+              ))}
+            </div>
+
+            <h4 className="mb-3 mt-6 text-corpo font-semibold text-texto">Permissões do dia a dia</h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {PERMISSOES_FINAS.map((permissao) => (
+                <label key={permissao.chave} className="flex items-center gap-2 text-corpo">
+                  <input
+                    type="checkbox"
+                    value={permissao.chave}
+                    {...register("permissoes")}
+                    className={CAIXINHA}
+                  />
+                  <span className="text-texto">{permissao.label}</span>
                 </label>
               ))}
             </div>

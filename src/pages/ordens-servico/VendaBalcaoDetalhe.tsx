@@ -47,6 +47,7 @@ export function VendaBalcaoDetalhe({
   onVoltar,
   pedirAvaliacao,
   correcao,
+  onNotaEmitida,
 }: {
   ordem: OrdemServico;
   notas: NotaFiscalArquivo[];
@@ -59,9 +60,15 @@ export function VendaBalcaoDetalhe({
   pedirAvaliacao?: { telefone: string | null | undefined; texto: string; aoAbrir: () => void };
   /** Corrigir peça, serviço e valor de uma venda já faturada (#1182). */
   correcao?: CorrecaoDaVenda;
+  /** Depois de emitir a nota aqui: a página recarrega as notas da lista (#1387). */
+  onNotaEmitida?: () => void;
 }) {
   const [janelaCorrecao, setJanelaCorrecao] = useState(false);
   const [cancelandoNota, setCancelandoNota] = useState(false);
+  // O painel do fechamento busca as notas sozinho. Cancelar a nota pela faixa
+  // acima troca esta chave, e ele busca de novo (#1387): senão continuava
+  // dizendo que a nota foi emitida.
+  const [versaoDoFechamento, setVersaoDoFechamento] = useState(0);
   const temNota = temAlgumaNotaValida(notas);
   const porQueNaoCorrige = correcao
     ? motivoParaNaoTrocar({ faturada: ordem.status === "faturada", gerente: correcao.gerente, temNota })
@@ -133,13 +140,16 @@ export function VendaBalcaoDetalhe({
         </div>
       )}
 
-      <FechamentoTab ordem={ordem} />
+      <FechamentoTab key={versaoDoFechamento} ordem={ordem} onNotaEmitida={onNotaEmitida} />
 
       {cancelandoNota && notaParaCancelar && (
         <CancelarNotaModal
           arquivo={notaParaCancelar}
           onFechar={() => setCancelandoNota(false)}
-          onCancelado={() => correcao?.onNotaCancelada?.()}
+          onCancelado={() => {
+            setVersaoDoFechamento((v) => v + 1);
+            correcao?.onNotaCancelada?.();
+          }}
         />
       )}
 

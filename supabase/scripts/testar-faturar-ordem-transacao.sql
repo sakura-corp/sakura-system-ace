@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0104 (Leva 9 · onda 0 · 0.5, #1320): `faturar_ordem`
+-- TESTE da migration 0106 (Leva 9 · onda 0 · 0.5, #1320): `faturar_ordem`
 -- fatura a OS, lança o Caixa (com a taxa da maquininha) ou a conta a receber
 -- TUDO NUMA TRANSAÇÃO. NÃO é migration, e NUNCA deve ser rodado no Supabase de
 -- verdade — grava e apaga dado de teste, e abre ligações de volta pro próprio

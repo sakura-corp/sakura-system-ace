@@ -225,7 +225,7 @@ describe("aprovarOrcamento", () => {
 });
 
 // #803 (caso 2) e Leva 9 · 0.5: faturar é UMA chamada ao banco (`faturar_ordem`,
-// migration 0104), que trava a OS, confere o total que a tela mostrou e lança
+// migration 0106), que trava a OS, confere o total que a tela mostrou e lança
 // OS, Caixa, taxa da maquininha e conta a receber numa transação só. O
 // programa não lança mais nada por conta própria.
 describe("faturarOrdem", () => {

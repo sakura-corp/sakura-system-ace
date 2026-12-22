@@ -11,6 +11,10 @@
 //   e marca que ele precisa trocá-la no próximo login.
 // - "confirmar-troca" (qualquer operador logado): limpa essa marca pra si
 //   mesmo, depois de já ter trocado a senha de verdade (ver TrocarSenhaPage).
+// Desde a migration 0103 (#1318), as duas também gravam a hora a partir da
+// qual o login vale (`operadores.sessoes_validas_desde`): quem estava logado
+// em outro aparelho perde o acesso na hora. A migration precisa estar no
+// banco ANTES de publicar esta versão da função.
 //
 // SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY já vêm
 // prontos como variáveis de ambiente em toda Edge Function do Supabase —
@@ -66,6 +70,15 @@ async function tratar(req: Request): Promise<Response> {
       // de acesso. Se um dia virar barreira, é preciso uma coluna com a data
       // da senha temporária (migration) para comparar com `updated_at` do
       // usuário.
+      //
+      // Leva 9 · 0.3 (#1318, migration 0103): a senha mudou, então os logins
+      // MAIS VELHOS que o deste aparelho deixam de valer na hora. Roda COMO O
+      // OPERADOR (clienteChamador), porque a hora gravada é a do crachá dele:
+      // este aparelho continua, os outros caem. Antes da marca, pra que uma
+      // falha aqui deixe a marca ligada e a pessoa tente de novo.
+      const { error: erroSessoes } = await clienteChamador.rpc("encerrar_minhas_outras_sessoes");
+      if (erroSessoes) throw erroSessoes;
+
       const { error } = await admin
         .from("operadores")
         .update({ deve_trocar_senha: false })
@@ -85,7 +98,7 @@ async function tratar(req: Request): Promise<Response> {
 
       const { data: chamador, error: erroChamador } = await admin
         .from("operadores")
-        .select("admin, ativo")
+        .select("admin, ativo, dono")
         .eq("id", chamadorId)
         .maybeSingle();
       if (erroChamador) throw erroChamador;
@@ -104,7 +117,7 @@ async function tratar(req: Request): Promise<Response> {
       if (erroVinculos) throw erroVinculos;
       const { data: alvo, error: erroAlvo } = await admin
         .from("operadores")
-        .select("id, admin")
+        .select("id, admin, dono")
         .eq("id", operadorId)
         .maybeSingle();
       if (erroAlvo) throw erroAlvo;
@@ -112,22 +125,37 @@ async function tratar(req: Request): Promise<Response> {
         (vinculos ?? []).filter((v) => v.operador_id === id).map((v) => v.loja_id as string);
       if (
         !podeRedefinirSenha(
-          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo },
-          alvo ? { id: alvo.id as string, admin: !!alvo.admin } : null,
+          { id: chamadorId, admin: chamador.admin, ativo: chamador.ativo, dono: !!chamador.dono },
+          alvo ? { id: alvo.id as string, admin: !!alvo.admin, dono: !!alvo.dono } : null,
           lojasDe(chamadorId),
           lojasDe(operadorId),
         )
       ) {
         throw new Error(
-          "Você só pode redefinir a senha de operadores das suas lojas (e não a sua própria, nem a de outro administrador das mesmas lojas).",
+          "Você só pode redefinir a senha de operadores das suas lojas que não são administradores (e não a sua própria). Senha de administrador, só o dono redefine.",
         );
       }
+
+      // Leva 9 · 0.3 (#1318, migration 0103): todo login do operador deixa de
+      // valer na hora (hora do banco, now()). ANTES de trocar a senha: se isto
+      // falhar, nada mudou; se fosse depois, a senha já teria mudado e o admin
+      // ficaria sem ver a temporária.
+      const { error: erroSessoes } = await admin.rpc("encerrar_sessoes_do_operador", {
+        p_operador_id: operadorId,
+      });
+      if (erroSessoes) throw erroSessoes;
 
       const senhaTemporaria = gerarSenhaTemporaria();
       const { error: erroSenha } = await admin.auth.admin.updateUserById(operadorId, {
         password: senhaTemporaria,
       });
       if (erroSenha) throw erroSenha;
+
+      // De novo, depois da troca: um aparelho que renovou o crachá entre a
+      // primeira chamada e a troca (milissegundos) ganhou hora nova; esta o
+      // derruba. Se falhar, segue: a senha já mudou, o admin precisa ver a
+      // temporária, e a primeira chamada já derrubou o resto.
+      await admin.rpc("encerrar_sessoes_do_operador", { p_operador_id: operadorId });
 
       const { error: erroFlag } = await admin
         .from("operadores")

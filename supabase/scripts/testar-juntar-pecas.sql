@@ -18,7 +18,11 @@
 --     uma linha da junção com os ids de tudo que era da peça que sumiu;
 --   • prévia velha não passa: se os números mudaram desde a prévia que a
 --     tela mostrou, a junção é recusada e nada muda;
---   • TUDO OU NADA: uma falha no meio da junção não deixa nada mudado.
+--   • TUDO OU NADA: uma falha no meio da junção não deixa nada mudado;
+--   • o ajuste de reposição por loja (`pecas_reposicao_loja`, 0100) vai junto:
+--     loja onde só a peça que sai tem ajuste, o ajuste passa pra que fica;
+--     loja onde as duas têm, fica o da peça que fica e o da que sai é apagado
+--     (guardado na linha da junção da auditoria).
 --
 -- Como rodar: ver o cabeçalho de supabase/scripts/testar-auditoria.sql.
 -- Terminou imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
@@ -36,7 +40,8 @@ as $$
     coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.id) from contagens_estoque t), '') || '#' ||
     coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.id) from ordens_servico_itens t), '') || '#' ||
     coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.id) from pedidos_compra_itens t), '') || '#' ||
-    coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.id) from cotacoes_pecas t), '')
+    coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.id) from cotacoes_pecas t), '') || '#' ||
+    coalesce((select string_agg(to_jsonb(t)::text, '|' order by t.peca_id, t.loja_id) from pecas_reposicao_loja t), '')
   );
 $$;
 
@@ -79,6 +84,8 @@ declare
   depois     jsonb;
   devolvido  jsonb;
   peca_c_antes jsonb;
+  repo_c_antes jsonb;
+  repo_b_antes jsonb;
   linha      record;
   k          text;
   quantas    int;
@@ -158,6 +165,16 @@ begin
     (peca_b, fornec, 210),
     (peca_b, fornec, 205),
     (peca_c, fornec, 20);
+
+  -- O ajuste de reposição por loja (0100): na loja 1 só a B tem (vai pra A);
+  -- na loja 2 as duas têm (fica o da A, o da B some); a C é testemunha.
+  insert into pecas_reposicao_loja (peca_id, loja_id, multiplo, nao_repor, maximo, minimo) values
+    (peca_b, loja1, 4, false, 20, 3),
+    (peca_b, loja2, 2, true, null, null),
+    (peca_a, loja2, 5, false, 30, 6),
+    (peca_c, loja1, 10, false, null, 1);
+  select to_jsonb(r) into repo_c_antes from pecas_reposicao_loja r where peca_id = peca_c;
+  select jsonb_agg(to_jsonb(r) order by r.loja_id) into repo_b_antes from pecas_reposicao_loja r where peca_id = peca_b;
 
   select array_agg(id) into ids_mov  from estoque_movimentos   where peca_id = peca_b;
   select array_agg(id) into ids_cont from contagens_estoque    where peca_id = peca_b;
@@ -367,6 +384,10 @@ begin
   select count(*) into quantas from contagens_estoque where peca_id = peca_b;
   if quantas <> 1 then
     raise exception 'FALHOU: depois da falha no meio, a peça B ficou com % contagens (era 1)', quantas;
+  end if;
+  select count(*) into quantas from pecas_reposicao_loja where peca_id = peca_b;
+  if quantas <> 2 then
+    raise exception 'FALHOU: depois da falha no meio, a peça B ficou com % ajustes de reposição (eram 2)', quantas;
   end if;
   if pg_temp.retrato() <> retrato_antes then
     raise exception 'FALHOU: a falha no meio da junção deixou alguma coisa mudada';
@@ -596,6 +617,25 @@ begin
     raise exception 'FALHOU: alguma linha que era da peça B não está, intacta, na peça A';
   end if;
 
+  -- o ajuste de reposição: loja 1 (só a B tinha) passou pra A, igual;
+  -- loja 2 (as duas tinham) continua o da A, e o da B sumiu
+  select count(*) into quantas from pecas_reposicao_loja where peca_id = peca_a;
+  if quantas <> 2 then
+    raise exception 'FALHOU: a A devia ter ajuste de reposição nas 2 lojas depois da junção, tem %', quantas;
+  end if;
+  if not exists (select 1 from pecas_reposicao_loja
+                  where peca_id = peca_a and loja_id = loja1
+                    and multiplo = 4 and not nao_repor and maximo = 20 and minimo = 3) then
+    raise exception 'FALHOU: o ajuste da B na loja 1 (só ela tinha) não passou, igual, pra A: %',
+      (select to_jsonb(r) from pecas_reposicao_loja r where peca_id = peca_a and loja_id = loja1);
+  end if;
+  if not exists (select 1 from pecas_reposicao_loja
+                  where peca_id = peca_a and loja_id = loja2
+                    and multiplo = 5 and not nao_repor and maximo = 30 and minimo = 6) then
+    raise exception 'FALHOU: na loja 2 (as duas tinham) devia ficar o ajuste da A: %',
+      (select to_jsonb(r) from pecas_reposicao_loja r where peca_id = peca_a and loja_id = loja2);
+  end if;
+
   -- o item de serviço (sem peça) continua sem peça
   if (select count(*) from ordens_servico_itens where ordem_servico_id = os1 and peca_id is null) <> 1 then
     raise exception 'FALHOU: o item de serviço da OS 1 ganhou peça na junção';
@@ -612,6 +652,9 @@ begin
   reset role;
   if (select to_jsonb(p) from pecas p where id = peca_c) <> peca_c_antes then
     raise exception 'FALHOU: o cadastro da peça C mudou com a junção';
+  end if;
+  if (select to_jsonb(r) from pecas_reposicao_loja r where peca_id = peca_c) is distinct from repo_c_antes then
+    raise exception 'FALHOU: o ajuste de reposição da peça C mudou com a junção';
   end if;
 
   -- =====================================================================
@@ -702,6 +745,12 @@ begin
   then
     raise exception 'FALHOU: os ids na linha da junção não são os que eram da B: %', linha.dados_antes;
   end if;
+  -- os ajustes de reposição que eram da B, inteiros (o da loja 2 foi apagado:
+  -- só a auditoria guarda como ele era)
+  if (select jsonb_agg(x order by x ->> 'loja_id') from jsonb_array_elements(linha.dados_antes -> 'reposicao_da_que_saiu') x)
+     is distinct from repo_b_antes then
+    raise exception 'FALHOU: a linha da junção não guardou os ajustes de reposição da B: %', linha.dados_antes -> 'reposicao_da_que_saiu';
+  end if;
   if linha.dados_depois <> (select to_jsonb(p) from pecas p where id = peca_a) then
     raise exception 'FALHOU: dados_depois da linha da junção não é a A como ficou: %', linha.dados_depois;
   end if;
@@ -717,6 +766,12 @@ begin
   reset role;
   if (select descricao from pecas where id = peca_a) <> 'PNEU 175 70 13 (B)' then
     raise exception 'FALHOU: juntar sem campo escolhido mudou a descrição da A';
+  end if;
+  -- a C tinha ajuste na loja 1, onde a A já tem: fica o da A (o que veio da B)
+  if exists (select 1 from pecas_reposicao_loja where peca_id = peca_c)
+     or not exists (select 1 from pecas_reposicao_loja
+                     where peca_id = peca_a and loja_id = loja1 and multiplo = 4 and maximo = 20) then
+    raise exception 'FALHOU: juntar a C na A não deixou só o ajuste da A na loja 1';
   end if;
   select count(*) into quantas from auditoria
    where tabela = 'pecas' and registro_id = peca_a and acao = 'atualizar' and not (dados_antes ? 'juntada');

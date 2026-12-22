@@ -154,11 +154,16 @@ export async function definirLojasDoOperador(
 
   const sairam = lojasAtuais.filter((lojaId) => !novas.includes(lojaId));
   if (sairam.length > 0) {
-    const { error: erroExclusao } = await supabase
+    const { data: apagadas, error: erroExclusao } = await supabase
       .from("operador_lojas")
       .delete()
       .eq("operador_id", operadorId)
-      .in("loja_id", sairam);
+      .in("loja_id", sairam)
+      .select("loja_id");
     if (erroExclusao) throw erroExclusao;
+    // A RLS barra calada (zero linhas): só o administrador da loja tira alguém dela.
+    if ((apagadas?.length ?? 0) < sairam.length) {
+      throw new Error("Você não pode tirar este operador de uma loja que você não administra.");
+    }
   }
 }

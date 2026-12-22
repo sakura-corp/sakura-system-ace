@@ -39,6 +39,18 @@ vi.mock("./supabase", () => {
           filtros.push((v) => valores.includes(v[campo]));
           return consulta;
         },
+        // O `.select()` devolve as linhas apagadas, como o PostgREST; a RLS barra calada (zero).
+        select: () => ({
+          then: (resolver: (r: { data: { loja_id: string }[]; error: null }) => void) => {
+            if ((banco as { exclusaoBarrada?: boolean }).exclusaoBarrada) {
+              resolver({ data: [], error: null });
+              return;
+            }
+            const apagadas = banco.vinculos.filter((v) => filtros.every((f) => f(v)));
+            banco.vinculos = banco.vinculos.filter((v) => !filtros.every((f) => f(v)));
+            resolver({ data: apagadas.map((v) => ({ loja_id: v.loja_id })), error: null });
+          },
+        }),
         then: (resolver: (r: { error: null }) => void) => {
           banco.vinculos = banco.vinculos.filter((v) => !filtros.every((f) => f(v)));
           resolver({ error: null });
@@ -65,6 +77,7 @@ beforeEach(() => {
     { operador_id: "op-2", loja_id: "loja-a" },
   ];
   banco.insercaoFalha = false;
+  (banco as { exclusaoBarrada?: boolean }).exclusaoBarrada = false;
 });
 
 describe("definirLojasDoOperador", () => {
@@ -88,5 +101,12 @@ describe("definirLojasDoOperador", () => {
   it("não grava de novo uma loja que o operador já tinha", async () => {
     await definirLojasDoOperador("op-1", ["loja-a", "loja-b"]);
     expect(banco.vinculos.filter((v) => v.operador_id === "op-1")).toHaveLength(2);
+  });
+
+  it("se a RLS barra calada a saída de uma loja (zero linhas), dá erro em vez de dizer que salvou", async () => {
+    (banco as { exclusaoBarrada?: boolean }).exclusaoBarrada = true;
+    await expect(definirLojasDoOperador("op-1", ["loja-b"])).rejects.toThrow(
+      "Você não pode tirar este operador de uma loja que você não administra.",
+    );
   });
 });

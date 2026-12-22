@@ -81,7 +81,7 @@ vi.mock("./supabase", () => ({
 }));
 vi.mock("./depositos", () => ({ buscarDepositoPadraoId: async () => "deposito-1" }));
 
-// Desde a 0104 o Caixa é lançado DENTRO de `faturar_ordem`: o fake só diz se a
+// Desde a 0106 o Caixa é lançado DENTRO de `faturar_ordem`: o fake só diz se a
 // chamada ao banco falha. `lancamentos` fica vazio sempre: o programa não grava
 // no Caixa por conta própria.
 const caixa = vi.hoisted(() => ({ lancamentos: [] as unknown[], falhar: false }));
