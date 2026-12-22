@@ -39,12 +39,20 @@ export const MODULOS = [
 export type ModuloChave = (typeof MODULOS)[number]["chave"];
 
 /**
- * As permissões finas (Leva 9, onda 0, item 0.4): vivem na MESMA lista
- * `operadores.permissoes` dos módulos, mas NÃO são módulo — não entram no menu
- * nem nas rotas. Por isso a lista é separada de `MODULOS`. O que cada uma
- * trava no banco vem nas issues seguintes: faturar e receber (0.6), ver custo
- * e lucro (0.12 e 0.13), preço/desconto/aprovar orçamento (0.9) e só consulta
- * (0.14). Quem é administrador passa em todas, como nos módulos.
+ * As permissões finas (Leva 9, onda 0, item 0.4): NÃO são módulo — não entram
+ * no menu nem nas rotas. Por isso a lista é separada de `MODULOS`. O que cada
+ * uma trava no banco vem nas issues seguintes: faturar e receber (0.6), ver
+ * custo e lucro (0.12 e 0.13), preço/desconto/aprovar orçamento (0.9) e só
+ * consulta (0.14). Quem é administrador passa em todas, como nos módulos.
+ *
+ * Onde moram (redesenho compatível da 0105): na coluna própria
+ * `operadores.permissoes_finas`, que programa velho não enxerga — assim o
+ * formulário até a 0.9.66, que apaga da lista `permissoes` as chaves sem
+ * caixinha ao salvar um operador, não apaga as finas, e a migration não
+ * precisa esperar os computadores atualizarem. A lista `permissoes` fica com
+ * módulos + extras (`PERMISSOES_EXTRAS`). Leitura tolerante: em banco ainda
+ * sem a 0105, a fina pode estar na lista (a 0.9.67 gravava lá), e quem lê
+ * enxerga dos dois lugares (`temPermissao`, `permissoesFinasDe`).
  */
 export const PERMISSOES_FINAS = [
   { chave: "os_faturar", label: "Faturar e receber" },
@@ -70,7 +78,12 @@ export const PERMISSOES_EXTRAS = [
 
 export type PermissaoExtra = (typeof PERMISSOES_EXTRAS)[number]["chave"];
 
-/** Tudo o que pode estar guardado em `operadores.permissoes`. */
+/**
+ * Tudo o que a tela pode perguntar ao `temPermissao`. Na lista
+ * `operadores.permissoes` moram módulos + extras; a chave fina entra aqui
+ * porque em banco antigo (sem a 0105) ela ainda pode estar na lista, e a
+ * leitura enxerga dos dois lugares.
+ */
 export type PermissaoChave = ModuloChave | PermissaoFinaChave | PermissaoExtra;
 
 export interface Operador {
@@ -78,7 +91,14 @@ export interface Operador {
   usuario: string;
   nome: string;
   admin: boolean;
+  /** Módulos + extras. Em banco antigo, pode ainda conter chave fina. */
   permissoes: PermissaoChave[];
+  /**
+   * As 4 permissões finas (coluna da 0105). Opcional porque banco ainda sem
+   * a migration não tem a coluna: a leitura (`select *`) simplesmente não a
+   * traz, e aí a fina é procurada na lista `permissoes`.
+   */
+  permissoes_finas?: PermissaoFinaChave[];
   ativo: boolean;
   deve_trocar_senha: boolean;
   criado_em: string;
@@ -86,7 +106,35 @@ export interface Operador {
 
 // `deve_trocar_senha` não é um campo de formulário — nasce `false` (default
 // do banco) e só vira `true` via a Edge Function de redefinir senha.
-export type NovoOperador = Omit<Operador, "id" | "criado_em" | "deve_trocar_senha">;
+// `permissoes_finas` é opcional só na leitura (banco antigo); quem salva
+// manda sempre, nem que seja a lista vazia — é assim que desmarcar a última
+// caixinha fina grava de verdade.
+export type NovoOperador = Omit<
+  Operador,
+  "id" | "criado_em" | "deve_trocar_senha" | "permissoes_finas"
+> & { permissoes_finas: PermissaoFinaChave[] };
+
+/** A chave é uma das 4 permissões finas? */
+export function ehPermissaoFina(chave: string): chave is PermissaoFinaChave {
+  return PERMISSOES_FINAS.some((permissao) => permissao.chave === chave);
+}
+
+/**
+ * As permissões finas que o operador tem, venham da coluna nova ou da lista
+ * antiga (banco sem a 0105), sem duplicar e na ordem de `PERMISSOES_FINAS`.
+ */
+export function permissoesFinasDe(
+  operador: Pick<Operador, "permissoes" | "permissoes_finas"> | null | undefined,
+): PermissaoFinaChave[] {
+  if (!operador) return [];
+  const guardadas = new Set<string>([
+    ...(operador.permissoes_finas ?? []),
+    ...operador.permissoes,
+  ]);
+  return PERMISSOES_FINAS.map((permissao) => permissao.chave).filter((chave) =>
+    guardadas.has(chave),
+  );
+}
 
 export function temPermissao(
   operador: Operador | null,
@@ -94,7 +142,13 @@ export function temPermissao(
 ): boolean {
   if (!operador) return false;
   if (operador.admin) return true;
-  return operador.permissoes.includes(modulo);
+  // A fina mora na coluna nova; a lista é o lugar antigo (banco sem a 0105,
+  // ou gravação da 0.9.67). Enxergar dos dois é o que deixa o programa novo
+  // funcionar nos dois bancos.
+  return (
+    operador.permissoes.includes(modulo) ||
+    (operador.permissoes_finas ?? []).includes(modulo as PermissaoFinaChave)
+  );
 }
 
 /**

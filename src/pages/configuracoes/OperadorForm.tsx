@@ -62,7 +62,10 @@ export function OperadorForm({
       // Chave guardada no banco sem caixinha nesta tela (ex.:
       // `liberar_conferencia`, ou uma permissão futura) não pode sumir só
       // porque o operador foi editado aqui: o formulário só manda nas chaves
-      // que ele mostra (módulos + permissões finas).
+      // que ele mostra (módulos + permissões finas). As finas contam como
+      // "da tela" também pra lista: a fina que ainda estiver na lista (banco
+      // antigo) não é preservada nela — ela já veio pro campo próprio
+      // (`permissoesFinas`) e ao salvar vai pra coluna nova.
       const chavesDaTela = new Set<string>([
         ...MODULOS.map((modulo) => modulo.chave),
         ...PERMISSOES_FINAS.map((permissao) => permissao.chave),
@@ -71,8 +74,17 @@ export function OperadorForm({
         (chave) => !chavesDaTela.has(chave),
       );
       const permissoes = [...new Set([...valores.permissoes, ...preservadas])];
+      // O mesmo cuidado na coluna nova: chave fina futura, sem caixinha
+      // nesta versão, continua guardada em `permissoes_finas`.
+      const chavesFinasDaTela = new Set<string>(
+        PERMISSOES_FINAS.map((permissao) => permissao.chave),
+      );
+      const finasPreservadas = (operadorExistente?.permissoes_finas ?? []).filter(
+        (chave) => !chavesFinasDaTela.has(chave),
+      );
+      const permissoesFinas = [...new Set([...valores.permissoesFinas, ...finasPreservadas])];
       await onSalvar(
-        paraNovoOperador({ ...valores, permissoes }),
+        paraNovoOperador({ ...valores, permissoes, permissoesFinas }),
         valores.senha,
         valores.lojaIds,
       );
@@ -183,7 +195,7 @@ export function OperadorForm({
                   <input
                     type="checkbox"
                     value={permissao.chave}
-                    {...register("permissoes")}
+                    {...register("permissoesFinas")}
                     className={CAIXINHA}
                   />
                   <span className="text-texto">{permissao.label}</span>
