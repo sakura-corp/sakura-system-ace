@@ -489,6 +489,18 @@ describe("workflows", () => {
     expect(ler("backup-banco.yml")).toMatch(/^\s+environment: backup$/m);
   });
 
+  // Backup das 3h e atualizar bancos dividem o grupo "backup-banco" pra
+  // nunca mexerem no mesmo banco ao mesmo tempo. Sem `queue: max`, o GitHub
+  // guarda só UMA rodada esperando por grupo: uma manual parada esperando
+  // aprovação de madrugada + o backup na fila + a automática das 9h
+  // cancelaria o backup (revisão do #1403). Com `queue: max`, até 100
+  // esperam a vez, em ordem. Vale pros DOIS workflows do grupo.
+  it("backup e atualizar bancos esperam a vez sem se cancelarem (queue: max)", () => {
+    for (const nome of ["backup-banco.yml", "atualizar-bancos.yml"]) {
+      expect(ler(nome)).toMatch(/^concurrency:\n\s+group: backup-banco\n\s+queue: max$/m);
+    }
+  });
+
   // O endereço onde o programa procura atualização, o do Release e o do
   // Liberar têm que ser o mesmo. Se um mudar sozinho, a versão vai pra um
   // lugar e os computadores procuram em outro, sem erro nenhum à vista.
