@@ -4,19 +4,25 @@ import {
   MODULOS,
   PERMISSOES_EXTRAS,
   PERMISSOES_FINAS,
+  permissoesFinasDe,
   podeLiberarConferencia,
   temPermissao,
   type ModuloChave,
   type Operador,
 } from "./operador";
 
-function operadorCom(permissoes: Operador["permissoes"], admin = false): Operador {
+function operadorCom(
+  permissoes: Operador["permissoes"],
+  admin = false,
+  permissoesFinas?: Operador["permissoes_finas"],
+): Operador {
   return {
     id: "op-1",
     usuario: "teste",
     nome: "Operador de Teste",
     admin,
     permissoes,
+    ...(permissoesFinas === undefined ? {} : { permissoes_finas: permissoesFinas }),
     ativo: true,
     deve_trocar_senha: false,
   } as Operador;
@@ -43,10 +49,36 @@ describe("permissões finas (Leva 9 · 0.4)", () => {
     for (const fina of PERMISSOES_FINAS) expect(modulos.has(fina.chave)).toBe(false);
   });
 
-  it("temPermissao enxerga a chave fina guardada na mesma lista", () => {
-    const op = operadorCom(["painel", "ordens_servico", "os_faturar"]);
+  // Redesenho compatível da 0105: a fina mora na coluna `permissoes_finas`,
+  // que o programa velho não enxerga (e por isso não apaga ao salvar).
+  it("temPermissao enxerga a chave fina guardada na coluna nova", () => {
+    const op = operadorCom(["painel", "ordens_servico"], false, ["os_faturar"]);
     expect(temPermissao(op, "os_faturar")).toBe(true);
     expect(temPermissao(op, "ver_custo")).toBe(false);
+    expect(temPermissao(op, "ordens_servico")).toBe(true);
+  });
+
+  it("temPermissao enxerga a chave fina ainda na lista (banco antigo, sem a coluna)", () => {
+    const op = operadorCom(["painel", "ordens_servico", "os_faturar"]);
+    expect(op.permissoes_finas).toBeUndefined();
+    expect(temPermissao(op, "os_faturar")).toBe(true);
+    expect(temPermissao(op, "ver_custo")).toBe(false);
+  });
+
+  it("coluna vazia não concede fina nenhuma, e módulo não vaza pra coluna", () => {
+    const op = operadorCom(["painel"], false, []);
+    expect(temPermissao(op, "os_faturar")).toBe(false);
+    expect(temPermissao(op, "painel")).toBe(true);
+  });
+
+  it("permissoesFinasDe junta coluna e lista antiga sem duplicar", () => {
+    const op = operadorCom(["painel", "ver_custo"], false, ["os_faturar", "ver_custo"]);
+    expect(permissoesFinasDe(op)).toEqual(["os_faturar", "ver_custo"]);
+    expect(permissoesFinasDe(operadorCom(["painel", "so_consulta"]))).toEqual(["so_consulta"]);
+    expect(permissoesFinasDe(operadorCom(["painel"], false, ["os_comercial"]))).toEqual([
+      "os_comercial",
+    ]);
+    expect(permissoesFinasDe(null)).toEqual([]);
   });
 
   it("o administrador continua passando em todas (como nos módulos)", () => {

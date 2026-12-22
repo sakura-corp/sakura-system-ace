@@ -808,10 +808,10 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   conferida pelo teste de paridade (`supabase/scripts/casos-faturamento.json`, lido pelo vitest e
   pelo SQL). Quem faturou vem do login (`p_operador` é ignorado). A trava das conferências (`0101`,
   `SK108`) vale aqui também. `marcar_ordem_faturada` (`0086`) fica pra versão antiga do programa, até
-  o item 0.10. Nenhuma policy muda. **Ordem de subir**: só acrescenta, mas declara
-  `versao-minima-do-programa: 0.9.67` porque o botão a segura junto com a `0105`; e a versão do
-  programa que chama a função (a seguinte à 0.9.67) **só é liberada depois desta aplicada**, senão
-  ninguém fatura. Teste em `supabase/scripts/testar-faturar-ordem-transacao.sql`.
+  o item 0.10. OS de R$ 0,00 grava a linha de R$ 0,00 no Caixa (é por ela que o custo sai do lucro
+  do dia), e lista sem forma nenhuma é sempre recusada. Nenhuma policy muda. **Ordem de subir**: só
+  acrescenta, sem `versao-minima-do-programa`; sobe **antes** da versão. A versão do programa que
+  chama a função **só é publicada depois desta aplicada em todas as empresas**, senão ninguém fatura. Teste em `supabase/scripts/testar-faturar-ordem-transacao.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

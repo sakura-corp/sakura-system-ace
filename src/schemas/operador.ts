@@ -1,5 +1,11 @@
 import { z } from "zod";
-import type { NovoOperador, Operador, PermissaoChave } from "@/types/operador";
+import { ehPermissaoFina, permissoesFinasDe } from "@/types/operador";
+import type {
+  NovoOperador,
+  Operador,
+  PermissaoChave,
+  PermissaoFinaChave,
+} from "@/types/operador";
 
 const USUARIO_VALIDO = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
@@ -28,7 +34,12 @@ export function criarOperadorFormSchema(editando: boolean) {
     nome: z.string().trim().min(1, "Nome é obrigatório."),
     senha: editando ? z.string() : z.string().min(6, "A senha precisa ter pelo menos 6 caracteres."),
     admin: z.boolean(),
+    // Módulos + extras (a lista `operadores.permissoes`).
     permissoes: z.array(z.string()),
+    // As 4 permissões finas, campo separado: moram na coluna
+    // `operadores.permissoes_finas` (0105 compatível), fora da lista que o
+    // programa velho reescreve ao salvar um operador.
+    permissoesFinas: z.array(z.string()),
     ativo: z.boolean(),
     lojaIds: z.array(z.string()).min(1, MENSAGEM_OPERADOR_SEM_LOJA),
   });
@@ -45,18 +56,34 @@ export function paraValoresFormulario(
     nome: operador?.nome ?? "",
     senha: "",
     admin: operador?.admin ?? false,
-    permissoes: operador?.permissoes ?? [],
+    // A lista do formulário é módulos + extras: a fina que ainda estiver na
+    // lista (banco antigo, sem a 0105) sai daqui e entra no campo próprio,
+    // pra ao salvar ela ir pra coluna nova em vez de voltar pra lista.
+    permissoes: (operador?.permissoes ?? []).filter((chave) => !ehPermissaoFina(chave)),
+    // Da coluna nova; em banco antigo, das finas ainda guardadas na lista.
+    permissoesFinas: permissoesFinasDe(operador),
     ativo: operador?.ativo ?? true,
     lojaIds: lojaIdsExistente ?? [],
   };
 }
 
 export function paraNovoOperador(valores: OperadorFormValues): NovoOperador {
+  // Separados até o fim: `permissoes` (módulos + extras) pra lista e
+  // `permissoes_finas` pra coluna. Se uma fina vier misturada em
+  // `valores.permissoes` (chamada antiga), ela muda de lugar em vez de
+  // voltar pra lista ou sumir.
+  const finas = new Set<string>(valores.permissoesFinas);
+  const permissoes: string[] = [];
+  for (const chave of valores.permissoes) {
+    if (ehPermissaoFina(chave)) finas.add(chave);
+    else if (!permissoes.includes(chave)) permissoes.push(chave);
+  }
   return {
     usuario: valores.usuario.trim().toLowerCase(),
     nome: valores.nome.trim(),
     admin: valores.admin,
-    permissoes: valores.permissoes as PermissaoChave[],
+    permissoes: permissoes as PermissaoChave[],
+    permissoes_finas: [...finas] as PermissaoFinaChave[],
     ativo: valores.ativo,
   };
 }

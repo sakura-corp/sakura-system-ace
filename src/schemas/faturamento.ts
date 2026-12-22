@@ -266,8 +266,12 @@ export function paraPagamentos(
   // as duas contas se misturarem. O `cobradoNaTela` (com juros) não vai pro
   // banco: só serve pra avisar se o que ficou gravado foi outro valor.
   if (valores.recebidoAgora && valores.dividirPagamento) {
-    return calcularLinhasPagamento(valores.linhasPagamento, jurosParcelas)
-      .filter((linha) => linha.valorBase > 0)
+    const linhas = calcularLinhasPagamento(valores.linhasPagamento, jurosParcelas);
+    const comValor = linhas.filter((linha) => linha.valorBase > 0);
+    // OS de R$ 0,00: nenhuma linha tem valor, mas uma precisa ir, pra gravar a
+    // linha de R$ 0,00 no Caixa. É por ela que o custo da OS sai do lucro do
+    // dia; o banco recusa faturar sem forma nenhuma (0106).
+    return (comValor.length > 0 ? comValor : linhas.slice(0, 1))
       // As parcelas de cada linha vão junto (#387): no dividido, cada parte de
       // cartão tem a sua taxa da maquininha (à vista ≠ 3x) e o seu juro.
       .map((linha) => ({

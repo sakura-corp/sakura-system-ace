@@ -7,9 +7,10 @@
 // a faixa "o banco desta empresa ainda não foi atualizado" naquela loja.
 //
 // QUEM RODA ISTO é o workflow "Atualizar o banco de todas as empresas"
-// (.github/workflows/atualizar-bancos.yml), sempre na mão, na aba Actions.
-// Nunca roda sozinho: a regra "migration antes da tag" continua valendo, e
-// quem decide a hora é ela.
+// (.github/workflows/atualizar-bancos.yml): na mão, na aba Actions, e
+// sozinho todo dia (9h e 18h de Brasília). A rodada automática só entrega
+// o que já foi mesclado na main e nunca força computador atrasado — loja
+// segurando migration recebe sozinha na rodada seguinte à atualização.
 //
 // OS DOIS MODOS:
 //
@@ -57,7 +58,7 @@
 
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { appendFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -843,6 +844,55 @@ export function montarResumo(r) {
   return linhas.join("\n");
 }
 
+/**
+ * O estado da rodada em dados, pro painel/Bibi lerem quem está segurando
+ * qual migration sem raspar o resumo em português. Mesmo conteúdo do
+ * resumo (nome da empresa e dos computadores já aparecem nele), nunca
+ * linha de conexão nem segredo.
+ *
+ * @param {Awaited<ReturnType<typeof atualizarBancos>>} r
+ * @param {Date} [agora]
+ */
+export function montarEstado(r, agora = new Date()) {
+  return {
+      geradoEm: agora.toISOString(),
+      modo: r.modo,
+      sucesso: r.sucesso,
+      esperando: r.esperando,
+      ultimaMigration: r.ultima,
+      conclusao: r.conclusao,
+      empresas: r.situacoes.map((s) => {
+        const versaoDepois = s.versaoFinal ?? s.versao;
+        // "Aplicada" é só a que a conferência de fora viu no banco: pendente
+        // que a rodada não chegou a aplicar (ensaio de outro banco falhou, a
+        // aplicação parou no meio, ou nem deu pra conferir a versão final)
+        // continua em "faltam" — nunca em "aplicadas" (#1403, revisão).
+        const aplicadas =
+          versaoDepois === null
+            ? []
+            : s.pendentes.filter((n) => (s.versao === null || n > s.versao) && n <= versaoDepois);
+        const faltam = [...s.pendentes.filter((n) => !aplicadas.includes(n)), ...s.esperam];
+        return {
+        nome: s.nome,
+        versaoAntes: s.versao,
+        versaoDepois,
+        resultado: s.aplicacao ?? s.ensaio ?? null,
+        aplicadas,
+        faltam,
+        esperando: s.esperam,
+        versaoMinima: s.versaoMinima ?? null,
+        computadoresAtrasados: (s.computadores?.atrasados ?? []).map((c) => ({
+          nome: c.nome,
+          versao: c.versao,
+          diasSemAparecer: c.dias,
+        })),
+        ...(s.falhouEm ? { falhouEm: s.falhouEm } : {}),
+        ...(s.motivo ? { motivo: s.motivo } : {}),
+      };
+    }),
+  };
+}
+
 // --- Rodando de verdade (no workflow) ------------------------------------------
 
 /** @type {Psql} */
@@ -894,6 +944,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === ESTE_ARQUIVO) {
     const texto = montarResumo(r);
     console.log(`\n${texto}`);
     if (resumo) await appendFile(resumo, `${texto}\n`);
+    if (process.env.ESTADO_BANCOS) {
+      await writeFile(process.env.ESTADO_BANCOS, `${JSON.stringify(montarEstado(r), null, 2)}\n`);
+    }
     if (!r.sucesso) {
       console.error(`::error::${r.conclusao}`);
       process.exit(1);

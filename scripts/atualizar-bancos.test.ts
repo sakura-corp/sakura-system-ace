@@ -19,6 +19,7 @@ import {
   versaoMinimaExigida,
   lerEmpresas,
   listarMigrations,
+  montarEstado,
   montarResumo,
   pendentes,
   resumirErro,
@@ -662,5 +663,101 @@ describe("no Windows (caminho com \\ e fim de linha CRLF, #511)", () => {
     } finally {
       rmSync(pasta, { recursive: true, force: true });
     }
+  });
+});
+
+describe("montarEstado (o que o painel lê)", () => {
+  it("diz quem segura qual migration, sem segredo", async () => {
+    const bancos = { a: banco(63, { computadores: [{ nome: "PC balcão", versao: "0.9.44", dias: 1 }] }) };
+    const r = await atualizarBancos({
+      modo: "aplicar",
+      empresas: empresas("a"),
+      migrations: comVersaoMinima(migracoes(63, 64), 64, "0.9.45"),
+      psql: psqlFalso(bancos),
+      log: silencio,
+    });
+    const estado = montarEstado(r, new Date("2026-12-21T12:00:00Z"));
+    expect(estado.geradoEm).toBe("2026-12-21T12:00:00.000Z");
+    expect(estado.esperando).toBe(true);
+    expect(estado.empresas[0].aplicadas).toEqual([]);
+    expect(estado.empresas[0].faltam).toEqual([64]);
+    expect(estado.empresas[0].esperando).toEqual([64]);
+    expect(estado.empresas[0].versaoMinima).toBe("0.9.45");
+    expect(estado.empresas[0].computadoresAtrasados).toEqual([
+      { nome: "PC balcão", versao: "0.9.44", diasSemAparecer: 1 },
+    ]);
+    expect(JSON.stringify(estado)).not.toMatch(/postgres|senha|banco=/i);
+  });
+
+  it("rodada que para no ensaio não diz que aplicou o que não aplicou", async () => {
+    // O caso da revisão do #1403: duas empresas faltando as mesmas
+    // migrations, o ensaio falha na segunda e nada é aplicado — o estado
+    // não pode listar as pendentes como "aplicadas".
+    const bancos = { a: banco(102), b: banco(102, { quebraEm: [104] }) };
+    const r = await atualizarBancos({
+      modo: "aplicar",
+      empresas: empresas("a", "b"),
+      migrations: migracoes(102, 103, 104),
+      psql: psqlFalso(bancos),
+      log: silencio,
+    });
+    const estado = montarEstado(r, new Date("2026-12-21T12:00:00Z"));
+    expect(estado.sucesso).toBe(false);
+    for (const e of estado.empresas) {
+      expect(e.resultado).toBe("nao-tocado");
+      expect(e.versaoDepois).toBe(102);
+      expect(e.aplicadas).toEqual([]);
+      expect(e.faltam).toEqual([103, 104]);
+    }
+  });
+
+  it("falha aplicando no meio: só a que entrou é aplicada, o resto falta", async () => {
+    const bancos = { a: banco(55), b: banco(55) };
+    const psqlBase = psqlFalso(bancos);
+    const psql = async (p: { banco: string; argumentos?: string[]; entrada?: string }) => {
+      if (p.banco === "a" && p.entrada && !p.entrada.includes("rollback;") && p.entrada.includes("0057")) {
+        return { codigo: 3, saida: "", erro: "ERROR:  canceling statement due to lock timeout\n" };
+      }
+      return psqlBase(p);
+    };
+    const r = await atualizarBancos({
+      modo: "aplicar",
+      empresas: empresas("a", "b"),
+      migrations: migracoes(55, 56, 57),
+      psql,
+      log: silencio,
+    });
+    const estado = montarEstado(r, new Date("2026-12-21T12:00:00Z"));
+    expect(estado.empresas[0]).toMatchObject({
+      resultado: "falhou",
+      falhouEm: 57,
+      versaoDepois: 56,
+      aplicadas: [56],
+      faltam: [57],
+    });
+    expect(estado.empresas[1]).toMatchObject({
+      resultado: "nao-tocado",
+      versaoDepois: 55,
+      aplicadas: [],
+      faltam: [56, 57],
+    });
+  });
+
+  it("rodada que aplica tudo: aplicadas são as que entraram e nada falta", async () => {
+    const bancos = { a: banco(55) };
+    const r = await atualizarBancos({
+      modo: "aplicar",
+      empresas: empresas("a"),
+      migrations: migracoes(55, 56, 57),
+      psql: psqlFalso(bancos),
+      log: silencio,
+    });
+    const estado = montarEstado(r, new Date("2026-12-21T12:00:00Z"));
+    expect(estado.empresas[0]).toMatchObject({
+      resultado: "aplicado",
+      versaoDepois: 57,
+      aplicadas: [56, 57],
+      faltam: [],
+    });
   });
 });

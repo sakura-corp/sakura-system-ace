@@ -97,12 +97,13 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-3333-3333-3333-333333333333', 'caixa_a',  'Balconista da loja A',false, array['painel','caixa'],  true),
   ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao',    'Operador sem loja',   false, array['painel','caixa'],  true),
   -- Os cinco papéis da oficina (Leva 9, onda 0, item 0.1). Todos da loja A.
-  -- `so_consulta` ainda não existe como permissão: está no array de propósito,
-  -- pra a matriz mostrar que hoje a chave não trava nada (item 0.14).
+  -- `so_consulta` ainda não existe como regra: a chave mora na coluna
+  -- `permissoes_finas` (0105, update logo abaixo) de propósito, pra a matriz
+  -- mostrar que hoje ela não trava nada (item 0.14).
   ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a',     'Mecânico da loja A',     false, array['painel','ordens_servico'],                                 true),
   ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
-  ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque','so_consulta'], true),
+  ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque'], true),
   ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false),
   -- Leva 9 · 0.3 (#1318): igual ao inativo, mas ATIVO; saiu de todos os aparelhos às
   -- 10:00 e o crachá da matriz é das 09:00 (matriz.sql). Tem que ver o mesmo que o inativo.
@@ -112,6 +113,10 @@ update operadores set dono = true where id = 'aaaaaaaa-1111-1111-1111-1111111111
 -- O login velho saiu de todos os aparelhos às 10:00 (coluna da 0103).
 update operadores set sessoes_validas_desde = timestamptz '2026-12-20 10:00:00+00'
   where id = 'aaaaaaaa-1010-1010-1010-101010101010';
+-- A chave fina do só-consulta mora na coluna própria (0105), não na lista
+-- de módulos.
+update operadores set permissoes_finas = array['so_consulta']
+  where id = 'aaaaaaaa-8888-8888-8888-888888888888';
 
 insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111aa'),

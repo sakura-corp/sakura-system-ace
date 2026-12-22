@@ -5,7 +5,44 @@ import { conexaoAtual, modoDemonstracao } from "./conexao";
 import { definirLojasDoOperador } from "./lojas";
 import { supabase } from "./supabase";
 import { MENSAGEM_OPERADOR_SEM_LOJA } from "@/schemas/operador";
+import { ehPermissaoFina } from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
+
+/**
+ * O erro é "o banco ainda não tem a coluna `permissoes_finas`" (0105 não
+ * aplicada nesta loja)? O PostgREST responde PGRST204 ("Could not find the
+ * 'permissoes_finas' column of 'operadores' in the schema cache"); o Postgres
+ * direto responderia 42703. Outro erro que só cita a coluna (ex.: uma trava
+ * recusando o valor) NÃO entra aqui: repetir sem a coluna esconderia a recusa.
+ */
+function colunaPermissoesFinasAusente(erro: unknown): boolean {
+  if (!erro || typeof erro !== "object") return false;
+  const { code, message, details, hint } = erro as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    hint?: unknown;
+  };
+  const texto = [message, details, hint]
+    .filter((parte): parte is string => typeof parte === "string")
+    .join(" ");
+  if (!texto.includes("permissoes_finas")) return false;
+  return (
+    code === "PGRST204" ||
+    code === "42703" ||
+    /could not find|does not exist|schema cache/i.test(texto)
+  );
+}
+
+/**
+ * Como gravar as finas num banco ainda sem a coluna: juntas na lista
+ * `permissoes`, que é onde a 0.9.67 gravava. As finas antigas da lista saem
+ * antes, pra desmarcar uma caixinha valer também no banco atrasado; módulo,
+ * extra e chave futura ficam.
+ */
+function listaComFinas(permissoes: readonly string[], finas: readonly string[]): string[] {
+  return [...new Set([...permissoes.filter((chave) => !ehPermissaoFina(chave)), ...finas])];
+}
 
 export async function listarOperadores(): Promise<Operador[]> {
   const { data, error } = await supabase
@@ -58,14 +95,27 @@ export async function criarOperador(
   if (error) throw error;
   if (!data.user) throw new Error("Não foi possível criar o login do operador.");
 
-  const { error: erroPerfil } = await supabase.from("operadores").insert({
+  const perfil = {
     id: data.user.id,
     usuario: operador.usuario,
     nome: operador.nome,
     admin: operador.admin,
     permissoes: operador.permissoes,
+    permissoes_finas: operador.permissoes_finas ?? [],
     ativo: operador.ativo,
-  });
+  };
+  let { error: erroPerfil } = await supabase.from("operadores").insert(perfil);
+  if (erroPerfil && colunaPermissoesFinasAusente(erroPerfil)) {
+    // Banco ainda sem a 0105: repete uma vez sem a coluna, com as finas na
+    // lista (o jeito da 0.9.67). Programa novo em banco atrasado salva em vez
+    // de quebrar — e quando a migration chegar, ela leva as finas da lista
+    // pra coluna.
+    const { permissoes_finas: finas, ...semColuna } = perfil;
+    ({ error: erroPerfil } = await supabase.from("operadores").insert({
+      ...semColuna,
+      permissoes: listaComFinas(perfil.permissoes, finas),
+    }));
+  }
   if (erroPerfil) throw erroPerfil;
 
   await definirLojasDoOperador(data.user.id, lojaIds);
@@ -82,13 +132,38 @@ export async function criarOperador(
 
 export async function atualizarOperador(
   id: string,
-  patch: Partial<Pick<Operador, "nome" | "admin" | "permissoes" | "ativo">>,
+  patch: Partial<Pick<Operador, "nome" | "admin" | "permissoes" | "permissoes_finas" | "ativo">>,
 ): Promise<void> {
+  const gravar = (mudanca: typeof patch) =>
+    supabase.from("operadores").update(mudanca).eq("id", id).select("id");
+
+  let { data, error } = await gravar(patch);
+  if (error && patch.permissoes_finas !== undefined && colunaPermissoesFinasAusente(error)) {
+    // Banco ainda sem a 0105: repete uma vez sem a coluna, com as finas na
+    // lista (o jeito da 0.9.67), em vez de quebrar o salvar. A conferência de
+    // linhas abaixo vale pra repetição também: a RLS barra calada nos dois.
+    const { permissoes_finas: finas, ...semColuna } = patch;
+    let listaAtual = patch.permissoes;
+    if (listaAtual === undefined) {
+      // O patch só mexe nas finas: sem ler a lista atual, gravar só as finas
+      // nela apagaria os módulos do operador.
+      const leitura = await supabase
+        .from("operadores")
+        .select("permissoes")
+        .eq("id", id)
+        .maybeSingle();
+      if (leitura.error || !leitura.data) throw error;
+      listaAtual = (leitura.data as { permissoes: Operador["permissoes"] }).permissoes ?? [];
+    }
+    ({ data, error } = await gravar({
+      ...semColuna,
+      permissoes: listaComFinas(listaAtual, finas ?? []) as Operador["permissoes"],
+    }));
+  }
+  if (error) throw error;
   // Confere quantas linhas mudaram: a RLS (`operador_administra`, 0102) não dá erro
   // quando barra, filtra a zero linhas, e a tela diria "salvo" sem ter salvo
   // (docs/licoes.md, item 15). O dono só alcança as lojas às quais está ligado.
-  const { data, error } = await supabase.from("operadores").update(patch).eq("id", id).select("id");
-  if (error) throw error;
   if ((data?.length ?? 0) === 0) throw new Error(MENSAGEM_OPERADOR_NAO_ALTERAVEL);
 }
 

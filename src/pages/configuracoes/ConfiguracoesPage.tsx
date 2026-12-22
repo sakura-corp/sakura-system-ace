@@ -59,7 +59,12 @@ import type {
 } from "@/types/configuracao";
 import type { Deposito } from "@/types/deposito";
 import type { Loja } from "@/types/loja";
-import { MODULOS, PERMISSOES_EXTRAS, PERMISSOES_FINAS } from "@/types/operador";
+import {
+  MODULOS,
+  PERMISSOES_EXTRAS,
+  PERMISSOES_FINAS,
+  permissoesFinasDe,
+} from "@/types/operador";
 import type { NovoOperador, Operador } from "@/types/operador";
 import { AtivacaoFiscalSection } from "./AtivacaoFiscalSection";
 import { CartoesInicioSection } from "./CartoesInicioSection";
@@ -83,6 +88,15 @@ import { ComputadoresSection } from "./ComputadoresSection";
 import { SanfonaDeSecoes, SecaoDeConfiguracao, TituloDeGrupo } from "./pecas";
 import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { AvisoDeAtencao, AvisoDeErro } from "@/components/Aviso";
+
+/**
+ * As chaves que o cartão do operador mostra: a lista (módulos + extras) mais
+ * as finas da coluna nova — e, em banco antigo, as finas ainda na lista —
+ * sem duplicar quando a mesma fina estiver nos dois lugares.
+ */
+function chavesExibidasDoOperador(op: Operador): string[] {
+  return [...new Set([...op.permissoes, ...permissoesFinasDe(op)])];
+}
 
 export function ConfiguracoesPage() {
   const { operador: operadorLogado, lojaAtual } = useAuth();
@@ -256,6 +270,7 @@ export function ConfiguracoesPage() {
         nome: operador.nome,
         admin: operador.admin,
         permissoes: operador.permissoes,
+        permissoes_finas: operador.permissoes_finas,
         ativo: operador.ativo,
       });
     } else {
@@ -397,10 +412,10 @@ export function ConfiguracoesPage() {
                         icone={ShieldCheck}
                         palavra="Administrador (acesso total)"
                       />
-                    ) : op.permissoes.length === 0 ? (
+                    ) : chavesExibidasDoOperador(op).length === 0 ? (
                       <span className="text-rotulo text-texto-2">Nenhum módulo liberado</span>
                     ) : (
-                      op.permissoes.map((chave) => (
+                      chavesExibidasDoOperador(op).map((chave) => (
                         <span
                           key={chave}
                           className="rounded-full bg-texto/[0.08] px-2.5 py-1 text-rotulo font-medium text-texto"

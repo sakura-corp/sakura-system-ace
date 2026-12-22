@@ -132,6 +132,21 @@ describe("paraPagamentos", () => {
     ]);
   });
 
+  it("OS de R$ 0,00 dividida: fica UMA forma de valor zero, pra gravar a linha no Caixa", () => {
+    // Sem ela a OS faturava sem lançamento, e o custo não saía do lucro do dia.
+    const valores: FaturamentoFormValues = {
+      ...base,
+      dividirPagamento: true,
+      linhasPagamento: [
+        { formaPagamento: "pix", valor: "0", parcelas: "1" },
+        { formaPagamento: "cartao_credito", valor: "0", parcelas: "1" },
+      ],
+    };
+    expect(paraPagamentos(valores, 0)).toEqual([
+      { formaPagamento: "pix", valor: 0, parcelas: 1, cobradoNaTela: 0 },
+    ]);
+  });
+
   it("'a receber depois' (recebidoAgora false) sempre vira um pagamento só, mesmo se dividirPagamento estiver true", () => {
     const valores: FaturamentoFormValues = {
       ...base,

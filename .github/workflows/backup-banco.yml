@@ -40,6 +40,7 @@ on:
 # Duas rodadas ao mesmo tempo iriam disputar o mesmo nome de arquivo do dia.
 concurrency:
   group: backup-banco
+  queue: max
   cancel-in-progress: false
 
 permissions:

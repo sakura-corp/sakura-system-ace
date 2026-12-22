@@ -24,18 +24,14 @@
 -- pra versão do programa que ainda não conhece a função nova. Quando todas as
 -- lojas estiverem na versão nova, a função antiga sai (item 0.10).
 --
--- ORDEM DE SUBIR. Esta migration só ACRESCENTA uma função: nada muda pra quem
--- está na 0.9.67 ou antes. Mas o botão "Atualizar o banco de todas as empresas"
--- segura tudo que vem depois da 0105 até os computadores chegarem na 0.9.67,
--- esta inclusive. A linha abaixo só deixa isso escrito, pro aviso "o banco está
--- atrasado" não acender nas lojas durante essa espera (#757; o caso da 0077).
--- ATENÇÃO: o programa que chama `faturar_ordem` (a versão seguinte à 0.9.67)
--- NÃO fatura num banco sem esta migration. Então:
---   1. todos os computadores na 0.9.67;
---   2. aplicar a 0105 e esta;
---   3. só depois PUBLICAR e liberar a versão que traz a função nova (publicar já
+-- ORDEM DE SUBIR: migration ANTES da versão (o normal). Esta só ACRESCENTA uma
+-- função: nada muda pra quem está numa versão antiga do programa, então não
+-- espera computador nenhum. ATENÇÃO: o programa que chama `faturar_ordem` NÃO
+-- fatura num banco sem esta migration. Então:
+--   1. mesclar, e a rodada "Atualizar o banco de todas as empresas" aplicar esta;
+--   2. conferir que TODAS as empresas estão na 0106 ou depois;
+--   3. só então PUBLICAR e liberar a versão que traz a função nova (publicar já
 --      entrega a versão pro computador do canal de teste).
--- versao-minima-do-programa: 0.9.67
 --
 -- Arredondamento: o SQL arredonda meio centavo EXATO pra cima (numeric); o
 -- programa, em ponto flutuante, pode cair um fio abaixo (`dinheiro.ts`, "1,005
@@ -45,11 +41,12 @@
 -- Quem faturou vem do LOGIN (`auth.uid()`), nunca da tela: `p_operador` fica na
 -- assinatura só pra não mudar a função, e é IGNORADO (mesmo parecer do #1280).
 --
--- OS de total R$ 0,00: mantido como hoje. A função aceita zero formas (ou formas
--- de valor zero) SÓ quando o total dos itens é zero. Com uma forma (é o que a
--- tela manda, fora o pagamento dividido), fica a linha de R$ 0,00 no Caixa, ou a conta de R$ 0,00, como o
--- programa sempre gravou: é por essa linha que o Caixa e o Início descontam o
--- custo da OS do lucro do dia (`resumirMovimentos`). A regra de cortesia (item
+-- OS de total R$ 0,00: como hoje (a dona confirmou, 21/12/2026). A função aceita
+-- forma de valor zero SÓ quando o total dos itens é zero, e grava a linha de
+-- R$ 0,00 no Caixa, ou a conta de R$ 0,00: é por essa linha que o Caixa e o
+-- Início descontam o custo da OS do lucro do dia (`resumirMovimentos`). Por isso
+-- lista SEM forma nenhuma é sempre recusada, também no total zero: a tela manda
+-- uma forma até no pagamento dividido. A regra de cortesia (item
 -- de graça de propósito, com motivo) é da 0.7 (#1322), decisão da dona.
 --
 -- A soma das formas fecha com o total com a MESMA folga da tela (menos de 1
@@ -136,10 +133,11 @@ begin
   end if;
 
   -- As formas de pagamento: valida e calcula o cobrado de cada uma. OS de total
-  -- zero não tem o que pagar: aceita lista vazia e valor zero.
+  -- zero aceita forma de valor zero, mas nunca lista vazia: sem forma não há
+  -- linha no Caixa, e o custo da OS não sairia do lucro do dia.
   v_zero := abs(v_total_do_banco) < 0.005;
   if p_linhas is null or jsonb_typeof(p_linhas) <> 'array'
-     or (jsonb_array_length(p_linhas) = 0 and not v_zero) then
+     or jsonb_array_length(p_linhas) = 0 then
     raise exception 'Informe como a OS foi paga.';
   end if;
   for v_linha in select * from jsonb_array_elements(p_linhas) loop

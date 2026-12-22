@@ -175,9 +175,11 @@ casos: "apaguei uma OS sem querer" se resolve na Auditoria, em minutos.
 
 Desde 30/09/2026, em **cofres**, não soltos no repositório. O cofre **`backup`** abre só pra
 `main`, sem aprovação (o backup roda sozinho), e guarda os 8 abaixo. O cofre **`lojas`** abre só
-pra `main` **e espera a aprovação dela**: é o do Release, do Liberar e do Atualizar bancos, e
-guarda uma cópia do `BACKUP_EMPRESAS`. **Trocar o `BACKUP_EMPRESAS` é trocar nos dois.** Os valores
-estão no Bitwarden dela, pasta "Sakura System".
+pra `main` **e espera a aprovação dela**: é o do Release, do Liberar e da rodada manual do
+Atualizar bancos, e guarda uma cópia do `BACKUP_EMPRESAS`. O cofre **`lojas-automatico`** abre
+só pra `main`, sem aprovação: é o da rodada automática dos bancos (9h e 18h), que só entrega o
+que já foi mesclado, e guarda outra cópia do `BACKUP_EMPRESAS`. **Trocar o `BACKUP_EMPRESAS`
+é trocar nos três.** Os valores estão no Bitwarden dela, pasta "Sakura System".
 
 | Nome | O que é |
 |---|---|
@@ -240,14 +242,23 @@ item de OS que trocou de peça); a cópia é o último recurso (`RESTAURAR-BACKU
 ### Atualizar o banco de todas as empresas
 
 O botão que roda, no banco de **cada empresa**, as migrations que faltam (como funciona por dentro:
-item 11 da seção 8). Usa o `BACKUP_EMPRESAS` do cofre `lojas`: empresa que está no backup está aqui.
+item 11 da seção 8). Usa o `BACKUP_EMPRESAS`: empresa que está no backup está aqui.
 
-**Pra rodar** (uns 2 minutos, pelo navegador):
+**Roda sozinho todo dia às 9h e às 18h** (Brasília), aplicando o que já foi mesclado na `main`
+(cofre `lojas-automatico`, sem aprovação — o merge foi a decisão). Nunca força computador
+atrasado: loja segurando migration (⏸) recebe sozinha na rodada seguinte à atualização do
+programa. Toda rodada guarda o artefato `estado-bancos.json` (quem está em dia, quem segura o
+quê), pro painel/Bibi lerem sem raspar a página. Rodada repetida sem migration faltando só
+confere e diz que está em dia.
+
+**Pra rodar na mão** (uns 2 minutos, pelo navegador) — ensaiar, aplicar na hora ou forçar
+atrasados, sempre com a aprovação dela no cofre `lojas`:
 1. `github.com/sakura-corp/sakura-system-ace` → **Actions** → **"Atualizar o banco de todas as
    empresas"**.
-2. **"Run workflow"**, modo **`ensaiar`** → **"Run workflow"**. A rodada para em **"Waiting"**:
-   clicar nela → **"Review deployments"** → marcar **`lojas`** → **"Approve and deploy"** (toda
-   rodada pede, até o ensaio). Disparada por API, avisar a ela que precisa aprovar.
+2. **"Run workflow"**, modo **`ensaiar`** → **"Run workflow"**. A rodada manual para em
+   **"Waiting"**: clicar nela → **"Review deployments"** → marcar **`lojas`** → **"Approve and
+   deploy"** (toda rodada manual pede, até o ensaio; a automática das 9h/18h não pede).
+   Disparada por API, avisar a ela que precisa aprovar.
 3. Bolinha verde → a tabela mostra cada empresa, a versão, o que falta e se passaria. **O ensaio
    não muda nada.**
 4. Tudo "✅ passaria" → rodar de novo com **`aplicar`**. No fim, a versão de cada banco.

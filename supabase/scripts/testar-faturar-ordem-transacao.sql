@@ -386,20 +386,28 @@ begin
     raise exception 'FALHOU (Q1): quem faturou ficou % (era pra ser o login %, não o parâmetro %)', quem, o_os, o_caixa;
   end if;
 
-  -- OS de total R$ 0,00 sem nenhuma forma: fatura e não há o que lançar
+  -- OS de total R$ 0,00 sem nenhuma forma: recusada, e nada muda. Se passasse,
+  -- faturaria sem linha no Caixa e o custo dela não sairia do lucro do dia.
   os := pg_temp.t104_os(0);
   perform pg_temp.t104_liberar(os, 'item_zerado');   -- item de R$ 0,00 pede liberação (0101)
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_os::text, true);
-  perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
-  reset role;
-  if (select status from ordens_servico where id = os) <> 'faturada'
+  begin
+    perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
+    reset role;
+    raise exception 'FALHOU (Z1): OS de total zero faturou sem nenhuma forma (e sem linha no Caixa)';
+  exception when others then
+    reset role;
+    if sqlerrm like 'FALHOU%' then raise; end if;
+    if sqlerrm not like '%Informe como a OS foi paga%' then raise; end if;
+  end;
+  if (select status from ordens_servico where id = os) <> 'em_andamento'
      or exists (select 1 from caixa_movimentos where ordem_servico_id = os)
      or exists (select 1 from contas_receber where ordem_servico_id = os) then
-    raise exception 'FALHOU (Z1): OS de total zero (sem formas) devia faturar sem lançar nada';
+    raise exception 'FALHOU (Z1b): a recusa da OS de total zero sem forma mudou alguma coisa';
   end if;
 
-  -- Como a tela faz (sempre manda uma forma): fica a linha de R$ 0,00, como
+  -- Como a tela faz (sempre manda uma forma, também no dividido): fica a linha de R$ 0,00, como
   -- antes da 0106. É por ela que o Caixa e o Início descontam o custo da OS.
   os := pg_temp.t104_os(0);
   perform pg_temp.t104_liberar(os, 'item_zerado');
@@ -518,7 +526,7 @@ begin
   begin
     set local role authenticated;
     perform set_config('request.jwt.claim.sub', o_os::text, true);
-    perform faturar_ordem(os, '[]'::jsonb, null, 0, '2026-12-16', '', o_os);
+    perform faturar_ordem(os, '[{"forma":"dinheiro","valor":0}]'::jsonb, null, 0, '2026-12-16', 'Dinheiro', o_os);
     reset role;
   exception when others then
     reset role;
