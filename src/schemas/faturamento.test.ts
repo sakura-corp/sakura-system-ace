@@ -100,7 +100,7 @@ describe("paraPagamentos", () => {
       dividirPagamento: false,
       formaPagamento: "pix",
     };
-    expect(paraPagamentos(valores, 220)).toEqual([{ formaPagamento: "pix", valor: 220 }]);
+    expect(paraPagamentos(valores, 220)).toEqual([{ formaPagamento: "pix", valor: 220, cobradoNaTela: 220 }]);
   });
 
   it("faturamento dividido: um pagamento por linha preenchida", () => {
@@ -113,8 +113,8 @@ describe("paraPagamentos", () => {
       ],
     };
     expect(paraPagamentos(valores, 200)).toEqual([
-      { formaPagamento: "pix", valor: 100, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 100, parcelas: 1 },
+      { formaPagamento: "pix", valor: 100, parcelas: 1, cobradoNaTela: 100 },
+      { formaPagamento: "cartao_credito", valor: 100, parcelas: 1, cobradoNaTela: 100 },
     ]);
   });
 
@@ -127,7 +127,9 @@ describe("paraPagamentos", () => {
         { formaPagamento: "cartao_credito", valor: "0", parcelas: "1" },
       ],
     };
-    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200, parcelas: 1 }]);
+    expect(paraPagamentos(valores, 200)).toEqual([
+      { formaPagamento: "pix", valor: 200, parcelas: 1, cobradoNaTela: 200 },
+    ]);
   });
 
   it("'a receber depois' (recebidoAgora false) sempre vira um pagamento só, mesmo se dividirPagamento estiver true", () => {
@@ -137,7 +139,7 @@ describe("paraPagamentos", () => {
       dividirPagamento: true,
       formaPagamento: "pix",
     };
-    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200 }]);
+    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200, cobradoNaTela: 200 }]);
   });
 });
 
@@ -232,8 +234,8 @@ describe("paraPagamentos com parcelamento por forma", () => {
       ],
     };
     expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
-      { formaPagamento: "pix", valor: 300, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 100, parcelas: 3 },
+      { formaPagamento: "pix", valor: 300, parcelas: 1, cobradoNaTela: 300 },
+      { formaPagamento: "cartao_credito", valor: 100, parcelas: 3, cobradoNaTela: 105 },
     ]);
   });
 
@@ -244,7 +246,7 @@ describe("paraPagamentos com parcelamento por forma", () => {
       parcelas: "3",
     };
     expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
-      { formaPagamento: "cartao_credito", valor: 400 },
+      { formaPagamento: "cartao_credito", valor: 400, cobradoNaTela: 420 },
     ]);
   });
 });

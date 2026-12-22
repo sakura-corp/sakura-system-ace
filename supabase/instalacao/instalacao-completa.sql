@@ -14714,7 +14714,8 @@ insert into schema_versao (versao) values (105) on conflict do nothing;
 -- NÃO fatura num banco sem esta migration. Então:
 --   1. todos os computadores na 0.9.67;
 --   2. aplicar a 0105 e esta;
---   3. só depois LIBERAR a versão que traz a função nova.
+--   3. só depois PUBLICAR e liberar a versão que traz a função nova (publicar já
+--      entrega a versão pro computador do canal de teste).
 -- versao-minima-do-programa: 0.9.67
 --
 -- Arredondamento: o SQL arredonda meio centavo EXATO pra cima (numeric); o
@@ -14725,10 +14726,19 @@ insert into schema_versao (versao) values (105) on conflict do nothing;
 -- Quem faturou vem do LOGIN (`auth.uid()`), nunca da tela: `p_operador` fica na
 -- assinatura só pra não mudar a função, e é IGNORADO (mesmo parecer do #1280).
 --
--- OS de total R$ 0,00: mantido como hoje (nada a lançar). A função aceita zero
--- formas (ou formas de valor zero) SÓ quando o total dos itens é zero, fatura a
--- OS e não lança Caixa nem conta a receber. A regra de cortesia (item de graça
--- de propósito, com motivo) é da 0.7 (#1322), decisão da dona.
+-- OS de total R$ 0,00: mantido como hoje. A função aceita zero formas (ou formas
+-- de valor zero) SÓ quando o total dos itens é zero. Com uma forma (é o que a
+-- tela manda), fica a linha de R$ 0,00 no Caixa, ou a conta de R$ 0,00, como o
+-- programa sempre gravou: é por essa linha que o Caixa e o Início descontam o
+-- custo da OS do lucro do dia (`resumirMovimentos`). A regra de cortesia (item
+-- de graça de propósito, com motivo) é da 0.7 (#1322), decisão da dona.
+--
+-- A soma das formas fecha com o total com a MESMA folga da tela (menos de 1
+-- centavo, `FaturamentoCard.tsx`): 1,5 x 85,35 = 128,025 não fecha exato com
+-- nenhum pagamento dividido em valores de 2 casas.
+--
+-- Juros mudados com a janela aberta: vale a tabela da hora de gravar. O programa
+-- compara o `valor_cobrado` devolvido com o que a tela mostrou e avisa.
 --
 -- Segurança: roda COMO QUEM CHAMA (`security invoker`): a RLS do Caixa, da taxa
 -- e de Contas a Receber vale como se a pessoa gravasse cada linha à mão.
@@ -14807,7 +14817,7 @@ begin
   end if;
 
   -- As formas de pagamento: valida e calcula o cobrado de cada uma. OS de total
-  -- zero não tem o que pagar: aceita lista vazia e valor zero (e não lança nada).
+  -- zero não tem o que pagar: aceita lista vazia e valor zero.
   v_zero := abs(v_total_do_banco) < 0.005;
   if p_linhas is null or jsonb_typeof(p_linhas) <> 'array'
      or (jsonb_array_length(p_linhas) = 0 and not v_zero) then
@@ -14822,7 +14832,6 @@ begin
     if v_base is null or v_base < 0 or (v_base = 0 and not v_zero) then
       raise exception 'Cada forma de pagamento precisa ter um valor maior que zero.';
     end if;
-    if v_base = 0 then continue; end if;   -- total zero: nada a lançar
     v_parcelas := case
       when v_forma = 'cartao_credito' then greatest(coalesce((v_linha->>'parcelas')::integer, 1), 1)
       else 1
@@ -14846,8 +14855,8 @@ begin
       'juros', v_juros, 'cobrado', v_cobrado_linha);
   end loop;
 
-  -- A soma do que o cliente combinou pagar fecha, no centavo, com o total da OS.
-  if abs(v_soma_base - v_total_do_banco) >= 0.005 then
+  -- A soma do que o cliente combinou pagar fecha com o total da OS (a folga da tela).
+  if abs(v_soma_base - v_total_do_banco) >= 0.01 then
     raise exception 'A soma das formas de pagamento (R$ %) precisa bater com o total dos itens (R$ %).',
       to_char(v_soma_base, 'FM999999990.00'), to_char(v_total_do_banco, 'FM999999990.00');
   end if;
@@ -14912,7 +14921,7 @@ begin
         end if;
       end if;
     end loop;
-  elsif not v_zero then
+  else
     -- Receber depois: uma conta a receber com o total cobrado (juros incluídos).
     insert into contas_receber (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento)
     values (v_ordem.loja_id, v_ordem.cliente_id, v_ordem.id, 'Faturamento da ' || v_nome,

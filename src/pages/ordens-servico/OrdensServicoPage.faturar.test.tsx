@@ -143,8 +143,8 @@ describe("OrdensServicoPage — o Faturar em janela", () => {
     // 500 no Pix; 500 no cartão em 3x. O valor de cada linha é o combinado ANTES
     // dos juros (os 5% do 3x o banco calcula: 525), pra o SQL ser a única conta.
     expect(pagamentos).toEqual([
-      { formaPagamento: "pix", valor: 500, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 500, parcelas: 3 },
+      { formaPagamento: "pix", valor: 500, parcelas: 1, cobradoNaTela: 500 },
+      { formaPagamento: "cartao_credito", valor: 500, parcelas: 3, cobradoNaTela: 525 },
     ]);
     expect(parcelas).toBe(3);
     expect(previsao).toBeNull();

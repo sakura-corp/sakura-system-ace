@@ -5,7 +5,7 @@ import { ehErroDeRede, ehObjetoQueFaltaNoBanco, mensagemDeErro } from "./errors"
 import { diaLocal, hojeLocal } from "./datas";
 import { TaxasDoFaturamento } from "./taxasMaquininha";
 import type { AcertoDaCorrecao, ItemDaTroca } from "@/schemas/trocaFaturada";
-import { somar } from "@/schemas/dinheiro";
+import { formatarMoeda, paraCentavos, somar } from "@/schemas/dinheiro";
 import { formaECartao } from "@/schemas/taxaMaquininha";
 import { idsDeFuncionarios, nomearFuncionarios } from "@/schemas/ordemServico";
 import {
@@ -40,14 +40,20 @@ export interface PagamentoOrdem {
    * o cartão de crédito usa as `parcelas` do faturamento, e o resto, 1.
    */
   parcelas?: number;
+  /**
+   * O cobrado que a tela mostrou nesta linha, com os juros. NÃO vai pro banco,
+   * que faz a conta dele: serve só pra avisar se os dois saíram diferentes.
+   */
+  cobradoNaTela?: number;
 }
 
 /** O que o faturamento devolve além de ter dado certo. */
 export interface ResultadoFaturamento {
   /**
-   * A venda foi faturada, mas a taxa da maquininha de alguma linha de cartão
-   * não foi guardada (#387). A frase já vem pronta pra mostrar; `null` quando
-   * deu tudo certo ou a loja não informou a taxa (em branco não é aviso).
+   * A venda foi faturada, mas há algo pra pessoa conferir: hoje, só o valor
+   * gravado diferente do que a tela mostrou (os juros mudaram com a janela
+   * aberta). A frase já vem pronta pra mostrar; `null` quando deu tudo certo.
+   * (O nome é de quando o aviso era a taxa da maquininha não guardada, #387.)
    */
   avisoTaxa: string | null;
 }
@@ -1292,7 +1298,7 @@ export async function faturarOrdem(
     .map((forma) => FORMA_PAGAMENTO_LABEL[forma] ?? forma)
     .join(" + ");
 
-  const { error } = await supabase.rpc("faturar_ordem", {
+  const { data, error } = await supabase.rpc("faturar_ordem", {
     p_ordem: ordem.id,
     p_linhas: pagamentos.map((p) => ({
       forma: p.formaPagamento,
@@ -1314,6 +1320,28 @@ export async function faturarOrdem(
 
   // Desde a 0106 a taxa da maquininha é gravada na mesma transação: se ela
   // falhasse, a venda inteira falharia. Não há mais "faturou, mas a taxa não
-  // foi guardada"; o campo fica pra não mexer em quem já o lê.
-  return { avisoTaxa: null };
+  // foi guardada".
+  return { avisoTaxa: avisoDeCobradoDiferente(ordem, pagamentos, data) };
+}
+
+/**
+ * A tela lê a tabela de juros ao abrir; se ela mudou nesse meio tempo, o banco
+ * gravou com o juro novo e o cliente pode ter passado o valor velho na
+ * maquininha. Já está gravado: é aviso, nunca tranca. Um centavo por forma é
+ * só o arredondamento do meio centavo (ver o cabeçalho da 0106).
+ */
+function avisoDeCobradoDiferente(
+  ordem: OrdemServico,
+  pagamentos: PagamentoOrdem[],
+  resposta: unknown,
+): string | null {
+  const gravado = Number((resposta as { valor_cobrado?: unknown } | null)?.valor_cobrado ?? NaN);
+  if (!Number.isFinite(gravado) || pagamentos.some((p) => p.cobradoNaTela === undefined)) return null;
+  const naTela = somar(pagamentos.map((p) => p.cobradoNaTela ?? 0));
+  if (Math.abs(paraCentavos(gravado) - paraCentavos(naTela)) <= pagamentos.length) return null;
+  return (
+    `${nomeDocumento(ordem)} foi faturada, mas os juros do cartão mudaram com a janela aberta: ` +
+    `a tela mostrou ${formatarMoeda(naTela)} e ficou gravado ${formatarMoeda(gravado)}. ` +
+    "Confira o valor que passou na maquininha."
+  );
 }

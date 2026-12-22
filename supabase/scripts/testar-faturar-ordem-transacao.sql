@@ -108,6 +108,13 @@ declare
   taxa    jsonb;
   quantos int := 0;
 begin
+  -- quem não está logado não chama
+  if has_function_privilege('anon', 'faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid)', 'execute')
+     or has_function_privilege('public', 'faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid)', 'execute') then
+    raise exception 'FALHOU (P0): faturar_ordem é só pra quem está logado (authenticated)';
+  end if;
+
   for caso in select * from jsonb_array_elements(current_setting('t104.casos')::jsonb -> 'casos') loop
     quantos := quantos + 1;
     delete from configuracoes_juros_parcelas where loja_id = loja_a;
@@ -159,6 +166,23 @@ begin
     if (select status from ordens_servico where id = os) <> 'faturada' then
       raise exception 'FALHOU (P2) no caso "%": a OS não ficou faturada', caso->>'nome';
     end if;
+    if (select parcelas from ordens_servico where id = os)
+       <> (select max((l->>'parcelas')::int) from jsonb_array_elements(caso->'linhas') l) then
+      raise exception 'FALHOU (P6) no caso "%": a OS ficou com % parcelas', caso->>'nome',
+        (select parcelas from ordens_servico where id = os);
+    end if;
+    -- a taxa guardada é uma cópia da linha da loja, sobre o valor que entrou no Caixa
+    if exists (
+      select 1 from caixa_taxas_cartao t
+        join caixa_movimentos m on m.id = t.movimento_id
+        left join configuracoes_taxas_maquininha c
+          on c.loja_id = loja_a and c.forma = t.forma and c.parcelas = t.parcelas
+       where m.ordem_servico_id = os
+         and (t.valor_bruto, t.taxa_percentual, t.prazo_dias, t.recebe_tudo_de_uma_vez)
+             is distinct from (m.valor, c.taxa_percentual, c.prazo_dias, c.recebe_tudo_de_uma_vez)
+    ) then
+      raise exception 'FALHOU (P7) no caso "%": a taxa guardada não é a da tabela da loja', caso->>'nome';
+    end if;
     if exists (select 1 from caixa_movimentos
                 where ordem_servico_id = os
                   and descricao is distinct from 'Faturamento da OS ' || (select numero from ordens_servico where id = os)) then
@@ -169,7 +193,7 @@ begin
       raise exception 'FALHOU (P5) no caso "%": a descrição da conta a receber não é "Faturamento da OS N"', caso->>'nome';
     end if;
   end loop;
-  if quantos < 8 then raise exception 'FALHOU (P3): só % casos lidos do JSON', quantos; end if;
+  if quantos < 11 then raise exception 'FALHOU (P3): só % casos lidos do JSON', quantos; end if;
 end;
 $$;
 
@@ -294,6 +318,33 @@ begin
     raise exception 'FALHOU (R6): a OS foi faturada por quem só tem Caixa';
   end if;
 
+  -- Meio centavo: 1,5 x 85,35 = 128,025 não fecha com nenhum valor de 2 casas.
+  -- A tela aceita diferença menor que 1 centavo; o banco aceita a mesma.
+  for t in select * from jsonb_array_elements('[
+    {"outro":28.02,"passa":true}, {"outro":28.03,"passa":true},
+    {"outro":28.01,"passa":false}, {"outro":28.04,"passa":false}]'::jsonb) loop
+    os := pg_temp.t104_os(85.35);
+    update ordens_servico_itens set quantidade = 1.5 where ordem_servico_id = os;
+    codigo := null; msg := null;
+    begin
+      set local role authenticated;
+      perform set_config('request.jwt.claim.sub', o_os::text, true);
+      perform faturar_ordem(os, jsonb_build_array(
+        jsonb_build_object('forma', 'pix', 'valor', 100),
+        jsonb_build_object('forma', 'dinheiro', 'valor', t->'outro')), null, 128.025, '2026-12-16', 'x', o_os);
+      reset role;
+    exception when others then
+      reset role;
+      codigo := sqlstate; msg := sqlerrm;
+    end;
+    if (codigo is null) <> (t->>'passa')::boolean
+       or (codigo is not null and msg not like '%precisa bater com o total%') then
+      raise exception 'FALHOU (R9): 100 + % numa OS de 128,025 devia % (veio % %)', t->>'outro',
+        case when (t->>'passa')::boolean then 'passar' else 'ser recusado' end, codigo, msg;
+    end if;
+  end loop;
+  os := pg_temp.t104_os(150.00);
+
   -- faturada uma vez, a segunda é recusada
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_os::text, true);
@@ -335,7 +386,7 @@ begin
     raise exception 'FALHOU (Q1): quem faturou ficou % (era pra ser o login %, não o parâmetro %)', quem, o_os, o_caixa;
   end if;
 
-  -- OS de total R$ 0,00: sem formas, fatura e não lança Caixa nem conta a receber
+  -- OS de total R$ 0,00 sem nenhuma forma: fatura e não há o que lançar
   os := pg_temp.t104_os(0);
   perform pg_temp.t104_liberar(os, 'item_zerado');   -- item de R$ 0,00 pede liberação (0101)
   set local role authenticated;
@@ -348,7 +399,21 @@ begin
     raise exception 'FALHOU (Z1): OS de total zero (sem formas) devia faturar sem lançar nada';
   end if;
 
-  -- o mesmo, com uma forma de valor zero e "receber depois"
+  -- Como a tela faz (sempre manda uma forma): fica a linha de R$ 0,00, como
+  -- antes da 0106. É por ela que o Caixa e o Início descontam o custo da OS.
+  os := pg_temp.t104_os(0);
+  perform pg_temp.t104_liberar(os, 'item_zerado');
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_os::text, true);
+  perform faturar_ordem(os, '[{"forma":"dinheiro","valor":0}]'::jsonb, null, 0, '2026-12-16', 'Dinheiro', o_os);
+  reset role;
+  if (select status from ordens_servico where id = os) <> 'faturada'
+     or (select array_agg(valor) from caixa_movimentos where ordem_servico_id = os) is distinct from array[0]::numeric[]
+     or exists (select 1 from contas_receber where ordem_servico_id = os) then
+    raise exception 'FALHOU (Z4): OS de total zero devia deixar uma linha de R$ 0,00 no Caixa, como antes';
+  end if;
+
+  -- o mesmo, com "receber depois": a conta de R$ 0,00, como antes
   os := pg_temp.t104_os(0);
   perform pg_temp.t104_liberar(os, 'item_zerado');   -- item de R$ 0,00 pede liberação (0101)
   set local role authenticated;
@@ -357,8 +422,8 @@ begin
   reset role;
   if (select status from ordens_servico where id = os) <> 'faturada'
      or exists (select 1 from caixa_movimentos where ordem_servico_id = os)
-     or exists (select 1 from contas_receber where ordem_servico_id = os) then
-    raise exception 'FALHOU (Z2): OS de total zero com forma de valor zero devia faturar sem lançar nada';
+     or (select array_agg(valor) from contas_receber where ordem_servico_id = os) is distinct from array[0]::numeric[] then
+    raise exception 'FALHOU (Z2): OS de total zero a receber devia deixar a conta de R$ 0,00, como antes';
   end if;
 
   -- total ZERO não abre a porta de um total que não é zero: lista vazia numa OS de 150 segue recusada

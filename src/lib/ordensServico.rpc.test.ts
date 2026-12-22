@@ -297,6 +297,29 @@ describe("faturarOrdem", () => {
     ]);
   });
 
+  // A tela lê os juros ao abrir; se o gerente mudar a tabela nesse meio tempo, o
+  // banco grava com o juro novo. Já está gravado certo: é aviso, nunca tranca.
+  it("juros mudaram com a janela aberta: avisa o que a tela mostrou e o que ficou gravado", async () => {
+    sb.rpc.mockResolvedValue({ data: { valor_cobrado: 530 }, error: null });
+    const credito = [{ formaPagamento: "cartao_credito", valor: 500, parcelas: 3, cobradoNaTela: 525 }];
+    const { avisoTaxa } = await faturarOrdem(os, credito, 3, null, "op-1", 500);
+    expect(avisoTaxa).toMatch(/OS 18 foi faturada.*525,00.*530,00/s);
+    // só confere: o valor da tela não vai pro banco
+    expect(sb.rpc.mock.calls[0][1].p_linhas).toEqual([
+      { forma: "cartao_credito", valor: 500, parcelas: 3 },
+    ]);
+  });
+
+  it("um centavo por forma é só arredondamento: não avisa; sem resposta do banco também não", async () => {
+    const credito = [{ formaPagamento: "cartao_credito", valor: 1, parcelas: 3, cobradoNaTela: 1 }];
+    sb.rpc.mockResolvedValue({ data: { valor_cobrado: 1.01 }, error: null });
+    expect((await faturarOrdem(os, credito, 3, null, "op-1", 1)).avisoTaxa).toBeNull();
+    sb.rpc.mockResolvedValue({ data: { valor_cobrado: 1.02 }, error: null });
+    expect((await faturarOrdem(os, credito, 3, null, "op-1", 1)).avisoTaxa).not.toBeNull();
+    sb.rpc.mockResolvedValue({ data: null, error: null });
+    expect((await faturarOrdem(os, credito, 3, null, "op-1", 1)).avisoTaxa).toBeNull();
+  });
+
   it("a trava das conferências (0101) recusa: o erro chega inteiro, com a frase que a janela mostra", async () => {
     sb.rpc.mockResolvedValue({
       data: null,
