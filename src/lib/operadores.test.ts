@@ -86,6 +86,9 @@ describe("criarOperador grava as finas na coluna (com queda pra lista em banco a
   async function cenario(respostasInsert: { error: unknown }[]) {
     conexaoAtual.mockReturnValue({ url: "https://empresa.supabase.co", chave: "chave" });
     modoDemonstracao.mockReturnValue(false);
+    // Limpa o mockReturnValueOnce que o teste da trava de loja deixou na fila
+    // (ele recusa antes de criar o cliente, então ninguém consumiu).
+    createClient.mockReset();
     createClient.mockReturnValue({
       auth: {
         signUp: vi.fn(async () => ({ data: { user: { id: "op-novo" } }, error: null })),
