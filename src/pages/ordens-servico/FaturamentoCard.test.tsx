@@ -100,10 +100,19 @@ function ordemDeMil(): OrdemServico {
   } as OrdemServico;
 }
 
-function montar(onConfirmar = vi.fn().mockResolvedValue(undefined)) {
+/** A mesma OS com tudo de graça (cortesia, garantia): total de R$ 0,00. */
+function ordemDeZero(): OrdemServico {
+  const ordem = ordemDeMil();
+  return { ...ordem, itens: ordem.itens?.map((item) => ({ ...item, preco_unitario: 0 })) };
+}
+
+function montar(
+  onConfirmar = vi.fn().mockResolvedValue(undefined),
+  ordem: OrdemServico = ordemDeMil(),
+) {
   const resultado = renderizar(
     <FaturamentoCard
-      ordem={ordemDeMil()}
+      ordem={ordem}
       jurosParcelas={jurosParcelas}
       onConfirmar={onConfirmar}
       onCancelar={vi.fn()}
@@ -238,6 +247,20 @@ describe("FaturamentoCard — pagamento dividido", () => {
       expect.objectContaining({ formaPagamento: "pix", valor: 700 }),
       expect.objectContaining({ formaPagamento: "cartao_credito", valor: 300 }),
     ]);
+  });
+
+  it("OS de R$ 0,00 dividida entrega uma forma de valor zero (a linha do Caixa)", async () => {
+    // Sem forma nenhuma, a OS faturava sem linha no Caixa e o custo dela não
+    // era descontado do lucro do dia.
+    const onConfirmar = vi.fn().mockResolvedValue(undefined);
+    const { user } = montar(onConfirmar, ordemDeZero());
+    await dividirPagamento(user);
+    await user.click(botaoConfirmar());
+    await user.click(await screen.findByRole("button", { name: "Faturar" }));
+
+    expect(onConfirmar).toHaveBeenCalledTimes(1);
+    const [pagamentos] = onConfirmar.mock.calls[0];
+    expect(pagamentos).toEqual([expect.objectContaining({ formaPagamento: "pix", valor: 0 })]);
   });
 
   it("pede confirmação antes de faturar, e desistir não fatura", async () => {

@@ -53,11 +53,19 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
   // programa velho não enxerga — a 0105 aplica sem esperar computador nenhum.
   it("a 0105 (permissões finas) não espera os computadores", () => {
     expect(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[105]).toBeUndefined();
-    expect(VERSAO_ESQUEMA_ESPERADA).toBe(105);
     // Banco ainda na 0104 é atraso de verdade (a faixa avisa), não espera.
-    const situacao = situacaoDoEsquema(104);
+    const situacao = situacaoDoEsquema(104, 105);
     expect(situacao.estado).toBe("banco_atrasado");
     expect(situacao.faltando).toEqual(["0105"]);
+  });
+
+  // Sem a 0106 no banco, o programa que chama `faturar_ordem` não fatura: a
+  // faixa TEM que avisar. Ela só acrescenta uma função, então não espera versão.
+  it("a 0106 (faturar numa transação só) não espera os computadores", () => {
+    expect(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[106]).toBeUndefined();
+    const situacao = situacaoDoEsquema(105, 106);
+    expect(situacao.estado).toBe("banco_atrasado");
+    expect(situacao.faltando).toEqual(["0106"]);
   });
 
   it("a 0101 (trava das conferências) espera uma versão acima da 0.9.65", () => {

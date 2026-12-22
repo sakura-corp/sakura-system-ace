@@ -257,21 +257,39 @@ export function parcelasDaOrdem(valores: FaturamentoFormValues): number {
 
 export function paraPagamentos(
   valores: FaturamentoFormValues,
-  valorCobrado: number,
+  total: number,
   jurosParcelas: JurosParcela[] = [],
 ): PagamentoOrdem[] {
+  // Cada linha leva o que o cliente COMBINOU pagar naquela forma, ANTES dos
+  // juros do parcelamento: o banco (`faturar_ordem`, 0106) calcula os juros, o
+  // cobrado, a taxa da maquininha e as datas. Mandar o valor já com juros faria
+  // as duas contas se misturarem. O `cobradoNaTela` (com juros) não vai pro
+  // banco: só serve pra avisar se o que ficou gravado foi outro valor.
   if (valores.recebidoAgora && valores.dividirPagamento) {
-    return calcularLinhasPagamento(valores.linhasPagamento, jurosParcelas)
-      .filter((linha) => linha.valorBase > 0)
+    const linhas = calcularLinhasPagamento(valores.linhasPagamento, jurosParcelas);
+    const comValor = linhas.filter((linha) => linha.valorBase > 0);
+    // OS de R$ 0,00: nenhuma linha tem valor, mas uma precisa ir, pra gravar a
+    // linha de R$ 0,00 no Caixa. É por ela que o custo da OS sai do lucro do
+    // dia; o banco recusa faturar sem forma nenhuma (0106).
+    return (comValor.length > 0 ? comValor : linhas.slice(0, 1))
       // As parcelas de cada linha vão junto (#387): no dividido, cada parte de
-      // cartão tem a sua taxa da maquininha (à vista ≠ 3x). Não mexe nos juros.
+      // cartão tem a sua taxa da maquininha (à vista ≠ 3x) e o seu juro.
       .map((linha) => ({
         formaPagamento: linha.formaPagamento,
-        valor: linha.valorCobrado,
+        valor: linha.valorBase,
         parcelas: linha.parcelas,
+        cobradoNaTela: linha.valorCobrado,
       }));
   }
-  return [{ formaPagamento: valores.formaPagamento, valor: valorCobrado }];
+  const parcelas = parcelasDaOrdem(valores);
+  const juros = parcelas > 1 ? calcularJurosPercentual(jurosParcelas, parcelas) : 0;
+  return [
+    {
+      formaPagamento: valores.formaPagamento,
+      valor: total,
+      cobradoNaTela: calcularValorCobrado(total, juros),
+    },
+  ];
 }
 
 // Divide um total (ex: só a parte de peça de uma OS, que é o que a NFC-e

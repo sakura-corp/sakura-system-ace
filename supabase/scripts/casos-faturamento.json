@@ -1,0 +1,963 @@
+{
+ "casos": [
+  {
+   "nome": "só Pix, sem taxa",
+   "total": 820,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [],
+   "linhas": [
+    {
+     "forma": "pix",
+     "valor": 820,
+     "parcelas": 1
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 820,
+    "caixa": [
+     {
+      "forma": "pix",
+      "valor": 820
+     }
+    ],
+    "taxas": [],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "Pix + crédito 3x com juros e taxa (pagamento dividido)",
+   "total": 1495,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "pix",
+     "valor": 300,
+     "parcelas": 1
+    },
+    {
+     "forma": "cartao_credito",
+     "valor": 1195,
+     "parcelas": 3
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 1554.75,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 1254.75
+     },
+     {
+      "forma": "pix",
+      "valor": 300
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_credito",
+      "parcelas": 3,
+      "valor_taxa": 43.92,
+      "valor_liquido": 1210.83,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 403.61
+       },
+       {
+        "numero": 2,
+        "data_prevista": "2027-02-14",
+        "valor": 403.61
+       },
+       {
+        "numero": 3,
+        "data_prevista": "2027-03-16",
+        "valor": 403.61
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "débito com taxa, prazo de 1 dia",
+   "total": 250.5,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_debito",
+     "valor": 250.5,
+     "parcelas": 1
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 250.5,
+    "caixa": [
+     {
+      "forma": "cartao_debito",
+      "valor": 250.5
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_debito",
+      "parcelas": 1,
+      "valor_taxa": 4.98,
+      "valor_liquido": 245.52,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2026-12-17",
+        "valor": 245.52
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "crédito 12x de R$ 0,10: o centavo que sobra vai pras últimas",
+   "total": 0.1,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 0.1,
+     "parcelas": 12
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 0.1,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 0.1
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_credito",
+      "parcelas": 12,
+      "valor_taxa": 0,
+      "valor_liquido": 0.1,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 0
+       },
+       {
+        "numero": 2,
+        "data_prevista": "2027-02-14",
+        "valor": 0
+       },
+       {
+        "numero": 3,
+        "data_prevista": "2027-03-16",
+        "valor": 0.01
+       },
+       {
+        "numero": 4,
+        "data_prevista": "2027-04-15",
+        "valor": 0.01
+       },
+       {
+        "numero": 5,
+        "data_prevista": "2027-05-15",
+        "valor": 0.01
+       },
+       {
+        "numero": 6,
+        "data_prevista": "2027-06-14",
+        "valor": 0.01
+       },
+       {
+        "numero": 7,
+        "data_prevista": "2027-07-14",
+        "valor": 0.01
+       },
+       {
+        "numero": 8,
+        "data_prevista": "2027-08-13",
+        "valor": 0.01
+       },
+       {
+        "numero": 9,
+        "data_prevista": "2027-09-12",
+        "valor": 0.01
+       },
+       {
+        "numero": 10,
+        "data_prevista": "2027-10-12",
+        "valor": 0.01
+       },
+       {
+        "numero": 11,
+        "data_prevista": "2027-11-11",
+        "valor": 0.01
+       },
+       {
+        "numero": 12,
+        "data_prevista": "2027-12-11",
+        "valor": 0.01
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "crédito 2x, a maquininha paga tudo de uma vez",
+   "total": 200,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 200,
+     "parcelas": 2
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 204,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 204
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_credito",
+      "parcelas": 2,
+      "valor_taxa": 6.12,
+      "valor_liquido": 197.88,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 197.88
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "cartão sem linha na tabela da loja: lança no Caixa e não inventa taxa",
+   "total": 90,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 90,
+     "parcelas": 1
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 90,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 90
+     }
+    ],
+    "taxas": [],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "três formas fecham o centavo",
+   "total": 600.6,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "dinheiro",
+     "valor": 100.1,
+     "parcelas": 1
+    },
+    {
+     "forma": "pix",
+     "valor": 200.2,
+     "parcelas": 1
+    },
+    {
+     "forma": "cartao_debito",
+     "valor": 300.3,
+     "parcelas": 1
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 600.6,
+    "caixa": [
+     {
+      "forma": "cartao_debito",
+      "valor": 300.3
+     },
+     {
+      "forma": "dinheiro",
+      "valor": 100.1
+     },
+     {
+      "forma": "pix",
+      "valor": 200.2
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_debito",
+      "parcelas": 1,
+      "valor_taxa": 5.98,
+      "valor_liquido": 294.32,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2026-12-17",
+        "valor": 294.32
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "receber depois: uma conta a receber, nada no Caixa",
+   "total": 410,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "dinheiro",
+     "valor": 410,
+     "parcelas": 1
+    }
+   ],
+   "receber_em": "2027-01-10",
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 410,
+    "caixa": [],
+    "taxas": [],
+    "conta_receber": {
+     "valor": 410,
+     "vencimento": "2027-01-10"
+    }
+   }
+  },
+  {
+   "nome": "dois créditos com parcelas diferentes na mesma OS",
+   "total": 300,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 100,
+     "parcelas": 2
+    },
+    {
+     "forma": "cartao_credito",
+     "valor": 200,
+     "parcelas": 3
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 312,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 102
+     },
+     {
+      "forma": "cartao_credito",
+      "valor": 210
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_credito",
+      "parcelas": 2,
+      "valor_taxa": 3.06,
+      "valor_liquido": 98.94,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 98.94
+       }
+      ]
+     },
+     {
+      "forma": "cartao_credito",
+      "parcelas": 3,
+      "valor_taxa": 7.35,
+      "valor_liquido": 202.65,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 67.55
+       },
+       {
+        "numero": 2,
+        "data_prevista": "2027-02-14",
+        "valor": 67.55
+       },
+       {
+        "numero": 3,
+        "data_prevista": "2027-03-16",
+        "valor": 67.55
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  },
+  {
+   "nome": "receber depois no crédito 3x: a conta leva os juros, sem taxa",
+   "total": 200,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 200,
+     "parcelas": 3
+    }
+   ],
+   "receber_em": "2027-01-10",
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 210,
+    "caixa": [],
+    "taxas": [],
+    "conta_receber": {
+     "valor": 210,
+     "vencimento": "2027-01-10"
+    }
+   }
+  },
+  {
+   "nome": "fração de centavo: o juro (104,9895) e a taxa (1,5468) arredondam, não truncam",
+   "total": 150.54,
+   "juros": [
+    {
+     "numero_parcelas": 3,
+     "juros_percentual": 5
+    },
+    {
+     "numero_parcelas": 2,
+     "juros_percentual": 2
+    }
+   ],
+   "taxas": [
+    {
+     "forma": "cartao_credito",
+     "parcelas": 3,
+     "taxa_percentual": 3.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 2,
+     "taxa_percentual": 3,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": true
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 12,
+     "taxa_percentual": 0,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_credito",
+     "parcelas": 1,
+     "taxa_percentual": 2.5,
+     "prazo_dias": 30,
+     "recebe_tudo_de_uma_vez": false
+    },
+    {
+     "forma": "cartao_debito",
+     "parcelas": 1,
+     "taxa_percentual": 1.99,
+     "prazo_dias": 1,
+     "recebe_tudo_de_uma_vez": false
+    }
+   ],
+   "linhas": [
+    {
+     "forma": "cartao_credito",
+     "valor": 99.99,
+     "parcelas": 3
+    },
+    {
+     "forma": "cartao_credito",
+     "valor": 50.55,
+     "parcelas": 2
+    }
+   ],
+   "receber_em": null,
+   "dia": "2026-12-16",
+   "esperado": {
+    "valor_cobrado": 156.55,
+    "caixa": [
+     {
+      "forma": "cartao_credito",
+      "valor": 51.56
+     },
+     {
+      "forma": "cartao_credito",
+      "valor": 104.99
+     }
+    ],
+    "taxas": [
+     {
+      "forma": "cartao_credito",
+      "parcelas": 2,
+      "valor_taxa": 1.55,
+      "valor_liquido": 50.01,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 50.01
+       }
+      ]
+     },
+     {
+      "forma": "cartao_credito",
+      "parcelas": 3,
+      "valor_taxa": 3.67,
+      "valor_liquido": 101.32,
+      "recebimentos": [
+       {
+        "numero": 1,
+        "data_prevista": "2027-01-15",
+        "valor": 33.77
+       },
+       {
+        "numero": 2,
+        "data_prevista": "2027-02-14",
+        "valor": 33.77
+       },
+       {
+        "numero": 3,
+        "data_prevista": "2027-03-16",
+        "valor": 33.78
+       }
+      ]
+     }
+    ],
+    "conta_receber": null
+   }
+  }
+ ]
+}

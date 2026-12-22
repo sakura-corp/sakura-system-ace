@@ -218,7 +218,7 @@ describe("VendaBalcaoForm", () => {
       ["bateria", 1, "peca"],
     ]);
     expect(pagamento).toEqual({
-      pagamentos: [{ formaPagamento: "pix", valor: 590 }],
+      pagamentos: [{ formaPagamento: "pix", valor: 590, cobradoNaTela: 590 }],
       parcelas: 1,
       previsaoRecebimento: null,
     });
@@ -380,7 +380,7 @@ describe("VendaBalcaoForm", () => {
       const [venda, itens, pagamento] = onRegistrar.mock.calls[0];
       expect(venda.cliente_id).toBe("cliente-1");
       expect(itens.map((i: { peca_id: string; quantidade: number }) => [i.peca_id, i.quantidade])).toEqual([["palheta", 2]]);
-      expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60 }]);
+      expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60, cobradoNaTela: 60 }]);
     });
 
     it("o aviso de saldo insuficiente continua (aviso, nunca tranca)", async () => {

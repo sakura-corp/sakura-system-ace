@@ -659,7 +659,7 @@ describe("OrcamentosPage: orçamento de balcão (#888)", () => {
     const [orcamento, venda, pagamento, operadorId] = virarVendaDoOrcamento.mock.calls[0];
     expect(orcamento.id).toBe("b2");
     expect(venda.cliente_id).toBe(CLIENTE_CONSUMIDOR_ID);
-    expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60 }]);
+    expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60, cobradoNaTela: 60 }]);
     expect(operadorId).toBe("op");
     expect(await screen.findByTestId("local")).toHaveTextContent(
       `/ordens-servico${JSON.stringify({ abrirOrdemId: "b2" })}`,

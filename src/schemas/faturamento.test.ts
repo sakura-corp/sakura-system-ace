@@ -100,7 +100,7 @@ describe("paraPagamentos", () => {
       dividirPagamento: false,
       formaPagamento: "pix",
     };
-    expect(paraPagamentos(valores, 220)).toEqual([{ formaPagamento: "pix", valor: 220 }]);
+    expect(paraPagamentos(valores, 220)).toEqual([{ formaPagamento: "pix", valor: 220, cobradoNaTela: 220 }]);
   });
 
   it("faturamento dividido: um pagamento por linha preenchida", () => {
@@ -113,8 +113,8 @@ describe("paraPagamentos", () => {
       ],
     };
     expect(paraPagamentos(valores, 200)).toEqual([
-      { formaPagamento: "pix", valor: 100, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 100, parcelas: 1 },
+      { formaPagamento: "pix", valor: 100, parcelas: 1, cobradoNaTela: 100 },
+      { formaPagamento: "cartao_credito", valor: 100, parcelas: 1, cobradoNaTela: 100 },
     ]);
   });
 
@@ -127,7 +127,24 @@ describe("paraPagamentos", () => {
         { formaPagamento: "cartao_credito", valor: "0", parcelas: "1" },
       ],
     };
-    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200, parcelas: 1 }]);
+    expect(paraPagamentos(valores, 200)).toEqual([
+      { formaPagamento: "pix", valor: 200, parcelas: 1, cobradoNaTela: 200 },
+    ]);
+  });
+
+  it("OS de R$ 0,00 dividida: fica UMA forma de valor zero, pra gravar a linha no Caixa", () => {
+    // Sem ela a OS faturava sem lançamento, e o custo não saía do lucro do dia.
+    const valores: FaturamentoFormValues = {
+      ...base,
+      dividirPagamento: true,
+      linhasPagamento: [
+        { formaPagamento: "pix", valor: "0", parcelas: "1" },
+        { formaPagamento: "cartao_credito", valor: "0", parcelas: "1" },
+      ],
+    };
+    expect(paraPagamentos(valores, 0)).toEqual([
+      { formaPagamento: "pix", valor: 0, parcelas: 1, cobradoNaTela: 0 },
+    ]);
   });
 
   it("'a receber depois' (recebidoAgora false) sempre vira um pagamento só, mesmo se dividirPagamento estiver true", () => {
@@ -137,7 +154,7 @@ describe("paraPagamentos", () => {
       dividirPagamento: true,
       formaPagamento: "pix",
     };
-    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200 }]);
+    expect(paraPagamentos(valores, 200)).toEqual([{ formaPagamento: "pix", valor: 200, cobradoNaTela: 200 }]);
   });
 });
 
@@ -222,7 +239,7 @@ describe("parcelasDaOrdem", () => {
 describe("paraPagamentos com parcelamento por forma", () => {
   const base: FaturamentoFormValues = faturamentoFormVazio(400);
 
-  it("manda pro Caixa o valor de cada forma já com os juros do cartão", () => {
+  it("manda o valor de cada forma ANTES dos juros do cartão (os juros o banco calcula)", () => {
     const valores: FaturamentoFormValues = {
       ...base,
       dividirPagamento: true,
@@ -232,8 +249,19 @@ describe("paraPagamentos com parcelamento por forma", () => {
       ],
     };
     expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
-      { formaPagamento: "pix", valor: 300, parcelas: 1 },
-      { formaPagamento: "cartao_credito", valor: 105, parcelas: 3 },
+      { formaPagamento: "pix", valor: 300, parcelas: 1, cobradoNaTela: 300 },
+      { formaPagamento: "cartao_credito", valor: 100, parcelas: 3, cobradoNaTela: 105 },
+    ]);
+  });
+
+  it("forma única: uma linha com o TOTAL dos itens, sem juros (o banco aplica)", () => {
+    const valores: FaturamentoFormValues = {
+      ...faturamentoFormVazio(400),
+      formaPagamento: "cartao_credito",
+      parcelas: "3",
+    };
+    expect(paraPagamentos(valores, 400, jurosParcelas)).toEqual([
+      { formaPagamento: "cartao_credito", valor: 400, cobradoNaTela: 420 },
     ]);
   });
 });

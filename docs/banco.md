@@ -799,6 +799,19 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   na loja onde as duas têm, vale a da peça que fica e a da que sai é apagada, guardada inteira na
   linha da junção da auditoria (`reposicao_da_que_saiu`). Teste em
   `supabase/scripts/testar-estoquista-ajustes.sql` e, a junção, em `testar-juntar-pecas.sql`.
+- `0106`: **faturar a OS numa transação só** (tarefa #1320, item 0.5 da Leva 9). Função nova
+  `faturar_ordem(ordem, linhas, receber_em, total_da_tela, dia, forma_resumo, operador)`,
+  `security invoker` e só pra `authenticated`: trava a OS, confere o total da tela (`SK803`), marca
+  faturada e lança o Caixa por forma de pagamento (com a taxa da maquininha e as datas do cartão) ou
+  a conta a receber, tudo ou nada. **O SQL é a única fonte do dinheiro**: o programa manda cada forma
+  com o valor **antes dos juros**, e a função calcula juros, cobrado, taxa e datas; a prévia da tela é
+  conferida pelo teste de paridade (`supabase/scripts/casos-faturamento.json`, lido pelo vitest e
+  pelo SQL). Quem faturou vem do login (`p_operador` é ignorado). A trava das conferências (`0101`,
+  `SK108`) vale aqui também. `marcar_ordem_faturada` (`0086`) fica pra versão antiga do programa, até
+  o item 0.10. OS de R$ 0,00 grava a linha de R$ 0,00 no Caixa (é por ela que o custo sai do lucro
+  do dia), e lista sem forma nenhuma é sempre recusada. Nenhuma policy muda. **Ordem de subir**: só
+  acrescenta, sem `versao-minima-do-programa`; sobe **antes** da versão. A versão do programa que
+  chama a função **só é publicada depois desta aplicada em todas as empresas**, senão ninguém fatura. Teste em `supabase/scripts/testar-faturar-ordem-transacao.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
