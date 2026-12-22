@@ -193,7 +193,7 @@ describe("atualizarOperador grava as finas na coluna (com queda pra lista em ban
     const select = vi.fn();
     for (const resposta of respostas) select.mockResolvedValueOnce(resposta);
     const eqUpdate = vi.fn(() => ({ select }));
-    const update = vi.fn((_mudanca: Record<string, unknown>) => ({ eq: eqUpdate }));
+    const update = vi.fn((..._args: [Record<string, unknown>]) => ({ eq: eqUpdate }));
     // A leitura da lista atual (só no caminho em que o patch não traz a lista).
     const maybeSingle = vi.fn(async () => ({ data: { permissoes: listaAtual }, error: null }));
     const eqSelect = vi.fn(() => ({ maybeSingle }));
