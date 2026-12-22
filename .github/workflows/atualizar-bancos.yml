@@ -26,15 +26,31 @@ name: Atualizar o banco de todas as empresas
 # passo está na seção 9 do PROJETO_STATUS.md, em "Atualizar o banco de todas
 # as empresas".
 #
-# Só roda na mão, de propósito: a ordem "migration antes da versão nova"
-# continua valendo, e quem decide a hora é ela. E sempre a partir da main — o
-# script recusa se achar um banco mais novo que o código (sinal de branch
-# antiga).
+# Roda na mão E sozinho, todo dia (9h e 18h de Brasília). A rodada
+# automática só aplica o que JÁ foi mesclado na main — o merge, com a
+# aprovação de quem mescla, é a decisão; a rodada diária é só a entrega,
+# pra ninguém precisar clicar pra loja receber o que já foi aprovado.
+# Ela NUNCA marca "aplicar mesmo com computadores atrasados": loja com
+# computador em uso abaixo da versão mínima segura só a migration dela,
+# sozinha, e recebe na próxima rodada depois que o computador atualizar.
+# A rodada manual continua existindo (ensaiar, aplicar na hora, forçar
+# atrasados com certeza) e continua esperando aprovação no cofre "lojas".
+# A automática usa o cofre "lojas-automatico" (só a main, sem aprovação —
+# senão ela esperaria um clique todo dia, que é o que ela existe pra
+# evitar). Sempre a partir da main — o script recusa se achar um banco
+# mais novo que o código (sinal de branch antiga).
 #
 # Usa o MESMO secret do backup (BACKUP_EMPRESAS): empresa que entra no backup
 # entra aqui junto. A lógica está em scripts/atualizar-bancos.mjs, com teste.
 
 on:
+  # 12h e 21h UTC = 9h e 18h de Brasília: depois que as lojas abriram e os
+  # computadores atualizaram o programa, e de novo no fim do dia pra quem
+  # abriu tarde. Rodada repetida não faz mal: sem migration faltando, ela
+  # só confere e diz que está em dia.
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "0 21 * * *"
   workflow_dispatch:
     inputs:
       modo:
@@ -62,11 +78,12 @@ permissions:
 
 jobs:
   atualizar:
-    # Cofre (environment) "lojas": só a `main` abre, e cada rodada espera a
-    # aprovação dela antes de começar. É o botão que mexe no banco de todas
-    # as empresas, então quem aperta não decide sozinho. O BACKUP_EMPRESAS
-    # que ele usa está guardado neste cofre.
-    environment: lojas
+    # Cofre (environment): rodada manual usa "lojas" (só a `main` abre, e
+    # espera a aprovação dela — quem aperta o botão não decide sozinho);
+    # rodada automática usa "lojas-automatico" (só a `main`, sem aprovação,
+    # porque ela só entrega o que já foi mesclado). O BACKUP_EMPRESAS
+    # precisa estar guardado nos DOIS cofres, com o mesmo conteúdo.
+    environment: ${{ github.event_name == 'schedule' && 'lojas-automatico' || 'lojas' }}
     # Versão FIXA do Ubuntu, não "latest": a instalação do psql logo abaixo usa
     # o repositório do Postgres pelo codinome do Ubuntu, e um Ubuntu
     # recém-lançado pode ainda não ter esse repositório. O GitHub troca o
@@ -110,6 +127,20 @@ jobs:
       - name: Ensaiar ou aplicar
         env:
           BACKUP_EMPRESAS: ${{ secrets.BACKUP_EMPRESAS }}
-          MODO: ${{ inputs.modo }}
-          COM_ATRASADOS: ${{ inputs.aplicar_com_computadores_atrasados }}
+          # Rodada automática: sempre aplicar, nunca forçando atrasados.
+          MODO: ${{ github.event_name == 'schedule' && 'aplicar' || inputs.modo }}
+          COM_ATRASADOS: ${{ github.event_name == 'schedule' && 'false' || inputs.aplicar_com_computadores_atrasados }}
+          ESTADO_BANCOS: estado-bancos.json
         run: node scripts/atualizar-bancos.mjs "$MODO" "$COM_ATRASADOS"
+
+      # O estado em arquivo, pro painel/Bibi lerem sem raspar a página da
+      # rodada: quem está em dia, quem segura qual migration e por qual
+      # computador. Sem linha de conexão nem segredo (o script monta).
+      - name: Guardar o estado dos bancos
+        if: always()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: estado-bancos
+          path: estado-bancos.json
+          if-no-files-found: ignore
+          retention-days: 30
