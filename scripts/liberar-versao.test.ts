@@ -476,10 +476,16 @@ describe("workflows", () => {
 
   // O cofre é o que segura os secrets e a aprovação dela. Um workflow sem a
   // linha `environment:` não quebra nada à vista: só passa a rodar sem trava.
-  it("Release, Liberar e Atualizar bancos rodam no cofre lojas, e o backup no cofre backup", () => {
+  it("Release e Liberar rodam no cofre lojas, Atualizar bancos no lojas (manual) ou lojas-automatico (rodada diária), e o backup no cofre backup", () => {
     expect(ler("release.yml")).toMatch(/^\s+environment: lojas$/m);
     expect(ler("liberar-versao.yml")).toMatch(/^\s+environment: lojas$/m);
-    expect(ler("atualizar-bancos.yml")).toMatch(/^\s+environment: lojas$/m);
+    // Manual espera a aprovação dela no cofre "lojas"; a rodada automática
+    // (schedule) usa o "lojas-automatico" (só a main, sem aprovação), porque
+    // ela só entrega o que já foi mesclado. Qualquer outro cofre aqui é
+    // rodar sem a trava combinada.
+    expect(ler("atualizar-bancos.yml")).toMatch(
+      /^\s+environment: \$\{\{ github\.event_name == 'schedule' && 'lojas-automatico' \|\| 'lojas' \}\}$/m,
+    );
     expect(ler("backup-banco.yml")).toMatch(/^\s+environment: backup$/m);
   });
 
