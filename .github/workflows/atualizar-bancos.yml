@@ -71,6 +71,7 @@ on:
 # Um espera o outro terminar.
 concurrency:
   group: backup-banco
+  queue: max
   cancel-in-progress: false
 
 permissions:
