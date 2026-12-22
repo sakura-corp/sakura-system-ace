@@ -96,15 +96,19 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
   `VERSAO_ESQUEMA_ESPERADA`; rodar `npm run gerar-instalacao`; ganha um
   `supabase/scripts/testar-*.sql` (termina em `TODAS AS CHECAGENS PASSARAM`) e entra na matriz de
   RLS se mexer em policy. Nunca tirar/renomear coluna em uso na mesma versão que passa a usar a nova.
-- **Ordem de subir**: migration **antes** da versão, pelo botão "Atualizar o banco de todas as
-  empresas" (ensaiar, depois aplicar). Exceção: migration que declara
+- **Ordem de subir**: migration **antes** da versão. O workflow "Atualizar o banco de todas as
+  empresas" roda **sozinho todo dia às 9h e às 18h** (Brasília) e entrega o que já foi mesclado
+  na `main` — o merge é a decisão; a rodada é só a entrega, e nunca força computador atrasado
+  (loja segurando migration recebe na rodada seguinte à atualização). Na mão continua existindo
+  (ensaiar, aplicar na hora, forçar atrasados). Exceção: migration que declara
   `-- versao-minima-do-programa: X`. Passo a passo em `docs/operacao.md`.
 - **Publicar ≠ liberar**: versão nasce no canal de teste; só chega nas lojas pelo workflow
   "Liberar versão para todas as lojas". **Teste de fim de semana** (23/10;
   `docs/jeito-de-trabalhar.md`): no meio da semana, PR entra com CI verde e revisão do Claude. Não publicar nem liberar sem pedido dela. Desde 30/09 o
-  Release, o Liberar e o Atualizar bancos **esperam a aprovação dela no GitHub** (cofre `lojas`):
-  depois de disparar, avisar que ela precisa aprovar, **já com o link direto da rodada** (08/10:
-  "cadê o link").
+  Release, o Liberar e a rodada **manual** do Atualizar bancos **esperam a aprovação dela no
+  GitHub** (cofre `lojas`): depois de disparar, avisar que ela precisa aprovar, **já com o link
+  direto da rodada** (08/10: "cadê o link"). A rodada automática dos bancos usa o cofre
+  `lojas-automatico` (só a `main`, sem aprovação), porque só entrega o que já foi mesclado.
 - **Antes de dizer qual é a última versão**, conferir as releases reais no GitHub — este arquivo já
   errou isso.
 - **Código**: erro do Supabase → `mensagemDeErro()`; nunca `window.prompt()`; fallback de

@@ -476,11 +476,29 @@ describe("workflows", () => {
 
   // O cofre é o que segura os secrets e a aprovação dela. Um workflow sem a
   // linha `environment:` não quebra nada à vista: só passa a rodar sem trava.
-  it("Release, Liberar e Atualizar bancos rodam no cofre lojas, e o backup no cofre backup", () => {
+  it("Release e Liberar rodam no cofre lojas, Atualizar bancos no lojas (manual) ou lojas-automatico (rodada diária), e o backup no cofre backup", () => {
     expect(ler("release.yml")).toMatch(/^\s+environment: lojas$/m);
     expect(ler("liberar-versao.yml")).toMatch(/^\s+environment: lojas$/m);
-    expect(ler("atualizar-bancos.yml")).toMatch(/^\s+environment: lojas$/m);
+    // Manual espera a aprovação dela no cofre "lojas"; a rodada automática
+    // (schedule) usa o "lojas-automatico" (só a main, sem aprovação), porque
+    // ela só entrega o que já foi mesclado. Qualquer outro cofre aqui é
+    // rodar sem a trava combinada.
+    expect(ler("atualizar-bancos.yml")).toMatch(
+      /^\s+environment: \$\{\{ github\.event_name == 'schedule' && 'lojas-automatico' \|\| 'lojas' \}\}$/m,
+    );
     expect(ler("backup-banco.yml")).toMatch(/^\s+environment: backup$/m);
+  });
+
+  // Backup das 3h e atualizar bancos dividem o grupo "backup-banco" pra
+  // nunca mexerem no mesmo banco ao mesmo tempo. Sem `queue: max`, o GitHub
+  // guarda só UMA rodada esperando por grupo: uma manual parada esperando
+  // aprovação de madrugada + o backup na fila + a automática das 9h
+  // cancelaria o backup (revisão do #1403). Com `queue: max`, até 100
+  // esperam a vez, em ordem. Vale pros DOIS workflows do grupo.
+  it("backup e atualizar bancos esperam a vez sem se cancelarem (queue: max)", () => {
+    for (const nome of ["backup-banco.yml", "atualizar-bancos.yml"]) {
+      expect(ler(nome)).toMatch(/^concurrency:\n\s+group: backup-banco\n\s+queue: max$/m);
+    }
   });
 
   // O endereço onde o programa procura atualização, o do Release e o do
