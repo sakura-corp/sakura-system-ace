@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import {
   codigoTributacaoNacional,
+  consultarNFSe,
   destinatarioIdentificadoNFCe,
   emitirNFCe,
   emitirNFSe,
@@ -1212,5 +1213,62 @@ describe("documento do tomador na NFS-e (#1296)", () => {
       emitirNFSe(dadosCom({ cpf_cnpj: `${CNPJ} 123456789` }, "lucro_presumido")),
     ).rejects.toThrow(/tamanho errado/);
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+// NT 009 v1.02: a chave da NFS-e (50 posições sem o literal NFS) passou a
+// trazer a série da DPS e um código aleatório alfanumérico de 4 posições.
+// A resposta nacional sem `chave_nfe` precisa recuperar a chave da URL
+// mesmo quando o código aleatório traz letras maiúsculas.
+describe("consultarNFSe — chave nacional com letras (NT 009 v1.02)", () => {
+  beforeEach(() => invoke.mockReset());
+
+  // município(7) + ambiente(1) + tipo de inscrição(1) + inscrição(14) +
+  // nNFSe(13) + AAMM(4) + série DPS(5) + aleatório(4) + DV(1) = 50
+  const chaveComLetras =
+    "3503208" + "1" + "2" + "12345678000190" + "0000000000001" + "2612" + "00001" + "A1B2" + "5";
+  const chaveSoDigitos = chaveComLetras.replace("A1B2", "1234");
+
+  function respostaComChaveNaUrl(chave: string) {
+    invoke.mockResolvedValue({
+      data: {
+        ok: true,
+        status: 200,
+        dados: {
+          status: "autorizado",
+          url: `https://exemplo.invalid/consulta?chave=${chave}`,
+          url_danfse: "https://exemplo.invalid/danfse.pdf",
+        },
+      },
+      error: null,
+    });
+  }
+
+  it("a chave de exemplo tem as 50 posições da chave sem o literal NFS", () => {
+    expect(chaveComLetras).toHaveLength(50);
+    expect(chaveSoDigitos).toHaveLength(50);
+  });
+
+  it("recupera a chave com letras maiúsculas no código aleatório", async () => {
+    respostaComChaveNaUrl(chaveComLetras);
+    const resposta = await consultarNFSe("os12-nfsen-123", "loja-1");
+    expect(resposta.chave_nfe).toBe(chaveComLetras);
+    expect(resposta.caminho_danfe).toBe("https://exemplo.invalid/danfse.pdf");
+  });
+
+  it("continua recuperando a chave só com dígitos", async () => {
+    respostaComChaveNaUrl(chaveSoDigitos);
+    const resposta = await consultarNFSe("os12-nfsen-123", "loja-1");
+    expect(resposta.chave_nfe).toBe(chaveSoDigitos);
+  });
+
+  it.each([
+    ["49 posições", chaveComLetras.slice(0, 49)],
+    ["51 posições", `${chaveComLetras}0`],
+    ["letra minúscula no código aleatório", chaveComLetras.replace("A1B2", "a1b2")],
+  ])("não inventa chave com %s", async (_nome, chave) => {
+    respostaComChaveNaUrl(chave);
+    const resposta = await consultarNFSe("os12-nfsen-123", "loja-1");
+    expect(resposta.chave_nfe).toBeUndefined();
   });
 });

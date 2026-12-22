@@ -864,8 +864,11 @@ export function montarCorpoNFSeNacional(
 // A resposta da NFS-e Nacional traz o PDF em `url_danfse` e a chave só
 // dentro do `url` da consulta pública. O resto do programa lê
 // `caminho_danfe` e `chave_nfe`: aqui os dois são preenchidos.
+// NT 009 v1.02: a chave (50 posições sem o literal NFS) inclui a série da
+// DPS e um código aleatório alfanumérico de 4 posições — letras maiúsculas
+// são válidas, por isso a extração não pode exigir só dígitos.
 function normalizarRespostaNacional(resposta: RespostaFocusNfe): RespostaFocusNfe {
-  const chave = resposta.url?.match(/[?&]chave=(\d{50})(?:&|$)/)?.[1];
+  const chave = resposta.url?.match(/[?&]chave=([0-9A-Z]{50})(?:&|$)/)?.[1];
   return {
     ...resposta,
     caminho_danfe: resposta.caminho_danfe ?? resposta.url_danfse,
