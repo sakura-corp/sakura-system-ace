@@ -844,7 +844,6 @@ export function montarResumo(r) {
   return linhas.join("\n");
 }
 
-
 /**
  * O estado da rodada em dados, pro painel/Bibi lerem quem está segurando
  * qual migration sem raspar o resumo em português. Mesmo conteúdo do
@@ -856,27 +855,41 @@ export function montarResumo(r) {
  */
 export function montarEstado(r, agora = new Date()) {
   return {
-    geradoEm: agora.toISOString(),
-    modo: r.modo,
-    sucesso: r.sucesso,
-    esperando: r.esperando,
-    ultimaMigration: r.ultima,
-    conclusao: r.conclusao,
-    empresas: r.situacoes.map((s) => ({
-      nome: s.nome,
-      versaoAntes: s.versao,
-      versaoDepois: s.versaoFinal ?? s.versao,
-      resultado: s.aplicacao ?? s.ensaio ?? null,
-      aplicadas: s.pendentes,
-      esperando: s.esperam,
-      versaoMinima: s.versaoMinima ?? null,
-      computadoresAtrasados: (s.computadores?.atrasados ?? []).map((c) => ({
-        nome: c.nome,
-        versao: c.versao,
-        diasSemAparecer: c.dias,
-      })),
-      ...(s.motivo ? { motivo: s.motivo } : {}),
-    })),
+      geradoEm: agora.toISOString(),
+      modo: r.modo,
+      sucesso: r.sucesso,
+      esperando: r.esperando,
+      ultimaMigration: r.ultima,
+      conclusao: r.conclusao,
+      empresas: r.situacoes.map((s) => {
+        const versaoDepois = s.versaoFinal ?? s.versao;
+        // "Aplicada" é só a que a conferência de fora viu no banco: pendente
+        // que a rodada não chegou a aplicar (ensaio de outro banco falhou, a
+        // aplicação parou no meio, ou nem deu pra conferir a versão final)
+        // continua em "faltam" — nunca em "aplicadas" (#1403, revisão).
+        const aplicadas =
+          versaoDepois === null
+            ? []
+            : s.pendentes.filter((n) => (s.versao === null || n > s.versao) && n <= versaoDepois);
+        const faltam = [...s.pendentes.filter((n) => !aplicadas.includes(n)), ...s.esperam];
+        return {
+        nome: s.nome,
+        versaoAntes: s.versao,
+        versaoDepois,
+        resultado: s.aplicacao ?? s.ensaio ?? null,
+        aplicadas,
+        faltam,
+        esperando: s.esperam,
+        versaoMinima: s.versaoMinima ?? null,
+        computadoresAtrasados: (s.computadores?.atrasados ?? []).map((c) => ({
+          nome: c.nome,
+          versao: c.versao,
+          diasSemAparecer: c.dias,
+        })),
+        ...(s.falhouEm ? { falhouEm: s.falhouEm } : {}),
+        ...(s.motivo ? { motivo: s.motivo } : {}),
+      };
+    }),
   };
 }
 
