@@ -47,7 +47,7 @@
 --
 -- OS de total R$ 0,00: mantido como hoje. A função aceita zero formas (ou formas
 -- de valor zero) SÓ quando o total dos itens é zero. Com uma forma (é o que a
--- tela manda), fica a linha de R$ 0,00 no Caixa, ou a conta de R$ 0,00, como o
+-- tela manda, fora o pagamento dividido), fica a linha de R$ 0,00 no Caixa, ou a conta de R$ 0,00, como o
 -- programa sempre gravou: é por essa linha que o Caixa e o Início descontam o
 -- custo da OS do lucro do dia (`resumirMovimentos`). A regra de cortesia (item
 -- de graça de propósito, com motivo) é da 0.7 (#1322), decisão da dona.
