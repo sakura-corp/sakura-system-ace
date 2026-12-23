@@ -47,10 +47,22 @@ export interface ItemOS {
    * Peça cadastrada e serviço usam o custo do cadastro, não este.
    */
   custo_unitario?: number | null;
+  /**
+   * Por que o desconto foi dado, e quem deu (#1323, migrations 0107 e 0108).
+   * Quem deu vem do login, no banco: o programa nunca manda. O nome fica
+   * gravado junto pra continuar certo se o operador mudar ou sair. Opcionais:
+   * banco anterior à 0107 não tem as colunas, e item antigo fica sem motivo.
+   */
+  desconto_motivo?: string | null;
+  desconto_por?: string | null;
+  desconto_por_nome?: string | null;
   tecnico?: { nome: string } | null;
 }
 
-export type NovoItemOS = Omit<ItemOS, "id" | "ordem_servico_id" | "tecnico">;
+export type NovoItemOS = Omit<
+  ItemOS,
+  "id" | "ordem_servico_id" | "tecnico" | "desconto_por" | "desconto_por_nome"
+>;
 
 // O que dá pra mudar num item que já está lançado na OS. É o mesmo conjunto
 // de campos de um item novo — a diferença é que aqui o item já existe no

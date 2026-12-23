@@ -12,7 +12,7 @@ import { arredondarCentavo } from "./dinheiro";
 import { ehPecaAvulsa, lucroDaOrdem, lucroDaOrdemPeloBanco } from "./orcamento";
 import type { MapaCusto } from "./metricasCaixa";
 import { origemParaGravar } from "./origemCliente";
-import { somarValoresLiquidos } from "./valorItem";
+import { somarValoresLiquidos, valorLiquidoDoItem } from "./valorItem";
 
 // Mesma ideia dos outros schemas: formulário trabalha só com strings (mesmo
 // pros campos number | null no banco) — a conversão pra NovaOrdemServico/
@@ -32,6 +32,9 @@ const itemFormSchema = z.object({
   // Custo da peça digitada sem cadastro no orçamento (#655); "" = não
   // informado. O `catch` completa o rascunho de antes, que não tem o campo.
   custo_unitario: z.string().catch(""),
+  // O motivo do desconto (#1323). Opcional no tipo: o rascunho de antes não
+  // tem o campo.
+  desconto_motivo: z.string().optional().catch(""),
 });
 
 export const ordemServicoFormSchema = z.object({
@@ -65,6 +68,7 @@ export const itemFormVazio: ItemFormValues = {
   preco_unitario: "",
   desconto: "",
   custo_unitario: "",
+  desconto_motivo: "",
 };
 
 export function paraValoresFormulario(
@@ -125,12 +129,21 @@ function comCustoSeAvulsa<T extends Pick<NovoItemOS, "tipo" | "peca_id">>(
   return ehPecaAvulsa(item) ? { ...item, custo_unitario: paraCusto(custo) } : item;
 }
 
+// O motivo só vai junto quando há desconto (#1323): sem desconto o banco limpa
+// o motivo sozinho, e o item comum continua gravando num banco sem a coluna.
+export function comMotivoSeDesconto<T extends Pick<NovoItemOS, "desconto">>(
+  item: T,
+  motivo: string | undefined,
+): T & { desconto_motivo?: string | null } {
+  return item.desconto > 0 ? { ...item, desconto_motivo: (motivo ?? "").trim() } : item;
+}
+
 export function paraItensValidos(itens: ItemFormValues[]): NovoItemOS[] {
   return itens
     .filter((item) => item.descricao.trim() && paraNumero(item.quantidade) > 0)
     .map((item) =>
       comCustoSeAvulsa(
-        {
+        comMotivoSeDesconto({
           tipo: item.tipo,
           peca_id: item.peca_id || null,
           servico_id: item.servico_id || null,
@@ -139,13 +152,17 @@ export function paraItensValidos(itens: ItemFormValues[]): NovoItemOS[] {
           quantidade: paraNumero(item.quantidade),
           preco_unitario: paraNumero(item.preco_unitario),
           desconto: paraNumero(item.desconto),
-        },
+        }, item.desconto_motivo),
         item.custo_unitario,
       ),
     );
 }
 
 const MENSAGEM_CUSTO_NEGATIVO = "O custo não pode ser negativo.";
+
+/** De 3 a 200 letras, a mesma medida da trava do banco (migration 0107). */
+export const MENSAGEM_FALTA_MOTIVO = "Diga o motivo do desconto (pelo menos 3 letras).";
+export const TAMANHO_MAXIMO_MOTIVO = 200;
 
 /**
  * O que torna um item de OS impossível: preço ou desconto negativo, ou
@@ -154,10 +171,17 @@ const MENSAGEM_CUSTO_NEGATIVO = "O custo não pode ser negativo.";
  * `ck_ordens_servico_itens_*` do banco (migration 0060): aqui ela só avisa
  * antes, em português, em vez de o banco recusar depois.
  *
+ * E todo desconto da OS, do orçamento e da venda de balcão tem motivo (#1323,
+ * migration 0108). Só cobra de quem manda o campo: a prévia na tela
+ * (`previaDoDesconto`) e o orçamento de balcão de antes do motivo não mandam.
+ *
  * @returns a frase do problema, ou `null` se o item está bom
  */
 export function problemaDoItem(
-  item: Pick<NovoItemOS, "quantidade" | "preco_unitario" | "desconto" | "custo_unitario">,
+  item: Pick<
+    NovoItemOS,
+    "quantidade" | "preco_unitario" | "desconto" | "custo_unitario" | "desconto_motivo"
+  >,
 ): string | null {
   if (item.preco_unitario < 0) return "O preço não pode ser negativo.";
   if (item.custo_unitario != null && item.custo_unitario < 0) return MENSAGEM_CUSTO_NEGATIVO;
@@ -166,7 +190,47 @@ export function problemaDoItem(
   if (item.desconto > Math.max(linha, 0) + 1e-9) {
     return "O desconto não pode ser maior que o valor do item (quantidade × preço).";
   }
+  if (
+    item.desconto > 0 &&
+    item.desconto_motivo !== undefined &&
+    (item.desconto_motivo ?? "").trim().length < 3
+  ) {
+    return MENSAGEM_FALTA_MOTIVO;
+  }
   return null;
+}
+
+/**
+ * O que a linha mostra embaixo quando há desconto (#1323): quanto o item valia
+ * e por quanto fica, ou por que esse desconto não pode. `null` sem desconto.
+ * A falta do motivo não entra aqui: ela só é cobrada ao salvar.
+ */
+export function previaDoDesconto(
+  item: Pick<ItemFormValues, "quantidade" | "preco_unitario" | "desconto">,
+): { de: number; por: number; problema: null } | { problema: string } | null {
+  const valores = {
+    quantidade: paraNumero(item.quantidade),
+    preco_unitario: paraNumero(item.preco_unitario),
+    desconto: paraNumero(item.desconto),
+  };
+  if (valores.desconto === 0) return null;
+  const problema = problemaDoItem(valores);
+  if (problema) return { problema };
+  return {
+    de: valorLiquidoDoItem({ ...valores, desconto: 0 }),
+    por: valorLiquidoDoItem(valores),
+    problema: null,
+  };
+}
+
+/** O motivo do desconto e quem deu (#1323); item antigo não tem nenhum dos dois. */
+export function textoDoDesconto(
+  item: Pick<ItemOS, "desconto_motivo" | "desconto_por_nome">,
+): string {
+  const quem = item.desconto_por_nome ? ` (por ${item.desconto_por_nome})` : "";
+  return item.desconto_motivo
+    ? `Desconto: ${item.desconto_motivo}${quem}`
+    : `Desconto sem motivo registrado${quem}`;
 }
 
 // Corrigir um item já lançado usa um formulário próprio, de um item só
@@ -189,8 +253,14 @@ export const itemExistenteFormSchema = itemFormSchema
       preco_unitario: paraNumero(item.preco_unitario),
       desconto: paraNumero(item.desconto),
       custo_unitario: paraCusto(item.custo_unitario),
+      desconto_motivo: item.desconto_motivo ?? "",
     });
-    const campo = problema === MENSAGEM_CUSTO_NEGATIVO ? "custo_unitario" : "desconto";
+    const campo =
+      problema === MENSAGEM_CUSTO_NEGATIVO
+        ? "custo_unitario"
+        : problema === MENSAGEM_FALTA_MOTIVO
+          ? "desconto_motivo"
+          : "desconto";
     if (problema) ctx.addIssue({ code: "custom", message: problema, path: [campo] });
   });
 
@@ -206,12 +276,13 @@ export function paraValoresItemExistente(item: ItemOS): ItemFormValues {
     desconto: paraDisplayNumero(item.desconto),
     // Aqui 0 aparece "0": custo zero informado não é o mesmo que vazio.
     custo_unitario: item.custo_unitario != null ? String(item.custo_unitario) : "",
+    desconto_motivo: item.desconto_motivo ?? "",
   };
 }
 
 export function paraPatchItem(valores: ItemFormValues): PatchItemOS {
   return comCustoSeAvulsa(
-    {
+    comMotivoSeDesconto({
       tipo: valores.tipo,
       peca_id: valores.peca_id || null,
       servico_id: valores.servico_id || null,
@@ -220,7 +291,7 @@ export function paraPatchItem(valores: ItemFormValues): PatchItemOS {
       quantidade: paraNumero(valores.quantidade),
       preco_unitario: paraNumero(valores.preco_unitario),
       desconto: paraNumero(valores.desconto),
-    },
+    }, valores.desconto_motivo),
     valores.custo_unitario,
   );
 }

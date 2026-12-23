@@ -11,6 +11,7 @@ import { avisoPecaSemCusto, avisoSaldoInsuficiente } from "@/schemas/avisosOrdem
 import type { ResultadoDaBusca } from "@/schemas/buscaDeItens";
 import { mensagemDeErro } from "@/lib/errors";
 import type { MapaCusto } from "@/schemas/metricasCaixa";
+import { previaDoDesconto, textoDoDesconto } from "@/schemas/ordemServico";
 import { origemParaGravar, origemSugerida } from "@/schemas/origemCliente";
 import {
   comoItensDaOrdem,
@@ -18,6 +19,7 @@ import {
   incluirPeca,
   lucroPrevistoDaVenda,
   paraItensDaVenda,
+  pecasDoOrcamento,
   totalDaVenda,
   totalDoItem,
   vendaBalcaoFormSchema,
@@ -29,12 +31,12 @@ import { CLIENTE_CONSUMIDOR_ID, ehConsumidor } from "@/types/cliente";
 import type { Cliente, NovoCliente } from "@/types/cliente";
 import type { JurosParcela } from "@/types/configuracao";
 import type { FuncionarioPublico } from "@/types/funcionario";
-import { nomeDocumento, type NovoItemOS, type OrdemServico } from "@/types/os";
+import { nomeDocumento, type ItemOS, type NovoItemOS, type OrdemServico } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import { Botao } from "@/components/Botao";
 import { NovoClienteVendaModal } from "./CadastroRapidoModais";
 import { FaturamentoCard } from "./FaturamentoCard";
-import { useAvisosDaLinha } from "./ItemOSRow";
+import { CampoMotivoDoDesconto, PreviaDoDesconto, useAvisosDaLinha } from "./ItemOSRow";
 import { BuscaDeItens } from "./campos/BuscaDeItens";
 import { Campo } from "./campos/FormCompartilhado";
 import {
@@ -124,6 +126,7 @@ export function VendaBalcaoForm({
   const [erroDoOrcamento, setErroDoOrcamento] = useState<string | null>(null);
   // Virando venda: as peças são as do orçamento e não mudam aqui.
   const pecasTravadas = !!orcamento;
+  const pecasGravadas = pecasDoOrcamento(orcamento?.itens ?? []);
 
   const {
     register,
@@ -303,9 +306,7 @@ export function VendaBalcaoForm({
             >
               {fields.map((campo, indice) => {
                 const item = itens[indice];
-                const erroItem =
-                  errors.itens?.[indice]?.quantidade?.message ??
-                  errors.itens?.[indice]?.desconto?.message;
+                const erros = errors.itens?.[indice];
                 return (
                   <LinhaDaVenda
                     key={campo.id}
@@ -316,8 +317,10 @@ export function VendaBalcaoForm({
                     saldo={saldoCarregado && item ? saldoPorPeca.get(item.peca_id) : undefined}
                     saldoCarregado={saldoCarregado}
                     custoPeca={custoPeca}
-                    erroItem={erroItem}
-                    travada={pecasTravadas}
+                    erroQuantidade={erros?.quantidade?.message}
+                    erroDesconto={erros?.desconto?.message}
+                    erroMotivo={erros?.desconto_motivo?.message}
+                    gravada={pecasGravadas[indice]}
                     onRemover={() => remove(indice)}
                   />
                 );
@@ -419,8 +422,10 @@ function LinhaDaVenda({
   saldo,
   saldoCarregado,
   custoPeca,
-  erroItem,
-  travada,
+  erroQuantidade,
+  erroDesconto,
+  erroMotivo,
+  gravada,
   onRemover,
 }: {
   indice: number;
@@ -430,12 +435,21 @@ function LinhaDaVenda({
   saldo: number | undefined;
   saldoCarregado: boolean;
   custoPeca: MapaCusto | null;
-  erroItem: string | undefined;
-  /** Linha vinda do orçamento no "Virar venda" (#888): quantidade, preço e desconto travados. */
-  travada: boolean;
+  erroQuantidade: string | undefined;
+  erroDesconto: string | undefined;
+  erroMotivo: string | undefined;
+  /**
+   * O item do orçamento, no "Virar venda" (#888): quantidade, preço e desconto
+   * travados, e o motivo do desconto é o que já está gravado nele.
+   */
+  gravada: ItemOS | undefined;
   onRemover: () => void;
 }) {
   const nome = item?.descricao ?? "peça";
+  const travada = !!gravada;
+  // Com desconto, quem diz se o valor cabe na peça é a prévia, na hora (#1323).
+  const previa = item ? previaDoDesconto(item) : null;
+  const erroItem = erroQuantidade ?? (previa ? undefined : erroDesconto);
   const avisosDaLinha = useAvisosDaLinha({
     pecaId: item?.peca_id || null,
     descricao: item?.descricao ?? "",
@@ -492,6 +506,22 @@ function LinhaDaVenda({
         />
       }
       total={item ? totalDoItem(item) : null}
+      embaixo={
+        previa &&
+        (gravada ? (
+          <div className="space-y-1">
+            <p className="text-rotulo text-texto-2">{textoDoDesconto(gravada)}</p>
+            <PreviaDoDesconto previa={previa} />
+          </div>
+        ) : (
+          <CampoMotivoDoDesconto
+            nome={nome}
+            registro={register(`itens.${indice}.desconto_motivo`)}
+            previa={previa}
+            erro={erroMotivo}
+          />
+        ))
+      }
       acao={
         travada ? null : (
           <Dica texto="Tirar da venda">

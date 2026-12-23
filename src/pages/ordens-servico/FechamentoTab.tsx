@@ -4,6 +4,7 @@ import { buscarTextoGarantia } from "@/lib/configuracoes";
 import { mensagemDeErro } from "@/lib/errors";
 import { montarTextoGarantia } from "@/lib/garantiaTexto";
 import { formatarMoeda } from "@/schemas/dinheiro";
+import { textoDoDesconto } from "@/schemas/ordemServico";
 import type { PassoDaOs } from "@/schemas/passoDaOrdem";
 import { situacaoFiscalOrdem } from "@/schemas/situacaoFiscal";
 import { valorLiquidoDoItem } from "@/schemas/valorItem";
@@ -336,6 +337,9 @@ function PainelDoFechamento({
                 <span className="min-w-0 text-texto">
                   {item.tipo === "peca" ? "Peça" : "Serviço"} — {item.descricao} ({item.quantidade}x)
                   {item.tecnico?.nome ? <span className="text-texto-2"> · técnico: {item.tecnico.nome}</span> : null}
+                  {item.desconto > 0 && (
+                    <span className="block text-rotulo text-texto-2">{textoDoDesconto(item)}</span>
+                  )}
                 </span>
                 <span className="shrink-0 tabular-nums text-texto">{formatarMoeda(valorLiquidoDoItem(item))}</span>
               </li>

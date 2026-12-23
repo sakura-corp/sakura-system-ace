@@ -11,6 +11,9 @@ import {
   paraDisplayNumero,
   paraPatchItem,
   paraValoresItemExistente,
+  previaDoDesconto,
+  TAMANHO_MAXIMO_MOTIVO,
+  textoDoDesconto,
   totalItensFormulario,
   type ItemFormValues,
 } from "@/schemas/ordemServico";
@@ -19,6 +22,7 @@ import type { ItemOS, PatchItemOS, TipoItemOS } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { LinhaDeItem } from "./campos/TabelaDeItens";
+import { PreviaDoDesconto } from "./ItemOSRow";
 
 interface ItemExistenteRowProps {
   item: ItemOS;
@@ -86,6 +90,7 @@ export function ItemExistenteRow({
   const textoPecaVazia = avulsaPermitida ? "Peça sem cadastro (digitar abaixo)" : "Selecione a peça";
   const valoresAtuais = watch();
   const totalItem = valoresAtuais ? totalItensFormulario([valoresAtuais]) : 0;
+  const previa = valoresAtuais ? previaDoDesconto(valoresAtuais) : null;
 
   function abrirEdicao() {
     // Recarrega do item atual: depois de salvar uma vez, os valores que o
@@ -139,9 +144,12 @@ export function ItemExistenteRow({
         descricaoParaLeitor={item.descricao}
         descricao={item.descricao}
         avisos={
-          ehPecaAvulsa(item) && item.custo_unitario != null ? (
-            <p className="text-rotulo text-texto-2">custo {formatarMoeda(item.custo_unitario)}</p>
-          ) : null
+          <>
+            {ehPecaAvulsa(item) && item.custo_unitario != null && (
+              <p className="text-rotulo text-texto-2">custo {formatarMoeda(item.custo_unitario)}</p>
+            )}
+            {item.desconto > 0 && <p className="text-rotulo text-texto-2">{textoDoDesconto(item)}</p>}
+          </>
         }
         quantidade={<span className="w-full text-right tabular-nums">{numeroPtBr(item.quantidade)}</span>}
         preco={<span className="w-full text-right tabular-nums">{formatarMoeda(item.preco_unitario)}</span>}
@@ -167,6 +175,15 @@ export function ItemExistenteRow({
       />
     );
   }
+
+  // Com desconto, quem diz se o valor cabe no item é a prévia (na hora, sem
+  // repetir a frase), e o motivo só é cobrado depois que o valor couber.
+  const erroDoCampo =
+    errors.descricao?.message ??
+    errors.quantidade?.message ??
+    (previa ? undefined : errors.desconto?.message) ??
+    (previa?.problema === null ? errors.desconto_motivo?.message : undefined) ??
+    errors.custo_unitario?.message;
 
   return (
     <div role="row" data-item-id={item.id} className="p-2">
@@ -262,14 +279,23 @@ export function ItemExistenteRow({
         </label>
       </div>
 
-      {(errors.descricao || errors.quantidade || errors.desconto || errors.custo_unitario) && (
-        <p className="text-rotulo text-perigo">
-          {errors.descricao?.message ??
-            errors.quantidade?.message ??
-            errors.desconto?.message ??
-            errors.custo_unitario?.message}
-        </p>
+      {previa && (
+        <div className="space-y-1">
+          <label className="sakura-rotulo">
+            Motivo do desconto
+            <input
+              type="text"
+              maxLength={TAMANHO_MAXIMO_MOTIVO}
+              placeholder="Por exemplo: cliente antigo"
+              {...register("desconto_motivo")}
+              className={inputClasse}
+            />
+          </label>
+          <PreviaDoDesconto previa={previa} />
+        </div>
       )}
+
+      {erroDoCampo && <p className="text-rotulo text-perigo">{erroDoCampo}</p>}
       {erro && <p className="text-rotulo text-perigo">{erro}</p>}
 
       <p className="text-rotulo text-texto-2">

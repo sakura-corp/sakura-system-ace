@@ -13,6 +13,8 @@ import { ocorrenciasDaRegra } from "@/schemas/conferencia";
 import type { MapaCusto } from "@/schemas/metricasCaixa";
 import {
   paraDisplayNumero,
+  previaDoDesconto,
+  TAMANHO_MAXIMO_MOTIVO,
   totalItensFormulario,
   type OrdemServicoFormValues,
 } from "@/schemas/ordemServico";
@@ -56,6 +58,60 @@ interface ItemOSRowProps {
    */
   custoPeca?: MapaCusto | null;
   onRemover: () => void;
+}
+
+function formatarMoeda(valor: number): string {
+  return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+/**
+ * Embaixo do desconto (#1323): de quanto por quanto o item fica, antes de
+ * salvar; ou, em vermelho, por que esse desconto não pode. Usada também pela
+ * correção do item já lançado (`ItemExistenteRow`).
+ */
+export function PreviaDoDesconto({ previa }: { previa: ReturnType<typeof previaDoDesconto> }) {
+  if (!previa) return null;
+  if (previa.problema !== null) return <p className="text-rotulo text-perigo">{previa.problema}</p>;
+  return (
+    <p className="text-rotulo tabular-nums text-texto-2">
+      {`De ${formatarMoeda(previa.de)} por ${formatarMoeda(previa.por)}`}
+    </p>
+  );
+}
+
+/**
+ * O motivo do desconto e a prévia, embaixo da linha (#1323). Usado pela OS e
+ * pela venda de balcão. O `erro` (falta o motivo) só aparece quando o valor do
+ * desconto cabe no item: uma frase vermelha por vez.
+ */
+export function CampoMotivoDoDesconto({
+  nome,
+  registro,
+  previa,
+  erro,
+}: {
+  nome: string;
+  registro: UseFormRegisterReturn;
+  previa: NonNullable<ReturnType<typeof previaDoDesconto>>;
+  erro?: string;
+}) {
+  return (
+    <div className="space-y-1 rounded-xl bg-poco p-3">
+      <label className="sakura-rotulo">
+        Motivo do desconto
+        <input
+          type="text"
+          maxLength={TAMANHO_MAXIMO_MOTIVO}
+          placeholder="Por exemplo: cliente antigo"
+          aria-label={`Motivo do desconto de ${nome}`}
+          {...registro}
+          className="sakura-campo"
+        />
+      </label>
+      <PreviaDoDesconto previa={previa} />
+      {erro && previa.problema === null && <p className="text-rotulo text-perigo">{erro}</p>}
+    </div>
+  );
 }
 
 function numeroDoCampo(valor: string | undefined): number {
@@ -284,6 +340,16 @@ export function ItemOSRow({
     avisoSemCusto: avisoCusto,
   });
 
+  // O motivo (#1323) aparece assim que há desconto, sem precisar abrir o item.
+  const previa = item ? previaDoDesconto(item) : null;
+  const doDesconto = previa && (
+    <CampoMotivoDoDesconto
+      nome={nome}
+      registro={register(`itens.${index}.desconto_motivo`)}
+      previa={previa}
+    />
+  );
+
   const detalhe = aberto && (
     <div className="space-y-3 rounded-xl bg-poco p-3">
       <div className="flex min-w-0 flex-wrap gap-3">
@@ -442,7 +508,14 @@ export function ItemOSRow({
           aoClicar: onRemover,
         },
       ]}
-      embaixo={detalhe}
+      embaixo={
+        doDesconto || detalhe ? (
+          <div className="space-y-2">
+            {doDesconto}
+            {detalhe}
+          </div>
+        ) : null
+      }
     />
   );
 }

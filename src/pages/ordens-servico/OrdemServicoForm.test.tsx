@@ -399,6 +399,96 @@ describe("OrdemServicoForm — item impossível (as travas da migration 0060)", 
   });
 });
 
+// #1323: todo desconto tem motivo, e a tela mostra o novo total antes de salvar.
+describe("OrdemServicoForm — o motivo do desconto", () => {
+  const campoMotivo = () => screen.queryByLabelText(/Motivo do desconto de PNEU/);
+
+  it("o campo do motivo só aparece com desconto, com a prévia do novo total", async () => {
+    const { user } = montar();
+    await lancar(user, "PNEU"); // 400,00
+    expect(campoMotivo()).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Desconto de PNEU/), "50");
+    expect(campoMotivo()).toBeInTheDocument();
+    expect(screen.getByText(/De R\$\s400,00 por R\$\s350,00/)).toBeInTheDocument();
+  });
+
+  it("sem motivo não salva e diz por quê; com motivo salva e leva o motivo", async () => {
+    const { user, onSalvarNova } = montar();
+    await escolherNoCombobox(user, "Selecione o cliente", "Maria da Silva");
+    await lancar(user, "PNEU");
+    await user.type(screen.getByLabelText(/Desconto de PNEU/), "50");
+    await salvar(user);
+
+    expect(onSalvarNova).not.toHaveBeenCalled();
+    expect(screen.getByText(/Item "PNEU 175\/70 R14": Diga o motivo do desconto/)).toBeInTheDocument();
+
+    await user.type(campoMotivo()!, "cliente antigo");
+    await salvar(user);
+    expect(onSalvarNova).toHaveBeenCalledTimes(1);
+    expect(onSalvarNova.mock.calls[0][1]).toEqual([
+      expect.objectContaining({ desconto: 50, desconto_motivo: "cliente antigo" }),
+    ]);
+  });
+
+  it("desconto maior que o item: a linha avisa na hora, sem prévia de total negativo", async () => {
+    const { user } = montar();
+    await lancar(user, "PNEU");
+    await user.type(screen.getByLabelText(/Desconto de PNEU/), "9999");
+
+    expect(screen.getByText(/O desconto não pode ser maior que o valor do item/)).toBeInTheDocument();
+    expect(screen.queryByText(/De R\$\s400,00 por/)).not.toBeInTheDocument();
+  });
+
+  it("o item já lançado mostra o motivo e quem deu, e a correção exige o motivo", async () => {
+    const base = ordemFaturada();
+    const ordem = {
+      ...base,
+      status: "em_andamento",
+      data_fechamento: null,
+      itens: [{
+        ...base.itens![0], desconto: 100,
+        desconto_motivo: "cliente antigo", desconto_por: "op-1", desconto_por_nome: "Operadora Exemplo",
+      }],
+    } as OrdemServico;
+    const onEditarItem = vi.fn().mockResolvedValue(undefined);
+    const { user } = montar({ ordemExistente: ordem, onEditarItem });
+
+    expect(screen.getByText("Desconto: cliente antigo (por Operadora Exemplo)")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    const motivo = screen.getByLabelText("Motivo do desconto");
+    expect(motivo).toHaveValue("cliente antigo");
+    expect(screen.getByText(/De R\$\s800,00 por R\$\s700,00/)).toBeInTheDocument();
+
+    await user.clear(motivo);
+    await user.click(screen.getByRole("button", { name: "Salvar item" }));
+    expect(await screen.findByText(/Diga o motivo do desconto/)).toBeInTheDocument();
+    expect(onEditarItem).not.toHaveBeenCalled();
+
+    // Desconto grande demais depois do aviso do motivo: a frase aparece uma vez só.
+    const desconto = screen.getByLabelText("Desconto");
+    await user.clear(desconto);
+    await user.type(desconto, "9999");
+    expect(screen.getAllByText(/O desconto não pode ser maior que o valor do item/)).toHaveLength(1);
+    await user.clear(desconto);
+    await user.type(desconto, "100");
+
+    await user.type(screen.getByLabelText("Motivo do desconto"), "pagou no Pix");
+    await user.click(screen.getByRole("button", { name: "Salvar item" }));
+    expect(onEditarItem).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ desconto: 100, desconto_motivo: "pagou no Pix" }),
+    );
+  });
+
+  it("item antigo, com desconto e sem motivo gravado, diz que ficou sem motivo", () => {
+    const base = ordemFaturada();
+    montar({ ordemExistente: { ...base, itens: [{ ...base.itens![0], desconto: 100 }] } as OrdemServico });
+    expect(screen.getByText("Desconto sem motivo registrado")).toBeInTheDocument();
+  });
+});
+
 describe("OrdemServicoForm — cliente e veículo", () => {
   it("não salva sem cliente", async () => {
     const { user, onSalvarNova } = montar();
