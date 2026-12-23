@@ -196,7 +196,7 @@ describe("problemaDoItem", () => {
   });
 });
 
-// #1323 (Leva 9, 0.8): todo desconto tem motivo, na OS e no orçamento.
+// #1323 (Leva 9, 0.8): todo desconto tem motivo, na OS, no orçamento e no balcão.
 describe("o motivo do desconto", () => {
   const linha = (extra: Partial<ItemFormValues>): ItemFormValues => ({
     ...itemFormVazio,
@@ -221,7 +221,7 @@ describe("o motivo do desconto", () => {
     expect(problemaDoItem({ ...item, desconto: 9999 })).toMatch(/maior que o valor do item/);
   });
 
-  it("a venda de balcão (que ainda não tem o campo) não é cobrada do motivo", () => {
+  it("quem não manda o campo (a prévia, o orçamento de balcão antigo) não é cobrado do motivo", () => {
     expect(problemaDoItem({ quantidade: 1, preco_unitario: 820, desconto: 10 })).toBeNull();
   });
 
