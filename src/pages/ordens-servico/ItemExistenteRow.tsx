@@ -183,6 +183,15 @@ export function ItemExistenteRow({
     );
   }
 
+  // Com desconto, quem diz se o valor cabe no item é a prévia (na hora, sem
+  // repetir a frase), e o motivo só é cobrado depois que o valor couber.
+  const erroDoCampo =
+    errors.descricao?.message ??
+    errors.quantidade?.message ??
+    (previa ? undefined : errors.desconto?.message) ??
+    (previa?.problema === null ? errors.desconto_motivo?.message : undefined) ??
+    errors.custo_unitario?.message;
+
   return (
     <div role="row" data-item-id={item.id} className="p-2">
     <div role="cell" className="space-y-2 rounded-xl border border-linha-forte bg-poco p-3">
@@ -293,20 +302,7 @@ export function ItemExistenteRow({
         </div>
       )}
 
-      {(errors.descricao ||
-        errors.quantidade ||
-        // A prévia já diz por que o desconto não pode: não repete a frase.
-        (errors.desconto && !previa?.problema) ||
-        errors.desconto_motivo ||
-        errors.custo_unitario) && (
-        <p className="text-rotulo text-perigo">
-          {errors.descricao?.message ??
-            errors.quantidade?.message ??
-            errors.desconto?.message ??
-            errors.desconto_motivo?.message ??
-            errors.custo_unitario?.message}
-        </p>
-      )}
+      {erroDoCampo && <p className="text-rotulo text-perigo">{erroDoCampo}</p>}
       {erro && <p className="text-rotulo text-perigo">{erro}</p>}
 
       <p className="text-rotulo text-texto-2">

@@ -41,7 +41,8 @@
 -- mexe em quantidade, preço ou desconto.
 --
 -- ORDEM DE SUBIR: ANTES da versão do programa que manda o motivo (senão a OS
--- nova com desconto falha: a coluna não existe). Só acrescenta; sem
+-- nova com desconto falha, porque a coluna não existe, e sobra uma OS vazia a
+-- cada "Salvar"). Só acrescenta; sem
 -- versao-minima-do-programa.
 --
 -- Idempotente: seguro rodar de novo.
@@ -103,7 +104,7 @@ begin
       constraint = 'ck_ordens_servico_itens_desconto';
   end if;
 
-  new.desconto_motivo := nullif(btrim(new.desconto_motivo), '');
+  new.desconto_motivo := nullif(btrim(new.desconto_motivo, E' \t\r\n'), '');
 
   -- Sem desconto não há motivo nem autor.
   if new.desconto is null or new.desconto <= 0 then
@@ -113,8 +114,9 @@ begin
     return new;
   end if;
 
-  -- OS já faturada: só a correção (0087/0099) chega aqui, e o motivo dela mora
-  -- no histórico. Desconto que não mudou fica como está.
+  -- OS já faturada: a correção (0087/0099, só do gerente) tem o motivo dela no
+  -- histórico. De quem não é gerente a frase seria falsa: não é escrita. Desconto
+  -- que não mudou fica como está.
   if (tg_op = 'INSERT' and new.desconto_motivo is null)
      or (tg_op = 'UPDATE'
          and new.desconto is distinct from old.desconto
@@ -122,6 +124,7 @@ begin
     if exists (
       select 1 from ordens_servico o
        where o.id = new.ordem_servico_id and o.status = 'faturada'
+         and operador_e_admin_da_loja(o.loja_id)
     ) then
       new.desconto_motivo := 'Correção depois de faturada (motivo no histórico da OS)';
     end if;

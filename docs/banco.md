@@ -822,9 +822,10 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   houver item assim (OS já faturada não é tocada); e as duas funções de item da `0071` gravam o motivo.
   A **`0108`** exige o motivo (`SKDES`) de quem está logado, pelas funções ou direto na tabela, e
   **espera os computadores na 0.9.69** (a versão antiga não tem o campo). Fora da exigência: a
-  correção de OS faturada (o motivo dela está no histórico, e o item ganha um texto que aponta pra
+  correção de OS faturada pelo gerente (o motivo dela está no histórico, e o item ganha um texto que aponta pra
   lá), a **venda de balcão** (a tela dela ainda não tem o campo) e o SQL sem login. **Ordem de
-  subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste em
+  subir**: `0107` → versão do programa → `0108`. Passar o item do balcão pra uma OS, ou virar a venda em
+  OS, também pede o motivo. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
