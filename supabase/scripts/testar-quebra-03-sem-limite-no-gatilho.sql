@@ -66,6 +66,7 @@ begin
   -- item antigo ruim. 5: OS já faturada com item antigo ruim. 6: OS que vai
   -- ser faturada e corrigida. 7: OS faturada com desconto de antes da 0107.
   -- 8: orçamento de balcão. 9: venda de balcão com desconto de antes da 0107.
+  -- a: orçamento de balcão com desconto de antes da 0107.
   for r in 1..9 loop
     insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status, tipo)
       values (('13234444-0000-0000-0000-00000000000' || r)::uuid, loja, cliente,
@@ -73,8 +74,11 @@ begin
               case when r in (2, 8) then 'orcamento' when r in (3, 9) then 'concluida' else 'em_andamento' end,
               case when r in (3, 8, 9) then 'venda_balcao' else 'os' end);
   end loop;
-  insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
-    values ('13236666-0000-0000-0000-000000000009', '13234444-0000-0000-0000-000000000009', 'servico', 'Venda antiga', 1, 100, 10);
+  insert into ordens_servico (id, loja_id, cliente_id, status, tipo)
+    values ('13234444-0000-0000-0000-00000000000a', loja, cliente, 'orcamento', 'venda_balcao');
+  insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto) values
+    ('13236666-0000-0000-0000-000000000009', '13234444-0000-0000-0000-000000000009', 'servico', 'Venda antiga', 1, 100, 10),
+    ('13236666-0000-0000-0000-00000000000a', '13234444-0000-0000-0000-00000000000a', 'servico', 'Orçamento antigo', 1, 100, 10);
 end $$;
 
 -- ===================================================================
@@ -91,6 +95,7 @@ declare
   orc_balcao  uuid := '13234444-0000-0000-0000-000000000008';
   venda_velha uuid := '13234444-0000-0000-0000-000000000009';
   item_velho  uuid := '13236666-0000-0000-0000-000000000009';
+  orc_velho   uuid := '13234444-0000-0000-0000-00000000000a';
   alvo  uuid;
   item  uuid;
   linha record;
@@ -254,6 +259,18 @@ begin
   if (select status from ordens_servico where id = venda_velha) <> 'faturada'
      or linha.desconto <> 10 or linha.desconto_motivo is not null or linha.desconto_por is not null then
     raise exception 'FALHOU (D7): a venda de antes do motivo devia faturar com o item como estava (%)', linha;
+  end if;
+  -- O orçamento de balcão de antes do motivo vira venda (os passos do programa).
+  t := pg_temp.t1323_tentar(format('select aprovar_orcamento(%L, ''Venda de balcão'', %L)', orc_velho, o_a));
+  if t.codigo is not null then
+    raise exception 'FALHOU (D8): o orçamento de balcão antigo devia virar venda (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  update ordens_servico set status = 'concluida' where id = orc_velho;
+  perform faturar_ordem(orc_velho, '[{"forma":"pix","valor":90,"parcelas":1}]'::jsonb, null, 90, current_date, 'Pix', null);
+  select * into linha from ordens_servico_itens where ordem_servico_id = orc_velho;
+  if (select status from ordens_servico where id = orc_velho) <> 'faturada'
+     or linha.desconto <> 10 or linha.desconto_motivo is not null then
+    raise exception 'FALHOU (D9): o orçamento antigo virado venda devia faturar com o item como estava (%)', linha;
   end if;
 end $$;
 
