@@ -12,8 +12,8 @@ alter table ordens_servico_itens disable trigger trigger_desconto_2_motivo;
 --     item antigo fora da regra;
 --   • o que continua passando: desconto igual ao item (total 0), item sem
 --     desconto, OS faturada com item antigo (fica como está), ligar a peça ao
---     cadastro num item antigo, a venda de balcão sem motivo, a correção da OS
---     faturada, o SQL sem login, e apagar um operador que já deu desconto.
+--     cadastro num item antigo, faturar a venda de balcão de antes do motivo, a
+--     correção da OS faturada, o SQL sem login, e apagar um operador que já deu desconto.
 --
 -- Como rodar: `npm run test:sql -- testar-desconto-motivo`. Terminou imprimindo
 -- "TODAS AS CHECAGENS PASSARAM", passou.
@@ -60,13 +60,16 @@ begin
   -- 1: OS em andamento. 2: orçamento. 3: venda de balcão. 4: OS que vai ter
   -- item antigo ruim. 5: OS já faturada com item antigo ruim. 6: OS que vai
   -- ser faturada e corrigida. 7: OS faturada com desconto de antes da 0107.
-  for r in 1..7 loop
+  -- 8: orçamento de balcão. 9: venda de balcão com desconto de antes da 0107.
+  for r in 1..9 loop
     insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status, tipo)
       values (('13234444-0000-0000-0000-00000000000' || r)::uuid, loja, cliente,
-              case when r = 3 then null else veiculo end, 1000,
-              case r when 2 then 'orcamento' when 3 then 'concluida' else 'em_andamento' end,
-              case when r = 3 then 'venda_balcao' else 'os' end);
+              case when r in (3, 8, 9) then null else veiculo end, 1000,
+              case when r in (2, 8) then 'orcamento' when r in (3, 9) then 'concluida' else 'em_andamento' end,
+              case when r in (3, 8, 9) then 'venda_balcao' else 'os' end);
   end loop;
+  insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
+    values ('13236666-0000-0000-0000-000000000009', '13234444-0000-0000-0000-000000000009', 'servico', 'Venda antiga', 1, 100, 10);
 end $$;
 
 -- ===================================================================
@@ -80,6 +83,9 @@ declare
   os    uuid := '13234444-0000-0000-0000-000000000001';
   orc   uuid := '13234444-0000-0000-0000-000000000002';
   venda uuid := '13234444-0000-0000-0000-000000000003';
+  orc_balcao  uuid := '13234444-0000-0000-0000-000000000008';
+  venda_velha uuid := '13234444-0000-0000-0000-000000000009';
+  item_velho  uuid := '13236666-0000-0000-0000-000000000009';
   alvo  uuid;
   item  uuid;
   linha record;
@@ -202,24 +208,47 @@ begin
     raise exception 'FALHOU (C7): tirar o desconto limpa motivo e autor (%)', linha;
   end if;
 
-  -- D. Venda de balcão: sem motivo por enquanto, mas com autor e com limite.
-  execute format(direto, venda, 10, null);
-  select * into linha from ordens_servico_itens where ordem_servico_id = venda;
-  if linha.desconto_por is distinct from o_b or linha.desconto_motivo is not null then
-    raise exception 'FALHOU (D1): o balcão devia gravar o desconto com autor e sem motivo (%)', linha;
-  end if;
-  t := pg_temp.t1323_tentar(format(direto, venda, 820.01, null));
-  if t.codigo is distinct from '23514' then
-    raise exception 'FALHOU (D2): o limite vale no balcão também (veio %: %)', t.codigo, t.mensagem;
-  end if;
-  -- A exceção do balcão não vira atalho pra uma OS.
-  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set ordem_servico_id = %L where id = %L', os, linha.id));
+  -- D. Venda de balcão e orçamento de balcão: a mesma regra da OS.
+  foreach alvo in array array[venda, orc_balcao] loop
+    t := pg_temp.t1323_tentar(format(direto, alvo, 10, null));
+    if t.codigo is distinct from 'SKDES' then
+      raise exception 'FALHOU (D1): desconto sem motivo no balcão devia ser recusado pela API (veio %: %)', t.codigo, t.mensagem;
+    end if;
+    t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10}', o_b));
+    if t.codigo is distinct from 'SKDES' then
+      raise exception 'FALHOU (D2): desconto sem motivo no balcão devia ser recusado pela função (veio %: %)', t.codigo, t.mensagem;
+    end if;
+    t := pg_temp.t1323_tentar(format(direto, alvo, 820.01, 'cortesia'));
+    if t.codigo is distinct from '23514' then
+      raise exception 'FALHOU (D3): um centavo acima do item devia ser recusado no balcão (veio %: %)', t.codigo, t.mensagem;
+    end if;
+    -- Desconto igual ao item passa, com total zero, motivo e autor do login.
+    execute format(direto, alvo, 820, 'cortesia');
+    select * into linha from ordens_servico_itens where ordem_servico_id = alvo;
+    if linha.quantidade * linha.preco_unitario - linha.desconto <> 0
+       or linha.desconto_motivo is distinct from 'cortesia'
+       or linha.desconto_por is distinct from o_b
+       or linha.desconto_por_nome is distinct from 'Operador Exemplo Dois' then
+      raise exception 'FALHOU (D4): desconto = subtotal no balcão devia passar com motivo e autor (%)', linha;
+    end if;
+    t := pg_temp.t1323_tentar(format('update ordens_servico_itens set desconto_motivo = null where id = %L', linha.id));
+    if t.codigo is distinct from 'SKDES' then
+      raise exception 'FALHOU (D5): apagar o motivo no balcão devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+    end if;
+  end loop;
+
+  -- A venda de antes do motivo: não passa o item pra uma OS sem motivo, mas
+  -- fatura como estava, e o item fica intacto.
+  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set ordem_servico_id = %L where id = %L', os, item_velho));
   if t.codigo is distinct from 'SKDES' then
-    raise exception 'FALHOU (D3): passar o item do balcão pra uma OS devia pedir o motivo (veio %: %)', t.codigo, t.mensagem;
+    raise exception 'FALHOU (D6): passar item com desconto sem motivo pra outra ordem devia pedir o motivo (veio %: %)', t.codigo, t.mensagem;
   end if;
-  t := pg_temp.t1323_tentar(format('update ordens_servico set tipo = ''os'' where id = %L', venda));
-  if t.codigo is distinct from 'SKDES' then
-    raise exception 'FALHOU (D4): a venda virar OS com desconto sem motivo devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+  perform set_config('request.jwt.claim.sub', o_a::text, true);
+  perform faturar_ordem(venda_velha, '[{"forma":"pix","valor":90,"parcelas":1}]'::jsonb, null, 90, current_date, 'Pix', null);
+  select * into linha from ordens_servico_itens where id = item_velho;
+  if (select status from ordens_servico where id = venda_velha) <> 'faturada'
+     or linha.desconto <> 10 or linha.desconto_motivo is not null or linha.desconto_por is not null then
+    raise exception 'FALHOU (D7): a venda de antes do motivo devia faturar com o item como estava (%)', linha;
   end if;
 end $$;
 
