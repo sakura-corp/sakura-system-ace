@@ -3,7 +3,7 @@
 - **Tarefa**: #1323, desconto com limite, motivo e autor (L9 · onda 0 · 0.8)
 - **Chefe**: backend
 - **Data**: 2026-12-22
-- **PR**: @@PR@@
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1409
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
