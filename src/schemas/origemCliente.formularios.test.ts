@@ -82,7 +82,7 @@ describe("venda de balcão", () => {
   it("a origem é opcional na venda: sem ela, a venda passa na validação", () => {
     const venda = {
       ...vendaVazia("func-1"),
-      itens: [{ peca_id: "p1", descricao: "Palheta", quantidade: "1", preco_unitario: "35", desconto: "" }],
+      itens: [{ peca_id: "p1", descricao: "Palheta", quantidade: "1", preco_unitario: "35", desconto: "", desconto_motivo: "" }],
     };
     expect(vendaBalcaoFormSchema.safeParse(venda).success).toBe(true);
     expect(vendaBalcaoFormSchema.safeParse({ ...venda, origem: "passou_na_frente" }).success).toBe(true);
