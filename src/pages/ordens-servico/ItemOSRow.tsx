@@ -79,6 +79,41 @@ export function PreviaDoDesconto({ previa }: { previa: ReturnType<typeof previaD
   );
 }
 
+/**
+ * O motivo do desconto e a prévia, embaixo da linha (#1323). Usado pela OS e
+ * pela venda de balcão. O `erro` (falta o motivo) só aparece quando o valor do
+ * desconto cabe no item: uma frase vermelha por vez.
+ */
+export function CampoMotivoDoDesconto({
+  nome,
+  registro,
+  previa,
+  erro,
+}: {
+  nome: string;
+  registro: UseFormRegisterReturn;
+  previa: NonNullable<ReturnType<typeof previaDoDesconto>>;
+  erro?: string;
+}) {
+  return (
+    <div className="space-y-1 rounded-xl bg-poco p-3">
+      <label className="sakura-rotulo">
+        Motivo do desconto
+        <input
+          type="text"
+          maxLength={TAMANHO_MAXIMO_MOTIVO}
+          placeholder="Por exemplo: cliente antigo"
+          aria-label={`Motivo do desconto de ${nome}`}
+          {...registro}
+          className="sakura-campo"
+        />
+      </label>
+      <PreviaDoDesconto previa={previa} />
+      {erro && previa.problema === null && <p className="text-rotulo text-perigo">{erro}</p>}
+    </div>
+  );
+}
+
 function numeroDoCampo(valor: string | undefined): number {
   const numero = Number(valor ?? "");
   return Number.isFinite(numero) ? numero : 0;
@@ -308,20 +343,11 @@ export function ItemOSRow({
   // O motivo (#1323) aparece assim que há desconto, sem precisar abrir o item.
   const previa = item ? previaDoDesconto(item) : null;
   const doDesconto = previa && (
-    <div className="space-y-1 rounded-xl bg-poco p-3">
-      <label className="sakura-rotulo">
-        Motivo do desconto
-        <input
-          type="text"
-          maxLength={TAMANHO_MAXIMO_MOTIVO}
-          placeholder="Por exemplo: cliente antigo"
-          aria-label={`Motivo do desconto de ${nome}`}
-          {...register(`itens.${index}.desconto_motivo`)}
-          className="sakura-campo"
-        />
-      </label>
-      <PreviaDoDesconto previa={previa} />
-    </div>
+    <CampoMotivoDoDesconto
+      nome={nome}
+      registro={register(`itens.${index}.desconto_motivo`)}
+      previa={previa}
+    />
   );
 
   const detalhe = aberto && (

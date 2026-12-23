@@ -5,7 +5,9 @@ import {
   type PecaBuscavel,
 } from "./estoque";
 import {
+  comMotivoSeDesconto,
   lucroPrevistoDaOrdem,
+  MENSAGEM_FALTA_MOTIVO,
   problemaDoItem,
   totalItensFormulario,
   type ItemFormValues,
@@ -36,6 +38,10 @@ const itemVendaSchema = z.object({
   quantidade: z.string(),
   preco_unitario: z.string(),
   desconto: z.string(),
+  // O motivo do desconto (#1323). `null` só na peça que veio de um orçamento
+  // gravado antes de o motivo existir: ela não se edita aqui, então não é
+  // cobrada (senão o orçamento antigo nunca viraria venda).
+  desconto_motivo: z.string().nullable(),
 });
 
 export type ItemVendaValues = z.infer<typeof itemVendaSchema>;
@@ -73,15 +79,17 @@ export const vendaBalcaoFormSchema = z
         });
         return;
       }
-      // A mesma regra das travas do banco (migration 0060) — avisar aqui,
+      // A mesma regra das travas do banco (0060 e 0108) — avisar aqui,
       // em português, é melhor que o banco recusar o item depois.
       const problema = problemaDoItem({
         quantidade: paraNumero(item.quantidade),
         preco_unitario: paraNumero(item.preco_unitario),
         desconto: paraNumero(item.desconto),
+        desconto_motivo: item.desconto_motivo ?? undefined,
       });
       if (problema) {
-        ctx.addIssue({ code: "custom", message: problema, path: ["itens", indice, "desconto"] });
+        const campo = problema === MENSAGEM_FALTA_MOTIVO ? "desconto_motivo" : "desconto";
+        ctx.addIssue({ code: "custom", message: problema, path: ["itens", indice, campo] });
       }
     });
   });
@@ -124,6 +132,7 @@ export function incluirPeca(itens: ItemVendaValues[], peca: PecaDaVenda): ItemVe
       quantidade: "1",
       preco_unitario: peca.preco_venda ? String(peca.preco_venda) : "",
       desconto: "",
+      desconto_motivo: "",
     },
   ];
 }
@@ -153,7 +162,14 @@ export function buscarPecasDaVenda<T extends PecaBuscavel>(
 
 function comoItemDoFormulario(item: ItemVendaValues): ItemFormValues {
   // Venda de balcão não tem peça avulsa (#655): o custo fica sempre vazio.
-  return { ...item, tipo: "peca", servico_id: "", tecnico_id: "", custo_unitario: "" };
+  return {
+    ...item,
+    tipo: "peca",
+    servico_id: "",
+    tecnico_id: "",
+    custo_unitario: "",
+    desconto_motivo: item.desconto_motivo ?? "",
+  };
 }
 
 /**
@@ -172,16 +188,26 @@ export function totalDoItem(item: ItemVendaValues): number {
 export function paraItensDaVenda(itens: ItemVendaValues[]): NovoItemOS[] {
   return itens
     .filter((item) => item.peca_id && paraNumero(item.quantidade) > 0)
-    .map((item) => ({
-      tipo: "peca",
-      peca_id: item.peca_id,
-      servico_id: null,
-      tecnico_id: null,
-      descricao: item.descricao.trim(),
-      quantidade: paraNumero(item.quantidade),
-      preco_unitario: paraNumero(item.preco_unitario),
-      desconto: paraNumero(item.desconto),
-    }));
+    .map((item) =>
+      comMotivoSeDesconto(
+        {
+          tipo: "peca",
+          peca_id: item.peca_id,
+          servico_id: null,
+          tecnico_id: null,
+          descricao: item.descricao.trim(),
+          quantidade: paraNumero(item.quantidade),
+          preco_unitario: paraNumero(item.preco_unitario),
+          desconto: paraNumero(item.desconto),
+        },
+        item.desconto_motivo ?? "",
+      ),
+    );
+}
+
+/** As peças do orçamento que viram linha da venda, na mesma ordem das linhas. */
+export function pecasDoOrcamento(itens: readonly ItemOS[]): ItemOS[] {
+  return itens.filter((item) => item.tipo === "peca" && item.peca_id);
 }
 
 /**
@@ -190,15 +216,14 @@ export function paraItensDaVenda(itens: ItemVendaValues[]): NovoItemOS[] {
  * ouviu. Só peça com cadastro: a venda de balcão não tem peça avulsa (#655).
  */
 export function itensDoOrcamento(itens: readonly ItemOS[]): ItemVendaValues[] {
-  return itens
-    .filter((item) => item.tipo === "peca" && item.peca_id)
-    .map((item) => ({
-      peca_id: item.peca_id as string,
-      descricao: item.descricao,
-      quantidade: String(item.quantidade),
-      preco_unitario: String(item.preco_unitario),
-      desconto: item.desconto ? String(item.desconto) : "",
-    }));
+  return pecasDoOrcamento(itens).map((item) => ({
+    peca_id: item.peca_id as string,
+    descricao: item.descricao,
+    quantidade: String(item.quantidade),
+    preco_unitario: String(item.preco_unitario),
+    desconto: item.desconto ? String(item.desconto) : "",
+    desconto_motivo: item.desconto_motivo ?? null,
+  }));
 }
 
 /**

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MENSAGEM_FALTA_MOTIVO } from "./ordemServico";
 import {
   buscarPecasDaVenda,
   incluirPeca,
@@ -53,7 +54,7 @@ describe("vendaVazia", () => {
 describe("incluirPeca", () => {
   it("põe a peça com quantidade 1 e o preço de venda do cadastro", () => {
     expect(incluirPeca([], peca())).toEqual([
-      { peca_id: "palheta", descricao: 'Palheta 20"', quantidade: "1", preco_unitario: "35", desconto: "" },
+      { peca_id: "palheta", descricao: 'Palheta 20"', quantidade: "1", preco_unitario: "35", desconto: "", desconto_motivo: "" },
     ]);
   });
 
@@ -113,8 +114,8 @@ describe("buscarPecasDaVenda", () => {
 describe("totalDaVenda", () => {
   it("é quantidade × preço − desconto, somado", () => {
     const itens: ItemVendaValues[] = [
-      { peca_id: "a", descricao: "a", quantidade: "2", preco_unitario: "35", desconto: "5" },
-      { peca_id: "b", descricao: "b", quantidade: "1", preco_unitario: "520", desconto: "" },
+      { peca_id: "a", descricao: "a", quantidade: "2", preco_unitario: "35", desconto: "5", desconto_motivo: "" },
+      { peca_id: "b", descricao: "b", quantidade: "1", preco_unitario: "520", desconto: "", desconto_motivo: "" },
     ];
     expect(totalDaVenda(itens)).toBe(585);
   });
@@ -123,7 +124,7 @@ describe("totalDaVenda", () => {
 describe("paraItensDaVenda", () => {
   it("vira item de peça da OS, com números de verdade", () => {
     const itens = paraItensDaVenda([
-      { peca_id: "a", descricao: " Palheta ", quantidade: "2", preco_unitario: "35", desconto: "" },
+      { peca_id: "a", descricao: " Palheta ", quantidade: "2", preco_unitario: "35", desconto: "", desconto_motivo: "sobrou" },
     ]);
     expect(itens).toEqual([
       {
@@ -142,9 +143,16 @@ describe("paraItensDaVenda", () => {
   it("linha com quantidade zero não vai pro banco", () => {
     expect(
       paraItensDaVenda([
-        { peca_id: "a", descricao: "x", quantidade: "0", preco_unitario: "35", desconto: "" },
+        { peca_id: "a", descricao: "x", quantidade: "0", preco_unitario: "35", desconto: "", desconto_motivo: "" },
       ]),
     ).toEqual([]);
+  });
+
+  it("com desconto, o motivo vai junto, sem os espaços das pontas (#1323)", () => {
+    const [item] = paraItensDaVenda([
+      { peca_id: "a", descricao: "x", quantidade: "1", preco_unitario: "35", desconto: "5", desconto_motivo: " cliente antigo " },
+    ]);
+    expect(item).toMatchObject({ desconto: 5, desconto_motivo: "cliente antigo" });
   });
 });
 
@@ -155,6 +163,7 @@ describe("vendaBalcaoFormSchema", () => {
     quantidade: "1",
     preco_unitario: "35",
     desconto: "",
+    desconto_motivo: "",
     ...s,
   });
 
@@ -176,6 +185,36 @@ describe("vendaBalcaoFormSchema", () => {
     expect(r.success).toBe(false);
     const caminhos = r.error?.issues.map((i) => i.path.join("."));
     expect(caminhos).toEqual(["itens.0.quantidade", "itens.1.desconto"]);
+  });
+
+  describe("o motivo do desconto (#1323)", () => {
+    const validar = (s: Partial<ItemVendaValues>) =>
+      vendaBalcaoFormSchema
+        .safeParse({ ...vendaVazia(""), itens: [item(s)] })
+        .error?.issues.map((i) => [i.path.join("."), i.message]);
+
+    it.each(["", "  ", "ab"])("desconto com o motivo %j é recusado, no campo do motivo", (desconto_motivo) => {
+      expect(validar({ desconto: "5", desconto_motivo })).toEqual([
+        ["itens.0.desconto_motivo", MENSAGEM_FALTA_MOTIVO],
+      ]);
+    });
+
+    it("com motivo passa, até o desconto igual ao subtotal (total zero)", () => {
+      expect(validar({ desconto: "35", desconto_motivo: "cortesia" })).toBeUndefined();
+      expect(totalDaVenda([item({ desconto: "35", desconto_motivo: "cortesia" })])).toBe(0);
+    });
+
+    it("um centavo acima do subtotal é recusado mesmo com motivo", () => {
+      expect(validar({ desconto: "35.01", desconto_motivo: "cortesia" })?.[0][0]).toBe("itens.0.desconto");
+    });
+
+    it("sem desconto não pede motivo", () => {
+      expect(validar({ desconto: "0" })).toBeUndefined();
+    });
+
+    it("orçamento de antes do motivo vira venda sem travar (as peças dele não se editam)", () => {
+      expect(validar({ desconto: "5", desconto_motivo: null })).toBeUndefined();
+    });
   });
 });
 
@@ -245,7 +284,7 @@ describe("itensDoOrcamento (#888)", () => {
     ];
     const linhas = itensDoOrcamento(itens);
     expect(linhas).toEqual([
-      { peca_id: "pneu", descricao: "Pneu 175/70 R13", quantidade: "2", preco_unitario: "300", desconto: "10" },
+      { peca_id: "pneu", descricao: "Pneu 175/70 R13", quantidade: "2", preco_unitario: "300", desconto: "10", desconto_motivo: null },
     ]);
     expect(totalDaVenda(linhas)).toBe(590);
   });
@@ -253,7 +292,7 @@ describe("itensDoOrcamento (#888)", () => {
   it("orçamento salvo no balcão sem cliente passa na validação (fica no Consumidor, sem pagamento)", () => {
     const venda = {
       ...vendaVazia("func-1"),
-      itens: [{ peca_id: "pneu", descricao: "Pneu", quantidade: "1", preco_unitario: "300", desconto: "" }],
+      itens: [{ peca_id: "pneu", descricao: "Pneu", quantidade: "1", preco_unitario: "300", desconto: "", desconto_motivo: "" }],
     };
     expect(venda.cliente_id).toBe(CLIENTE_CONSUMIDOR_ID);
     expect(vendaBalcaoFormSchema.safeParse(venda).success).toBe(true);

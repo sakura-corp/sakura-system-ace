@@ -32,8 +32,8 @@ const itemFormSchema = z.object({
   // Custo da peça digitada sem cadastro no orçamento (#655); "" = não
   // informado. O `catch` completa o rascunho de antes, que não tem o campo.
   custo_unitario: z.string().catch(""),
-  // O motivo do desconto (#1323). Opcional no tipo: a venda de balcão monta
-  // este mesmo item sem o campo, e o rascunho de antes também não tem.
+  // O motivo do desconto (#1323). Opcional no tipo: o rascunho de antes não
+  // tem o campo.
   desconto_motivo: z.string().optional().catch(""),
 });
 
@@ -131,7 +131,7 @@ function comCustoSeAvulsa<T extends Pick<NovoItemOS, "tipo" | "peca_id">>(
 
 // O motivo só vai junto quando há desconto (#1323): sem desconto o banco limpa
 // o motivo sozinho, e o item comum continua gravando num banco sem a coluna.
-function comMotivoSeDesconto<T extends Pick<NovoItemOS, "desconto">>(
+export function comMotivoSeDesconto<T extends Pick<NovoItemOS, "desconto">>(
   item: T,
   motivo: string | undefined,
 ): T & { desconto_motivo?: string | null } {
@@ -171,9 +171,9 @@ export const TAMANHO_MAXIMO_MOTIVO = 200;
  * `ck_ordens_servico_itens_*` do banco (migration 0060): aqui ela só avisa
  * antes, em português, em vez de o banco recusar depois.
  *
- * E todo desconto da OS e do orçamento tem motivo (#1323, migration 0108). Só
- * cobra de quem manda o campo: a venda de balcão ainda não tem onde escrever
- * o motivo, e o banco também não exige dela.
+ * E todo desconto da OS, do orçamento e da venda de balcão tem motivo (#1323,
+ * migration 0108). Só cobra de quem manda o campo: a prévia na tela
+ * (`previaDoDesconto`) e o orçamento de balcão de antes do motivo não mandam.
  *
  * @returns a frase do problema, ou `null` se o item está bom
  */
@@ -221,6 +221,16 @@ export function previaDoDesconto(
     por: valorLiquidoDoItem(valores),
     problema: null,
   };
+}
+
+/** O motivo do desconto e quem deu (#1323); item antigo não tem nenhum dos dois. */
+export function textoDoDesconto(
+  item: Pick<ItemOS, "desconto_motivo" | "desconto_por_nome">,
+): string {
+  const quem = item.desconto_por_nome ? ` (por ${item.desconto_por_nome})` : "";
+  return item.desconto_motivo
+    ? `Desconto: ${item.desconto_motivo}${quem}`
+    : `Desconto sem motivo registrado${quem}`;
 }
 
 // Corrigir um item já lançado usa um formulário próprio, de um item só

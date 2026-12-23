@@ -13,6 +13,7 @@ import {
   paraValoresItemExistente,
   previaDoDesconto,
   TAMANHO_MAXIMO_MOTIVO,
+  textoDoDesconto,
   totalItensFormulario,
   type ItemFormValues,
 } from "@/schemas/ordemServico";
@@ -44,14 +45,6 @@ function formatarMoeda(valor: number): string {
 
 function numeroPtBr(valor: number): string {
   return valor.toLocaleString("pt-BR");
-}
-
-/** O motivo do desconto e quem deu (#1323); item antigo não tem nenhum dos dois. */
-function textoDoDesconto(item: ItemOS): string {
-  const quem = item.desconto_por_nome ? ` (por ${item.desconto_por_nome})` : "";
-  return item.desconto_motivo
-    ? `Desconto: ${item.desconto_motivo}${quem}`
-    : `Desconto sem motivo registrado${quem}`;
 }
 
 const inputClasse = "sakura-campo";

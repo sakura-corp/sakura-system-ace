@@ -287,6 +287,57 @@ describe("VendaBalcaoForm", () => {
     expect(listarPecas).not.toHaveBeenCalled();
   });
 
+  describe("o motivo do desconto (#1323)", () => {
+    const campoMotivo = () => screen.queryByRole("textbox", { name: /Motivo do desconto de Palheta 20/ });
+
+    it("o campo e a prévia só aparecem com desconto", async () => {
+      const { user, busca } = montar();
+      await user.type(busca, "7891234567890{Enter}");
+      expect(campoMotivo()).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText(/^Desconto de Palheta 20/), "5");
+      expect(campoMotivo()).toBeInTheDocument();
+      expect(screen.getByText(/De R\$\s*35,00 por R\$\s*30,00/)).toBeInTheDocument();
+    });
+
+    it.each(["Ir para o pagamento", "Salvar como orçamento"])("sem motivo, '%s' não segue e diz o que falta", async (botao) => {
+      const onSalvarOrcamento = vi.fn().mockResolvedValue(undefined);
+      const { user, busca } = montar({ onSalvarOrcamento });
+      await user.type(busca, "7891234567890{Enter}");
+      await user.type(screen.getByLabelText(/^Desconto de Palheta 20/), "5");
+      await user.click(screen.getByRole("button", { name: botao }));
+
+      expect(screen.getByText(/Diga o motivo do desconto/)).toBeInTheDocument();
+      expect(screen.queryByText("Confirmar venda")).not.toBeInTheDocument();
+      expect(onSalvarOrcamento).not.toHaveBeenCalled();
+    });
+
+    it("com motivo registra, e o motivo vai com a peça", async () => {
+      const { user, busca, onRegistrar } = montar();
+      await user.type(busca, "7891234567890{Enter}");
+      await user.type(screen.getByLabelText(/^Desconto de Palheta 20/), "5");
+      await user.type(campoMotivo()!, "cliente antigo");
+      await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+      await user.selectOptions(screen.getByRole("combobox", { name: "Forma de pagamento" }), "pix");
+      await user.click(screen.getByRole("button", { name: "Confirmar venda" }));
+      await user.click(await screen.findByRole("button", { name: "Fechar a venda" }));
+
+      expect(onRegistrar.mock.calls[0][1][0]).toMatchObject({ desconto: 5, desconto_motivo: "cliente antigo" });
+      expect(onRegistrar.mock.calls[0][1][0]).not.toHaveProperty("desconto_por");
+    });
+
+    it("desconto um centavo maior que a peça: a frase aparece uma vez só e não segue", async () => {
+      const { user, busca } = montar();
+      await user.type(busca, "7891234567890{Enter}");
+      await user.type(screen.getByLabelText(/^Desconto de Palheta 20/), "35.01");
+      await user.type(campoMotivo()!, "cortesia");
+      await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+
+      expect(screen.getAllByText(/O desconto não pode ser maior/)).toHaveLength(1);
+      expect(screen.queryByText("Confirmar venda")).not.toBeInTheDocument();
+    });
+  });
+
   describe("Salvar como orçamento (#888)", () => {
     it("sem a função, o botão nem aparece", () => {
       montar();
@@ -381,6 +432,18 @@ describe("VendaBalcaoForm", () => {
       expect(venda.cliente_id).toBe("cliente-1");
       expect(itens.map((i: { peca_id: string; quantidade: number }) => [i.peca_id, i.quantidade])).toEqual([["palheta", 2]]);
       expect(pagamento.pagamentos).toEqual([{ formaPagamento: "pix", valor: 60, cobradoNaTela: 60 }]);
+    });
+
+    it.each([
+      ["com motivo", { desconto_motivo: "cliente antigo", desconto_por_nome: "Operadora Exemplo" }, "Desconto: cliente antigo (por Operadora Exemplo)"],
+      ["de antes do motivo", {}, "Desconto sem motivo registrado"],
+    ])("desconto do orçamento %s: mostra o que está gravado, sem campo, e segue (#1323)", async (_, extra, texto) => {
+      const itens = [{ ...orcamento.itens![0], desconto: 10, ...extra }];
+      const { user } = montar({ orcamento: { ...orcamento, itens } });
+      expect(screen.getByText(texto)).toBeInTheDocument();
+      expect(screen.queryByRole("textbox", { name: /Motivo do desconto/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Ir para o pagamento" }));
+      expect(screen.getByText("Confirmar venda")).toBeInTheDocument();
     });
 
     it("o aviso de saldo insuficiente continua (aviso, nunca tranca)", async () => {
