@@ -15101,7 +15101,8 @@ insert into schema_versao (versao) values (106) on conflict do nothing;
 -- mexe em quantidade, preço ou desconto.
 --
 -- ORDEM DE SUBIR: ANTES da versão do programa que manda o motivo (senão a OS
--- nova com desconto falha: a coluna não existe). Só acrescenta; sem
+-- nova com desconto falha, porque a coluna não existe, e sobra uma OS vazia a
+-- cada "Salvar"). Só acrescenta; sem
 -- versao-minima-do-programa.
 --
 -- Idempotente: seguro rodar de novo.
@@ -15163,7 +15164,7 @@ begin
       constraint = 'ck_ordens_servico_itens_desconto';
   end if;
 
-  new.desconto_motivo := nullif(btrim(new.desconto_motivo), '');
+  new.desconto_motivo := nullif(btrim(new.desconto_motivo, E' \t\r\n'), '');
 
   -- Sem desconto não há motivo nem autor.
   if new.desconto is null or new.desconto <= 0 then
@@ -15173,8 +15174,9 @@ begin
     return new;
   end if;
 
-  -- OS já faturada: só a correção (0087/0099) chega aqui, e o motivo dela mora
-  -- no histórico. Desconto que não mudou fica como está.
+  -- OS já faturada: a correção (0087/0099, só do gerente) tem o motivo dela no
+  -- histórico. De quem não é gerente a frase seria falsa: não é escrita. Desconto
+  -- que não mudou fica como está.
   if (tg_op = 'INSERT' and new.desconto_motivo is null)
      or (tg_op = 'UPDATE'
          and new.desconto is distinct from old.desconto
@@ -15182,6 +15184,7 @@ begin
     if exists (
       select 1 from ordens_servico o
        where o.id = new.ordem_servico_id and o.status = 'faturada'
+         and operador_e_admin_da_loja(o.loja_id)
     ) then
       new.desconto_motivo := 'Correção depois de faturada (motivo no histórico da OS)';
     end if;
@@ -15500,11 +15503,13 @@ select o.status as situacao_da_os, count(*) as itens_com_desconto_maior_que_o_va
 -- A REGRA. Item de OS ou de orçamento com desconto maior que zero, gravado por
 -- alguém logado, precisa de motivo, por qualquer caminho: as funções da 0071 ou
 -- o insert e o update direto pela API. Vale pra lançar e pra editar: corrigir um
--- item antigo que tem desconto sem motivo pede o motivo.
+-- item antigo que tem desconto sem motivo pede o motivo. Passar o item pra outra
+-- ordem, ou transformar a venda de balcão em OS, também (senão a exceção do balcão
+-- viraria atalho; o programa não faz nenhum dos dois).
 --
 -- O QUE FICA DE FORA, de propósito:
---   • OS já faturada: a correção (0087/0099) tem o motivo dela no histórico, e o
---     gatilho da 0107 escreve isso no item;
+--   • OS já faturada, pelo gerente: a correção (0087/0099) é só dele e tem o
+--     motivo dela no histórico; o gatilho da 0107 escreve isso no item;
 --   • VENDA DE BALCÃO (e o orçamento de balcão): a tela dela ainda não tem o
 --     campo, e a #1323 não inclui aquele arquivo. Quem deu o desconto fica
 --     gravado; o motivo fica vazio. Quando a tela ganhar o campo, uma migration
@@ -15526,7 +15531,8 @@ begin
      and not exists (
        select 1 from ordens_servico o
         where o.id = new.ordem_servico_id
-          and (o.status = 'faturada' or o.tipo = 'venda_balcao')
+          and (o.tipo = 'venda_balcao'
+               or (o.status = 'faturada' and operador_e_admin_da_loja(o.loja_id)))
      ) then
     raise exception 'Diga o motivo do desconto do item "%" (pelo menos 3 letras).', new.descricao
       using errcode = 'SKDES';
@@ -15537,16 +15543,53 @@ $$;
 
 comment on function ordens_servico_itens_exigir_motivo() is
   '#1323 (0108). Gatilho do item da OS: desconto dado por quem está logado precisa de motivo '
-  '(SKDES). Não vale pra OS faturada (o motivo é o da correção) nem pra venda de balcão.';
+  '(SKDES). Não vale pra correção da OS faturada (o motivo é o dela) nem pra venda de balcão.';
 
 revoke all on function ordens_servico_itens_exigir_motivo() from public, anon, authenticated;
 
 -- Depois do trigger_desconto_1_regra (0107): a ordem é a do nome.
 drop trigger if exists trigger_desconto_2_motivo on ordens_servico_itens;
 create trigger trigger_desconto_2_motivo
-  before insert or update of quantidade, preco_unitario, desconto, desconto_motivo
+  before insert or update of quantidade, preco_unitario, desconto, desconto_motivo,
+                             ordem_servico_id
   on ordens_servico_itens
   for each row
   execute function ordens_servico_itens_exigir_motivo();
+
+-- A venda de balcão não vira OS levando desconto sem motivo.
+create or replace function ordens_servico_exigir_motivo_ao_virar_os()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_descricao text;
+begin
+  if old.tipo = 'venda_balcao' and new.tipo is distinct from old.tipo and auth.uid() is not null then
+    select descricao into v_descricao
+      from ordens_servico_itens
+     where ordem_servico_id = new.id and desconto > 0 and desconto_motivo is null
+     order by id
+     limit 1;
+    if found then
+      raise exception 'Diga o motivo do desconto do item "%" (pelo menos 3 letras).', v_descricao
+        using errcode = 'SKDES';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_exigir_motivo_ao_virar_os() is
+  '#1323 (0108). Gatilho: a venda de balcão não vira OS com item de desconto sem motivo (SKDES).';
+
+revoke all on function ordens_servico_exigir_motivo_ao_virar_os() from public, anon, authenticated;
+
+drop trigger if exists trigger_desconto_motivo_ao_virar_os on ordens_servico;
+create trigger trigger_desconto_motivo_ao_virar_os
+  before update of tipo on ordens_servico
+  for each row
+  execute function ordens_servico_exigir_motivo_ao_virar_os();
 
 insert into schema_versao (versao) values (108) on conflict do nothing;

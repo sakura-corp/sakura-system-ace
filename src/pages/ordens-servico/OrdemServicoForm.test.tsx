@@ -466,7 +466,15 @@ describe("OrdemServicoForm — o motivo do desconto", () => {
     expect(await screen.findByText(/Diga o motivo do desconto/)).toBeInTheDocument();
     expect(onEditarItem).not.toHaveBeenCalled();
 
-    await user.type(motivo, "pagou no Pix");
+    // Desconto grande demais depois do aviso do motivo: a frase aparece uma vez só.
+    const desconto = screen.getByLabelText("Desconto");
+    await user.clear(desconto);
+    await user.type(desconto, "9999");
+    expect(screen.getAllByText(/O desconto não pode ser maior que o valor do item/)).toHaveLength(1);
+    await user.clear(desconto);
+    await user.type(desconto, "100");
+
+    await user.type(screen.getByLabelText("Motivo do desconto"), "pagou no Pix");
     await user.click(screen.getByRole("button", { name: "Salvar item" }));
     expect(onEditarItem).toHaveBeenCalledWith(
       expect.anything(),
