@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MENSAGEM_FALTA_MOTIVO,
   problemaDoItem,
   idsDeFuncionarios,
   itemExistenteFormSchema,
@@ -192,6 +193,71 @@ describe("problemaDoItem", () => {
     expect(problemaDoItem({ quantidade: 1, preco_unitario: -1, desconto: 0 })).toMatch(/preço/);
     expect(problemaDoItem({ quantidade: 1, preco_unitario: 10, desconto: -1 })).toMatch(/negativo/);
     expect(problemaDoItem({ quantidade: 1, preco_unitario: 10, desconto: 10.01 })).toMatch(/maior que o valor do item/);
+  });
+});
+
+// #1323 (Leva 9, 0.8): todo desconto tem motivo, na OS e no orçamento.
+describe("o motivo do desconto", () => {
+  const linha = (extra: Partial<ItemFormValues>): ItemFormValues => ({
+    ...itemFormVazio,
+    descricao: "Pneu",
+    preco_unitario: "820",
+    ...extra,
+  });
+
+  it("desconto sem motivo é recusado; com motivo passa; até zerar a linha passa", () => {
+    const item = { quantidade: 1, preco_unitario: 820 };
+    expect(problemaDoItem({ ...item, desconto: 10, desconto_motivo: "" })).toBe(MENSAGEM_FALTA_MOTIVO);
+    expect(problemaDoItem({ ...item, desconto: 10, desconto_motivo: null })).toBe(MENSAGEM_FALTA_MOTIVO);
+    expect(problemaDoItem({ ...item, desconto: 10, desconto_motivo: "  a " })).toBe(MENSAGEM_FALTA_MOTIVO);
+    expect(problemaDoItem({ ...item, desconto: 10, desconto_motivo: "cliente antigo" })).toBeNull();
+    expect(problemaDoItem({ ...item, desconto: 820, desconto_motivo: "cortesia" })).toBeNull();
+    expect(problemaDoItem({ ...item, desconto: 0, desconto_motivo: "" })).toBeNull();
+  });
+
+  it("um centavo acima do item, ou 9.999 num item de 820, é recusado mesmo com motivo", () => {
+    const item = { quantidade: 1, preco_unitario: 820, desconto_motivo: "cliente antigo" };
+    expect(problemaDoItem({ ...item, desconto: 820.01 })).toMatch(/maior que o valor do item/);
+    expect(problemaDoItem({ ...item, desconto: 9999 })).toMatch(/maior que o valor do item/);
+  });
+
+  it("a venda de balcão (que ainda não tem o campo) não é cobrada do motivo", () => {
+    expect(problemaDoItem({ quantidade: 1, preco_unitario: 820, desconto: 10 })).toBeNull();
+  });
+
+  it("o item novo leva o motivo aparado, e só quando tem desconto", () => {
+    const [com, sem] = paraItensValidos([
+      linha({ desconto: "10", desconto_motivo: "  cliente antigo " }),
+      linha({ desconto: "", desconto_motivo: "sobrou digitado" }),
+    ]);
+    expect(com.desconto_motivo).toBe("cliente antigo");
+    expect(sem).not.toHaveProperty("desconto_motivo");
+  });
+
+  it("corrigir um item leva o motivo gravado pro formulário e de volta pro patch", () => {
+    const gravado = {
+      id: "i1", ordem_servico_id: "os1", tipo: "peca", peca_id: "p1", servico_id: null, tecnico_id: null,
+      descricao: "Pneu", quantidade: 1, preco_unitario: 820, desconto: 10,
+      desconto_motivo: "cliente antigo", desconto_por_nome: "Operadora Exemplo",
+    } as ItemOS;
+    const valores = paraValoresItemExistente(gravado);
+    expect(valores.desconto_motivo).toBe("cliente antigo");
+    expect(paraPatchItem(valores).desconto_motivo).toBe("cliente antigo");
+    expect(paraPatchItem({ ...valores, desconto: "" })).not.toHaveProperty("desconto_motivo");
+  });
+
+  it("corrigir com desconto e sem motivo reclama no campo do motivo", () => {
+    const resultado = itemExistenteFormSchema.safeParse(linha({ desconto: "10" }));
+    expect(resultado.success).toBe(false);
+    expect(resultado.error?.issues).toEqual([
+      expect.objectContaining({ path: ["desconto_motivo"], message: MENSAGEM_FALTA_MOTIVO }),
+    ]);
+  });
+
+  it("o rascunho da versão anterior, sem o campo, continua valendo", () => {
+    const antigo: Partial<ItemFormValues> = linha({});
+    delete antigo.desconto_motivo;
+    expect(itemExistenteFormSchema.safeParse(antigo).success).toBe(true);
   });
 });
 

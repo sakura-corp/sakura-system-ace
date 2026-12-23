@@ -11,6 +11,8 @@ import {
   paraDisplayNumero,
   paraPatchItem,
   paraValoresItemExistente,
+  previaDoDesconto,
+  TAMANHO_MAXIMO_MOTIVO,
   totalItensFormulario,
   type ItemFormValues,
 } from "@/schemas/ordemServico";
@@ -19,6 +21,7 @@ import type { ItemOS, PatchItemOS, TipoItemOS } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import type { Servico } from "@/types/servico";
 import { LinhaDeItem } from "./campos/TabelaDeItens";
+import { PreviaDoDesconto } from "./ItemOSRow";
 
 interface ItemExistenteRowProps {
   item: ItemOS;
@@ -41,6 +44,14 @@ function formatarMoeda(valor: number): string {
 
 function numeroPtBr(valor: number): string {
   return valor.toLocaleString("pt-BR");
+}
+
+/** O motivo do desconto e quem deu (#1323); item antigo não tem nenhum dos dois. */
+function textoDoDesconto(item: ItemOS): string {
+  const quem = item.desconto_por_nome ? ` (por ${item.desconto_por_nome})` : "";
+  return item.desconto_motivo
+    ? `Desconto: ${item.desconto_motivo}${quem}`
+    : `Desconto sem motivo registrado${quem}`;
 }
 
 const inputClasse = "sakura-campo";
@@ -86,6 +97,7 @@ export function ItemExistenteRow({
   const textoPecaVazia = avulsaPermitida ? "Peça sem cadastro (digitar abaixo)" : "Selecione a peça";
   const valoresAtuais = watch();
   const totalItem = valoresAtuais ? totalItensFormulario([valoresAtuais]) : 0;
+  const previa = valoresAtuais ? previaDoDesconto(valoresAtuais) : null;
 
   function abrirEdicao() {
     // Recarrega do item atual: depois de salvar uma vez, os valores que o
@@ -139,9 +151,12 @@ export function ItemExistenteRow({
         descricaoParaLeitor={item.descricao}
         descricao={item.descricao}
         avisos={
-          ehPecaAvulsa(item) && item.custo_unitario != null ? (
-            <p className="text-rotulo text-texto-2">custo {formatarMoeda(item.custo_unitario)}</p>
-          ) : null
+          <>
+            {ehPecaAvulsa(item) && item.custo_unitario != null && (
+              <p className="text-rotulo text-texto-2">custo {formatarMoeda(item.custo_unitario)}</p>
+            )}
+            {item.desconto > 0 && <p className="text-rotulo text-texto-2">{textoDoDesconto(item)}</p>}
+          </>
         }
         quantidade={<span className="w-full text-right tabular-nums">{numeroPtBr(item.quantidade)}</span>}
         preco={<span className="w-full text-right tabular-nums">{formatarMoeda(item.preco_unitario)}</span>}
@@ -262,11 +277,33 @@ export function ItemExistenteRow({
         </label>
       </div>
 
-      {(errors.descricao || errors.quantidade || errors.desconto || errors.custo_unitario) && (
+      {previa && (
+        <div className="space-y-1">
+          <label className="sakura-rotulo">
+            Motivo do desconto
+            <input
+              type="text"
+              maxLength={TAMANHO_MAXIMO_MOTIVO}
+              placeholder="Por exemplo: cliente antigo"
+              {...register("desconto_motivo")}
+              className={inputClasse}
+            />
+          </label>
+          <PreviaDoDesconto previa={previa} />
+        </div>
+      )}
+
+      {(errors.descricao ||
+        errors.quantidade ||
+        // A prévia já diz por que o desconto não pode: não repete a frase.
+        (errors.desconto && !previa?.problema) ||
+        errors.desconto_motivo ||
+        errors.custo_unitario) && (
         <p className="text-rotulo text-perigo">
           {errors.descricao?.message ??
             errors.quantidade?.message ??
             errors.desconto?.message ??
+            errors.desconto_motivo?.message ??
             errors.custo_unitario?.message}
         </p>
       )}

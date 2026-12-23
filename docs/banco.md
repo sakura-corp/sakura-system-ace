@@ -813,6 +813,20 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   acrescenta, sem `versao-minima-do-programa`; sobe **antes** da versão. A versão do programa que
   chama a função **só é publicada depois desta aplicada em todas as empresas**, senão ninguém fatura. Teste em `supabase/scripts/testar-faturar-ordem-transacao.sql`.
 
+- `0107` e `0108`: **desconto com limite, motivo e autor** (tarefa #1323, item 0.8 da Leva 9; números
+  provisórios até o merge, sempre as duas juntas). A **`0107`** só acrescenta: `ordens_servico_itens`
+  ganha `desconto_motivo` (3 a 200 letras), `desconto_por` e `desconto_por_nome` (quem deu, **sempre
+  pelo login**, com o nome gravado junto); um gatilho no item segura o desconto negativo ou maior que
+  quantidade × preço também no banco que nunca ganhou a trava da `0060` (gatilho, e não `not valid`,
+  que faria um item antigo recusar até a junção de peças); outro na OS trava o **faturar** enquanto
+  houver item assim (OS já faturada não é tocada); e as duas funções de item da `0071` gravam o motivo.
+  A **`0108`** exige o motivo (`SKDES`) de quem está logado, pelas funções ou direto na tabela, e
+  **espera os computadores na 0.9.69** (a versão antiga não tem o campo). Fora da exigência: a
+  correção de OS faturada (o motivo dela está no histórico, e o item ganha um texto que aponta pra
+  lá), a **venda de balcão** (a tela dela ainda não tem o campo) e o SQL sem login. **Ordem de
+  subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste em
+  `supabase/scripts/testar-desconto-motivo.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
@@ -996,7 +1010,7 @@ outro projeto Supabase do zero (ver seção 9).
   sem servico_id quando for "avulso"), tecnico_id (FK **funcionarios**, opcional — técnico
   responsável por aquele item, diferente do vendedor/atendente que é da OS toda), descricao,
   quantidade, preco_unitario, desconto, custo_unitario (desde a `0066`: custo da peça avulsa, sem
-  cadastro; vazio = não informado)
+  cadastro; vazio = não informado), desconto_motivo, desconto_por e desconto_por_nome (desde a `0107`)
 - **`configuracoes_juros_parcelas`**: loja_id (FK lojas) + numero_parcelas (PK composta, 2 a 12),
   juros_percentual. Editável só pelo admin — define o juro (% sobre o total) cobrado quando o
   cliente parcela no cartão ao faturar uma OS. 1x é sempre à vista, sem juros.

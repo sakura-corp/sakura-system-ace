@@ -28,6 +28,8 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
   ck_ordens_servico_itens_preco: "O preço do item não pode ser negativo.",
   ck_ordens_servico_itens_desconto:
     "O desconto do item não pode ser negativo nem maior que o valor do item (quantidade × preço).",
+  // Migration 0107 (#1323): o motivo do desconto.
+  ck_ordens_servico_itens_desconto_motivo: "O motivo do desconto precisa ter de 3 a 200 letras.",
   ck_ordens_servico_itens_custo: "O custo do item não pode ser negativo.",
   ck_pecas_preco_custo: "O preço de custo não pode ser negativo.",
   ck_pecas_preco_venda: "O preço de venda não pode ser negativo.",

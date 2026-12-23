@@ -68,6 +68,13 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
     expect(situacao.faltando).toEqual(["0106"]);
   });
 
+  // #1323: sem a 0107 a OS nova com desconto não grava (faltam as colunas), então
+  // a faixa avisa; a 0108 recusa o desconto da versão antiga, então espera.
+  it("a 0107 (motivo do desconto) não espera os computadores, e a 0108 espera", () => {
+    expect(situacaoDoEsquema(106, 108).estado).toBe("banco_atrasado");
+    expect(situacaoDoEsquema(107, 108).estado).toBe("esperando_computadores");
+  });
+
   it("a 0101 (trava das conferências) espera uma versão acima da 0.9.65", () => {
     const partes = (v: string) => v.split(".").map(Number);
     const [a, b, c] = partes(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES[101]);
