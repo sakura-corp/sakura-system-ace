@@ -61,8 +61,8 @@ begin
 
   -- 1: OS em andamento. 2: orçamento. 3: venda de balcão. 4: OS que vai ter
   -- item antigo ruim. 5: OS já faturada com item antigo ruim. 6: OS que vai
-  -- ser faturada e corrigida.
-  for r in 1..6 loop
+  -- ser faturada e corrigida. 7: OS faturada com desconto de antes da 0107.
+  for r in 1..7 loop
     insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status, tipo)
       values (('13234444-0000-0000-0000-00000000000' || r)::uuid, loja, cliente,
               case when r = 3 then null else veiculo end, 1000,
@@ -124,6 +124,10 @@ begin
     t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10, "desconto_motivo": "   "}', o_a));
     if t.codigo is distinct from 'SKDES' then
       raise exception 'FALHOU (A5): motivo só com espaços devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+    end if;
+    t := pg_temp.t1323_tentar(format(direto, alvo, 10, E' \n\r\n\t '));
+    if t.codigo is distinct from 'SKDES' then
+      raise exception 'FALHOU (A5b): motivo só com quebras de linha devia ser recusado (veio %: %)', t.codigo, t.mensagem;
     end if;
     t := pg_temp.t1323_tentar(format(direto, alvo, 10, null));
     if t.codigo is distinct from 'SKDES' then
@@ -210,6 +214,15 @@ begin
   if t.codigo is distinct from '23514' then
     raise exception 'FALHOU (D2): o limite vale no balcão também (veio %: %)', t.codigo, t.mensagem;
   end if;
+  -- A exceção do balcão não vira atalho pra uma OS.
+  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set ordem_servico_id = %L where id = %L', os, linha.id));
+  if t.codigo is distinct from 'SKDES' then
+    raise exception 'FALHOU (D3): passar o item do balcão pra uma OS devia pedir o motivo (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  t := pg_temp.t1323_tentar(format('update ordens_servico set tipo = ''os'' where id = %L', venda));
+  if t.codigo is distinct from 'SKDES' then
+    raise exception 'FALHOU (D4): a venda virar OS com desconto sem motivo devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+  end if;
 end $$;
 
 -- ===================================================================
@@ -227,6 +240,25 @@ alter table ordens_servico disable trigger user;
 update ordens_servico set status = 'faturada', data_fechamento = now()
  where id = '13234444-0000-0000-0000-000000000005';
 alter table ordens_servico enable trigger user;
+
+-- A 0107 de novo, no banco com item fora da regra: avisa, não cria a trava da
+-- 0060 e não muda item nenhum. (De quebra, prova que ela pode rodar duas vezes.)
+create temp table t1323_antes as select * from ordens_servico_itens;
+\ir ../migrations/0107_desconto_motivo_e_autor.sql
+do $m$ declare f text := replace(pg_get_functiondef('editar_item_ordem'::regproc), chr(13), ''); begin
+  if position($a$desconto_motivo = v_novo.desconto_motivo$a$ in f) = 0 then return; end if;
+  execute replace(f, $a$desconto_motivo = v_novo.desconto_motivo$a$, $a$desconto_motivo = desconto_motivo$a$); end $m$;
+
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'ck_ordens_servico_itens_desconto') then
+    raise exception 'FALHOU (E0): com item fora da regra, a 0107 não devia criar a trava';
+  end if;
+  if exists (select * from ordens_servico_itens except select * from t1323_antes)
+     or (select count(*) from ordens_servico_itens) <> (select count(*) from t1323_antes) then
+    raise exception 'FALHOU (E0): a 0107 mudou item antigo';
+  end if;
+end $$;
 
 do $$
 declare
@@ -247,6 +279,17 @@ begin
     values (%L, ''servico'', ''Novo'', 1, 10, 10.01, ''teste'')', os));
   if t.codigo is distinct from '23514' then
     raise exception 'FALHOU (E1): sem a trava da 0060, o gatilho tem que segurar o item novo (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  t := pg_temp.t1323_tentar(format('select editar_item_ordem(%L, ''{"desconto": 200.01, "desconto_motivo": "teste"}'', %L)',
+    '13236666-0000-0000-0000-000000000014', o_a));
+  if t.codigo is distinct from '23514' then
+    raise exception 'FALHOU (E1b): sem a trava da 0060, editar acima do item devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+  end if;
+  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set desconto = 200.01, desconto_motivo = ''teste'' where id = %L',
+    '13236666-0000-0000-0000-000000000014'));
+  if t.codigo is distinct from '23514' then
+    raise exception 'FALHOU (E1c): sem a trava da 0060, o update direto acima do item também (veio %: %)', t.codigo, t.mensagem;
   end if;
 
   -- O faturar, pelos três caminhos.
@@ -333,6 +376,41 @@ begin
   end if;
 end $$;
 
+-- A OS faturada de antes da 0107: desconto sem motivo. O gerente corrige só a
+-- quantidade e o preço (total igual), e o motivo não é cobrado.
+do $$
+declare
+  o_a     uuid := '13231111-0000-0000-0000-00000000000a';
+  gerente uuid := '13231111-0000-0000-0000-00000000000c';
+  os      uuid := '13234444-0000-0000-0000-000000000007';
+  velho   uuid := '13236666-0000-0000-0000-000000000007';
+  linha   record;
+  t       record;
+begin
+  perform set_config('request.jwt.claim.sub', '', true);
+  insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
+    values (velho, os, 'servico', 'Antigo', 1, 100, 10);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_a::text, true);
+  perform faturar_ordem(os, '[{"forma":"pix","valor":90,"parcelas":1}]'::jsonb, null, 90, current_date, 'Pix', null);
+
+  -- Quem não é gerente não ganha a frase da correção escrevendo direto na tabela.
+  t := pg_temp.t1323_tentar(format('insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
+    values (%L, ''servico'', ''Por fora'', 1, 10, 5)', os));
+  if t.codigo is distinct from 'SKDES' then
+    raise exception 'FALHOU (F4): item direto na OS faturada, sem motivo e sem ser gerente, devia ser recusado (veio %: %)', t.codigo, t.mensagem;
+  end if;
+
+  perform set_config('request.jwt.claim.sub', gerente::text, true);
+  perform corrigir_os_faturada(os, jsonb_build_array(
+      jsonb_build_object('id', velho, 'tipo', 'servico', 'descricao', 'Antigo', 'quantidade', 2, 'preco_unitario', 50, 'desconto', 10)),
+    'quantidade errada', (now() at time zone 'UTC')::date, 90, null, null, null, gen_random_uuid(), false, gerente);
+  select * into linha from ordens_servico_itens where id = velho;
+  if linha.quantidade <> 2 or linha.desconto <> 10 or linha.desconto_motivo is not null then
+    raise exception 'FALHOU (F5): a correção do item antigo sem motivo devia passar e deixar o desconto como estava (%)', linha;
+  end if;
+end $$;
+
 do $$
 declare
   o_b   uuid := '13231111-0000-0000-0000-00000000000b';
@@ -352,5 +430,20 @@ begin
     raise exception 'FALHOU (H1): apagado o operador, sobra só o nome (%)', linha;
   end if;
 
+end $$;
+
+-- I. A 0107 num banco limpo que não tem a trava da 0060: ela é criada.
+delete from ordens_servico_itens where id = '13236666-0000-0000-0000-000000000005';
+\ir ../migrations/0107_desconto_motivo_e_autor.sql
+do $m$ declare f text := replace(pg_get_functiondef('editar_item_ordem'::regproc), chr(13), ''); begin
+  if position($a$desconto_motivo = v_novo.desconto_motivo$a$ in f) = 0 then return; end if;
+  execute replace(f, $a$desconto_motivo = v_novo.desconto_motivo$a$, $a$desconto_motivo = desconto_motivo$a$); end $m$;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                  where conname = 'ck_ordens_servico_itens_desconto' and convalidated) then
+    raise exception 'FALHOU (I1): sem item fora da regra, a 0107 devia criar a trava da 0060';
+  end if;
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end $$;
