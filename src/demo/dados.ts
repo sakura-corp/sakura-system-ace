@@ -1042,6 +1042,8 @@ export const FUNCOES = {
   // As da #366 (migration 0073) respondem conforme o pedido: função aqui
   // recebe o corpo da chamada.
   custo_das_ordens: ({ p_ordens }: Qualquer) => custoDasOrdens(p_ordens ?? []),
+  // Na demonstração o custo vem na própria linha do item: nada a acrescentar.
+  custo_dos_itens: () => [],
   // A da nota fiscal e da garantia (migration 0068): o cadastro do cliente e
   // do veículo de UMA OS. Sem ela, o "Confirmar emissão" da nota saía calado
   // na demonstração (sem cliente), em vez de mostrar o aviso de que nota não sai.

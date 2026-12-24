@@ -86,9 +86,9 @@ begin
   -- ===================================================================
   insert into ordens_servico_itens (id, ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario, custo_unitario)
     values (item_com_custo, orc, 'peca', null, 'Abraçadeira (sem cadastro)', 4, 20, 12.50);
-  select * into linha from ordens_servico_itens where id = item_com_custo;
-  if linha.custo_unitario is distinct from 12.50 then
-    raise exception 'FALHOU: o custo da peça avulsa devia ser 12,50, veio %', linha.custo_unitario;
+  -- Desde a 0117 (#1327) o que chega na coluna vai pra tabela à parte.
+  if (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_com_custo) is distinct from 12.50 then
+    raise exception 'FALHOU: o custo da peça avulsa devia ser 12,50';
   end if;
 
   -- ===================================================================
@@ -96,7 +96,7 @@ begin
   -- ===================================================================
   insert into ordens_servico_itens (id, ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario, custo_unitario)
     values (item_custo_zero, orc, 'peca', null, 'Válvula de brinde (sem cadastro)', 1, 5, 0);
-  if (select custo_unitario from ordens_servico_itens where id = item_custo_zero) is distinct from 0 then
+  if (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_custo_zero) is distinct from 0 then
     raise exception 'FALHOU: custo zero devia ficar zero';
   end if;
 
@@ -138,7 +138,7 @@ begin
       raise exception 'FALHOU: esperava a trava ck_ordens_servico_itens_custo, veio: %', sqlerrm;
     end if;
   end;
-  if (select custo_unitario from ordens_servico_itens where id = item_com_custo) is distinct from 12.50 then
+  if (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_com_custo) is distinct from 12.50 then
     raise exception 'FALHOU: a tentativa recusada mudou o custo da peça avulsa';
   end if;
 
@@ -169,9 +169,9 @@ declare
   quantas int;
 begin
   -- Nenhum custo mudou.
-  if (select custo_unitario from ordens_servico_itens where id = item_sem_custo) is not null
-     or (select custo_unitario from ordens_servico_itens where id = item_com_custo) is distinct from 12.50
-     or (select custo_unitario from ordens_servico_itens where id = item_custo_zero) is distinct from 0 then
+  if (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_sem_custo) is not null
+     or (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_com_custo) is distinct from 12.50
+     or (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_custo_zero) is distinct from 0 then
     raise exception 'FALHOU: depois de rodar de novo, algum custo de peça avulsa mudou';
   end if;
 

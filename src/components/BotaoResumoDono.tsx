@@ -7,7 +7,7 @@ import { mensagemDeErro } from "@/lib/errors";
 import { listarModelosWhatsapp, textoDoModelo } from "@/lib/modelosWhatsapp";
 import { abrirWhatsappSemNumero } from "@/lib/whatsapp";
 import { MODULOS_QUE_LEEM_O_CAIXA } from "@/schemas/painelInicio";
-import { temPermissao, type ModuloChave } from "@/types/operador";
+import { podeVerCusto, temPermissao, type ModuloChave } from "@/types/operador";
 
 export interface EscolhaResumoDono {
   rotulo: string;
@@ -20,6 +20,7 @@ export interface EscolhaResumoDono {
     modelo: Promise<string>;
     loja: string | null;
     podeVer: (modulo: ModuloChave) => boolean;
+    verCusto: boolean;
   }) => Promise<string> | string;
 }
 
@@ -56,7 +57,8 @@ export function BotaoResumoDono({ escolhas }: { escolhas: EscolhaResumoDono[] })
           return {} as Record<string, string>;
         })
         .then((modelos) => textoDoModelo(modelos, "resumo_dono"));
-      const texto = await escolha.montarTexto({ modelo, loja: lojaAtual.nome ?? null, podeVer });
+      const verCusto = podeVerCusto(operador);
+      const texto = await escolha.montarTexto({ modelo, loja: lojaAtual.nome ?? null, podeVer, verCusto });
       await abrirWhatsappSemNumero(texto);
     } catch (err) {
       console.error("Erro ao abrir o resumo pro dono:", err);

@@ -34,13 +34,16 @@ vi.mock("@/lib/clientes", () => ({
 vi.mock("@/lib/pecas", () => ({ listarPecasJanela: async () => [] }));
 // O custo de cada OS vem pronto do banco (`custo_das_ordens`, #366): a "a" tem
 // peça avulsa sem custo (incompleto); a "b" custou 30.
+const buscarCustoDasOrdens = vi.fn();
+let operador: Record<string, unknown> = {};
 vi.mock("@/lib/caixa", () => ({
-  buscarCustoDasOrdens: async () =>
+  buscarCustoDasOrdens: (...a: unknown[]) => buscarCustoDasOrdens(...a),
+}));
+const custos = () =>
     new Map([
       ["a", { custo: 0, completo: false }],
       ["b", { custo: 30, completo: true }],
-    ]),
-}));
+    ]);
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
 vi.mock("@/lib/funcionarios", () => ({ listarFuncionariosPublico: async () => [] }));
 vi.mock("@/lib/configuracoes", () => ({ listarJurosParcelas: async () => [] }));
@@ -55,7 +58,7 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
 }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
-    operador: { id: "op", admin: true, permissoes: [] },
+    operador,
     lojaAtual: { id: "loja-a", nome: "Loja Centro" },
   }),
 }));
@@ -78,6 +81,8 @@ const ordens = [
 beforeEach(() => {
   localStorage.clear();
   listarOrdens.mockResolvedValue(ordens);
+  buscarCustoDasOrdens.mockReset().mockImplementation(async () => custos());
+  operador = { id: "op", admin: true, permissoes: [] };
 });
 
 describe("OrdensServicoPage — lucro com custo não informado", () => {
@@ -95,5 +100,23 @@ describe("OrdensServicoPage — lucro com custo não informado", () => {
     expect(within(linhaComCusto).queryByText(TEXTO_CUSTO_NAO_INFORMADO)).not.toBeInTheDocument();
     // 100 de venda − 30 de custo.
     expect(within(linhaComCusto).getAllByText(/70,00/)).toHaveLength(1);
+  });
+});
+
+// #1327: sem "Ver custo e lucro" a sobra some (com uma frase), e o custo nem é pedido.
+describe("OrdensServicoPage — quem não vê custo (#1327)", () => {
+  it("não mostra sobra nem 'custo não informado', diz por quê e não pede o custo", async () => {
+    operador = { id: "op", admin: false, permissoes: ["ordens_servico"] };
+    render(
+      <MemoryRouter>
+        <OrdensServicoPage />
+      </MemoryRouter>,
+    );
+    const linha = (await screen.findByText("Cliente com custo")).closest("li") as HTMLElement;
+    expect(within(linha).queryByText(/sobra/i)).not.toBeInTheDocument();
+    expect(within(linha).queryByText(/70,00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(TEXTO_CUSTO_NAO_INFORMADO)).not.toBeInTheDocument();
+    expect(screen.getByText('A sobra aparece só pra quem tem "Ver custo e lucro".')).toBeInTheDocument();
+    expect(buscarCustoDasOrdens).not.toHaveBeenCalled();
   });
 });

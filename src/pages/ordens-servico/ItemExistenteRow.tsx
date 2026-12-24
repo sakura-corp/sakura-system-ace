@@ -1,3 +1,5 @@
+import { useAuth } from "@/contexts/AuthContext";
+import { podeVerCusto } from "@/types/operador";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -69,6 +71,12 @@ export function ItemExistenteRow({
   const [editando, setEditando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  const verCusto = podeVerCusto(useAuth().operador ?? null);
+  // O custo que a pessoa não vê não entra no formulário (#1327).
+  function valoresDoItem(): ItemFormValues {
+    const valores = paraValoresItemExistente(item);
+    return verCusto ? valores : { ...valores, custo_unitario: "" };
+  }
   const {
     register,
     watch,
@@ -78,7 +86,7 @@ export function ItemExistenteRow({
     formState: { errors, isSubmitting },
   } = useForm<ItemFormValues>({
     resolver: zodResolver(itemExistenteFormSchema),
-    defaultValues: paraValoresItemExistente(item),
+    defaultValues: valoresDoItem(),
   });
 
   const tipo = watch("tipo");
@@ -95,7 +103,7 @@ export function ItemExistenteRow({
   function abrirEdicao() {
     // Recarrega do item atual: depois de salvar uma vez, os valores que o
     // formulário guarda são os antigos até alguém mandar recarregar.
-    reset(paraValoresItemExistente(item));
+    reset(valoresDoItem());
     setErro(null);
     setEditando(true);
   }
@@ -127,7 +135,10 @@ export function ItemExistenteRow({
   async function aoSubmeter(valores: ItemFormValues) {
     setErro(null);
     try {
-      await onSalvar(item, paraPatchItem(valores));
+      const patch = paraPatchItem(valores);
+      // Quem não vê o custo não apaga: campo vazio aqui quer dizer "não mexa".
+      if (!verCusto && patch.custo_unitario === null) delete patch.custo_unitario;
+      await onSalvar(item, patch);
       setEditando(false);
     } catch (err) {
       console.error("Erro ao corrigir item da ordem de serviço:", err);
@@ -145,7 +156,7 @@ export function ItemExistenteRow({
         descricao={item.descricao}
         avisos={
           <>
-            {ehPecaAvulsa(item) && item.custo_unitario != null && (
+            {verCusto && ehPecaAvulsa(item) && item.custo_unitario != null && (
               <p className="text-rotulo text-texto-2">custo {formatarMoeda(item.custo_unitario)}</p>
             )}
             {item.desconto > 0 && <p className="text-rotulo text-texto-2">{textoDoDesconto(item)}</p>}

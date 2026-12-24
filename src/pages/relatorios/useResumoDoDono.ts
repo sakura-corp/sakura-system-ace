@@ -26,7 +26,7 @@ export function useResumoDoDono(): EscolhaResumoDono[] {
 
   const escolhaDoResumo = (periodo: PeriodoResumoDono, rotulo: string): EscolhaResumoDono => ({
     rotulo,
-    montarTexto: async ({ modelo, loja, podeVer }) => {
+    montarTexto: async ({ modelo, loja, podeVer, verCusto }) => {
       if (!lojaAtual) throw new Error("Nenhuma loja selecionada.");
       const referencia = dataDaChave(chaveData(new Date()));
       const [modeloDaLoja, movimentosAgora, ordensAgora, contasAgora] = await Promise.all([
@@ -36,9 +36,11 @@ export function useResumoDoDono(): EscolhaResumoDono[] {
         podeVer("contas_pagar") ? listarContasPagar(lojaAtual.id) : Promise.resolve([]),
       ]);
       // Sem o custo o lucro sairia inflado: se falhar, o botão mostra o erro.
-      const custos = await buscarCustoDasOrdens(
-        movimentosAgora.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
-      );
+      const custos = verCusto
+        ? await buscarCustoDasOrdens(
+            movimentosAgora.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
+          )
+        : new Map();
       return textoResumoDono({
         loja,
         periodo: periodoDoResumo(periodo, referencia, referencia),
@@ -52,6 +54,7 @@ export function useResumoDoDono(): EscolhaResumoDono[] {
           ordens: ordensAgora,
           contas: contasAgora,
           podeVer,
+          verCusto,
         }),
       });
     },

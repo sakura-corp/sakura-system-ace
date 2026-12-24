@@ -47,6 +47,12 @@ create extension if not exists dblink;
 -- Parte 1: o preparo (gravado de verdade, pras ligações dblink enxergarem)
 -- ===================================================================
 
+-- #1327: o custo mora na tabela sem porta; o teste lê com os direitos do dono.
+create function pg_temp.custo_1327(p_item uuid) returns numeric
+language sql security definer as $f$
+  select custo_unitario from public.ordens_servico_itens_custos where item_id = p_item
+$f$;
+
 do $$
 declare
   loja_a  uuid := '07100000-0000-0000-0000-00000000000a';  -- com depósitos
@@ -202,8 +208,9 @@ begin
   select id into item_srv     from ordens_servico_itens where ordem_servico_id = orc and tipo = 'servico';
   select id into avulso_ok    from ordens_servico_itens where ordem_servico_id = orc and descricao = 'Válvula avulsa';
   select id into avulso_falha from ordens_servico_itens where ordem_servico_id = orc and descricao = 'Bico sem cadastro';
-  if (select custo_unitario from ordens_servico_itens where id = avulso_ok) is distinct from 5.00
-     or (select custo_unitario from ordens_servico_itens where id = item_p1) is not null then
+  -- (desde a 0117 o custo mora em ordens_servico_itens_custos, #1327)
+  if pg_temp.custo_1327(avulso_ok) is distinct from 5.00
+     or pg_temp.custo_1327(item_p1) is not null then
     raise exception 'FALHOU (A2): o custo_unitario do item não foi gravado como veio';
   end if;
   if (select atualizado_por_id from ordens_servico where id = orc) is distinct from o_a then
@@ -419,7 +426,7 @@ begin
 
   -- Patch sem a chave custo_unitario não apaga o custo que o item já tinha.
   perform editar_item_ordem(avulso_ok, '{"preco_unitario": 18}'::jsonb, o_a);
-  if (select custo_unitario from ordens_servico_itens where id = avulso_ok) is distinct from 5.00 then
+  if pg_temp.custo_1327(avulso_ok) is distinct from 5.00 then
     raise exception 'FALHOU (C11): corrigir sem mandar custo_unitario apagou o custo do item';
   end if;
   if (select count(*) from estoque_movimentos) - movs_antes <> 12 then

@@ -343,6 +343,7 @@ describe("resumo pro dono: os números são os mesmos do Início e do Caixa", ()
       ordens: ORDENS,
       contas: CONTAS,
       podeVer: TUDO,
+      verCusto: true,
     });
     expect(numeros.vendas).toBe(cartoes.vendas_mes);
     expect(numeros.lucro).toBe(cartoes.lucro_mes);
@@ -367,10 +368,28 @@ describe("resumo pro dono: os números são os mesmos do Início e do Caixa", ()
       ordens: ORDENS,
       contas: CONTAS,
       podeVer: TUDO,
+      verCusto: true,
     });
     expect(numeros.vendas).toBe(500);
     expect(numeros.lucro).toBe(500 - 50 - 100);
     expect(numeros.ticket).toBe(500);
+  });
+
+  // #1327
+  it("sem 'Ver custo e lucro' o ganho fica de fora; o resto segue", () => {
+    const numeros = numerosDoResumoDono({
+      periodo: "dia",
+      referencia: HOJE,
+      hoje: HOJE,
+      movimentos: MOVIMENTOS,
+      custoDaOrdem: CUSTOS,
+      ordens: ORDENS,
+      contas: CONTAS,
+      podeVer: TUDO,
+      verCusto: false,
+    });
+    expect(numeros.lucro).toBeNull();
+    expect(numeros.vendas).toBe(500);
   });
 
   it("fechamento: a diferença é a mesma de diferencaDoFechamento, com o sinal certo", () => {
@@ -388,6 +407,7 @@ describe("resumo pro dono: os números são os mesmos do Início e do Caixa", ()
         ordens: ORDENS,
         contas: CONTAS,
         podeVer: TUDO,
+      verCusto: true,
         diferencaCaixa: diferencaDoFechamento(esperado, contado),
       });
       expect(numeros.diferencaCaixa).toBe(diferencaDoFechamento(esperado, contado));
@@ -404,6 +424,7 @@ describe("resumo pro dono: os números são os mesmos do Início e do Caixa", ()
       ordens: ORDENS,
       contas: CONTAS,
       podeVer: pode("caixa"),
+      verCusto: true,
     });
     expect(numeros.contasVencendo).toBeNull();
     expect(numeros.osAbertas).toBeNull();
@@ -420,6 +441,7 @@ describe("resumo pro dono: os números são os mesmos do Início e do Caixa", ()
       ordens: ORDENS,
       contas: CONTAS,
       podeVer: pode("contas_pagar"),
+      verCusto: true,
     });
     expect(numeros.vendas).toBeNull();
     expect(numeros.lucro).toBeNull();
