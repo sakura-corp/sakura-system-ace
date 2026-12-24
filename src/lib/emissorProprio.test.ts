@@ -6,8 +6,10 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CAMPOS_NT009_SIMPLES_PADRAO,
   EMISSOR_PADRAO,
   EmissorProprioError,
+  FIN_NFSE_EM_PRODUCAO_PADRAO,
   PARAMETRIZACAO_IBSCBS,
   PERFIS_SIMPLES,
   VERSAO_DPS,
@@ -29,6 +31,8 @@ import {
   interpretarRespostaNfsePropria,
   montarDpsXml,
   montarNfceXml,
+  interpretarRespostaConsultaNfcePropria,
+  interpretarRespostaEventoNfcePropria,
   montarProcNfce,
   montarRefPropria,
   parametrizacaoIbsCbs,
@@ -516,6 +520,43 @@ describe("NFC-e — montador do XML modelo 65", () => {
     expect(xml).toContain("<vNF>250.00</vNF>");
     // Sem QR Code sem CSC: o infNFeSupl não existe no protótipo.
     expect(xml).not.toContain("infNFeSupl");
+  });
+
+  it("segue a ordem e os obrigatórios do leiaute em homologação (dest, FCP-ST, textos fixos, vTotTrib)", () => {
+    const base = corpoNfce();
+    const corpo: NFCeCorpo = {
+      ...base,
+      nome_destinatario: "Cliente Exemplo",
+      cpf_destinatario: "12345678909",
+      valor_total_tributos: "6.00",
+      items: [{ ...base.items[0], valor_total_tributos: "6.00" }],
+    };
+    const xml = montarNfceXml(corpo, configuracaoFiscal(), { serie: 1, numero: 123 });
+    expect(xml).toContain(
+      "<dest><CPF>12345678909</CPF><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><indIEDest>9</indIEDest></dest>",
+    );
+    expect(xml).toContain("<xProd>NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xProd>");
+    expect(xml).toContain("<vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>");
+    expect(xml).toContain("<imposto><vTotTrib>6.00</vTotTrib><ICMS>");
+  });
+
+  it("cancelamento: lê o cStat do evento (135), não o do lote (128)", () => {
+    const soap =
+      `<retEnvEvento><cStat>128</cStat><xMotivo>Lote processado</xMotivo><retEvento><infEvento>` +
+      `<cStat>135</cStat><xMotivo>Evento registrado</xMotivo><chNFe>${"1".repeat(44)}</chNFe>` +
+      `</infEvento></retEvento></retEnvEvento>`;
+    expect(interpretarRespostaEventoNfcePropria(soap, 200).status).toBe("cancelado");
+  });
+
+  it("fora do prazo também é cancelada: evento 155, consulta 151; consulta 150 é autorizada", () => {
+    const chave = "1".repeat(44);
+    const evento =
+      `<retEnvEvento><cStat>128</cStat><retEvento><infEvento><cStat>155</cStat>` +
+      `<chNFe>${chave}</chNFe></infEvento></retEvento></retEnvEvento>`;
+    expect(interpretarRespostaEventoNfcePropria(evento, 200).status).toBe("cancelado");
+    const consulta = (cStat: string) => `<retConsSitNFe><cStat>${cStat}</cStat><chNFe>${chave}</chNFe></retConsSitNFe>`;
+    expect(interpretarRespostaConsultaNfcePropria(consulta("151"), 200).status).toBe("cancelado");
+    expect(interpretarRespostaConsultaNfcePropria(consulta("150"), 200).status).toBe("autorizado");
   });
 
   it("CSOSN que o montador não conhece para a emissão com erro claro", () => {
@@ -1141,6 +1182,8 @@ describe("NT 009: finNFSe atrás de trava (desligada por padrão)", () => {
   it("padrão: em tpAmb 1 (produção) o finNFSe NÃO vai — o caminho de hoje não muda", () => {
     const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1 } as never);
     expect(xml).not.toContain("<finNFSe>");
+    // Desligada a trava, o XSD de produção recusaria: o validador tem que dizer.
+    expect(validarDps(xml, { permitirProducao: true })).toEqual(["infDPS: falta <finNFSe>"]);
   });
 
   it("trava ligada: em tpAmb 1 o finNFSe vai, no mesmo lugar do leiaute", () => {
@@ -1210,8 +1253,9 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
   it("trava ligada COM perfil escolhido: o Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
     expect(PERFIS_SIMPLES.anexo3_sem_fator_r).toMatchObject({ regApIBSCBSSN: 1, cAtvSN: "7" });
     const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
-    expect(xml).toContain("<regEspTrib>0</regEspTrib><regApIBSCBSSN>1</regApIBSCBSSN></regTrib>");
-    expect(xml).toContain("</xDescServ><cAtvSN>7</cAtvSN></cServ>");
+    // Ordem do Anexo VI v1.04.02 (NT 009), linhas 156-159 e 232-237 do leiaute.
+    expect(xml).toContain("<regApTribSN>1</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>0</regEspTrib></regTrib>");
+    expect(xml).toMatch(/<cNBS>120013110<\/cNBS><cAtvSN>7<\/cAtvSN><xDescServ>[^<]+<\/xDescServ><\/cServ>/);
     expect(validarDps(xml)).toEqual([]);
   });
 
@@ -1229,9 +1273,96 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
     ).toThrow(/perfil/);
   });
 
+  it("trava ligada em MEI (opSimpNac 2): os dois campos são PROIBIDOS (Anexo VI v1.04.02, regras 320 e 456)", () => {
+    const xml = montarDpsXml({
+      ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r", codigo_opcao_simples_nacional: 2,
+    } as never);
+    expect(xml).not.toContain("cAtvSN");
+    expect(xml).not.toContain("regApIBSCBSSN");
+  });
+
   it("trava ligada em loja fora do Simples: os campos do Simples não vão", () => {
     const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_opcao_simples_nacional: 1 } as never);
     expect(xml).not.toContain("cAtvSN");
     expect(xml).not.toContain("regApIBSCBSSN");
+  });
+});
+
+describe("travas de conteúdo: o caminho da tela não liga nenhuma", () => {
+  // Campos que um cadastro, uma OS ou um cliente "contaminado" poderia trazer.
+  const INTRUSOS = {
+    tp_ambiente: 1,
+    campos_nt009_simples: true,
+    perfil_simples: "anexo3_sem_fator_r",
+    fin_nfse_em_producao: true,
+    reg_ap_ibscbs_sn: 1,
+    c_atv_sn: "7",
+  };
+
+  async function xmlPedidoAoPorteiro(emitir: () => Promise<unknown>): Promise<string> {
+    invoke.mockResolvedValue({ data: null, error: new Error("parar aqui") });
+    await expect(emitir()).rejects.toThrow(EmissorProprioError);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    return (invoke.mock.calls[0][1] as { body: { xml: string } }).body.xml;
+  }
+
+  it("as duas travas nascem desligadas", () => {
+    expect(CAMPOS_NT009_SIMPLES_PADRAO).toBe(false);
+    expect(FIN_NFSE_EM_PRODUCAO_PADRAO).toBe(false);
+  });
+
+  it("NFS-e: dados com campos intrusos saem em tpAmb 2 e sem os campos do Simples", async () => {
+    const xml = await xmlPedidoAoPorteiro(() =>
+      emitirNFSePeloProprio(
+        {
+          ...INTRUSOS,
+          ordem: { numero: 18, ...INTRUSOS } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: { ...clientePessoaFisica(), ...INTRUSOS },
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: { ...configuracaoFiscal(), ...INTRUSOS },
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    );
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).not.toContain("<tpAmb>1</tpAmb>");
+    expect(xml).not.toContain("regApIBSCBSSN");
+    expect(xml).not.toContain("cAtvSN");
+  });
+
+  it("NFC-e: sai sempre em tpAmb 2, mesmo com campos intrusos", async () => {
+    const xml = await xmlPedidoAoPorteiro(() =>
+      emitirNFCePeloProprio(
+        {
+          ordem: { numero: 18, ...INTRUSOS } as never,
+          itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+          cliente: clientePessoaFisica(),
+          pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+          configuracaoFiscal: { ...configuracaoFiscal(), ...INTRUSOS },
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    );
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).not.toContain("<tpAmb>1</tpAmb>");
+  });
+
+  it("loja sem a liberação do teste nem chama o porteiro", async () => {
+    await expect(
+      emitirNFSePeloProprio(
+        {
+          ordem: { numero: 18 } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: clientePessoaFisica(),
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: configuracaoFiscal(),
+        },
+        { ...CONDICOES_DE_TESTE, testeLiberado: false },
+      ),
+    ).rejects.toThrow(EmissorProprioError);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });
