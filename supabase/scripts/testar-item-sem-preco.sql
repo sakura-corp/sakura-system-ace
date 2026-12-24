@@ -23,6 +23,20 @@ exception when others then
 end;
 $$;
 
+-- Como o programa fatura (o update direto é recusado desde a 0115, #1325).
+create function pg_temp.t1322_faturar_pelo_programa(p_os uuid) returns text language plpgsql as $$
+declare v_total numeric;
+begin
+  select coalesce(sum(quantidade * preco_unitario - desconto), 0) into v_total
+    from ordens_servico_itens where ordem_servico_id = p_os;
+  perform faturar_ordem(p_os, jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', v_total)),
+                        null, v_total, current_date, 'Pix', auth.uid());
+  return 'passou';
+exception when others then
+  return sqlerrm;
+end;
+$$;
+
 create function pg_temp.t1322_espera(p_rotulo text, p_veio text, p_esperado text) returns void language plpgsql as $$
 begin
   if p_veio is distinct from p_esperado then
@@ -180,7 +194,7 @@ begin
    where ordem_id = '13224444-0000-0000-0000-000000000003' and motivo = 'agora os dois';
   perform pg_temp.t1322_espera('8c liberar de novo com RLS', n::text, '1');
   perform pg_temp.t1322_espera('8d faturar depois',
-    pg_temp.t1322_faturar('13224444-0000-0000-0000-000000000003'), 'passou');
+    pg_temp.t1322_faturar_pelo_programa('13224444-0000-0000-0000-000000000003'), 'passou');
 end $$;
 -- Quem não é da loja não descobre nada chamando a função direto.
 select set_config('request.jwt.claim.sub', '13221111-0000-0000-0000-0000000000ff', true);
