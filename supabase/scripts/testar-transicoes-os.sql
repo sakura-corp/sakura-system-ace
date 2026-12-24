@@ -319,9 +319,9 @@ begin
   update ordens_servico_itens set peca_id = peca where id = it;
   perform pg_temp.espera('I juntar_pecas', pg_temp.tenta(adm, format(
     'select juntar_pecas(%L, %L)', peca2, peca)), 'ok');
-  -- apagar a OS (desfazer do programa) leva os itens, mesmo recusada
+  -- apagar a OS leva os itens, mesmo recusada (quem apaga é o admin, 0119)
   os := pg_temp.os('recusado');
-  perform pg_temp.espera('I apagar recusada', pg_temp.tenta(mec, format(
+  perform pg_temp.espera('I apagar recusada', pg_temp.tenta(adm, format(
     'delete from ordens_servico where id = %L', os)), 'ok');
 
   -- =====================================================================
