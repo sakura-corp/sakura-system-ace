@@ -849,6 +849,44 @@ describe("consulta e cancelamento da NFC-e (SOAP 4.00)", () => {
   });
 });
 
+describe("envelopes SOAP da NFC-e — um XML só, sem declaração no meio", () => {
+  const evento = () =>
+    montarEventoCancelamentoNfce({
+      chave: CHAVE_NFCE_TESTE,
+      cnpjEmitente: CNPJ_LOJA,
+      protocolo: "135260000000001",
+      justificativa: "  Cliente desistiu\nda compra — “troca” 🚗  ",
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+
+  it("cancelamento: a declaração do evento assinado não vai para dentro do Body", async () => {
+    const envelope = envelopeRecepcaoEventoNfce(await assinarXml(evento(), SEGREDO_TESTE));
+    expect(envelope.match(/<\?xml/g)).toHaveLength(1);
+    expect(envelope).toContain('NFeRecepcaoEvento4"><envEvento versao="1.00"');
+  });
+
+  it("autorização: idem, se o XML chegar com declaração", () => {
+    const envelope = envelopeAutorizacaoNfce(`<?xml version="1.0" encoding="UTF-8"?>${NFCE_DE_TESTE_COM_CHAVE}`);
+    expect(envelope.match(/<\?xml/g)).toHaveLength(1);
+  });
+
+  it("xJust sai no formato do esquema: sem quebra de linha, ponta ou símbolo fora do Latin-1", () => {
+    expect(evento()).toContain("<xJust>Cliente desistiu da compra - &quot;troca&quot;</xJust>");
+  });
+
+  it("justificativa que encolhe pra menos de 15 caracteres na limpeza é recusada", () => {
+    const pedido = validarPedido({
+      loja_id: "00000000-0000-0000-0000-000000000000",
+      acao: "cancelar",
+      tipo: "nfce",
+      ref: "os18-nfce-proprio-1",
+      protocolo: "135260000000001",
+      justificativa: "erro 🚗🚗🚗🚗🚗🚗🚗",
+    });
+    expect(pedido).toMatch(/15 a 255/);
+  });
+});
+
 describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
   function b64ParaBytes(b64: string): Uint8Array {
     return new Uint8Array(Buffer.from(b64, "base64"));

@@ -1042,13 +1042,13 @@ export function interpretarRespostaConsultaNfse(status, corpoTexto, chave) {
 export function interpretarRespostaConsultaNfce(corpoTexto, statusHttp) {
   const cStat = textoEntreXml(corpoTexto, "cStat");
   const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "100" || cStat === "101") {
+  if (["100", "150", "101", "151"].includes(cStat)) {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       return { ok: false, erro: "A SEFAZ respondeu à consulta sem a chave da nota." };
     }
-    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo, cancelado: cStat === "101" };
+    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo, cancelado: cStat === "101" || cStat === "151" };
   }
   if (cStat) {
     return {
@@ -1098,7 +1098,7 @@ export function interpretarRespostaEventoNfce(corpoTexto, statusHttp) {
   const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
   const cStat = textoEntreXml(evento, "cStat");
   const xMotivo = textoEntreXml(evento, "xMotivo");
-  if (cStat === "135") {
+  if (cStat === "135" || cStat === "155") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       return { ok: false, erro: "A SEFAZ registrou o cancelamento, mas a resposta veio sem a chave da nota." };

@@ -31,6 +31,7 @@ import {
   interpretarRespostaNfsePropria,
   montarDpsXml,
   montarNfceXml,
+  interpretarRespostaConsultaNfcePropria,
   interpretarRespostaEventoNfcePropria,
   montarProcNfce,
   montarRefPropria,
@@ -545,6 +546,17 @@ describe("NFC-e — montador do XML modelo 65", () => {
       `<cStat>135</cStat><xMotivo>Evento registrado</xMotivo><chNFe>${"1".repeat(44)}</chNFe>` +
       `</infEvento></retEvento></retEnvEvento>`;
     expect(interpretarRespostaEventoNfcePropria(soap, 200).status).toBe("cancelado");
+  });
+
+  it("fora do prazo também é cancelada: evento 155, consulta 151; consulta 150 é autorizada", () => {
+    const chave = "1".repeat(44);
+    const evento =
+      `<retEnvEvento><cStat>128</cStat><retEvento><infEvento><cStat>155</cStat>` +
+      `<chNFe>${chave}</chNFe></infEvento></retEvento></retEnvEvento>`;
+    expect(interpretarRespostaEventoNfcePropria(evento, 200).status).toBe("cancelado");
+    const consulta = (cStat: string) => `<retConsSitNFe><cStat>${cStat}</cStat><chNFe>${chave}</chNFe></retConsSitNFe>`;
+    expect(interpretarRespostaConsultaNfcePropria(consulta("151"), 200).status).toBe("cancelado");
+    expect(interpretarRespostaConsultaNfcePropria(consulta("150"), 200).status).toBe("autorizado");
   });
 
   it("CSOSN que o montador não conhece para a emissão com erro claro", () => {

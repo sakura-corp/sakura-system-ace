@@ -1191,7 +1191,8 @@ export function interpretarRespostaConsultaNfcePropria(
 ): RespostaEmissorProprio {
   const cStat = textoEntreXml(corpoTexto, "cStat");
   const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "100" || cStat === "101") {
+  // 150 = autorizada fora do prazo; 101 e 151 = cancelada (151: fora do prazo).
+  if (["100", "150", "101", "151"].includes(cStat)) {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
@@ -1201,7 +1202,7 @@ export function interpretarRespostaConsultaNfcePropria(
       );
     }
     return {
-      status: cStat === "100" ? "autorizado" : "cancelado",
+      status: cStat === "100" || cStat === "150" ? "autorizado" : "cancelado",
       chave_nfe: chNFe,
       protocolo: nProt || undefined,
       status_sefaz: cStat,
@@ -1266,7 +1267,8 @@ export function interpretarRespostaEventoNfcePropria(
   const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
   const cStat = textoEntreXml(evento, "cStat");
   const xMotivo = textoEntreXml(evento, "xMotivo");
-  if (cStat === "135") {
+  // 155 = cancelamento homologado fora do prazo: a nota está cancelada.
+  if (cStat === "135" || cStat === "155") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       throw new EmissorProprioError(

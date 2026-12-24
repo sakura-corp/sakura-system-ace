@@ -329,7 +329,8 @@ export function validarPedido(bruto: unknown): Pedido | string {
     pedido.xml = p.xml;
   }
   if (p.acao === "cancelar") {
-    const justificativa = typeof p.justificativa === "string" ? p.justificativa.trim() : "";
+    const bruta = typeof p.justificativa === "string" ? p.justificativa : "";
+    const justificativa = p.tipo === "nfce" ? textoNfe(bruta) : bruta.trim();
     if (justificativa.length < 15 || justificativa.length > 255) {
       return "A justificativa do cancelamento precisa ter de 15 a 255 caracteres.";
     }
@@ -369,6 +370,24 @@ export function validarPedido(bruto: unknown): Pedido | string {
   }
   return pedido;
 }
+
+// Mesma limpeza de texto do montador da NFC-e (src/lib/emissorProprio.ts): o
+// esquema da NF-e só aceita Latin-1 imprimível, sem quebra de linha nem ponta.
+function textoNfe(valor: string): string {
+  return valor
+    .normalize("NFC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\s+/g, " ")
+    .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "")
+    .replace(/ {2,}/g, " ")
+    .trim();
+}
+
+/** A declaração `<?xml …?>` só vale no começo do documento: sai antes de embutir. */
+const semDeclaracao = (xml: string) => xml.replace(/^\s*<\?xml[^?]*\?>\s*/, "");
 
 const NAMESPACE_DA_NOTA: Record<TipoNotaPropria, string> = {
   nfsen: "http://www.sped.fazenda.gov.br/nfse",
@@ -1008,7 +1027,7 @@ export function envelopeAutorizacaoNfce(xmlComQr: string): string {
     `xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
     `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4">` +
     `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">` +
-    `<idLote>1</idLote><indSinc>1</indSinc>${xmlComQr}</enviNFe>` +
+    `<idLote>1</idLote><indSinc>1</indSinc>${semDeclaracao(xmlComQr)}</enviNFe>` +
     `</nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
@@ -1374,7 +1393,7 @@ export function montarEventoCancelamentoNfce(dados: {
     `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
     `<detEvento versao="1.00"><descEvento>Cancelamento</descEvento>` +
     `<nProt>${escaparXml(dados.protocolo)}</nProt>` +
-    `<xJust>${escaparXml(dados.justificativa)}</xJust>` +
+    `<xJust>${escaparXml(textoNfe(dados.justificativa))}</xJust>` +
     `</detEvento></infEvento></evento></envEvento>`
   );
 }
@@ -1388,7 +1407,7 @@ export function envelopeRecepcaoEventoNfce(eventoXmlAssinado: string): string {
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
     `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">` +
-    eventoXmlAssinado +
+    semDeclaracao(eventoXmlAssinado) +
     `</nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
