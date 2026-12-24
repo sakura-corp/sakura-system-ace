@@ -45,6 +45,16 @@ roda também `xmllint --schema` em cada caso. Sem os arquivos, vale só a confer
 estrutura (ordem, obrigatórios, formato, Id e chave coerentes), explicada no cabeçalho de
 `scripts/validar-xml-emissor-proprio.mjs`.
 
+## 1b. A conexão com a SEFAZ-SP (antes do H1)
+
+```
+node scripts/diagnosticar-cadeia-sefaz.mjs
+```
+
+Só abre e fecha a conexão segura: não usa certificado da loja, não faz login, não manda nota.
+**Deve aparecer:** `Sem a raiz da ICP-Brasil: NÃO fecha` e `Com a raiz da ICP-Brasil: fecha`. Se a
+segunda linha não fechar, **não rode o H1**: copie o texto inteiro e mande de volta.
+
 ## 2. Rodada de verdade (homologação)
 
 ```
@@ -92,7 +102,9 @@ homologação que a Release aceita os campos**.
 
 1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
    tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
-   oficial, `--xsd-dps=`: é ele que confirma a **ordem** dos campos dentro dos grupos (hoje "a confirmar").
+   oficial, `--xsd-dps=`. A **ordem** dos dois campos segue o Anexo VI v1.04.01 da NT 009.
+   **Antes de rodar o H6**, veja se a Release 4 saiu: `node scripts/verificar-release4-nfse.mjs`.
+   Se disser "ainda NÃO saiu", **não rode o H6**: a recusa `E1235` é certa e não ensina nada.
 2. **Rodada com os campos novos, só em teste.** A trava do código continua desligada; esta
    opção a liga **só nesta execução**, só em homologação (recusa se algum caso não for `tpAmb` 2) e
    só com perfil escolhido de propósito (sem `--perfil=` ela recusa):
@@ -107,7 +119,8 @@ homologação que a Release aceita os campos**.
    com os campos novos autoriza) e **H7 `Passou`** (o cancelamento dela). Antes de enviar o H6, o
    script confere no XML que vai ser enviado que `regApIBSCBSSN`, `cAtvSN` e `cIndOp` estão lá;
    se faltar algum, o H6 **falha sem enviar**. Recusa citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`:
-   copiar a mensagem e parar (a ordem presumida pode estar errada).
+   copiar a mensagem inteira e parar. Se ela disser que era esperado `regEspTrib`, o servidor ainda
+   não conhece o campo (é o governo, não o nosso XML).
 4. **Conferir**: só dê o teste por feito se o H6 e o H7 passaram **e** a nota do H6 tem os campos
    no XML enviado (o relatório diz isso na linha do H6). A consulta (H5) devolve a chave do H2.
 5. Produção **não é tocada neste dia**. Sem `--com-campos-nt009`, H6 e H7 não rodam (só o dry-run).
@@ -149,9 +162,8 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
 3. `IBSCBS/cIndOp`: **050101** quando o serviço é prestado no município do prestador e **050102**
    quando é fora (os dois arquivos mostram cada caso).
 4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
-5. **Ordem dos grupos**: `regApIBSCBSSN` no fim de `regTrib` e `cAtvSN` no fim de `cServ` é a
-   ordem que **nós supusemos**; se o esquema do governo pedir outra, é o ponto mais provável de
-   ajuste (a ordem está "a confirmar contra o XSD").
+5. **Ordem dos grupos**: `regApIBSCBSSN` entre `regApTribSN` e `regEspTrib`, e `cAtvSN` logo depois
+   de `cNBS`. É a ordem oficial (Anexo VI v1.04.01); não precisa de conferência do contador.
 6. `indDest` 0 e `finNFSe` 0 estão lá e fazem sentido.
 
 ### Depois
