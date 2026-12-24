@@ -68,6 +68,13 @@ describe("emissor próprio: nada de produção no app, no script e nos workflows
     expect(principal).not.toContain("HOSTS_SEFAZ_HOMOLOGACAO.add");
   });
 
+  it("o envio mTLS só aceita a porta padrão e endereço sem usuário ou senha", () => {
+    const envio = principal.slice(principal.indexOf("function enviarMtlsEmissor"));
+    const conferencia = envio.indexOf("if (alvo.port || alvo.username || alvo.password)");
+    expect(conferencia).toBeGreaterThan(-1);
+    expect(conferencia).toBeLessThan(envio.indexOf("https.request("));
+  });
+
   it("o script de homologação só conhece hosts de homologação", () => {
     expect(HOSTS_HOMOLOGACAO).toEqual([
       "sefin.producaorestrita.nfse.gov.br",

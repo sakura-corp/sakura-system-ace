@@ -38,8 +38,8 @@
 // Saída: 0 se nada "falhou" (bloqueado por credencial/assinatura e "não rodou"
 // não são falha), 1 se algum caso falhou ou alguma trava disparou.
 //
-// O relatório é em texto, no formato que a Bibi mostra (ver o exemplo em
-// 03-checagem-alerta/rascunho/relatorio-exemplo.md). Alerta só para a Bibi:
+// O relatório é em texto, no formato de quem acompanha os testes (ver o exemplo em
+// 03-checagem-alerta/rascunho/relatorio-exemplo.md). Alerta só para quem acompanha os testes:
 // nenhum envio direto à equipe, nenhum e-mail. NUNCA ensaio automático em
 // produção.
 

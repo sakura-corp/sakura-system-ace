@@ -768,6 +768,10 @@ function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
       reject(new Error(`Host de envio não permitido: ${alvo.hostname}`));
       return;
     }
+    if (alvo.port || alvo.username || alvo.password) {
+      reject(new Error("Endereço de envio não permitido: só a porta padrão, sem usuário ou senha."));
+      return;
+    }
     const metodo = pedido.metodo ?? "POST";
     const requisicao = https.request(
       alvo,

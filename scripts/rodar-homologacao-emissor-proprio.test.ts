@@ -340,7 +340,7 @@ describe("interpretar consulta e evento — H4/H5 em duas partes", () => {
   });
 });
 
-describe("montarResumo e montarRelatorioTexto — o formato que a Bibi mostra", () => {
+describe("montarResumo e montarRelatorioTexto — o formato de quem acompanha os testes", () => {
   it("só bloqueio não é falha: passou e exit 0", () => {
     const resultado = montarResumo([
       { casoId: "H1", status: "bloqueado-assinatura", detalhe: "Sem assinatura." },
