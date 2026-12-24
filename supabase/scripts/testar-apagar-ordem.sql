@@ -26,6 +26,8 @@ begin
     (o_op2,  't1326_op2',  'Outra Exemplo',     false, array['painel','ordens_servico'], true),
     (o_adm,  't1326_adm',  'Admin Exemplo',     true,  array['painel','ordens_servico'], true),
     (o_admb, 't1326_admb', 'Admin B Exemplo',   true,  array['painel','ordens_servico'], true);
+  -- Venda de balcão só nasce por quem tem "Faturar e receber" (0113).
+  update operadores set permissoes_finas = array['os_faturar'] where id in (o_op, o_op2);
   insert into operador_lojas (operador_id, loja_id) values
     (o_op, loja), (o_op2, loja), (o_adm, loja), (o_admb, loja_b);
   insert into clientes (id, nome, tipo_pessoa)
