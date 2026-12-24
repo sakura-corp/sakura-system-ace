@@ -28,43 +28,41 @@ export const GRUPOS = [
 ];
 
 /**
- * Campos que o Anexo VI v1.04.01 (aba "LEIAUTE DPS_NFS-e - RT") já mostra e o
+ * Campos que o Anexo VI v1.04.02 (aba "LEIAUTE DPS_NFS-e - RT") já mostra e o
  * XSD 1.02 publicado ainda NÃO tem (Release 4). Transcritos à mão da planilha
  * (`linha` = número da coluna "__"). Sai daqui quando o XSD deles for
  * publicado: aí o extrator os acha sozinho e reclama da repetição.
  */
 export const RELEASE4_ANEXO_VI = {
-  fonte: 'Anexo VI v1.04.01 da NT 009, aba "LEIAUTE DPS_NFS-e - RT" (ausentes do XSD 1.02)',
+  fonte: 'Anexo VI v1.04.02 da NT 009, aba "LEIAUTE DPS_NFS-e - RT" (ausentes do XSD 1.02)',
   campos: [
-    { grupo: "infDPS", nome: "tpNFSeDebito", min: 0, max: 1, depoisDe: "finNFSe", linha: 119 },
-    { grupo: "infDPS", nome: "tpNFSeCredito", min: 0, max: 1, depoisDe: "tpNFSeDebito", linha: 120 },
-    { grupo: "prest/regTrib", nome: "regApIBSCBSSN", min: 0, max: 1, depoisDe: "regApTribSN", linha: 153 },
-    { grupo: "serv/cServ", nome: "cAtvSN", min: 0, max: 1, depoisDe: "cNBS", linha: 231 },
-    { grupo: "IBSCBS", nome: "indZFMALC", min: 0, max: 1, depoisDe: "cIndOp", linha: 376 },
-    { grupo: "IBSCBS", nome: "indDoacao", min: 0, max: 1, depoisDe: "tpEnteGov", linha: 381 },
-    { grupo: "IBSCBS", nome: "gPgtoVinc", min: 0, max: 1, depoisDe: "valores", linha: 442 },
+    { grupo: "infDPS", nome: "tpNFSeDebito", min: 0, max: 1, depoisDe: "finNFSe", linha: 123 },
+    { grupo: "infDPS", nome: "tpNFSeCredito", min: 0, max: 1, depoisDe: "tpNFSeDebito", linha: 124 },
+    { grupo: "prest/regTrib", nome: "regApIBSCBSSN", min: 0, max: 1, depoisDe: "regApTribSN", linha: 157 },
+    { grupo: "serv/cServ", nome: "cAtvSN", min: 0, max: 1, depoisDe: "cNBS", linha: 235 },
+    { grupo: "IBSCBS", nome: "indZFMALC", min: 0, max: 1, depoisDe: "cIndOp", linha: 380 },
+    { grupo: "IBSCBS", nome: "indDoacao", min: 0, max: 1, depoisDe: "tpEnteGov", linha: 385 },
+    { grupo: "IBSCBS", nome: "gPgtoVinc", min: 0, max: 1, depoisDe: "valores", linha: 446 },
   ],
 };
 
 const local = (nome) => nome.replace(/^.*:/, "");
 const numero = (v, padrao) => (v === undefined ? padrao : v === "unbounded" ? null : Number(v));
 
-/** Lê o XSD e os include dele; devolve os complexType por nome e os arquivos. */
-function carregar(arquivo, tipos = new Map(), lidos = new Map(), raizes = new Map()) {
-  const nome = path.basename(arquivo);
-  if (lidos.has(nome)) return { tipos, lidos, raizes };
-  const texto = fs.readFileSync(arquivo, "utf8").replace(/^\uFEFF/, "");
-  lidos.set(nome, createHash("sha256").update(fs.readFileSync(arquivo)).digest("hex"));
-  const esquema = lerXml(texto);
+/** Lê o XSD e os include dele (`ler(nome)` devolve o arquivo irmão). */
+function carregar(nome, ler, saida = { tipos: new Map(), simples: new Map(), lidos: new Map(), raizes: new Map() }) {
+  if (saida.lidos.has(nome)) return saida;
+  const bytes = ler(nome);
+  saida.lidos.set(nome, createHash("sha256").update(bytes).digest("hex"));
+  const esquema = lerXml(bytes.toString("utf8").replace(/^\uFEFF/, ""));
   for (const no of esquema.filhos) {
     const tag = local(no.nome);
-    if (tag === "complexType") tipos.set(no.attrs.name, no);
-    else if (tag === "element") raizes.set(no.attrs.name, no.attrs.type);
-    else if (tag === "include") {
-      carregar(path.join(path.dirname(arquivo), path.basename(no.attrs.schemaLocation)), tipos, lidos, raizes);
-    }
+    if (tag === "complexType") saida.tipos.set(no.attrs.name, no);
+    else if (tag === "simpleType") saida.simples.set(no.attrs.name, no);
+    else if (tag === "element") saida.raizes.set(no.attrs.name, no.attrs.type);
+    else if (tag === "include") carregar(path.basename(no.attrs.schemaLocation), ler, saida);
   }
-  return { tipos, lidos, raizes };
+  return saida;
 }
 
 /** As partículas (elemento ou escolha) do tipo, na ordem do esquema. */
@@ -88,8 +86,13 @@ function particulas(no) {
   return saida;
 }
 
-export function extrairLeiaute(arquivoXsd, { data, shaZip }) {
-  const { tipos, lidos, raizes } = carregar(arquivoXsd);
+/**
+ * Os GRUPOS como o esquema os declara. Também devolve o tipo de cada elemento
+ * ("grupo/nome" → tipo), o tipo do atributo versao da DPS e os simpleType.
+ * O verificador da Release 4 lê o XSD novo por aqui.
+ */
+export function gruposDoXsd(nomeDps, ler) {
+  const { tipos, simples, lidos, raizes } = carregar(nomeDps, ler);
   const tipoDe = (nome) => {
     const t = tipos.get(nome);
     if (!t) throw new Error(`tipo ${nome} não achado no esquema`);
@@ -99,6 +102,7 @@ export function extrairLeiaute(arquivoXsd, { data, shaZip }) {
     lista.flatMap((p) => p.escolha ?? [p]).find((p) => p.nome === nome);
   const inf = achar(tipoDe(raizes.get("DPS")), "infDPS");
   const grupos = {};
+  const tiposDosElementos = new Map();
   for (const caminho of GRUPOS) {
     let lista = tipoDe(inf.tipo);
     let tipo = inf.tipo;
@@ -108,14 +112,22 @@ export function extrairLeiaute(arquivoXsd, { data, shaZip }) {
       tipo = el.tipo;
       lista = tipoDe(tipo);
     }
-    const limpar = (p) =>
-      p.escolha
-        ? { escolha: p.escolha.map(limpar), min: p.min, max: p.max }
-        : { nome: p.nome, min: p.min, max: p.max };
+    const limpar = (p) => {
+      if (p.escolha) return { escolha: p.escolha.map(limpar), min: p.min, max: p.max };
+      tiposDosElementos.set(`${caminho}/${p.nome}`, p.tipo);
+      return { nome: p.nome, min: p.min, max: p.max };
+    };
     grupos[caminho] = { tipo, particulas: lista.map(limpar) };
   }
+  const tipoVersao = tipos.get(raizes.get("DPS")).filhos.find((f) => local(f.nome) === "attribute" && f.attrs.name === "versao")?.attrs.type;
+  return { grupos, tiposDosElementos, tipoVersao, simples, lidos };
+}
+
+export function extrairLeiaute(arquivoXsd, { data, shaZip }) {
+  const pasta = path.dirname(arquivoXsd);
+  const { grupos, lidos } = gruposDoXsd(path.basename(arquivoXsd), (nome) => fs.readFileSync(path.join(pasta, nome)));
   for (const campo of RELEASE4_ANEXO_VI.campos) {
-    if (achar(tipoDe(grupos[campo.grupo].tipo), campo.nome)) {
+    if (grupos[campo.grupo].particulas.flatMap((p) => p.escolha ?? [p]).some((p) => p.nome === campo.nome)) {
       throw new Error(`${campo.grupo}/${campo.nome} já está no XSD: tirar do bloco da Release 4`);
     }
   }

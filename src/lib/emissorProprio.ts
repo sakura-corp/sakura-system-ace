@@ -71,7 +71,7 @@ export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
  * Trava dos campos novos da NT 009 pro optante do Simples (Release de
  * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
  * cServ). Desligada por padrão; a Focus não passa por aqui. Grupo e ORDEM
- * vêm do Anexo VI v1.04.01 da NT 009 (aba "LEIAUTE DPS_NFS-e - RT"):
+ * vêm do Anexo VI v1.04.02 da NT 009 (aba "LEIAUTE DPS_NFS-e - RT"):
  *   regTrib: opSimpNac, regApTribSN, regApIBSCBSSN, regEspTrib;
  *   cServ: cTribNac, cTribMun, cNBS, cAtvSN, cIntContrib, xDescServ.
  * O XSD publicado (Produção Restrita, 08/12/2026) ainda NÃO tem os dois
@@ -425,7 +425,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // do programa liga isto hoje, e a Focus não passa por aqui.
   const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
   // Campos novos do Simples (trava): só ME/EPP (opSimpNac 3). MEI (2) e não
-  // optante (1) são PROIBIDOS de mandar (Anexo VI v1.04.01, regras 314 e 450).
+  // optante (1) são PROIBIDOS de mandar (Anexo VI v1.04.02, regras 320 e 456).
   // Valores do perfil (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil
   // desconhecido recusa.
   const camposNt009 =

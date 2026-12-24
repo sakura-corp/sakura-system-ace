@@ -1239,7 +1239,7 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
   it("trava ligada COM perfil escolhido: o Anexo III sem Fator R entrega regApIBSCBSSN=1 e cAtvSN=7", () => {
     expect(PERFIS_SIMPLES.anexo3_sem_fator_r).toMatchObject({ regApIBSCBSSN: 1, cAtvSN: "7" });
     const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r" } as never);
-    // Ordem do Anexo VI v1.04.01 (NT 009), linhas 151-154 e 228-233 do leiaute.
+    // Ordem do Anexo VI v1.04.02 (NT 009), linhas 156-159 e 232-237 do leiaute.
     expect(xml).toContain("<regApTribSN>1</regApTribSN><regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>0</regEspTrib></regTrib>");
     expect(xml).toMatch(/<cNBS>120013110<\/cNBS><cAtvSN>7<\/cAtvSN><xDescServ>[^<]+<\/xDescServ><\/cServ>/);
     expect(validarDps(xml)).toEqual([]);
@@ -1259,7 +1259,7 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
     ).toThrow(/perfil/);
   });
 
-  it("trava ligada em MEI (opSimpNac 2): os dois campos são PROIBIDOS (Anexo VI v1.04.01, regras 314 e 450)", () => {
+  it("trava ligada em MEI (opSimpNac 2): os dois campos são PROIBIDOS (Anexo VI v1.04.02, regras 320 e 456)", () => {
     const xml = montarDpsXml({
       ...corpoNfsen(), campos_nt009_simples: true, perfil_simples: "anexo3_sem_fator_r", codigo_opcao_simples_nacional: 2,
     } as never);

@@ -102,7 +102,7 @@ homologação que a Release aceita os campos**.
 
 1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
    tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
-   oficial, `--xsd-dps=`. A **ordem** dos dois campos segue o Anexo VI v1.04.01 da NT 009.
+   oficial, `--xsd-dps=`. A **ordem** dos dois campos segue o Anexo VI v1.04.02 da NT 009.
    **Antes de rodar o H6**, veja se a Release 4 saiu: `node scripts/verificar-release4-nfse.mjs`.
    Se disser "ainda NÃO saiu", **não rode o H6**: a recusa `E1235` é certa e não ensina nada.
 2. **Rodada com os campos novos, só em teste.** A trava do código continua desligada; esta
@@ -163,7 +163,7 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
    quando é fora (os dois arquivos mostram cada caso).
 4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
 5. **Ordem dos grupos**: `regApIBSCBSSN` entre `regApTribSN` e `regEspTrib`, e `cAtvSN` logo depois
-   de `cNBS`. É a ordem oficial (Anexo VI v1.04.01); não precisa de conferência do contador.
+   de `cNBS`. É a ordem oficial (Anexo VI v1.04.02); não precisa de conferência do contador.
 6. `indDest` 0 e `finNFSe` 0 estão lá e fazem sentido.
 
 ### Depois
