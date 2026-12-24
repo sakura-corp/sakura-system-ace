@@ -1,6 +1,7 @@
 // Teste de homologação do emissor próprio, rodando sozinho (frente C).
 //
-// O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json)
+// O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json;
+// H6/H7 só com --com-campos-nt009 e os de peça, P1…, só com --com-casos-de-pecas)
 // contra o porteiro `emissor-proprio` em homologação e diz o que passou e o
 // que falhou. Só isso.
 //
@@ -1086,8 +1087,11 @@ export function interpretarRespostaEventoNfse(status, corpoTexto, chave) {
  * (retEnvEvento, SOAP). cStat 135 → evento registrado e vinculado.
  */
 export function interpretarRespostaEventoNfce(corpoTexto, statusHttp) {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  // O 1º cStat do retEnvEvento é o do LOTE (128); o do cancelamento está
+  // dentro do retEvento.
+  const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(evento, "cStat");
+  const xMotivo = textoEntreXml(evento, "xMotivo");
   if (cStat === "135") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
@@ -1215,10 +1219,39 @@ export function conferirCamposNt009(xml) {
   return faltando;
 }
 
+/** Lê --com-casos-de-pecas (P1…). Sem a opção, esses casos não vão ao
+ *  servidor; com ela, todos têm que estar em tpAmb 2. Não envia nada. */
+export function lerOpcaoPecas(argv, casosArquivo) {
+  if (!argv.includes("--com-casos-de-pecas")) return { ligado: false };
+  for (const c of casosArquivo.casos.filter((x) => x.so_pecas && x.acao === "emitir")) {
+    if (!/<tpAmb>2<\/tpAmb>/.test(c.xml)) {
+      throw new Error(`TRAVADO: o caso ${c.id} não está em tpAmb 2 (homologação); --com-casos-de-pecas recusa produção.`);
+    }
+  }
+  return { ligado: true };
+}
+
 // CNPJ e município INVENTADOS só pro dry-run (nenhum dado de loja).
 const DRY_RUN_CNPJ = "12345678000195";
 const DRY_RUN_MUNICIPIO = "3503208";
 const DRY_RUN_IE = "123456789012";
+
+/** O XSD da NFe exige a <Signature>, que só entra no envio (porteiro). Pra
+ *  conferir o corpo contra o XSD oficial, põe uma assinatura de mentira. */
+export function comAssinaturaDeMentira(xml) {
+  const id = xml.match(/<infNFe[^>]*\sId="([^"]+)"/)?.[1] ?? "";
+  const ds = "http://www.w3.org/2000/09/xmldsig#";
+  const c14n = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+  const zeros = "AAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  const assinatura =
+    `<Signature xmlns="${ds}"><SignedInfo><CanonicalizationMethod Algorithm="${c14n}"/>` +
+    `<SignatureMethod Algorithm="${ds}rsa-sha1"/><Reference URI="#${id}"><Transforms>` +
+    `<Transform Algorithm="${ds}enveloped-signature"/><Transform Algorithm="${c14n}"/></Transforms>` +
+    `<DigestMethod Algorithm="${ds}sha1"/><DigestValue>${zeros}</DigestValue></Reference></SignedInfo>` +
+    `<SignatureValue>AAAA</SignatureValue><KeyInfo><X509Data><X509Certificate>AAAA</X509Certificate>` +
+    `</X509Data></KeyInfo></Signature>`;
+  return xml.replace("</NFe>", `${assinatura}</NFe>`);
+}
 
 function xmllintContra(xsd, xml) {
   const r = spawnSync("xmllint", ["--noout", "--schema", xsd, "-"], { input: xml, encoding: "utf8" });
@@ -1248,7 +1281,7 @@ export function rodarDryRun(casosArquivo, argv = []) {
       perfil: caso.so_nt009 ? PERFIS_NT009[arg("perfil") ?? PERFIL_DRY_RUN] : undefined,
     });
     const problemas = caso.tipo === "nfsen" ? validarDps(xml) : validarNfce(xml);
-    if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], xml));
+    if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], caso.tipo === "nfce" ? comAssinaturaDeMentira(xml) : xml));
     return problemas.length
       ? { casoId: caso.id, status: "falhou", detalhe: problemas.join("; ") }
       : { casoId: caso.id, status: "validado", detalhe: `estrutura ${caso.tipo === "nfsen" ? "DPS 1.02" : "NFC-e 4.00"} ok${xsd[caso.tipo] ? " + XSD" : ""}` };
@@ -1296,6 +1329,8 @@ async function main() {
   const casosArquivo = JSON.parse(fs.readFileSync(caminhoCasos, "utf8"));
   const casos = casosArquivo.casos;
   const nt009 = lerOpcaoNt009(process.argv, casosArquivo);
+
+  const comPecas = lerOpcaoPecas(process.argv, casosArquivo).ligado;
 
   if (args.has("--so-gerar")) {
     const perfilNome = process.argv.find((a) => a.startsWith("--perfil="))?.slice("--perfil=".length);
@@ -1384,12 +1419,18 @@ async function main() {
   // Emite os casos em ordem. H4/H5 usam a ref do H2 (e a chave que o H2
   // devolveu); se o H2 não autorizar, viram "não rodou (depende do H2)".
   const resultados = [];
-  const emitidas = {}; // casoId → { ref, chave, autorizou }
+  const emitidas = {}; // casoId → { ref, chave, protocolo, autorizou }
+
   for (const caso of casos) {
     const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
     // Casos da NT 009 (H6 e o cancelamento dele) só rodam com --com-campos-nt009.
     if (caso.so_nt009 && !nt009.ligado) {
       resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-campos-nt009 (trava da NT 009 desligada)." });
+      continue;
+    }
+    // Casos de peça (P1…): só rodam com --com-casos-de-pecas.
+    if (caso.so_pecas && !comPecas) {
+      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-casos-de-pecas." });
       continue;
     }
     if (pai && !emitidas[pai]?.autorizou) {
@@ -1425,6 +1466,10 @@ async function main() {
     }
     if ((caso.acao === "cancelar" || caso.acao === "consultar") && emitidas[pai]?.chave) {
       pedido.chave = emitidas[pai].chave;
+    }
+    // O cancelamento da NFC-e precisa do protocolo de autorização.
+    if (caso.acao === "cancelar" && tipo === "nfce" && emitidas[pai]?.protocolo) {
+      pedido.protocolo = emitidas[pai].protocolo;
     }
     // `emitir` em duas partes: o porteiro prepara (valida + assina) e
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
@@ -1554,7 +1599,9 @@ async function main() {
     if (caso.acao === "emitir") {
       emitidas[caso.id] = {
         ref,
-        chave: dadosSefaz?.chaveAcesso ?? null,
+        // NFS-e devolve chaveAcesso; NFC-e devolve chave + protocolo.
+        chave: dadosSefaz?.chaveAcesso ?? dadosSefaz?.chave ?? null,
+        protocolo: dadosSefaz?.protocolo ?? null,
         autorizou: classificado.status === "passou",
       };
     }

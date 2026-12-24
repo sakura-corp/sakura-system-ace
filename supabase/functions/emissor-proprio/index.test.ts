@@ -827,6 +827,10 @@ describe("consulta e cancelamento da NFC-e (SOAP 4.00)", () => {
   it("envelopeConsultaProtocoloNfce: consSitNFe com a chave e tpAmb 2", () => {
     const envelope = envelopeConsultaProtocoloNfce(CHAVE_NFCE_TESTE);
     expect(envelope).toContain("<consSitNFe");
+    // O webservice exige o nfeDadosMsg, como na autorização e no evento.
+    expect(envelope).toContain(
+      '<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeConsultaProtocolo4"><consSitNFe',
+    );
     expect(envelope).toContain("<tpAmb>2</tpAmb>");
     expect(envelope).toContain("<xServ>CONSULTAR</xServ>");
     expect(envelope).toContain(`<chNFe>${CHAVE_NFCE_TESTE}</chNFe>`);

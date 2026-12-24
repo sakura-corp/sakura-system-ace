@@ -1260,9 +1260,10 @@ export function envelopeConsultaProtocoloNfce(chave: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
-    `<soap12:Body><consSitNFe versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeConsultaProtocolo4">` +
+    `<consSitNFe versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
     `<tpAmb>2</tpAmb><xServ>CONSULTAR</xServ><chNFe>${chave}</chNFe>` +
-    `</consSitNFe></soap12:Body></soap12:Envelope>`
+    `</consSitNFe></nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
 

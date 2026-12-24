@@ -230,6 +230,18 @@ export function dvChaveNfe(base43) {
 
 const GRUPO_POR_CSOSN = { 102: "ICMSSN102", 500: "ICMSSN500" };
 
+// Ordem do leiaute NFe 4.00 (conferida contra o XSD PL_010), só com o que o
+// emissor próprio escreve.
+const ORDEM_DEST = ["CNPJ", "CPF", "xNome", "enderDest", "indIEDest", "IE", "email"];
+const ORDEM_PROD = ["cProd", "cEAN", "xProd", "NCM", "CEST", "CFOP", "uCom", "qCom", "vUnCom", "vProd",
+  "cEANTrib", "uTrib", "qTrib", "vUnTrib", "vFrete", "vSeg", "vDesc", "vOutro", "indTot"];
+const ORDEM_ICMSTOT = ["vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet", "vProd",
+  "vFrete", "vSeg", "vDesc", "vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro", "vNF", "vTotTrib"];
+const DESCRICAO_ITEM_1 = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const NOME_DESTINATARIO = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const soma = (lista) => lista.reduce((s, v) => s + Number(v || 0), 0);
+const difere = (a, b, folga = 0.005) => !(Math.abs(a - b) <= folga);
+
 /** @returns {string[]} problemas */
 export function validarNfce(xml) {
   const problemas = [];
@@ -276,6 +288,15 @@ export function validarNfce(xml) {
     if (!/^[13]$/.test(txt(emit, "CRT"))) problemas.push("CRT fora do que o emissor conhece (1 ou 3)");
   }
 
+  const dest = filho(inf, "dest");
+  if (dest) {
+    problemas.push(...conferirOrdem(dest, ORDEM_DEST, ["indIEDest"], "dest"));
+    if (!txt(dest, "CPF") && !txt(dest, "CNPJ")) problemas.push("dest sem CPF/CNPJ");
+    if (filho(dest, "xNome") && txt(dest, "xNome") !== NOME_DESTINATARIO) {
+      problemas.push("dest/xNome em homologação precisa do texto fixo da SEFAZ (rejeição 598)");
+    }
+  }
+
   const dets = inf.filhos.filter((f) => f.nome === "det");
   let somaProd = 0;
   dets.forEach((det, idx) => {
@@ -286,6 +307,14 @@ export function validarNfce(xml) {
     if (!/^\d{8}$/.test(txt(prod, "NCM"))) problemas.push(`det ${idx + 1}: NCM com 8 dígitos`);
     if (!/^\d{4}$/.test(txt(prod, "CFOP"))) problemas.push(`det ${idx + 1}: CFOP com 4 dígitos (sem ponto)`);
     somaProd += Number(txt(prod, "vProd"));
+    problemas.push(...conferirOrdem(prod, ORDEM_PROD, ["cProd", "xProd", "NCM", "CFOP", "vProd", "indTot"], `det ${idx + 1} prod`));
+    if (idx === 0 && txt(prod, "xProd") !== DESCRICAO_ITEM_1) {
+      problemas.push("det 1: xProd em homologação precisa do texto fixo da SEFAZ (rejeição 373)");
+    }
+    // vProd = quantidade × unitário (rejeição 629).
+    if (difere(Number(txt(prod, "qCom")) * Number(txt(prod, "vUnCom")), Number(txt(prod, "vProd")), 0.01)) {
+      problemas.push(`det ${idx + 1}: vProd não é quantidade × valor unitário`);
+    }
     const icms = filho(imp, "ICMS");
     const grupo = icms?.filhos[0];
     const csosn = txt(grupo, "CSOSN");
@@ -295,11 +324,34 @@ export function validarNfce(xml) {
       const cst = txt(ibs, "CST");
       const cls = txt(ibs, "cClassTrib");
       if (!/^\d{3}$/.test(cst) || !/^\d{6}$/.test(cls) || !cls.startsWith(cst)) problemas.push(`det ${idx + 1}: IBSCBS CST/cClassTrib incoerentes`);
+      // Os valores têm que bater com base × alíquota (rejeições 1026/1036).
+      const g = filho(ibs, "gIBSCBS");
+      if (g) {
+        const base = Number(txt(g, "vBC"));
+        const uf = filho(g, "gIBSUF");
+        const mun = filho(g, "gIBSMun");
+        const cbs = filho(g, "gCBS");
+        for (const [no, p, v] of [[uf, "pIBSUF", "vIBSUF"], [mun, "pIBSMun", "vIBSMun"], [cbs, "pCBS", "vCBS"]]) {
+          if (difere((base * Number(txt(no, p))) / 100, Number(txt(no, v)), 0.01)) problemas.push(`det ${idx + 1}: ${v} não bate com a base × alíquota`);
+        }
+        if (difere(Number(txt(uf, "vIBSUF")) + Number(txt(mun, "vIBSMun")), Number(txt(g, "vIBS")))) problemas.push(`det ${idx + 1}: vIBS não é a soma UF + município`);
+      }
     }
   });
   if (dets.length === 0) problemas.push("NFC-e sem item");
 
   const tot = filho(filho(inf, "total"), "ICMSTot");
+  if (tot) problemas.push(...conferirOrdem(tot, ORDEM_ICMSTOT, ORDEM_ICMSTOT.filter((n) => n !== "vTotTrib"), "ICMSTot"));
+  if (difere(soma(dets.map((d) => txt(filho(d, "prod"), "vDesc"))), Number(txt(tot, "vDesc")))) {
+    problemas.push("total vDesc não é a soma dos descontos dos itens");
+  }
+  if (difere(soma(dets.map((d) => txt(filho(d, "imposto"), "vTotTrib"))), Number(txt(tot, "vTotTrib")))) {
+    problemas.push("total vTotTrib não é a soma dos itens (rejeição 685)");
+  }
+  for (const p of filho(inf, "pag")?.filhos ?? []) {
+    problemas.push(...conferirOrdem(p, ["indPag", "tPag", "xPag", "vPag"], ["tPag", "vPag"], "detPag"));
+    if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");
+  }
   const vProd = Number(txt(tot, "vProd"));
   const vDesc = Number(txt(tot, "vDesc") || 0);
   const vNF = Number(txt(tot, "vNF"));

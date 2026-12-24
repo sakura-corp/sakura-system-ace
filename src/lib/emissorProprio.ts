@@ -628,6 +628,13 @@ const GRUPO_ICMS_POR_CSOSN: Record<string, string> = {
   "500": "ICMSSN500",
 };
 
+// Textos que a SEFAZ exige em homologação (tpAmb 2) na NFC-e: rejeições 373
+// (1º item) e 598 (nome do destinatário).
+const DESCRICAO_ITEM_1_HOMOLOGACAO =
+  "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const NOME_DESTINATARIO_HOMOLOGACAO =
+  "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
 export interface OpcoesNfceXml {
   serie: number;
   numero: number;
@@ -675,13 +682,17 @@ export function montarNfceXml(
     codigoNumerico,
   );
 
+  // Ordem do leiaute NFe 4.00: o documento vem ANTES do nome. O nome e a
+  // descrição do 1º item têm texto fixo porque o montador só emite em
+  // homologação (tpAmb 2); o dia em que houver produção, os dois voltam a
+  // sair do cadastro.
   const dest = corpo.cpf_destinatario || corpo.cnpj_destinatario
     ? `<dest>` +
-      `<xNome>${escaparXml(corpo.nome_destinatario)}</xNome>` +
       (corpo.cnpj_destinatario
-        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ><indIEDest>9</indIEDest>`
-        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF><indIEDest>9</indIEDest>`) +
-      `</dest>`
+        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ>`
+        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF>`) +
+      `<xNome>${NOME_DESTINATARIO_HOMOLOGACAO}</xNome>` +
+      `<indIEDest>9</indIEDest></dest>`
     : "";
 
   const itens = corpo.items
@@ -698,7 +709,7 @@ export function montarNfceXml(
         `<det nItem="${indice + 1}"><prod>` +
         `<cProd>${escaparXml(item.codigo_produto)}</cProd>` +
         `<cEAN>SEM GTIN</cEAN>` +
-        `<xProd>${escaparXml(item.descricao)}</xProd>` +
+        `<xProd>${indice === 0 ? DESCRICAO_ITEM_1_HOMOLOGACAO : escaparXml(item.descricao)}</xProd>` +
         `<NCM>${escaparXml(item.codigo_ncm)}</NCM>` +
         `<CFOP>${escaparXml(item.cfop)}</CFOP>` +
         `<uCom>${escaparXml(item.unidade_comercial)}</uCom>` +
@@ -711,6 +722,8 @@ export function montarNfceXml(
         `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
         `<indTot>1</indTot>` +
         `</prod><imposto>` +
+        // O total (vTotTrib) precisa ser a soma dos itens (rejeição 685).
+        (item.valor_total_tributos ? `<vTotTrib>${item.valor_total_tributos}</vTotTrib>` : "") +
         `<ICMS><${grupoIcms}><orig>${escaparXml(item.icms_origem)}</orig>` +
         `<CSOSN>${escaparXml(item.icms_situacao_tributaria)}</CSOSN></${grupoIcms}></ICMS>` +
         `<PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
@@ -760,6 +773,7 @@ export function montarNfceXml(
     itens +
     `<total><ICMSTot><vBC>0.00</vBC><vICMS>${corpo.icms_valor_total}</vICMS>` +
     `<vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>` +
+    `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>` +
     `<vProd>${corpo.valor_produtos}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg>` +
     `<vDesc>${corpo.valor_desconto}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI>` +
     `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
@@ -1164,8 +1178,11 @@ export function interpretarRespostaEventoNfcePropria(
   corpoTexto: string,
   statusHttp: number,
 ): RespostaEmissorProprio {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
+  // O 1º cStat do retEnvEvento é o do LOTE (128); o do cancelamento está
+  // dentro do retEvento.
+  const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(evento, "cStat");
+  const xMotivo = textoEntreXml(evento, "xMotivo");
   if (cStat === "135") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {

@@ -30,7 +30,8 @@ node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
 ```
 
 **Deve aparecer:** `Tudo certo` e, nas linhas H1, H2 e H3, `XML validado (dry-run)`; H4 e H5
-como `Não rodou` (só existem contra o servidor). Código de saída `0`. Se aparecer `Urgente`,
+como `Não rodou` (só existem contra o servidor). Os casos de peça (P1 a P6) estão na seção 2d.
+Código de saída `0`. Se aparecer `Urgente`,
 leia a frase do caso: ela diz o campo (por exemplo `infDPS: falta <indDest>`). Este passo roda
 sozinho em cada PR (teste `scripts/validar-xml-emissor-proprio.test.ts`).
 
@@ -157,6 +158,79 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
 
 1. Esperar a conferência dele. Ajuste que ele pedir vira mudança de código + teste, não edição do XML.
 2. **Só depois disso, e com o sim da dona e do contador**, ligar em produção. Até lá, a Focus.
+
+## 2d. Peças (NFC-e) — casos P1 a P6
+
+Os casos de peça ficam depois do H7 no arquivo de casos, com dados **inventados**. Na rodada
+normal eles **não vão ao servidor** (aparecem como `Não rodou`). Os valores fiscais (CSOSN, CFOP,
+PIS/COFINS, IBS/CBS, natureza da operação) são **os que o sistema usa hoje** e **esperam a
+confirmação da contabilidade**.
+
+| Caso | O que é | Total e pagamento |
+|---|---|---|
+| **P1** | 2 peças: uma com CSOSN 102 (CFOP 5102) e uma com 500 (CFOP 5405), sem documento | 100,00 em dinheiro |
+| **P2** | desconto na linha (2 x 50,00 menos 10,00) | 90,00 em dinheiro |
+| **P3** | dois pagamentos | 100,00 = 40,00 dinheiro + 60,00 pix |
+| **P4** | consumidor com CPF (inventado) | 25,00 em dinheiro |
+| **P5** | consulta da nota do P1 | — |
+| **P6** | cancelamento da nota do P1 | — |
+
+### Passo 1: ensaio seco (sem rede)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+```
+
+**Deve aparecer:** `Tudo certo`; H1, H2, H3, H6 e P1 a P4 com `XML validado (dry-run)`; o resto
+`Não rodou`. Com o XSD oficial numa pasta, somar `--xsd-nfce=CAMINHO/nfe_v4.00.xsd` (o script põe
+uma assinatura de mentira só pra essa conferência, porque a verdadeira entra no envio).
+
+**Se falhar:** copiar a frase do caso (ela diz o campo) e parar. Não rodar o passo 2.
+
+### Passo 2: rodada de verdade (só homologação)
+
+Antes: o passo 0 deste documento, mais **(a)** o porteiro `emissor-proprio` publicado no banco de
+teste com a correção da consulta da NFC-e (sem isso o P5 falha; publicar é com a dona) e **(b)** o
+H1 passando (enquanto a conexão com a SEFAZ-SP falhar, todo P falha do mesmo jeito).
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-casos-de-pecas
+```
+
+**Deve aparecer:** H1 a H5 como sempre e, além deles, P1 a P6 `Passou`. São 4 NFC-e a mais (P1 a
+P4); só a do P1 é cancelada. As outras ficam em homologação, sem valor fiscal.
+
+**Se falhar:**
+
+| O que aparece | O que fazer |
+|---|---|
+| `Não consegui falar com a SEFAZ` | é a conexão, não a nota. Copiar e parar |
+| `Bloqueado por credencial` ou `sem_csc` | falta o CSC/ID Token de homologação no cofre: avisar a dona |
+| P5 ou P6 `Não rodou (depende do P1)` | o P1 não autorizou: resolver o P1 primeiro |
+| `recusou a NFC-e (NÚMERO)` | copiar a frase inteira, com o número, e parar. **Não** trocar código fiscal por conta própria |
+| P6 recusado por prazo | o cancelamento da NFC-e tem prazo curto (30 minutos em SP): rodar de novo |
+
+### O que o ensaio seco NÃO prova (só a SEFAZ responde)
+
+- se ela aceita a nota **sem o total de IBS/CBS** (`IBSCBSTot`), que hoje não vai;
+- se ela exige os dados da maquininha em **cartão ou pix**, o **CEST** da peça com CSOSN 500 ou o
+  **responsável técnico**, que hoje não vão;
+- se o CSOSN, o CFOP e os demais códigos são os certos pra loja.
+
+### Perguntas pra contabilidade (pode mandar assim)
+
+1. As peças que a loja vende saem com qual código de tributação do Simples: 102, 500, os dois ou
+   outro? Como saber qual é o de cada peça?
+2. Na venda dentro do estado, o código da operação (CFOP) é 5102 pra peça com 102 e 5405 pra peça
+   com 500?
+3. Pra peça com 500, a nota precisa do código CEST? Qual é o de cada tipo de peça?
+4. A origem de todas as peças é "nacional" (0), ou tem peça importada?
+5. PIS e COFINS vão zerados, com o código 99. Está certo pra loja?
+6. IBS e CBS: usamos o código 000 / 000001, com 0,10% de IBS estadual, 0% municipal e 0,90% de
+   CBS. Isso vale em 2026? O que muda em 2027?
+7. A loja é Simples Nacional normal, ou passou do limite do estado (sublimite), ou é MEI?
+8. O texto "VENDA AO CONSUMIDOR" como natureza da operação serve?
+9. Existe venda com entrega na casa do cliente ou por telefone, ou é sempre no balcão?
 
 ## 3. O que mandar de volta
 

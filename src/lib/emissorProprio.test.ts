@@ -31,6 +31,7 @@ import {
   interpretarRespostaNfsePropria,
   montarDpsXml,
   montarNfceXml,
+  interpretarRespostaEventoNfcePropria,
   montarProcNfce,
   montarRefPropria,
   parametrizacaoIbsCbs,
@@ -518,6 +519,32 @@ describe("NFC-e — montador do XML modelo 65", () => {
     expect(xml).toContain("<vNF>250.00</vNF>");
     // Sem QR Code sem CSC: o infNFeSupl não existe no protótipo.
     expect(xml).not.toContain("infNFeSupl");
+  });
+
+  it("segue a ordem e os obrigatórios do leiaute em homologação (dest, FCP-ST, textos fixos, vTotTrib)", () => {
+    const base = corpoNfce();
+    const corpo: NFCeCorpo = {
+      ...base,
+      nome_destinatario: "Cliente Exemplo",
+      cpf_destinatario: "12345678909",
+      valor_total_tributos: "6.00",
+      items: [{ ...base.items[0], valor_total_tributos: "6.00" }],
+    };
+    const xml = montarNfceXml(corpo, configuracaoFiscal(), { serie: 1, numero: 123 });
+    expect(xml).toContain(
+      "<dest><CPF>12345678909</CPF><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><indIEDest>9</indIEDest></dest>",
+    );
+    expect(xml).toContain("<xProd>NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xProd>");
+    expect(xml).toContain("<vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>");
+    expect(xml).toContain("<imposto><vTotTrib>6.00</vTotTrib><ICMS>");
+  });
+
+  it("cancelamento: lê o cStat do evento (135), não o do lote (128)", () => {
+    const soap =
+      `<retEnvEvento><cStat>128</cStat><xMotivo>Lote processado</xMotivo><retEvento><infEvento>` +
+      `<cStat>135</cStat><xMotivo>Evento registrado</xMotivo><chNFe>${"1".repeat(44)}</chNFe>` +
+      `</infEvento></retEvento></retEnvEvento>`;
+    expect(interpretarRespostaEventoNfcePropria(soap, 200).status).toBe("cancelado");
   });
 
   it("CSOSN que o montador não conhece para a emissão com erro claro", () => {
