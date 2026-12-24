@@ -93,37 +93,67 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
   de cancelar no programa pro emissor próprio.
 - Nunca cancele nem consulte nota de loja de verdade por este script.
 
-## 2b. Dia 24/12 — liberação dos campos novos (a obrigação é só de 01/01/2027)
+## 2b. Quando a Release 4 sair: rodar o H6 e o H7 (campos novos do Simples)
 
-**O que é o dia 24/12:** a Release da NFS-e Nacional da NT 009 passa a **aceitar** `regApIBSCBSSN`,
-`cAtvSN` e o `cIndOp` variável, em produção e em teste no mesmo dia, sem janela prévia. **Nada muda
-em produção**: a loja segue na Focus, inclusive na virada do ano. O dia é de **conferir em
-homologação que a Release aceita os campos**.
+A Release 4 da NT 009 é a que passa a aceitar `regApIBSCBSSN` e `cAtvSN`. **Em 24/12/2026 ela
+ainda não tinha saído** (o H6 foi recusado com `E1235` só nesses dois campos). A obrigação é só
+de 01/01/2027 e **nada muda em produção**: a loja segue na Focus e a trava do código fica desligada.
 
-1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
-   tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
-   oficial, `--xsd-dps=`. A **ordem** dos dois campos segue o Anexo VI v1.04.02 da NT 009.
-   **Antes de rodar o H6**, veja se a Release 4 saiu: `node scripts/verificar-release4-nfse.mjs`.
-   Se disser "ainda NÃO saiu", **não rode o H6**: a recusa `E1235` é certa e não ensina nada.
-2. **Rodada com os campos novos, só em teste.** A trava do código continua desligada; esta
-   opção a liga **só nesta execução**, só em homologação (recusa se algum caso não for `tpAmb` 2) e
-   só com perfil escolhido de propósito (sem `--perfil=` ela recusa):
+Precisa de rede até o gov.br e até a homologação, do `.env` do **banco de teste** e das três
+variáveis do passo 0.
 
-   ```
-   node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-campos-nt009 --perfil=anexo3_sem_fator_r
-   ```
+### Passo 1: a Release saiu? (só lê páginas públicas)
 
-   O perfil `anexo3_sem_fator_r` ("Simples Nacional · Anexo III · sem Fator R") entrega
-   `regApIBSCBSSN` 1 e `cAtvSN` 7.
-3. **Deve aparecer:** H1–H5 como no passo 2 e, **além deles**, **H6 `Passou`** (a nota de teste
-   com os campos novos autoriza) e **H7 `Passou`** (o cancelamento dela). Antes de enviar o H6, o
-   script confere no XML que vai ser enviado que `regApIBSCBSSN`, `cAtvSN` e `cIndOp` estão lá;
-   se faltar algum, o H6 **falha sem enviar**. Recusa citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`:
-   copiar a mensagem inteira e parar. Se ela disser que era esperado `regEspTrib`, o servidor ainda
-   não conhece o campo (é o governo, não o nosso XML).
-4. **Conferir**: só dê o teste por feito se o H6 e o H7 passaram **e** a nota do H6 tem os campos
-   no XML enviado (o relatório diz isso na linha do H6). A consulta (H5) devolve a chave do H2.
-5. Produção **não é tocada neste dia**. Sem `--com-campos-nt009`, H6 e H7 não rodam (só o dry-run).
+```
+node scripts/verificar-release4-nfse.mjs
+```
+
+Vale a linha **`Resultado (homologação)`**; a de produção é só informação.
+
+| O que diz | Código de saída | O que fazer |
+|---|---|---|
+| `A Release 4 ainda não saiu` | 2 | parar; rodar de novo outro dia. O H6 seria recusado com certeza |
+| `SAIU e bate com o nosso: pode rodar o H6` | 0 | ir pro passo 2 |
+| `NÃO rode o H6` + a lista do que mudou | 3 | **não rodar**. Cada linha diz o que mudar; mudar com teste primeiro e repetir o passo 1 |
+| `Não deu pra saber` | 1 | rede, portal ou formato de esquema novo: ler a mensagem; não rodar |
+
+Se a linha for `cAtvSN não aceita "7"`: o valor muda em `PERFIS_SIMPLES`
+(`src/lib/emissorProprio.ts`). O espelho do script (`PERFIS_NT009`) muda junto; o teste
+`scripts/validar-xml-emissor-proprio.test.ts` reprova enquanto os dois não forem iguais, e os
+testes que esperam `<cAtvSN>7</cAtvSN>` mudam na mesma hora. O Anexo VI v1.04.02 escreve o código
+com dois dígitos (`07`), então isso é bem possível.
+
+### Passo 2: ensaio seco (sem rede)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+```
+
+**Deve aparecer:** `Tudo certo`, com o H6 em `XML validado`. Tendo o XSD novo numa pasta (baixado
+do portal, **fora do repositório**), somar `--xsd-dps=CAMINHO/DPS_v1.02.xsd`.
+
+### Passo 3: rodada de verdade, só em homologação
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-campos-nt009 --perfil=anexo3_sem_fator_r
+```
+
+A opção liga os campos **só nesta execução** (recusa sem `--perfil=` e se o caso não for `tpAmb` 2);
+nenhuma trava é ligada no código. O perfil entrega `regApIBSCBSSN` 1 e `cAtvSN` 7.
+
+**Deve aparecer:** H6 `Passou`, com `XML enviado com regApIBSCBSSN, cAtvSN e cIndOp` na linha, e
+H7 `Passou` (cancela só a nota do H6). H2 a H5 passam como antes; o H1 é a NFC-e, outro assunto
+(se ele falhar, o relatório fica vermelho mesmo com H6 e H7 certos).
+
+| O que aparece no H6 | O que fazer |
+|---|---|
+| `E1235` citando `regApIBSCBSSN` ou `cAtvSN` (ex.: "era esperado `regEspTrib`") | o XSD saiu mas o **servidor ainda não foi atualizado**: não mexer no XML; copiar a mensagem inteira e repetir o passo 3 outro dia |
+| a mesma recusa dias depois, com o cronograma do portal dizendo que a Release 4 foi implantada | abrir chamado no portal da NFS-e com a mensagem; não ligar a trava |
+| outra recusa (outro código ou outro campo) | copiar a mensagem inteira e parar; não trocar código fiscal por conta própria |
+| `XML sem ...: não enviado` | defeito nosso: nada foi enviado; consertar com teste |
+| H6 `Passou` e H7 falhou | a nota do H6 fica em homologação, sem valor fiscal; copiar a recusa do H7 |
+
+**Só dê por feito** com H6 e H7 `Passou`. Produção não é tocada.
 
 ## 2c. Antes da 1ª emissão real — XML de homologação pro contador
 
@@ -158,7 +188,7 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
 ### O que pedir ao contador pra conferir no XML
 
 1. `prest/regTrib/regApIBSCBSSN` = **1**, e o regime (`opSimpNac` 3, `regApTribSN` 1, `regEspTrib` 0) é o da loja.
-2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R).
+2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R). O Anexo VI escreve `07`; quem decide o formato é o XSD da Release 4.
 3. `IBSCBS/cIndOp`: **050101** quando o serviço é prestado no município do prestador e **050102**
    quando é fora (os dois arquivos mostram cada caso).
 4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
