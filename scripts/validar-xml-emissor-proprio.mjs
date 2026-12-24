@@ -234,7 +234,7 @@ const GRUPO_POR_CSOSN = { 102: "ICMSSN102", 500: "ICMSSN500" };
 // emissor próprio escreve.
 const ORDEM_DEST = ["CNPJ", "CPF", "xNome", "enderDest", "indIEDest", "IE", "email"];
 const ORDEM_PROD = ["cProd", "cEAN", "xProd", "NCM", "CEST", "CFOP", "uCom", "qCom", "vUnCom", "vProd",
-  "cEANTrib", "uTrib", "qTrib", "vUnTrib", "vFrete", "vSeg", "vDesc", "vOutro", "indTot"];
+  "cEANTrib", "uTrib", "qTrib", "vUnTrib", "vFrete", "vSeg", "vDesc", "vOutro", "indTot", "cAtivSN"];
 const ORDEM_ICMSTOT = ["vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet", "vProd",
   "vFrete", "vSeg", "vDesc", "vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro", "vNF", "vTotTrib"];
 const DESCRICAO_ITEM_1 = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
@@ -247,13 +247,26 @@ const difere = (a, b, folga = 0.005) => !(Math.abs(a - b) <= folga);
 function conferirTotaisIbsCbs(total, dets) {
   if (!total) return [];
   const problemas = conferirOrdem(total, ["ICMSTot", "ISSQNtot", "retTrib", "ISTot", "IBSCBSTot", "vNFTot"], ["ICMSTot"], "total");
-  const grupos = dets.map((d) => filho(filho(filho(d, "imposto"), "IBSCBS"), "gIBSCBS")).filter(Boolean);
+  const ibsDosItens = dets.map((d) => filho(filho(d, "imposto"), "IBSCBS")).filter(Boolean);
+  const grupos = ibsDosItens.map((i) => filho(i, "gIBSCBS")).filter(Boolean);
+  const gruposSn = ibsDosItens.map((i) => filho(i, "gTribSN")).filter(Boolean);
   const somaDe = (...caminho) => soma(grupos.map((g) => txt(caminho.slice(0, -1).reduce(filho, g), caminho.at(-1))));
   const tot = filho(total, "IBSCBSTot");
   if (!tot) {
     const temValor = somaDe("gIBSUF", "vIBSUF") + somaDe("gIBSMun", "vIBSMun") + somaDe("gCBS", "vCBS") > 0;
-    if (temValor) problemas.push("total: falta <IBSCBSTot> com itens de IBS/CBS (rejeição 1119)");
+    if (temValor || gruposSn.length) problemas.push("total: falta <IBSCBSTot> com itens de IBS/CBS (rejeição 1119)");
     return problemas;
+  }
+  // Simples (NT 2026.005, W59h a W59j).
+  const totSn = filho(tot, "gTribSN");
+  if (gruposSn.length && !totSn) problemas.push("IBSCBSTot: falta <gTribSN> (rejeição 1275)");
+  if (totSn && !gruposSn.length) problemas.push("IBSCBSTot: <gTribSN> sem item com o grupo (rejeição 1276)");
+  if (totSn && gruposSn.length) {
+    for (const [v, grupo, codigo] of [["vIBSSN", "gIBSSN", 1277], ["vCBSSN", "gCBSSN", 1284]]) {
+      if (difere(Number(txt(totSn, v)), soma(gruposSn.map((g) => txt(filho(g, grupo), v))))) {
+        problemas.push(`IBSCBSTot: ${v} não é a soma dos itens (rejeição ${codigo})`);
+      }
+    }
   }
   const ibs = filho(tot, "gIBS");
   const pares = [
@@ -385,7 +398,7 @@ export function validarNfce(xml) {
     if (/^(03|04|17)$/.test(txt(p, "tPag")) && !/^[12]$/.test(txt(filho(p, "card"), "tpIntegra"))) {
       problemas.push("detPag de cartão ou pix sem o grupo card (rejeição 391)");
     }
-    if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");
+    if (/^(14|90|99)$/.test(txt(p, "tPag"))) problemas.push(`detPag com tPag ${txt(p, "tPag")}: a NFC-e recusa (857, 899, 436)`);
   }
   const vProd = Number(txt(tot, "vProd"));
   const vDesc = Number(txt(tot, "vDesc") || 0);
