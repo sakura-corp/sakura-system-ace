@@ -75,7 +75,12 @@ stable
 security definer
 set search_path = public
 as $$
-  select p_regra <> 'item_zerado'
+  select case
+    -- Chamada direta por quem não é da loja da OS não conta nada dos itens dela.
+    when auth.uid() is not null and not exists (
+      select 1 from ordens_servico o where o.id = p_ordem and operador_tem_acesso_loja(o.loja_id)
+    ) then false
+    else p_regra <> 'item_zerado'
       or exists (select 1 from ordens_servico o where o.id = p_ordem and o.status = 'faturada')
       or not exists (
         select 1
@@ -89,7 +94,8 @@ as $$
                  and (p_cobre->agora.key->>'p' is null
                       or p_cobre->agora.key->>'p' = agora.value->>'p'),
                  false)
-      );
+      )
+    end;
 $$;
 
 comment on function liberacao_vale(text, uuid, jsonb) is

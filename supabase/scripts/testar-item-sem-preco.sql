@@ -182,6 +182,10 @@ begin
   perform pg_temp.t1322_espera('8d faturar depois',
     pg_temp.t1322_faturar('13224444-0000-0000-0000-000000000003'), 'passou');
 end $$;
+-- Quem não é da loja não descobre nada chamando a função direto.
+select set_config('request.jwt.claim.sub', '13221111-0000-0000-0000-0000000000ff', true);
+select pg_temp.t1322_espera('8e de fora da loja',
+  liberacao_vale('item_zerado', '13224444-0000-0000-0000-000000000001', '{}')::text, 'false');
 reset role;
 
 rollback;
