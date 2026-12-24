@@ -95,3 +95,47 @@ describe("total do IBS/CBS (IBSCBSTot)", () => {
     expect(validarNfce(xml.replace("<vBCIBSCBS>110.50", "<vBCIBSCBS>100.00")).join()).toMatch(/vBCIBSCBS/);
   });
 });
+
+describe("o que vem do cadastro cabe no esquema", () => {
+  const cfgRuim = (mais: Record<string, unknown>) => () => montar(corpoDe(), loja(mais));
+
+  it("endereço incompleto para com frase, em vez de tag vazia", () => {
+    for (const campo of ["rua", "bairro", "cidade", "cep"]) {
+      expect(cfgRuim({ [campo]: "  " })).toThrow(/endereço da loja/i);
+    }
+    expect(cfgRuim({ cep: "14800" })).toThrow(/endereço da loja/i);
+  });
+
+  it("número em branco vira S/N e telefone curto fica de fora", () => {
+    const xml = montar(corpoDe(), loja({ numero: "", telefone: "123" }));
+    expect(tag(xml, "nro")).toBe("S/N");
+    expect(xml).not.toContain("<fone>");
+  });
+
+  it("texto livre sai sem espaço nas pontas, quebra de linha, símbolo fora do Latin-1 ou excesso", () => {
+    const corpo = corpoDe([{ preco: 10 }, { preco: 20, peca: { descricao: `  Pneu “aro 14” – novo\n🚗 ${"x".repeat(150)} ` } }]);
+    corpo.informacoes_adicionais_contribuinte = "linha 1\nlinha 2 ";
+    const xml = montar(corpo, loja({ rua: " Rua Exemplo ", nome_fantasia: "   " }));
+    const nome = xml.match(/<xProd>([^<]*)<\/xProd>/g)![1].slice(7, -8);
+    expect(nome.startsWith("Pneu &quot;aro 14&quot; - novo x")).toBe(true);
+    expect(nome.replaceAll("&quot;", '"')).toHaveLength(120);
+    expect(tag(xml, "infCpl")).toBe("linha 1 linha 2");
+    expect(tag(xml, "xLgr")).toBe("Rua Exemplo");
+    expect(xml).not.toContain("<xFant>");
+  });
+
+  it("NCM com ponto sai só com os dígitos; NCM incompleto para com o nome da peça", () => {
+    expect(tag(montar(corpoDe([{ preco: 10, peca: { ncm: "8708.99.90" } }])), "NCM")).toBe("87089990");
+    expect(() => montar(corpoDe([{ preco: 10, peca: { ncm: "8708" } }]))).toThrow(/NCM.*8 dígitos/);
+  });
+
+  it("loja fora do Simples para: o montador só escreve os grupos do Simples", () => {
+    expect(cfgRuim({ regime_tributario: "lucro_presumido" })).toThrow(/Simples Nacional/);
+  });
+
+  it("o total do ICMS é a soma dos itens (zero), mesmo com alíquota cadastrada na peça", () => {
+    const xml = montar(corpoDe([{ preco: 100, peca: { aliquota_icms: 18 } }]));
+    expect(xml).toContain("<ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS>");
+    expect(validarNfce(xml.replace("<vICMS>0.00</vICMS>", "<vICMS>18.00</vICMS>")).join()).toMatch(/532|vICMS/);
+  });
+});

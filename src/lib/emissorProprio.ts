@@ -243,6 +243,27 @@ function escaparXml(valor: string): string {
     .replace(/"/g, "&quot;");
 }
 
+// Texto livre no formato do TString da NF-e: só Latin-1 imprimível, sem quebra
+// de linha nem espaço nas pontas, no tamanho do campo. Fora disso o esquema
+// recusa a nota (um emoji ou uma aspa curva no cadastro já bastam).
+function textoNfe(valor: string | null | undefined, maximo: number): string {
+  return (valor ?? "")
+    .normalize("NFC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\s+/g, " ")
+    .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "")
+    .replace(/ {2,}/g, " ")
+    .trim()
+    .slice(0, maximo)
+    .trim();
+}
+
+/** O mesmo, já escapado pra entrar no XML. */
+const campoNfe = (valor: string | null | undefined, maximo: number) => escaparXml(textoNfe(valor, maximo));
+
 function numeroCom2Casas(valor: number): string {
   return valor.toFixed(2);
 }
@@ -684,7 +705,7 @@ export function montarNfceXml(
       "O emissor próprio, no protótipo, só emite para loja de SP (Araraquara).",
     );
   }
-  const razaoSocial = (configuracaoFiscal.razao_social ?? "").trim();
+  const razaoSocial = textoNfe(configuracaoFiscal.razao_social, 60);
   if (!razaoSocial) {
     throw new EmissorProprioError(
       "Razão social da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
@@ -702,7 +723,25 @@ export function montarNfceXml(
       "Código do município da loja não configurado — cadastre em Configurações → Dados fiscais da loja.",
     );
   }
-  const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
+  // Os grupos de ICMS daqui são os do Simples (CSOSN, CRT 1).
+  if (configuracaoFiscal.regime_tributario !== "simples_nacional") {
+    throw new EmissorProprioError(
+      "O emissor próprio, no protótipo, só emite NFC-e de loja do Simples Nacional.",
+    );
+  }
+  const logradouro = textoNfe(configuracaoFiscal.rua, 60);
+  const bairro = textoNfe(configuracaoFiscal.bairro, 60);
+  const cidade = textoNfe(configuracaoFiscal.cidade, 60);
+  const cep = (configuracaoFiscal.cep ?? "").replace(/\D/g, "");
+  if (!logradouro || !bairro || !cidade || cep.length !== 8) {
+    throw new EmissorProprioError(
+      "Endereço da loja incompleto (rua, bairro, cidade e CEP de 8 números) — " +
+        "cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const nomeFantasia = textoNfe(configuracaoFiscal.nome_fantasia, 60);
+  const telefone = (configuracaoFiscal.telefone ?? "").replace(/\D/g, "");
+  const informacoes = textoNfe(corpo.informacoes_adicionais_contribuinte, 5000);
   const codigoNumerico = codigoNumericoAleatorio(opcoes.numero);
   // O corpo (que é o da Focus) traz a data em UTC com milésimos
   // ("...T15:30:00.123Z"); o XML da SEFAZ pede o horário local com fuso, sem
@@ -739,19 +778,25 @@ export function montarNfceXml(
             "A nota não foi enviada: confira o código com a contabilidade da loja.",
         );
       }
+      const ncm = item.codigo_ncm.replace(/\D/g, "");
+      if (ncm.length !== 8) {
+        throw new EmissorProprioError(
+          `A peça "${item.descricao}" está com o NCM incompleto: ele tem 8 dígitos. A nota não foi enviada.`,
+        );
+      }
       return (
         `<det nItem="${indice + 1}"><prod>` +
-        `<cProd>${escaparXml(item.codigo_produto)}</cProd>` +
+        `<cProd>${campoNfe(item.codigo_produto, 60)}</cProd>` +
         `<cEAN>SEM GTIN</cEAN>` +
-        `<xProd>${indice === 0 ? DESCRICAO_ITEM_1_HOMOLOGACAO : escaparXml(item.descricao)}</xProd>` +
-        `<NCM>${escaparXml(item.codigo_ncm)}</NCM>` +
+        `<xProd>${indice === 0 ? DESCRICAO_ITEM_1_HOMOLOGACAO : campoNfe(item.descricao, 120)}</xProd>` +
+        `<NCM>${ncm}</NCM>` +
         `<CFOP>${escaparXml(item.cfop)}</CFOP>` +
-        `<uCom>${escaparXml(item.unidade_comercial)}</uCom>` +
+        `<uCom>${campoNfe(item.unidade_comercial, 6) || "UN"}</uCom>` +
         `<qCom>${item.quantidade_comercial}</qCom>` +
         `<vUnCom>${item.valor_unitario_comercial}</vUnCom>` +
         `<vProd>${item.valor_bruto}</vProd>` +
         `<cEANTrib>SEM GTIN</cEANTrib>` +
-        `<uTrib>${escaparXml(item.unidade_tributavel)}</uTrib>` +
+        `<uTrib>${campoNfe(item.unidade_tributavel, 6) || "UN"}</uTrib>` +
         `<qTrib>${item.quantidade_tributavel}</qTrib>` +
         `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
         `<indTot>1</indTot>` +
@@ -784,7 +829,7 @@ export function montarNfceXml(
     `<NFe xmlns="http://www.portalfiscal.inf.br/nfe">` +
     `<infNFe Id="NFe${chave}" versao="4.00">` +
     `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
-    `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
+    `<natOp>${campoNfe(corpo.natureza_operacao, 60)}</natOp><mod>65</mod>` +
     `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
     `<dhEmi>${dhEmi}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
     `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
@@ -792,20 +837,18 @@ export function montarNfceXml(
     `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +
     `<emit><CNPJ>${escaparXml(corpo.cnpj_emitente)}</CNPJ>` +
     `<xNome>${escaparXml(razaoSocial)}</xNome>` +
-    (configuracaoFiscal.nome_fantasia
-      ? `<xFant>${escaparXml(configuracaoFiscal.nome_fantasia)}</xFant>`
-      : "") +
-    `<enderEmit><xLgr>${escaparXml(configuracaoFiscal.rua ?? "")}</xLgr>` +
-    `<nro>${escaparXml(configuracaoFiscal.numero ?? "S/N")}</nro>` +
-    `<xBairro>${escaparXml(configuracaoFiscal.bairro ?? "")}</xBairro>` +
-    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(configuracaoFiscal.cidade ?? "")}</xMun>` +
-    `<UF>SP</UF><CEP>${(configuracaoFiscal.cep ?? "").replace(/\D/g, "")}</CEP>` +
+    (nomeFantasia ? `<xFant>${escaparXml(nomeFantasia)}</xFant>` : "") +
+    `<enderEmit><xLgr>${escaparXml(logradouro)}</xLgr>` +
+    `<nro>${campoNfe(configuracaoFiscal.numero, 60) || "S/N"}</nro>` +
+    `<xBairro>${escaparXml(bairro)}</xBairro>` +
+    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(cidade)}</xMun>` +
+    `<UF>SP</UF><CEP>${cep}</CEP>` +
     `<cPais>1058</cPais>` +
-    (configuracaoFiscal.telefone ? `<fone>${configuracaoFiscal.telefone.replace(/\D/g, "")}</fone>` : "") +
-    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>${simples ? "1" : "3"}</CRT></emit>` +
+    (/^\d{6,14}$/.test(telefone) ? `<fone>${telefone}</fone>` : "") +
+    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>1</CRT></emit>` +
     dest +
     itens +
-    `<total><ICMSTot><vBC>0.00</vBC><vICMS>${corpo.icms_valor_total}</vICMS>` +
+    `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS>` +
     `<vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>` +
     `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>` +
     `<vProd>${corpo.valor_produtos}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg>` +
@@ -816,9 +859,7 @@ export function montarNfceXml(
     `</ICMSTot>${grupoIbsCbsTot(corpo.items)}</total>` +
     `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
     `<pag>${pagamentos}</pag>` +
-    (corpo.informacoes_adicionais_contribuinte
-      ? `<infAdic><infCpl>${escaparXml(corpo.informacoes_adicionais_contribuinte)}</infCpl></infAdic>`
-      : "") +
+    (informacoes ? `<infAdic><infCpl>${escaparXml(informacoes)}</infCpl></infAdic>` : "") +
     // Sem infNFeSupl (QR Code): ele precisa do CSC + ID Token de
     // homologação, que não existem. Sem eles não há cupom válido — é o H1
     // bloqueado por credencial, não um XML incompleto por descuido.

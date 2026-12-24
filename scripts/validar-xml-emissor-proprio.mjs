@@ -290,6 +290,8 @@ export function validarNfce(xml) {
 
   const ide = filho(inf, "ide");
   const emit = filho(inf, "emit");
+  // Tag vazia ou com espaço na ponta não passa no esquema (rejeição 225).
+  for (const [tag] of xml.matchAll(/<(\w+)>(?:\s[^<]*|[^<]*\s)?<\/\1>/g)) problemas.push(`texto vazio ou com espaço na ponta: ${tag}`);
   if (ide) {
     problemas.push(...conferirOrdem(ide, ORDEM_IDE, ORDEM_IDE, "ide"));
     if (txt(ide, "mod") !== "65") problemas.push("mod diferente de 65");
@@ -312,7 +314,7 @@ export function validarNfce(xml) {
   }
   if (emit) {
     problemas.push(...conferirOrdem(emit, ["CNPJ", "xNome", "xFant", "enderEmit", "IE", "IEST", "IM", "CNAE", "CRT"], ["CNPJ", "xNome", "enderEmit", "IE", "CRT"], "emit"));
-    if (!/^[13]$/.test(txt(emit, "CRT"))) problemas.push("CRT fora do que o emissor conhece (1 ou 3)");
+    if (txt(emit, "CRT") !== "1") problemas.push("CRT diferente de 1: o emissor só escreve os grupos do Simples");
   }
 
   const dest = filho(inf, "dest");
@@ -369,6 +371,8 @@ export function validarNfce(xml) {
 
   const tot = filho(filho(inf, "total"), "ICMSTot");
   if (tot) problemas.push(...conferirOrdem(tot, ORDEM_ICMSTOT, ORDEM_ICMSTOT.filter((n) => n !== "vTotTrib"), "ICMSTot"));
+  const icmsDosItens = soma(dets.map((d) => txt(filho(filho(d, "imposto"), "ICMS")?.filhos[0], "vICMS")));
+  if (difere(icmsDosItens, Number(txt(tot, "vICMS")))) problemas.push("total vICMS não é a soma dos itens (rejeição 532)");
   if (difere(soma(dets.map((d) => txt(filho(d, "prod"), "vDesc"))), Number(txt(tot, "vDesc")))) {
     problemas.push("total vDesc não é a soma dos descontos dos itens");
   }
