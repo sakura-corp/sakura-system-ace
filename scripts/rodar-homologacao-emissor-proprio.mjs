@@ -45,6 +45,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import tls from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
@@ -799,8 +800,27 @@ async function chamar(url, { metodo = "GET", corpo = null, token = null, anonKey
 // relatório ou arquivo — só vivem na memória desta execução.
 // ---------------------------------------------------------------------------
 
+// A SEFAZ-SP usa certificado de servidor da ICP-Brasil, e a lista de
+// autoridades que vem no Node (a da Mozilla) não tem NENHUMA raiz da
+// ICP-Brasil: sem ela a conexão cai antes de enviar a nota (H1, 24/12/2026).
+// A raiz v10 oficial entra SÓ pros hosts da lista abaixo, somada às de
+// sempre; a conferência do certificado continua ligada. Mesmo arquivo e
+// mesma regra em electron/main.ts.
+export const HOSTS_ICP_BRASIL = ["homologacao.nfce.fazenda.sp.gov.br"];
+export const RAIZ_ICP_BRASIL = JSON.parse(
+  fs.readFileSync(path.join(RAIZ, "electron", "icp-brasil-raiz-v10.json"), "utf8"),
+);
+
+/** As autoridades aceitas pro host; undefined = o padrão do Node, sem mudança. */
+export function autoridadesDoHost(host, raizPem = RAIZ_ICP_BRASIL.pem, hostsIcp = HOSTS_ICP_BRASIL) {
+  if (!hostsIcp.includes(host)) return undefined;
+  // getCACertificates (Node 22.15+) respeita o NODE_EXTRA_CA_CERTS de quem roda.
+  const padrao = tls.getCACertificates?.("default") ?? tls.rootCertificates;
+  return [...padrao, raizPem];
+}
+
 /** mTLS com certificado de cliente. Só chama host de homologação. GET só na consulta da NFS-e; sem `metodo`, POST. */
-export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos, metodo = "POST" }) {
+export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos, metodo = "POST", autoridades }) {
   return new Promise((resolve, reject) => {
     let alvo;
     try {
@@ -819,6 +839,7 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
         method: metodo,
         cert: certificadoPem,
         key: chavePem,
+        ca: autoridades ?? autoridadesDoHost(alvo.hostname),
         headers:
           metodo === "GET"
             ? {}
@@ -838,7 +859,7 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
       req.destroy(new Error("A SEFAZ não respondeu em 30 segundos."));
     });
     req.on("error", (erro) => {
-      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}`));
+      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}${erro.code ? ` (${erro.code})` : ""}`));
     });
     req.end(metodo === "GET" ? undefined : corpo);
   });
