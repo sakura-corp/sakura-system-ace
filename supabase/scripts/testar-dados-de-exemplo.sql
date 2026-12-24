@@ -350,7 +350,8 @@ begin
 
   -- B9. peça avulsa: item de peça sem cadastro, com o custo digitado
   if not exists (select 1 from ordens_servico_itens i join ordens_servico o on o.id = i.ordem_servico_id
-                 where o.loja_id = loja and i.tipo = 'peca' and i.peca_id is null and i.custo_unitario > 0) then
+                 where o.loja_id = loja and i.tipo = 'peca' and i.peca_id is null
+                 and exists (select 1 from ordens_servico_itens_custos c where c.item_id = i.id and c.custo_unitario > 0)) then
     raise exception 'FALHOU (B9): faltou peça avulsa com custo no exemplo';
   end if;
 

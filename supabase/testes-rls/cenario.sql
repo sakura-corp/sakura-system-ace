@@ -65,7 +65,7 @@ truncate table
   notas_fiscais_arquivos, contas_receber, contas_pagar,
   estoque_config_loja, pecas_reposicao_loja,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
-  liberacoes, ordens_servico_trocas, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
+  liberacoes, ordens_servico_trocas, ordens_servico_itens_custos, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
   depositos, veiculos, clientes, importacao_lotes, pecas, servicos, fornecedores,
   categorias, categorias_servicos, categorias_caixa,
   operador_lojas, operadores, lojas
@@ -206,6 +206,13 @@ insert into ordens_servico (id, numero, loja_id, cliente_id, status, data_fecham
 insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
   ('44444444-1111-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', 'peca', 'Item da OS da loja A', 1, 100.00),
   ('44444444-1111-0000-0000-0000000000bb', '44444444-0000-0000-0000-0000000000bb', 'peca', 'Item da OS da loja B', 1, 100.00);
+
+-- Um custo guardado em cada loja (0117, #1327): sem linha, o "lê zero" da
+-- matriz não provaria nada.
+insert into ordens_servico_itens_custos (item_id, custo_unitario) values
+  ('44444444-1111-0000-0000-0000000000aa', 10.00),
+  ('44444444-1111-0000-0000-0000000000bb', 20.00)
+  on conflict do nothing;
 
 -- Uma troca em OS faturada (0087) em cada loja.
 insert into ordens_servico_trocas (id, ordem_servico_id, loja_id, motivo, total) values
