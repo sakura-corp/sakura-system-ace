@@ -81,8 +81,8 @@ begin
   insert into auth.users (id) values (o_adm), (o_lib), (o_os), (o_cx), (o_ab) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_adm, 't1108_adm', 'Gerente (teste #1108)',         true,  array['painel'], true),
-    (o_lib, 't1108_lib', 'Quem libera (teste #1108)',     false, array['painel', 'ordens_servico', 'liberar_conferencia'], true),
-    (o_os,  't1108_os',  'Balconista só OS (teste #1108)', false, array['painel', 'ordens_servico'], true),
+    (o_lib, 't1108_lib', 'Quem libera (teste #1108)',     false, array['painel', 'ordens_servico', 'os_faturar', 'liberar_conferencia'], true),
+    (o_os,  't1108_os',  'Balconista só OS (teste #1108)', false, array['painel', 'ordens_servico', 'os_faturar'], true),
     (o_cx,  't1108_cx',  'Só Caixa (teste #1108)',        false, array['painel', 'caixa'], true),
     (o_ab,  't1108_ab',  'Libera nas duas (teste #1108)', false, array['painel', 'liberar_conferencia'], true)
     on conflict (id) do nothing;

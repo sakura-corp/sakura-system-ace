@@ -827,6 +827,18 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   balcão também pedem o motivo (decisão da dona, 23/12/2026). **Ordem de
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
+- `0109`: **faturar e receber só com a permissão** (tarefa #1321, item 0.6 da Leva 9; número provisório
+  até o merge). Um gatilho em `ordens_servico` recusa (`42501`, com a frase pronta) virar `faturada`
+  sem `os_faturar`: vale pra `faturar_ordem`, pra `marcar_ordem_faturada` e pro `update` direto. A
+  **venda de balcão** também só nasce com ela (aprovar o orçamento de balcão ou gravar a venda direto),
+  porque baixa o estoque e só termina cobrando. Num segundo gatilho, à parte (passo 3 do item 0.10,
+  #1325, adiantado): **faturada não sai** por nenhuma conta de API, nem a do admin (`23514`), porque
+  nada estorna o Caixa; SQL direto e chave de serviço seguem livres. As portas da OS em `caixa_movimentos`,
+  `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
+  de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
+  orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
+  sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
+  0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

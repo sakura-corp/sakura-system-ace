@@ -51,7 +51,8 @@ export function VendaBalcaoDetalhe({
 }: {
   ordem: OrdemServico;
   notas: NotaFiscalArquivo[];
-  onFaturar: () => void;
+  /** Sem ele (quem não tem "Faturar e receber") o botão não aparece. */
+  onFaturar?: () => void;
   onVoltar: () => void;
   /**
    * O botão "Avaliação" (#459). Montado pela página só quando a loja tem o
@@ -106,7 +107,7 @@ export function VendaBalcaoDetalhe({
               aoAbrir={pedirAvaliacao.aoAbrir}
             />
           )}
-          {ordem.status !== "faturada" && (
+          {ordem.status !== "faturada" && onFaturar && (
             <Botao variante="principal" onClick={onFaturar}>
               Faturar
             </Botao>

@@ -91,6 +91,7 @@ const operador: Partial<Operador> = {
   id: "op",
   admin: false,
   permissoes: ["ordens_servico", "clientes"],
+  permissoes_finas: ["os_faturar"],
 };
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ operador, lojaAtual: { id: "loja-a", nome: "Loja Centro" } }),
