@@ -27,6 +27,8 @@ begin
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_os,    't1326_os',    'Operadora Exemplo', false, array['painel','ordens_servico'], true),
     (o_caixa, 't1326_caixa', 'Só Caixa', false, array['painel','caixa'], true);
+  -- Venda de balcão só nasce por quem tem "Faturar e receber" (0113).
+  update operadores set permissoes_finas = array['os_faturar'] where id = o_os;
   insert into operador_lojas (operador_id, loja_id) values (o_os, loja), (o_caixa, loja);
   insert into clientes (id, nome, tipo_pessoa) values (cliente, 'Cliente de Teste', 'fisica');
   insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D26', 1000);
@@ -177,7 +179,9 @@ begin
     -- Auditoria: a ordem tem o "criar" e os itens também, com quem fez.
     if not exists (select 1 from auditoria where registro_id = novo and acao = 'criar' and operador_id = o_os::uuid)
        or (select count(*) from auditoria au join ordens_servico_itens i on i.id = au.registro_id
-            where i.ordem_servico_id = novo and au.acao = 'criar') <> 4 then
+            where i.ordem_servico_id = novo and au.acao = 'criar'
+              -- o custo à parte (0117) audita com o mesmo id do item
+              and au.tabela = 'ordens_servico_itens') <> 4 then
       raise exception 'FALHOU (P6) %: auditoria incompleta', status;
     end if;
   end loop;
