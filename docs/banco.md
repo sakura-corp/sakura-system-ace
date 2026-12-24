@@ -832,8 +832,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   sem `os_faturar`: vale pra `faturar_ordem`, pra `marcar_ordem_faturada` e pro `update` direto. A
   **venda de balcão** também só nasce com ela (aprovar o orçamento de balcão ou gravar a venda direto),
   porque baixa o estoque e só termina cobrando. As portas da OS em `caixa_movimentos`,
-  `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` trocam o módulo Ordens de Serviço por
-  `os_faturar`; os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
+  `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
+  de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
   orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com OS, Caixa ou Contas a
   Receber estão sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
   0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.

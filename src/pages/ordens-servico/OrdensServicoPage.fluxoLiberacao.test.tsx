@@ -74,10 +74,13 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
   textoDoModelo: () => "",
   registrarMensagemAberta: vi.fn(),
 }));
-// Quem opera: só com "ordens_servico", e não é admin.
+const avisar = vi.fn();
+vi.mock("@/lib/avisoQueSome", () => ({ avisar: (texto: string) => avisar(texto) }));
+// Quem opera: "ordens_servico" e, quase sempre, "Faturar e receber"; não é admin.
+let finas: string[] = ["os_faturar"];
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
-    operador: { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: ["os_faturar"] },
+    operador: { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: finas },
     lojaAtual: { id: "loja-a", nome: "Loja Centro" },
   }),
 }));
@@ -86,6 +89,8 @@ const { OrdensServicoPage } = await import("./OrdensServicoPage");
 
 beforeEach(() => {
   localStorage.clear();
+  finas = ["os_faturar"];
+  avisar.mockReset();
   pedirLiberacao.mockReset().mockImplementation(async () => {
     banco.ordem.liberacao_pedida_em = "2026-12-01T10:00:00.000Z";
     return "gravada";
@@ -162,5 +167,31 @@ describe("OrdensServicoPage — pedir e receber a liberação, ponta a ponta (#1
     expect(within(linha).getByText("Concluída")).toBeInTheDocument();
     expect(within(linha).getByText("liberada")).toBeInTheDocument();
     expect(within(linha).getByText(/KM de entrada: odômetro quebrado \(por Ana\)/)).toBeInTheDocument();
+  });
+
+  it("sem \"Faturar e receber\" (#1321): encerra a OS, não abre o Faturar e diz quem termina", async () => {
+    finas = [];
+    banco.liberacoes.push({
+      id: "l1", ordem_id: "os1", regra: "km_faltando", motivo: "odômetro quebrado",
+      operador_id: "op-admin", operador_nome: "Ana", criado_em: "2026-12-02T10:00:00.000Z",
+    } satisfies LiberacaoDaOrdem);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <OrdensServicoPage />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByText("Maria"));
+    await user.click(await screen.findByRole("button", { name: "Encerrar e receber" }));
+    const janela = await screen.findByRole("dialog", { name: "Conferir antes de encerrar" });
+    const salvar = within(janela).getByRole("button", { name: "Salvar e continuar" });
+    await waitFor(() => expect(salvar).toBeEnabled());
+    await user.click(salvar);
+    await waitFor(() => expect(concluirOrdem).toHaveBeenCalledWith("os1", "op"));
+    await waitFor(() =>
+      expect(avisar).toHaveBeenCalledWith('OS 77 encerrada. Quem tem "Faturar e receber" termina o recebimento.'),
+    );
+    expect(screen.queryByRole("dialog", { name: "Faturar OS 77" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Receber R\$/ })).toBeNull();
   });
 });

@@ -33,6 +33,7 @@ declare
   adm      uuid := '10501111-0000-0000-0000-000000000005';  -- admin
   inat     uuid := '10501111-0000-0000-0000-000000000006';  -- OS + os_faturar, INATIVO
   cliente  uuid := '10502222-0000-0000-0000-000000000001';
+  carro    uuid := '10503333-0000-0000-0000-000000000001';
   os       uuid;
   os2      uuid;
   mov      uuid;
@@ -43,6 +44,8 @@ declare
 begin
   insert into lojas (id, nome, cidade, uf) values (loja_a, 'Loja A (teste 0.6)', 'Araraquara', 'SP');
   insert into clientes (id, nome, tipo_pessoa) values (cliente, 'Cliente Teste Pipa', 'fisica');
+  -- Toda OS daqui tem veículo e km: sem eles quem recusa é a conferência (0101).
+  insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D21', 1000);
   insert into auth.users (id) values (mec),(atend),(cx),(rec),(adm),(inat);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (mec,   't109_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
@@ -53,11 +56,13 @@ begin
     (inat,  't109_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
   -- A chave no lugar de verdade: a coluna das permissões finas (0105).
   update operadores set permissoes_finas = array['os_faturar'] where id in (atend, inat);
+  -- O backfill da 0105 deu a chave também a quem só tem Caixa ou Contas a Receber.
+  update operadores set permissoes_finas = array['os_faturar'] where id in (cx, rec);
   insert into operador_lojas (operador_id, loja_id)
     select o, loja_a from unnest(array[mec,atend,cx,rec,adm,inat]) o;
 
   -- ---- 1. o mecânico (sem a chave): as três portas recusam ------------------------
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os, 'servico', 'Serviço', 1, 100);
 
@@ -83,7 +88,7 @@ begin
     if sqlerrm not like '%Faturar e receber%' then raise; end if;
   end;
   begin
-    insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'faturada');
+    insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'faturada');
     raise exception 'FALHOU (A3b): o mecânico gravou uma OS que já nasce faturada';
   exception when insufficient_privilege then
     if sqlerrm not like '%Faturar e receber%' then raise; end if;
@@ -133,7 +138,7 @@ begin
     raise exception 'FALHOU (C1): o atendimento (com a chave) não faturou por faturar_ordem';
   end if;
 
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os, 'servico', 'Serviço', 1, 100);
   set local role authenticated;
@@ -178,14 +183,14 @@ begin
     if sqlerrm not like '%Faturar e receber%' then raise; end if;
   end;
   insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'orcamento', 'venda_balcao');
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento');
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento');
   perform set_config('request.jwt.claim.sub', atend::text, true);
   insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'concluida', 'venda_balcao');
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
 
   -- o orçamento de OS comum o mecânico ainda aprova (aprovar OS não cobra)
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'orcamento') returning id into os;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'orcamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os, 'servico', 'Serviço', 1, 100);
   set local role authenticated;
@@ -210,7 +215,7 @@ begin
   end if;
 
   -- ---- 3. o inativo, mesmo com a chave, não fatura -----------------------------------
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os, 'servico', 'Serviço', 1, 100);
   set local role authenticated;
@@ -218,8 +223,8 @@ begin
   begin
     perform faturar_ordem(os, linhas_pix, null, 100, '2026-12-16', 'Pix', inat);
     raise exception 'FALHOU (D1): o operador inativo faturou';
-  exception when others then
-    if sqlerrm like 'FALHOU%' then raise; end if;
+  exception when raise_exception then
+    if sqlerrm not like '%não foi encontrada%' then raise; end if;
   end;
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
@@ -228,7 +233,7 @@ begin
   end if;
 
   -- ---- 3b. "receber depois" e a taxa do cartão ------------------------------------------
-  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os2;
+  insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os2;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os2, 'servico', 'Serviço', 1, 100);
   insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao)
@@ -268,6 +273,14 @@ begin
     values (loja_a, 'entrada', 'dinheiro', 10, 'Entrada avulsa');
   insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao)
     values (loja_a, os2, 'entrada', 'dinheiro', 10, 'Entrada de uma OS, pelo Caixa');
+  -- a chave sem o módulo OS não abre porta nova
+  begin
+    insert into contas_receber (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento)
+      values (loja_a, cliente, os, 'x', 100, '2027-01-10');
+    raise exception 'FALHOU (I1): quem só tem Caixa ganhou a porta de Contas a Receber';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%row-level security%' then raise; end if;
+  end;
   perform set_config('request.jwt.claim.sub', rec::text, true);
   insert into contas_receber (loja_id, cliente_id, descricao, valor, vencimento)
     values (loja_a, cliente, 'Conta avulsa', 50, '2027-01-10');
@@ -284,8 +297,8 @@ begin
   if qtd <> 1 then raise exception 'FALHOU (E1): o SQL direto foi barrado'; end if;
 
   -- ---- 6. a migration não deu nem tirou permissão de ninguém ------------------------------
-  if exists (select 1 from operadores where id in (mec, cx, rec) and permissoes_finas <> '{}') then
-    raise exception 'FALHOU (H1): alguém ganhou permissão fina';
+  if exists (select 1 from operadores where id = mec and permissoes_finas <> '{}') then
+    raise exception 'FALHOU (H1): o mecânico ganhou permissão fina';
   end if;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';

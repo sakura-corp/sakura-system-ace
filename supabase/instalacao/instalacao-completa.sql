@@ -15593,8 +15593,10 @@ insert into schema_versao (versao) values (108) on conflict do nothing;
 --     sobraria uma venda com a peça fora da prateleira e sem cobrança. Guardar
 --     orçamento de balcão e aprovar orçamento de OS seguem como estão;
 --   • as portas da OS no Caixa e em Contas a Receber (0075) e as da taxa do
---     cartão (0099) trocam o módulo Ordens de Serviço por `os_faturar`. Quem tem
---     o módulo Caixa ou Contas a Receber continua igual.
+--     cartão (0099) passam a exigir o módulo Ordens de Serviço E `os_faturar`. As
+--     duas, e não só a permissão: a 0105 a deu também a quem só tem Caixa, que
+--     sem isso ganharia a porta de Contas a Receber, que nunca teve. Quem tem o
+--     módulo Caixa ou Contas a Receber continua igual.
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -15637,7 +15639,7 @@ create trigger trigger_ordens_servico_exigir_os_faturar
   for each row
   execute function ordens_servico_exigir_os_faturar();
 
--- As portas da OS no Caixa e em Contas a Receber (a 0075, com 'os_faturar' no lugar do módulo OS)
+-- As portas da OS no Caixa e em Contas a Receber (a 0075, com 'os_faturar' junto do módulo OS)
 drop policy if exists "caixa_movimentos_insercao" on caixa_movimentos;
 create policy "caixa_movimentos_insercao" on caixa_movimentos
   for insert to authenticated
@@ -15646,7 +15648,8 @@ create policy "caixa_movimentos_insercao" on caixa_movimentos
     and (
       (select operador_tem_permissao('caixa'))
       or (
-        (select operador_tem_permissao('os_faturar'))
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
         and tipo = 'entrada'
         and ordem_servico_id is not null
         and ordem_servico_da_loja(ordem_servico_id, loja_id)
@@ -15675,14 +15678,15 @@ create policy "contas_receber_insercao" on contas_receber
     and (
       (select operador_tem_permissao('contas_receber'))
       or (
-        (select operador_tem_permissao('os_faturar'))
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
         and ordem_servico_id is not null
         and ordem_servico_da_loja(ordem_servico_id, loja_id)
       )
     )
   );
 
--- A taxa do cartão e as datas em que ele cai (a 0099, com 'os_faturar' no lugar do módulo OS)
+-- A taxa do cartão e as datas em que ele cai (a 0099, com 'os_faturar' junto do módulo OS)
 drop policy if exists "caixa_taxas_cartao_insercao" on caixa_taxas_cartao;
 create policy "caixa_taxas_cartao_insercao" on caixa_taxas_cartao
   for insert to authenticated
@@ -15690,7 +15694,10 @@ create policy "caixa_taxas_cartao_insercao" on caixa_taxas_cartao
     operador_tem_acesso_loja(loja_id)
     and (
       (select operador_tem_permissao('caixa'))
-      or (select operador_tem_permissao('os_faturar'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+      )
       or (
         (select operador_tem_permissao('contas_receber'))
         and caixa_movimento_de_conta_receber(movimento_id, loja_id)
@@ -15711,7 +15718,10 @@ create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
     operador_tem_acesso_loja(loja_id)
     and (
       (select operador_tem_permissao('caixa'))
-      or (select operador_tem_permissao('os_faturar'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+      )
       or (
         (select operador_tem_permissao('contas_receber'))
         and caixa_movimento_de_conta_receber(movimento_id, loja_id)
@@ -15724,6 +15734,11 @@ create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
          and m.tipo = 'entrada'
     )
   );
+
+comment on table caixa_taxas_cartao is
+  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
+comment on table caixa_cartao_a_receber is
+  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
 
 -- Só conta (sem nome): quem usa Ordens de Serviço, Caixa ou Contas a Receber e
 -- está sem a permissão. Conferir em Configurações se foi de propósito.

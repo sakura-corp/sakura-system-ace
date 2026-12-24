@@ -911,6 +911,7 @@ export function OrdensServicoPage() {
     const concluida: OrdemServico = { ...ordem, status: "concluida" };
     setOrdemEmEdicao(concluida);
     if (podeFaturar) setOrdemFaturando(concluida);
+    else avisar(`${nomeDocumento(concluida)} encerrada. Quem tem "Faturar e receber" termina o recebimento.`);
     await carregar();
   }
 
