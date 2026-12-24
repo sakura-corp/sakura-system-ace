@@ -15558,11 +15558,11 @@ insert into schema_versao (versao) values (108) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0109_faturar_so_com_a_permissao.sql
+-- 0113_faturar_so_com_a_permissao.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0109: faturar e receber só com a permissão "Faturar e receber"
+-- Migration 0113: faturar e receber só com a permissão "Faturar e receber"
 -- (Leva 9 · onda 0 · 0.6, #1321)
 --
 -- versao-minima-do-programa: 0.9.69
@@ -15629,7 +15629,7 @@ end;
 $$;
 
 comment on function ordens_servico_exigir_os_faturar() is
-  'Leva 9 / 0.6 (0109). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
+  'Leva 9 / 0.6 (0113). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
 
 revoke all on function ordens_servico_exigir_os_faturar() from public, anon, authenticated;
 
@@ -15666,7 +15666,7 @@ end;
 $$;
 
 comment on function ordens_servico_faturada_nao_sai() is
-  '#1325 (0109). Gatilho: OS faturada não muda de status por nenhuma conta de API.';
+  '#1325 (0113). Gatilho: OS faturada não muda de status por nenhuma conta de API.';
 
 revoke all on function ordens_servico_faturada_nao_sai() from public, anon, authenticated;
 
@@ -15774,9 +15774,9 @@ create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
   );
 
 comment on table caixa_taxas_cartao is
-  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
+  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
 comment on table caixa_cartao_a_receber is
-  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
+  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
 
 -- Só conta (sem nome): quem usa Ordens de Serviço e está sem a permissão (quem
 -- só tem Caixa ou Contas a Receber não precisa dela pras portas do módulo).
@@ -15796,4 +15796,4 @@ begin
 end;
 $$;
 
-insert into schema_versao (versao) values (109) on conflict do nothing;
+insert into schema_versao (versao) values (113) on conflict do nothing;

@@ -118,7 +118,7 @@ update operadores set sessoes_validas_desde = timestamptz '2026-12-20 10:00:00+0
 update operadores set permissoes_finas = array['so_consulta']
   where id = 'aaaaaaaa-8888-8888-8888-888888888888';
 
--- "Faturar e receber" (0.6, migration 0109): o atendimento tem, o mecânico não.
+-- "Faturar e receber" (0.6, migration 0113): o atendimento tem, o mecânico não.
 update operadores set permissoes_finas = array['os_faturar']
   where id = 'aaaaaaaa-6666-6666-6666-666666666666';
 

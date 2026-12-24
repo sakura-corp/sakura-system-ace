@@ -827,7 +827,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   balcão também pedem o motivo (decisão da dona, 23/12/2026). **Ordem de
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
-- `0109`: **faturar e receber só com a permissão** (tarefa #1321, item 0.6 da Leva 9; número provisório
+- `0113`: **faturar e receber só com a permissão** (tarefa #1321, item 0.6 da Leva 9; número provisório
   até o merge). Um gatilho em `ordens_servico` recusa (`42501`, com a frase pronta) virar `faturada`
   sem `os_faturar`: vale pra `faturar_ordem`, pra `marcar_ordem_faturada` e pro `update` direto. A
   **venda de balcão** também só nasce com ela (aprovar o orçamento de balcão ou gravar a venda direto),
