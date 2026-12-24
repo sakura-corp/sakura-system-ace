@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Leva 9 · 0.6 (#1321): faturar e receber só com a permissão `os_faturar`. A
- * trava de verdade é a do banco (migration 0105, `testar-faturar-permissao.sql`);
+ * trava de verdade é a do banco (migration 0109, `testar-faturar-permissao.sql`);
  * aqui só se confere que a tela não oferece o que ia dar erro: quem não tem a
  * chave não vê "Faturar" na lista nem "Venda de balcão"; quem tem, e o
  * administrador, veem.
@@ -113,10 +113,12 @@ describe("OrdensServicoPage: faturar só com a permissão (0.6)", () => {
     expect(await screen.findByText(/148/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Faturar — / })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Venda de balcão/ })).not.toBeInTheDocument();
+    // Abrir OS não é faturar: o botão do mecânico continua lá.
+    expect(screen.getByRole("button", { name: "Nova ordem de serviço" })).toBeInTheDocument();
   });
 
   it("com a chave os_faturar: oferece Faturar e Venda de balcão", async () => {
-    operador = { id: "op", admin: false, permissoes: ["ordens_servico", "clientes", "os_faturar"] };
+    operador = { id: "op", admin: false, permissoes: ["ordens_servico", "clientes"], permissoes_finas: ["os_faturar"] };
     montar();
     expect(await screen.findByRole("button", { name: /^Faturar — / })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Venda de balcão/ })).toBeInTheDocument();

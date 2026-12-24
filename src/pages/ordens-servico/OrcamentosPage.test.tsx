@@ -83,7 +83,7 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
   textoDoModelo: () => "Olá, {cliente}! Orçamento {numero}",
   registrarMensagemAberta: vi.fn(),
 }));
-let operadorAtual: { id: string; admin: boolean; permissoes: string[] } = {
+let operadorAtual: { id: string; admin: boolean; permissoes: string[]; permissoes_finas?: string[] } = {
   id: "op",
   admin: true,
   permissoes: [],
@@ -655,7 +655,7 @@ describe("OrcamentosPage: orçamento de balcão (#888)", () => {
   });
 
   it("com a chave os_faturar o balcão oferece o Virar venda", async () => {
-    operadorAtual = { id: "op", admin: false, permissoes: ["ordens_servico", "os_faturar"] };
+    operadorAtual = { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: ["os_faturar"] };
     montar();
     const linhaBalcao = (await screen.findByText("Orçamento 4")).closest("li") as HTMLElement;
     expect(within(linhaBalcao).getByRole("button", { name: "Virar venda — Orçamento 4" })).toBeInTheDocument();

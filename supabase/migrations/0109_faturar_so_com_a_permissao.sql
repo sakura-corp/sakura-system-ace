@@ -1,28 +1,37 @@
--- Migration 0105: faturar e receber só com a permissão "Faturar e receber"
+-- Sakura System — AutoCenter Edition
+-- Migration 0109: faturar e receber só com a permissão "Faturar e receber"
 -- (Leva 9 · onda 0 · 0.6, #1321)
 --
--- ⚠️ NÚMERO PROVISÓRIO: renumerar na hora do merge, decisão da dona. Vem DEPOIS
--- da 0103 (a chave `os_faturar` e o backfill) e da 0104 (`faturar_ordem`): sem o
--- backfill aplicado antes, esta migration trancaria quem fatura hoje.
+-- versao-minima-do-programa: 0.9.69
 --
--- Quem não tem `os_faturar` não fatura a OS nem lança no Caixa ou em Contas a
--- Receber pela OS, nem pela API. A regra vale pras DUAS funções de faturar
--- (`marcar_ordem_faturada`, 0086, que ainda existe pro programa antigo, e
--- `faturar_ordem`, 0104) e pra quem tentar o `update` direto: ela mora num
--- gatilho em `ordens_servico` (a transição pra "faturada"), não em cada função,
--- então a função antiga não é uma porta dos fundos.
---   • gatilho: virar `faturada` (UPDATE ou INSERT) exige `os_faturar` (o
---     administrador passa; operador inativo não). Só vale pra conta de API
---     (`authenticated`): SQL direto e função de serviço ficam de fora;
---   • APROVAR o orçamento de BALCÃO (`tipo = 'venda_balcao'`, de orçamento pra
---     em andamento ou adiante) também exige `os_faturar`: aprovar baixa o
---     estoque, e a venda de balcão só termina cobrando. Sem isso o operador só
---     de OS aprovava (estoque baixado) e depois o faturar era recusado: uma
---     venda sem cobrança. A aprovação de orçamento de OS comum segue como está;
---   • as portas da OS no Caixa e em Contas a Receber (0075, e as duas de taxa
---     de cartão da 0099) trocam o módulo Ordens de Serviço por `os_faturar`;
---   • quem tem o módulo Caixa ou Contas a Receber continua igual (vizinho): o
---     backfill da 0103 deu `os_faturar` a quem tem OS, Contas a Receber ou Caixa.
+-- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
+-- da dona, 11/12/2026).
+--
+-- POR QUE A VERSÃO MÍNIMA. É a mesma da 0108, que já segura a fila até lá: esta
+-- não atrasa nada. Sem a linha, o programa novo acenderia a faixa amarela nas
+-- lojas durante essa espera (#757, como a 0077). E é a 0.9.68 em diante que grava
+-- a caixinha "Faturar e receber" no lugar que o banco lê (0105).
+--
+-- DEPENDE DO BACKFILL DA 0105, que deu `os_faturar` a quem já tinha Ordens de
+-- Serviço, Contas a Receber ou Caixa. Quem foi cadastrado DEPOIS dela só tem a
+-- permissão se alguém marcou a caixinha: a migration CONTA quantos estão sem (o
+-- aviso no fim) e não muda ninguém, porque pode ter sido desmarcada de propósito.
+--
+-- A REGRA. Quem não tem `os_faturar` não fatura a OS nem lança no Caixa ou em
+-- Contas a Receber pela OS, nem pela API:
+--   • um gatilho em `ordens_servico`: virar `faturada` exige a permissão. Vale
+--     pras duas funções de faturar (`marcar_ordem_faturada`, 0086, que ainda
+--     existe pro programa antigo, e `faturar_ordem`, 0106) e pro `update` direto:
+--     por morar na tabela, nenhuma delas vira porta dos fundos. Administrador
+--     passa; operador inativo não. Só vale pra conta de API (`authenticated`):
+--     SQL direto e chave de serviço ficam de fora;
+--   • VENDA DE BALCÃO: aprovar o orçamento de balcão, ou gravar a venda direto,
+--     também exige. A venda baixa o estoque e só termina cobrando; sem isso
+--     sobraria uma venda com a peça fora da prateleira e sem cobrança. Guardar
+--     orçamento de balcão e aprovar orçamento de OS seguem como estão;
+--   • as portas da OS no Caixa e em Contas a Receber (0075) e as da taxa do
+--     cartão (0099) trocam o módulo Ordens de Serviço por `os_faturar`. Quem tem
+--     o módulo Caixa ou Contas a Receber continua igual.
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -39,11 +48,11 @@ begin
        -- virar faturada
        (new.status = 'faturada'
          and (tg_op = 'INSERT' or old.status is distinct from 'faturada'))
-       -- aprovar o orçamento de balcão (a venda nasce aqui e só termina cobrando)
-       or (tg_op = 'UPDATE'
-           and new.tipo = 'venda_balcao'
-           and old.status = 'orcamento'
-           and new.status in ('em_andamento', 'concluida', 'faturada'))
+       -- a venda de balcão nasce (aprovando o orçamento, ou gravada direto): ela
+       -- baixa o estoque e só termina cobrando
+       or (new.tipo = 'venda_balcao'
+           and new.status in ('em_andamento', 'concluida')
+           and (tg_op = 'INSERT' or old.status in ('orcamento', 'recusado')))
      )
      and not (select operador_tem_permissao('os_faturar')) then
     raise exception 'Você não tem a permissão "Faturar e receber". Peça a um administrador.'
@@ -55,7 +64,9 @@ end;
 $$;
 
 comment on function ordens_servico_exigir_os_faturar() is
-  'Leva 9 / 0.6 (0105). Gatilho: a OS só vira faturada por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada ou update direto.';
+  'Leva 9 / 0.6 (0109). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
+
+revoke all on function ordens_servico_exigir_os_faturar() from public, anon, authenticated;
 
 drop trigger if exists trigger_ordens_servico_exigir_os_faturar on ordens_servico;
 create trigger trigger_ordens_servico_exigir_os_faturar
@@ -151,4 +162,21 @@ create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
     )
   );
 
-insert into schema_versao (versao) values (105) on conflict do nothing;
+-- Só conta (sem nome): quem usa Ordens de Serviço, Caixa ou Contas a Receber e
+-- está sem a permissão. Conferir em Configurações se foi de propósito.
+do $$
+declare
+  v_sem integer;
+begin
+  select count(*) into v_sem
+    from operadores
+   where ativo and not admin
+     and permissoes && array['ordens_servico', 'caixa', 'contas_receber']
+     and not ('os_faturar' = any (permissoes_finas) or 'os_faturar' = any (permissoes));
+  if v_sem > 0 then
+    raise notice '% operador(es) ativo(s) com OS, Caixa ou Contas a Receber estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
+  end if;
+end;
+$$;
+
+insert into schema_versao (versao) values (109) on conflict do nothing;

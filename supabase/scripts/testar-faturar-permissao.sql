@@ -1,21 +1,27 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0105 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
+-- TESTE da migration 0109 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
 -- com a permissão `os_faturar` ("Faturar e receber"), pelas DUAS funções e pelo
 -- `update` direto. NÃO é migration, e NUNCA deve ser rodado no Supabase de
 -- verdade.
 --
 -- A promessa:
 --   • quem tem OS mas NÃO tem `os_faturar` (o mecânico) recebe erro ao faturar
---     por `faturar_ordem` (0104), por `marcar_ordem_faturada` (0086, a função
+--     por `faturar_ordem` (0106), por `marcar_ordem_faturada` (0086, a função
 --     antiga que ainda existe) e por `update ordens_servico set status =
 --     'faturada'`; nada é gravado; não lança Caixa nem conta a receber pela OS;
 --   • quem tem `os_faturar` (o atendimento) e o administrador faturam;
 --   • o vizinho: quem só tem Caixa lança Entrada no Caixa e quem só tem Contas
 --     a Receber lança conta e Caixa como sempre; o mecânico ainda encerra a OS
 --     (concluída) e edita; operador inativo, mesmo com a chave, não fatura;
---   • SQL direto (sem ser conta de API) não é barrado.
+--   • a venda de balcão (aprovar o orçamento ou gravar direto) também exige a
+--     chave: ela baixa o estoque e só termina cobrando;
+--   • SQL direto (sem ser conta de API) não é barrado;
+--   • rodar a migration de novo não muda nada, e ela não mexe em operador.
 --
 -- Como rodar: `npm run test:sql -- testar-faturar-permissao`.
+
+-- Idempotente: de novo por cima da instalação, antes das checagens.
+\ir ../migrations/0109_faturar_so_com_a_permissao.sql
 
 do $$
 declare
@@ -28,6 +34,8 @@ declare
   inat     uuid := '10501111-0000-0000-0000-000000000006';  -- OS + os_faturar, INATIVO
   cliente  uuid := '10502222-0000-0000-0000-000000000001';
   os       uuid;
+  os2      uuid;
+  mov      uuid;
   qtd      int;
   v_msg    text;
 
@@ -37,12 +45,14 @@ begin
   insert into clientes (id, nome, tipo_pessoa) values (cliente, 'Cliente Teste Pipa', 'fisica');
   insert into auth.users (id) values (mec),(atend),(cx),(rec),(adm),(inat);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (mec,   't105_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
-    (atend, 't105_atend', 'Atendimento',false, array['painel','ordens_servico','os_faturar'], true),
-    (cx,    't105_cx',    'Só Caixa',   false, array['painel','caixa'], true),
-    (rec,   't105_rec',   'Só Receber', false, array['painel','contas_receber'], true),
-    (adm,   't105_adm',   'Admin',      true,  array['painel'], true),
-    (inat,  't105_inat',  'Inativo',    false, array['painel','ordens_servico','os_faturar'], false);
+    (mec,   't109_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
+    (atend, 't109_atend', 'Atendimento',false, array['painel','ordens_servico'], true),
+    (cx,    't109_cx',    'Só Caixa',   false, array['painel','caixa'], true),
+    (rec,   't109_rec',   'Só Receber', false, array['painel','contas_receber'], true),
+    (adm,   't109_adm',   'Admin',      true,  array['painel'], true),
+    (inat,  't109_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
+  -- A chave no lugar de verdade: a coluna das permissões finas (0105).
+  update operadores set permissoes_finas = array['os_faturar'] where id in (atend, inat);
   insert into operador_lojas (operador_id, loja_id)
     select o, loja_a from unnest(array[mec,atend,cx,rec,adm,inat]) o;
 
@@ -69,6 +79,12 @@ begin
   begin
     update ordens_servico set status = 'faturada' where id = os;
     raise exception 'FALHOU (A3): o mecânico faturou por update direto';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Faturar e receber%' then raise; end if;
+  end;
+  begin
+    insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'faturada');
+    raise exception 'FALHOU (A3b): o mecânico gravou uma OS que já nasce faturada';
   exception when insufficient_privilege then
     if sqlerrm not like '%Faturar e receber%' then raise; end if;
   end;
@@ -152,6 +168,22 @@ begin
   if (select status from ordens_servico where id = os) <> 'orcamento' then
     raise exception 'FALHOU (F3): o orçamento de balcão saiu de orçamento';
   end if;
+  -- a venda de balcão gravada direto (o jeito do programa) e o orçamento guardado
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', mec::text, true);
+  begin
+    insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'concluida', 'venda_balcao');
+    raise exception 'FALHOU (F6): o mecânico gravou uma venda de balcão que não pode cobrar';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%Faturar e receber%' then raise; end if;
+  end;
+  insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'orcamento', 'venda_balcao');
+  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento');
+  perform set_config('request.jwt.claim.sub', atend::text, true);
+  insert into ordens_servico (loja_id, cliente_id, status, tipo) values (loja_a, cliente, 'concluida', 'venda_balcao');
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+
   -- o orçamento de OS comum o mecânico ainda aprova (aprovar OS não cobra)
   insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'orcamento') returning id into os;
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
@@ -195,16 +227,54 @@ begin
     raise exception 'FALHOU (D2): a OS foi faturada pelo inativo';
   end if;
 
+  -- ---- 3b. "receber depois" e a taxa do cartão ------------------------------------------
+  insert into ordens_servico (loja_id, cliente_id, status) values (loja_a, cliente, 'em_andamento') returning id into os2;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (os2, 'servico', 'Serviço', 1, 100);
+  insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao)
+    values (loja_a, os2, 'entrada', 'cartao_credito', 100, 'Entrada no cartão') returning id into mov;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', mec::text, true);
+  begin
+    insert into caixa_taxas_cartao (movimento_id, loja_id, forma, parcelas, taxa_percentual, prazo_dias, valor_bruto, valor_taxa, valor_liquido)
+      values (mov, loja_a, 'cartao_credito', 1, 3, 30, 100, 3, 97);
+    raise exception 'FALHOU (G1): o mecânico gravou a taxa do cartão';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%row-level security%' then raise; end if;
+  end;
+  begin
+    insert into caixa_cartao_a_receber (movimento_id, loja_id, numero, data_prevista, valor)
+      values (mov, loja_a, 1, current_date + 30, 97);
+    raise exception 'FALHOU (G2): o mecânico gravou a data do cartão a receber';
+  exception when insufficient_privilege then
+    if sqlerrm not like '%row-level security%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub', atend::text, true);
+  insert into caixa_taxas_cartao (movimento_id, loja_id, forma, parcelas, taxa_percentual, prazo_dias, valor_bruto, valor_taxa, valor_liquido)
+    values (mov, loja_a, 'cartao_credito', 1, 3, 30, 100, 3, 97);
+  insert into caixa_cartao_a_receber (movimento_id, loja_id, numero, data_prevista, valor)
+    values (mov, loja_a, 1, current_date + 30, 97);
+  perform faturar_ordem(os2, linhas_pix, '2027-01-10', 100, '2026-12-16', 'A receber', atend);
+  reset role;
+  perform set_config('request.jwt.claim.sub', '', true);
+  if (select count(*) from contas_receber where ordem_servico_id = os2) <> 1 then
+    raise exception 'FALHOU (G3): o atendimento não criou a conta a receber da OS';
+  end if;
+
   -- ---- 4. os vizinhos: Caixa e Contas a Receber continuam como sempre -----------------
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', cx::text, true);
   insert into caixa_movimentos (loja_id, tipo, forma_pagamento, valor, descricao)
     values (loja_a, 'entrada', 'dinheiro', 10, 'Entrada avulsa');
+  insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao)
+    values (loja_a, os2, 'entrada', 'dinheiro', 10, 'Entrada de uma OS, pelo Caixa');
   perform set_config('request.jwt.claim.sub', rec::text, true);
   insert into contas_receber (loja_id, cliente_id, descricao, valor, vencimento)
     values (loja_a, cliente, 'Conta avulsa', 50, '2027-01-10');
   insert into caixa_movimentos (loja_id, tipo, forma_pagamento, valor, descricao)
     values (loja_a, 'entrada', 'pix', 50, 'Recebimento de conta');
+  insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, forma_pagamento, valor, descricao)
+    values (loja_a, os2, 'entrada', 'pix', 50, 'Recebimento da conta de uma OS');
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
 
@@ -212,6 +282,11 @@ begin
   update ordens_servico set status = 'faturada' where id = os;
   get diagnostics qtd = row_count;
   if qtd <> 1 then raise exception 'FALHOU (E1): o SQL direto foi barrado'; end if;
+
+  -- ---- 6. a migration não deu nem tirou permissão de ninguém ------------------------------
+  if exists (select 1 from operadores where id in (mec, cx, rec) and permissoes_finas <> '{}') then
+    raise exception 'FALHOU (H1): alguém ganhou permissão fina';
+  end if;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end;

@@ -128,10 +128,10 @@ begin
     (o_admin_a, 'tm_admin_a', 'Admin da A',      true,  array['painel'],                  true),
     (o_caixa,   'tm_caixa',   'Caixa da A',      false, array['painel','caixa'],          true),
     (o_rel,     'tm_rel',     'Só Relações',     false, array['painel','relatorios'],     true),
-    (o_os,      'tm_os',      'Só OS',           false, array['painel','ordens_servico'], true),
+    (o_os,      'tm_os',      'Só OS',           false, array['painel','ordens_servico','os_faturar'], true),
     (o_painel,  'tm_painel',  'Só Início',       false, array['painel'],                  true),
     (o_caixa_b, 'tm_caixa_b', 'Caixa da B',      false, array['painel','caixa'],          true),
-    (o_os_ab,   'tm_os_ab',   'Só OS, nas duas', false, array['painel','ordens_servico'], true)
+    (o_os_ab,   'tm_os_ab',   'Só OS, nas duas', false, array['painel','ordens_servico','os_faturar'], true)
     on conflict (id) do nothing;
 
   insert into operador_lojas (operador_id, loja_id) values

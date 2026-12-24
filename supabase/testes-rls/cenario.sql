@@ -101,7 +101,7 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   -- `permissoes_finas` (0105, update logo abaixo) de propósito, pra a matriz
   -- mostrar que hoje ela não trava nada (item 0.14).
   ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a',     'Mecânico da loja A',     false, array['painel','ordens_servico'],                                 true),
-  ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias','os_faturar'], true),
+  ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
   ('aaaaaaaa-8888-8888-8888-888888888888', 'consulta_a',     'Só consulta da loja A',  false, array['painel','clientes','ordens_servico','estoque'], true),
   ('aaaaaaaa-9999-9999-9999-999999999999', 'inativo_a',      'Operador inativo da loja A', false, array['painel','ordens_servico','caixa'],                    false),
@@ -117,6 +117,10 @@ update operadores set sessoes_validas_desde = timestamptz '2026-12-20 10:00:00+0
 -- de módulos.
 update operadores set permissoes_finas = array['so_consulta']
   where id = 'aaaaaaaa-8888-8888-8888-888888888888';
+
+-- "Faturar e receber" (0.6, migration 0109): o atendimento tem, o mecânico não.
+update operadores set permissoes_finas = array['os_faturar']
+  where id = 'aaaaaaaa-6666-6666-6666-666666666666';
 
 insert into operador_lojas (operador_id, loja_id) values
   ('aaaaaaaa-1111-1111-1111-111111111111', '11111111-1111-1111-1111-1111111111aa'),

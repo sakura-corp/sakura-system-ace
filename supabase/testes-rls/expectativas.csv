@@ -16,7 +16,7 @@
 #   sem_login  ninguém logado (papel `anon`)
 # Os cinco da oficina (Leva 9, onda 0, item 0.1), todos da loja A:
 #   mecanico_a     só o módulo Ordens de Serviço
-#   atendimento_a  Clientes, Ordens de Serviço e Garantias
+#   atendimento_a  Clientes, Ordens de Serviço e Garantias + `os_faturar` (0109)
 #   pecas_a        Estoque e Fornecedores
 #   consulta_a     Clientes, OS e Estoque + a chave `so_consulta` na coluna
 #                  `permissoes_finas` (0105), que ainda não existe como regra:
@@ -208,7 +208,7 @@ ordens_servico_clientes,insert,0,0,0,0,0,0,0,0,0,0,0,só leitura: view com join 
 ordens_servico_clientes,update,0,0,0,0,0,0,0,0,0,0,0,
 ordens_servico_clientes,delete,0,0,0,0,0,0,0,0,0,0,0,
 caixa_movimentos,select,2,1,1,0,0,0,0,0,0,0,0,Caixa (0062): exige a loja E o módulo — ou Relações (lê tudo), ou as portas estreitas de OS/contas, testadas em testar-caixa-permissao.sql
-caixa_movimentos,insert,1,1,1,0,0,0,0,0,0,0,0,o balconista deste cenário TEM o Caixa: por isso nada muda aqui
+caixa_movimentos,insert,1,1,1,0,0,0,1,0,0,0,0,Entrada de uma OS: o módulo Caixa ou "Faturar e receber" (0109); o mecânico e o só consulta têm OS sem ela e ficam em zero
 caixa_movimentos,update,2,1,1,0,0,0,0,0,0,0,0,
 caixa_movimentos,delete,2,1,1,0,0,0,0,0,0,0,0,
 # A taxa da maquininha de cada lançamento de cartão (0089, #387): lê quem tem
@@ -270,15 +270,15 @@ estoque_saldos,delete,0,0,0,0,0,0,0,0,0,0,0,
 #
 # TR-04.1 etapa 2, lote 2 (migration 0061): as contas exigem o módulo, e não
 # só acesso à loja. O balconista só-Caixa zerou nas oito linhas. As duas
-# portas estreitas de contas_receber (quem fatura OS cria a conta da OS; quem
-# tem Funcionários lê, pra aba Comissões) não aparecem aqui porque nenhum dos
-# cinco papéis as usa — quem prova as duas é testar-contas-permissao.sql.
+# portas estreitas de contas_receber: quem tem "Faturar e receber" cria a conta
+# da OS (aparece no atendimento_a); quem tem Funcionários lê, pra aba Comissões
+# (nenhum papel daqui usa: quem prova é testar-contas-permissao.sql).
 contas_pagar,select,2,1,0,0,0,0,0,0,0,0,0,só com o módulo Contas a Pagar
 contas_pagar,insert,1,1,0,0,0,0,0,0,0,0,0,
 contas_pagar,update,2,1,0,0,0,0,0,0,0,0,0,
 contas_pagar,delete,2,1,0,0,0,0,0,0,0,0,0,
 contas_receber,select,2,1,0,0,0,0,0,0,0,0,0,o módulo, ou Funcionários (aba Comissões)
-contas_receber,insert,1,1,0,0,0,0,0,0,0,0,0,o módulo, ou quem fatura OS — amarrada a uma OS
+contas_receber,insert,1,1,0,0,0,0,1,0,0,0,0,conta de uma OS: o módulo ou "Faturar e receber" (0109); o mecânico tem OS sem ela
 contas_receber,update,2,1,0,0,0,0,0,0,0,0,0,
 contas_receber,delete,2,1,0,0,0,0,0,0,0,0,0,
 notas_fiscais_arquivos,select,2,1,1,0,0,1,1,1,1,0,0,

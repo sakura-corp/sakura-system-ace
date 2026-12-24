@@ -77,7 +77,7 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
 // Quem opera: só com "ordens_servico", e não é admin.
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
-    operador: { id: "op", admin: false, permissoes: ["ordens_servico"] },
+    operador: { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: ["os_faturar"] },
     lojaAtual: { id: "loja-a", nome: "Loja Centro" },
   }),
 }));

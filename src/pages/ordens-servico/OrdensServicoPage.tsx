@@ -1147,17 +1147,19 @@ export function OrdensServicoPage() {
             </p>
           </div>
         </div>
-        {nadaAberto && operador && lojaAtual && podeFaturar && (
+        {nadaAberto && operador && lojaAtual && (
           <div className="flex gap-3">
-            <Botao
-              icone={<Plus />}
-              onClick={() => {
-                fecharPaineis();
-                setMostrarVenda(true);
-              }}
-            >
-              Venda de balcão
-            </Botao>
+            {podeFaturar && (
+              <Botao
+                icone={<Plus />}
+                onClick={() => {
+                  fecharPaineis();
+                  setMostrarVenda(true);
+                }}
+              >
+                Venda de balcão
+              </Botao>
+            )}
             {clientes.length > 0 && (
               <Botao
                 variante="principal"
