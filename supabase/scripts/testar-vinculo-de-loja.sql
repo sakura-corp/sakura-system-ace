@@ -201,6 +201,14 @@ begin
   delete from operador_lojas where loja_id in (la, lb, lc, lz);
   delete from operadores where usuario like 't0112\_%';
   delete from lojas where id in (la, lb, lc, lz);
+  -- função security definer nova não nasce aberta pra quem não fez login (#1396)
+  if has_function_privilege('anon', 'operador_pode_tirar_vinculo(uuid, uuid)', 'execute') then
+    raise exception 'FALHOU (P1): quem não fez login executa operador_pode_tirar_vinculo';
+  end if;
+  if not has_function_privilege('authenticated', 'operador_pode_tirar_vinculo(uuid, uuid)', 'execute') then
+    raise exception 'FALHOU (P2): a policy de apagar perdeu a função';
+  end if;
+
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end;
 $$;

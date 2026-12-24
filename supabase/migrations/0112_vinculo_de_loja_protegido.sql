@@ -45,11 +45,15 @@ comment on function operador_pode_tirar_vinculo(uuid, uuid) is
   '0112 (#1395). Pode apagar este vínculo? Admin ativo da loja; vínculo de outro admin só o '
   'dono; o próprio só se a loja ficar com outro admin ativo.';
 
+-- O revoke de `public` sozinho não basta: no Supabase o anon ganha EXECUTE direto (#1396).
+revoke all on function operador_pode_tirar_vinculo(uuid, uuid) from public, anon;
+grant execute on function operador_pode_tirar_vinculo(uuid, uuid) to authenticated;
+
 drop policy if exists "operador_lojas_atualizacao" on operador_lojas;
 
 drop policy if exists "operador_lojas_exclusao" on operador_lojas;
 create policy "operador_lojas_exclusao" on operador_lojas
-  for delete
+  for delete to authenticated
   using (operador_pode_tirar_vinculo(operador_id, loja_id));
 
 insert into schema_versao (versao) values (112) on conflict do nothing;
