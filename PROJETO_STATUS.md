@@ -131,6 +131,7 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 ### 24/12/2026: Leva 9, migrations 0109 a 0112 na `main`
 - **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
 - **Entraram hoje**: #1407, #1412, #1416, #1420, #1421 (0109), #1422 (0110), #1424 (0111) e #1426 (0112).
-- **Fila**: #1411 vira 0113 (o #1414 já traz tudo resolvido), depois o #1427 (0114), que espera a 0.9.70.
+- **Lojas na 0107**: 2 computadores abaixo da 0.9.69 seguram a 0108 e tudo que vem atrás.
+- **Fila, nesta ordem**: #1411 (o #1414 já traz tudo resolvido), #1326, #1325, #1322 (#1427) e #1327.
 - **Esperam o sim dela**: #1325, #1326 e #1327, prontas em branch, com as decisões escritas nas tarefas.
-- **Depende dela**: conferir quem está sem "Faturar e receber" antes do merge do #1411; os testes à mão do handoff.
+- **Depende dela**: atualizar os 2 computadores; conferir quem está sem "Faturar e receber" antes do #1411.
