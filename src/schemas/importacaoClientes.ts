@@ -8,16 +8,19 @@
  *
  * Decisões desta parte (a gravação e a tela leem daqui):
  *  - Só o nome é obrigatório. Sem nome, a linha é "problema" e não entra.
- *  - Documento com dígito errado ou tamanho estranho: "problema", a linha toda
- *    fica de fora (documento errado liga o cliente à pessoa errada).
+ *  - O documento é lido como na tela do cliente (`lerDocumentoCliente`): a
+ *    máscara sai, a letra fica (CNPJ com letras). Dígito errado, letra fora do
+ *    lugar, notação científica ou tamanho estranho: "problema", a linha toda
+ *    fica de fora (documento errado liga o cliente à pessoa errada). Célula sem
+ *    número nenhum ("ISENTO") não é documento: entra sem, com aviso.
  *  - Placa em formato estranho: o cliente entra, o veículo não, com aviso. A
  *    linha só vira "problema" se não sobrar nada novo pra gravar.
  *  - Placa repetida na própria planilha, ou já no banco: se o cliente é novo, ele
  *    entra sem o veículo, com aviso. Se o cliente já existe, a linha fica inteira
  *    de fora ("ja_existe" pra placa do banco; "problema" pra repetida na planilha).
  *  - Documento sem o zero da frente (Excel): completa e aceita só se o dígito bater.
- *  - `cpf_cnpj` é gravado só com os dígitos (o formulário grava o que a pessoa
- *    digitou; só dígitos evita o mesmo CPF entrar duas vezes com e sem ponto).
+ *  - `cpf_cnpj` é gravado sem máscara, em maiúsculas (o formulário grava o que a
+ *    pessoa digitou; sem máscara evita o mesmo CPF entrar duas vezes).
  *    Telefone é gravado como veio (igual o formulário); `telefoneParaWhatsapp`
  *    só serve pra avisar de número estranho. Textos vazios viram "" (como o
  *    formulário); data, ano e km vazios viram null.
@@ -27,6 +30,7 @@
 
 import type { NovoCliente, NovoVeiculo, TipoPessoa } from "@/types/cliente";
 import { chaveDePlaca, parecePlaca, semAcento } from "./buscaGlobal";
+import { lerDocumentoCliente, motivoDocumentoInvalido } from "./documentoCliente";
 import { cnpjValido, cpfValido } from "./pix";
 import { telefoneParaWhatsapp } from "./whatsapp";
 
@@ -136,7 +140,7 @@ export interface LinhaConferida {
 }
 
 export interface ClienteParaImportar {
-  /** Documento só com dígitos, ou "nome:" + nome normalizado. */
+  /** Documento sem máscara (CNPJ com letras inteiro), ou "nome:" + nome normalizado. */
   chave: string;
   /** Diferente de null: o cliente já existe — grava só os veículos novos. */
   clienteExistenteId: string | null;
@@ -163,8 +167,77 @@ function nomeNormalizado(nome: string): string {
   return semAcento(nome).replace(/\s+/g, " ").trim();
 }
 
-function soDigitos(texto: string): string {
-  return texto.replace(/\D/g, "");
+/**
+ * Tira o "CPF:" / "CNPJ nº" que algumas planilhas escrevem na própria célula:
+ * sem isso, as letras do rótulo entrariam no documento. Pede espaço ou ":"
+ * depois do rótulo, que a máscara de um CNPJ com letras não tem.
+ */
+function semRotulo(texto: string): string {
+  return texto.replace(
+    /^\s*(?:C\.?P\.?F\.?|C\.?N\.?P\.?J\.?)(?:\s*\/\s*(?:C\.?P\.?F\.?|C\.?N\.?P\.?J\.?))?(?=[\s:])[\s:]*(?:n\.?\s?[º°]\.?[\s:]*)?/i,
+    "",
+  );
+}
+
+/**
+ * A chave de um documento JÁ cadastrado, pra comparar com a planilha. Com cara
+ * de CNPJ com letras, vale inteiro. No resto (inclusive lixo antigo, como
+ * "123.456.789-09 (esposa)") valem os números, pra continuar achando o cliente.
+ */
+function chaveDoCadastro(documento: string): string {
+  const limpo = semRotulo(documento)
+    .toUpperCase()
+    .replace(/[^0-9A-Z]/g, "");
+  return /^[0-9A-Z]{12}\d{2}$/.test(limpo) ? limpo : limpo.replace(/\D/g, "");
+}
+
+/** O documento de uma célula: o que gravar, ou por que a linha não entra. */
+function lerDocumentoDaPlanilha(celula: string): {
+  numero: string;
+  tipoPessoa: TipoPessoa;
+  problema?: string;
+  aviso?: string;
+} {
+  const texto = semRotulo(celula);
+  const semDocumento = { numero: "", tipoPessoa: "fisica" as const };
+  const recusado = (problema: string) => ({ numero: texto, tipoPessoa: "fisica" as const, problema });
+
+  // Sem nenhum número não há documento (todo CPF/CNPJ termina em 2 números).
+  if (!/\d/.test(texto)) {
+    return /\p{L}/u.test(texto)
+      ? { ...semDocumento, aviso: "a coluna do CPF/CNPJ não tem número nenhum: o cliente entra sem documento" }
+      : semDocumento;
+  }
+  // "1,2345678901E+13": sem a máscara, o E viraria letra de CNPJ.
+  if (/^\s*\d+([.,]\d+)?E\+\d+\s*$/i.test(texto)) {
+    return recusado(
+      "documento em notação científica (o Excel cortou os números): deixe a coluna como Texto e salve a planilha de novo",
+    );
+  }
+
+  const lido = lerDocumentoCliente(texto);
+  if (lido.tipo === "vazio") return semDocumento;
+  if (lido.tipo === "cpf") return { numero: lido.numero, tipoPessoa: "fisica" };
+  if (lido.tipo !== "invalido") return { numero: lido.numero, tipoPessoa: "juridica" };
+  if (lido.motivo === "caractere") return recusado(`documento ${motivoDocumentoInvalido(lido)}`);
+  if (lido.motivo === "digito") {
+    // "DOC 258..." também dá 14 caracteres: a frase ajuda a achar a palavra sobrando.
+    const dica = /\p{L}/u.test(texto) ? " (se há uma palavra junto do número, apague a palavra)" : "";
+    return recusado(`${lido.numeros === 11 ? "CPF" : "CNPJ"} com dígito errado${dica}`);
+  }
+
+  // O Excel come o zero da frente de CPF/CNPJ (vira número). Completa e só
+  // aceita se o dígito verificador bater. "tamanho" é sempre só de números.
+  const digitos = texto.replace(/\D/g, "");
+  const aviso = "documento sem o zero da frente (corrigido)";
+  if (digitos.length === 9 || digitos.length === 10) {
+    const completo = digitos.padStart(11, "0");
+    if (cpfValido(completo)) return { numero: completo, tipoPessoa: "fisica", aviso };
+  } else if (digitos.length === 12 || digitos.length === 13) {
+    const completo = digitos.padStart(14, "0");
+    if (cnpjValido(completo)) return { numero: completo, tipoPessoa: "juridica", aviso };
+  }
+  return recusado("documento com tamanho estranho (CPF tem 11 números, CNPJ tem 14)");
 }
 
 /** `dd/mm/aaaa` (ou `aaaa-mm-dd`) → `aaaa-mm-dd`, sem `Date`: sem fuso. */
@@ -221,7 +294,7 @@ export function conferirLinhas(
   // liga a ele (pode ser um homônimo) e vira problema (revisão de 16/11, opção A).
   const nomesComDocumento = new Set<string>();
   for (const c of existente.clientes) {
-    const doc = soDigitos(c.cpf_cnpj ?? "");
+    const doc = chaveDoCadastro(c.cpf_cnpj ?? "");
     if (doc !== "" && !clientesPorDoc.has(doc)) clientesPorDoc.set(doc, c.id);
     const nome = nomeNormalizado(c.nome);
     if (nome !== "" && !clientesPorNome.has(nome)) clientesPorNome.set(nome, c.id);
@@ -238,7 +311,8 @@ export function conferirLinhas(
     const problemas: string[] = [];
     const avisos: string[] = [];
     const nome = (v.nome ?? "").replace(/\s+/g, " ");
-    let docDigitos = soDigitos(v.cpf_cnpj ?? "");
+    const documento = lerDocumentoDaPlanilha(v.cpf_cnpj ?? "");
+    const { numero: doc, tipoPessoa } = documento;
     const numeroDaLinha = numerosDeLinha?.[indice] ?? indice + 2;
     const placaTexto = v.placa ?? "";
 
@@ -248,7 +322,7 @@ export function conferirLinhas(
       problemas,
       avisos,
       nome,
-      documento: docDigitos || null,
+      documento: doc || null,
       placa: placaTexto === "" ? null : chaveDePlaca(placaTexto),
     });
     const terminar = (situacao: SituacaoLinha) => {
@@ -260,33 +334,8 @@ export function conferirLinhas(
       return terminar("problema");
     }
 
-    // O Excel come o zero da frente de CPF/CNPJ (vira número). Completa e só
-    // aceita se o dígito verificador bater.
-    if (docDigitos.length === 9 || docDigitos.length === 10) {
-      const completo = docDigitos.padStart(11, "0");
-      if (cpfValido(completo)) {
-        docDigitos = completo;
-        avisos.push("documento sem o zero da frente (corrigido)");
-      }
-    } else if (docDigitos.length === 12 || docDigitos.length === 13) {
-      const completo = docDigitos.padStart(14, "0");
-      if (cnpjValido(completo)) {
-        docDigitos = completo;
-        avisos.push("documento sem o zero da frente (corrigido)");
-      }
-    }
-
-    let tipoPessoa: TipoPessoa = "fisica";
-    if (docDigitos !== "") {
-      if (docDigitos.length === 11) {
-        if (!cpfValido(docDigitos)) problemas.push("CPF com dígito errado");
-      } else if (docDigitos.length === 14) {
-        tipoPessoa = "juridica";
-        if (!cnpjValido(docDigitos)) problemas.push("CNPJ com dígito errado");
-      } else {
-        problemas.push("documento com tamanho estranho (CPF tem 11 números, CNPJ tem 14)");
-      }
-    }
+    if (documento.problema) problemas.push(documento.problema);
+    if (documento.aviso) avisos.push(documento.aviso);
     if (problemas.length > 0) return terminar("problema");
 
     // Placa.
@@ -297,15 +346,15 @@ export function conferirLinhas(
       else placaEstranha = true;
     }
 
-    if (docDigitos === "" && nomesComDocumento.has(nomeNormalizado(nome))) {
+    if (doc === "" && nomesComDocumento.has(nomeNormalizado(nome))) {
       problemas.push("mesmo nome de um cliente com CPF/CNPJ: preencha o documento pra ligar a ele");
       return terminar("problema");
     }
 
     // O cliente: já existe no banco, ou já apareceu antes na planilha, ou é novo.
-    const chave = docDigitos !== "" ? docDigitos : `nome:${nomeNormalizado(nome)}`;
+    const chave = doc !== "" ? doc : `nome:${nomeNormalizado(nome)}`;
     const existenteId =
-      docDigitos !== "" ? (clientesPorDoc.get(docDigitos) ?? null) : (clientesPorNome.get(nomeNormalizado(nome)) ?? null);
+      doc !== "" ? (clientesPorDoc.get(doc) ?? null) : (clientesPorNome.get(nomeNormalizado(nome)) ?? null);
     let grupo = grupos.get(chave);
     const clienteJaNaPlanilha = grupo !== undefined;
     const clienteNovoNestaLinha = !clienteJaNaPlanilha && existenteId === null;
@@ -399,7 +448,7 @@ export function conferirLinhas(
         cliente: {
           nome,
           tipo_pessoa: tipoPessoa,
-          cpf_cnpj: docDigitos,
+          cpf_cnpj: doc,
           telefone,
           email,
           cep: v.cep ?? "",
@@ -424,7 +473,7 @@ export function conferirLinhas(
         cliente: {
           nome,
           tipo_pessoa: tipoPessoa,
-          cpf_cnpj: docDigitos,
+          cpf_cnpj: doc,
           telefone: "",
           email: "",
           cep: "",
