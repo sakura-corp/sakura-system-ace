@@ -1,5 +1,6 @@
 // Casos de peça (P1–P6, NFC-e): só dry-run por padrão. Dados inventados; nenhuma rede.
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -112,5 +113,20 @@ describe("cancelamento da NFC-e: o cStat que vale é o do evento, não o do lote
     const r = interpretarRespostaEventoNfce(retorno("501"), 200);
     expect(r.ok).toBe(false);
     expect(r.erro).toContain("501");
+  });
+});
+
+// O H1 é o controle: este texto exato foi autorizado pela SEFAZ-SP em homologação
+// (cStat 100, 11/12/2026). Se um P cair e o H1 passar, a causa está na diferença
+// entre eles. Mudar o H1 apaga essa referência.
+describe("H1 é o controle da homologação", () => {
+  it("o XML do H1 não muda", () => {
+    expect(createHash("sha256").update(caso("H1").xml).digest("hex")).toBe(
+      "9396eb6293d06f55a487c8efbfd1cfe3379119d97baaae18e119a8496ef404d3",
+    );
+  });
+
+  it("continua passando no validador, mesmo sem IBSCBSTot (valores de IBS/CBS zerados)", () => {
+    expect(validarNfce(preparar("H1"))).toEqual([]);
   });
 });
