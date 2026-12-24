@@ -128,9 +128,10 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 08/12/2026: Leva 8 em 78/91 (85,7%)
-- **Leva 8 em 78/91 (85,7%)**; PRs #1272, #1279, #1280, #1295, #1267 e #1268 em andamento.
-- **#1304 aprovado pela Bibi** (08/12): aguarda o teste no PC do Gustavo.
-- **A7 publicado** (08/12): a Bibi já mescla PRs com aprovação; teste de merge do #9 em andamento.
-- **NFS-e travada na Focus** (ticket 255824): validação do E1235 sem previsão.
-- **#1302 com CI em investigação.**
+### 24/12/2026: Leva 9, fila das migrations pronta
+- **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
+- **Na `main` hoje**: #1407, #1412 (CNPJ com letras) e #1416 (sair de todos os aparelhos). #1383 fechado.
+- **Fila, nesta ordem**: #1411 (0109), #1382, #1396, #1395 e #1322. As quatro últimas estão revisadas, em branch.
+- **Pegar primeiro**: #1418 (segurança, excluir loja), depois #1417. Não esperam o #1411.
+- **Trava a fila**: o #1411 aproveitar o #1414 e fechar o CI.
+- **Depende dela**: conferir quem está sem "Faturar e receber" antes de a 0109 chegar nas lojas.
