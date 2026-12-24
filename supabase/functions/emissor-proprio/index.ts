@@ -40,10 +40,9 @@
 // `https` e interpreta a resposta da SEFAZ. `consultar` e `cancelar`
 // seguem o mesmo padrão: o porteiro monta o pacote (consulta GET /
 // SOAP consSitNFe; cancelamento com o evento assinado) e quem chama
-// envia. A NFC-e ainda trava no `sem_csc` enquanto não houver CSC/ID
-// Token de homologação no cofre — o porteiro nunca envia XML sem QR
-// Code. Sem certificado no cofre, a função recusa no 501 sem_assinatura
-// — nenhum XML sem assinar chega perto da SEFAZ.
+// envia. A NFC-e sempre leva QR Code (versão 2 com o CSC do cofre, versão
+// 3 sem ele). Sem certificado no cofre, a função recusa no 501
+// sem_assinatura — nenhum XML sem assinar chega perto da SEFAZ.
 
 // O envio (mTLS) NÃO acontece no Edge Runtime: o Supabase Edge (Deno)
 // não oferece `Deno.createHttpClient` que funcione — ele falha por dentro
@@ -927,14 +926,14 @@ async function enviarDpsAssinada(
 // ---------------------------------------------------------------------------
 // NFC-e — QR Code (infNFeSupl) e envio SOAP (NFeAutorizacao4).
 //
-// O QR Code da NFC-e exige o CSC/ID Token: sem ele, não há QR Code — e
-// sem QR Code o porteiro NÃO envia (fail-closed, `sem_csc`). O CSC vive
-// no cofre (segredos_emissor_proprio_loja, csc_codigo + csc_id), lido
-// numa consulta separada: se a leitura falhar (coluna ausente, linha
-// vazia), o resultado é "sem CSC", e o caminho da NFS-e não é afetado.
+// Com o CSC/ID Token no cofre (segredos_emissor_proprio_loja, csc_codigo +
+// csc_id), o QR Code é o da versão 2. Sem nenhum dos dois, o da versão 3,
+// que não usa CSC (NT 2025.001). Se a leitura falhar ou só um estiver
+// preenchido, o porteiro NÃO envia (`sem_csc`). A consulta é separada: o
+// caminho da NFS-e não é afetado.
 // ---------------------------------------------------------------------------
 
-/** O CSC/ID Token de homologação da NFC-e, lido do cofre. Null = sem CSC. */
+/** O CSC/ID Token de homologação da NFC-e, como está no cofre. */
 export interface CscHomologacao {
   codigo: string;
   id: string;
@@ -945,7 +944,7 @@ async function lerCsc(
   supabaseUrl: string,
   serviceKey: string,
   fetchFn: typeof fetch,
-): Promise<CscHomologacao | null> {
+): Promise<CscHomologacao | "nao_cadastrado" | null> {
   const url =
     `${supabaseUrl}/rest/v1/segredos_emissor_proprio_loja?loja_id=eq.${encodeURIComponent(lojaId)}` +
     `&select=csc_codigo,csc_id`;
@@ -962,6 +961,7 @@ async function lerCsc(
   const linha = linhas?.[0];
   const codigo = typeof linha?.csc_codigo === "string" ? linha.csc_codigo : "";
   const id = typeof linha?.csc_id === "string" ? linha.csc_id : "";
+  if (!codigo && !id) return "nao_cadastrado";
   if (!codigo || !id) return null;
   return { codigo, id };
 }
@@ -990,7 +990,7 @@ const URL_CONSULTA_NFCE_HOMOLOGACAO = "https://www.homologacao.nfce.fazenda.sp.g
  * entre o </infNFe> e a <Signature> — a ordem do esquema TNFe é infNFe,
  * infNFeSupl, Signature (supl depois da assinatura é rejeição 225). A
  * assinatura cobre só o infNFe, então inserir o supl não muda o digest.
- * O QR Code é `chave|2|tpAmb|idCSC|hash`, com o hash = SHA-1 (hex,
+ * O QR Code daqui (versão 2) é `chave|2|tpAmb|idCSC|hash`, com o hash = SHA-1 (hex,
  * maiúsculo) de tudo antes dele (`chave|2|2|idCSC`) + CSC, e o idCSC
  * como inteiro (sem zeros à esquerda). Null = sem chave no XML.
  */
@@ -1004,6 +1004,16 @@ export async function montarInfNFeSupl(
   const parametros = `${chave}|2|2|${idCsc}`;
   const hash = await sha1Hex(`${parametros}${csc.codigo}`);
   const qrCode = `${URL_QRCODE_NFCE_HOMOLOGACAO}?p=${parametros}|${hash}`;
+  return inserirSupl(xmlAssinado, qrCode);
+}
+
+/** QR Code versão 3, emissão on-line: `chave|3|tpAmb`, sem CSC e sem assinatura. */
+export function montarInfNFeSuplV3(xmlAssinado: string): string | null {
+  const chave = chaveDaNfce(xmlAssinado);
+  return chave ? inserirSupl(xmlAssinado, `${URL_QRCODE_NFCE_HOMOLOGACAO}?p=${chave}|3|2`) : null;
+}
+
+function inserirSupl(xmlAssinado: string, qrCode: string): string | null {
   const supl =
     `<infNFeSupl><qrCode>${qrCode}</qrCode>` +
     `<urlChave>${URL_CONSULTA_NFCE_HOMOLOGACAO}</urlChave></infNFeSupl>`;
@@ -1190,19 +1200,19 @@ async function prepararEmissao(
       "Não consegui assinar a nota com o certificado da loja. Nenhuma nota foi enviada.",
     );
   }
-  // NFC-e: QR Code (infNFeSupl). Sem CSC no cofre não há QR Code — e sem
-  // QR Code o porteiro NÃO envia: recusa com `sem_csc` antes de qualquer
-  // chamada à SEFAZ.
+  // NFC-e: QR Code (infNFeSupl). Sem saber o que há de CSC no cofre, recusa
+  // antes de qualquer chamada à SEFAZ.
   if (pedido.tipo === "nfce") {
     const csc = await lerCsc(pedido.loja_id, supabaseUrl, serviceKey, fetchFn);
     if (!csc) {
       return recusar(
         501,
         "sem_csc",
-        "Sem CSC/ID Token de homologação da NFC-e — ele precisa estar no cofre. Nenhuma nota foi enviada.",
+        "Não consegui ler o CSC/ID Token de homologação da NFC-e, ou só um dos dois está no cofre. Nenhuma nota foi enviada.",
       );
     }
-    const xmlComQr = await montarInfNFeSupl(xmlAssinado, csc);
+    const xmlComQr =
+      csc === "nao_cadastrado" ? montarInfNFeSuplV3(xmlAssinado) : await montarInfNFeSupl(xmlAssinado, csc);
     if (!xmlComQr) {
       return recusar(400, "pedido", "A NFC-e chegou sem a chave de acesso (Id do infNFe).");
     }
