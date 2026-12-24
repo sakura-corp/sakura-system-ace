@@ -1,3 +1,4 @@
+import type { LucroPrevisto } from "@/schemas/ordemServico";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -155,8 +156,10 @@ export function VendaBalcaoForm({
   const total = totalDaVenda(itens);
   const noPagamento = itensDoPagamento !== null;
   // O lucro previsto do rodapé (#1087): o mesmo hook da OS, sem OS aberta.
-  const { custoPeca, calculando } = useCustosDoLucro();
-  const lucro = lucroPrevistoDaVenda(itens, custoPeca);
+  const { custoPeca, calculando, verCusto } = useCustosDoLucro();
+  const lucro: LucroPrevisto = verCusto
+    ? lucroPrevistoDaVenda(itens, custoPeca)
+    : { lucro: null, falta: "sem-permissao" };
   const clienteEscolhido = clientes.find((c) => c.id === clienteId);
   const nomeDoCliente = ehConsumidor(clienteId) ? "Consumidor" : (clienteEscolhido?.nome ?? "");
   const erroDosItens = errors.itens?.message ?? errors.itens?.root?.message;

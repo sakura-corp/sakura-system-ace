@@ -82,7 +82,7 @@ export async function listarOrdens(lojaId: string): Promise<OrdemServico[]> {
       .range(de, ate),
   );
   const ordens = dados as unknown as OrdemServico[];
-  return nomearFuncionarios(ordens, await buscarNomesDeFuncionarios(ordens));
+  return completarOrdens(ordens);
 }
 
 /** A linha da janela `ordens_servico_comissoes` (migration 0075, #367). */
@@ -151,7 +151,7 @@ export async function listarOrcamentos(lojaId: string): Promise<OrdemServico[]> 
       .range(de, ate),
   );
   const ordens = dados as unknown as OrdemServico[];
-  return nomearFuncionarios(ordens, await buscarNomesDeFuncionarios(ordens));
+  return completarOrdens(ordens);
 }
 
 export type OrdemParaKmDoVeiculo = Pick<
@@ -175,6 +175,48 @@ export async function listarOrdensDoVeiculo(veiculoId: string): Promise<OrdemPar
       .range(de, ate),
   );
   return dados as unknown as OrdemParaKmDoVeiculo[];
+}
+
+// O que a consulta da OS não traz sozinha: os nomes e o custo da peça avulsa.
+async function completarOrdens(ordens: OrdemServico[]): Promise<OrdemServico[]> {
+  const [nomes, comCusto] = await Promise.all([
+    buscarNomesDeFuncionarios(ordens),
+    completarCustos(ordens),
+  ]);
+  return nomearFuncionarios(comCusto, nomes);
+}
+
+// Desde a 0117 (#1327) o custo da peça avulsa não vem na linha do item: vem de
+// `custo_dos_itens`, que só responde a quem tem "Ver custo e lucro". Sem a
+// função (banco antes da 0116) vale o da linha; sem a permissão o custo fica
+// vazio, que a conta lê como "não informado", nunca como zero.
+async function completarCustos(ordens: OrdemServico[]): Promise<OrdemServico[]> {
+  const falta = (item: ItemOS) =>
+    item.tipo === "peca" && !item.peca_id && item.custo_unitario == null;
+  const ids = ordens.filter((o) => o.itens?.some(falta)).map((o) => o.id);
+  if (ids.length === 0) return ordens;
+
+  const custos = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const { data, error } = await supabase.rpc("custo_dos_itens", {
+      p_ordens: ids.slice(i, i + 500),
+    });
+    if (error) {
+      if (ehObjetoQueFaltaNoBanco(error) || (error as { code?: string }).code === "42501") {
+        return ordens;
+      }
+      throw error;
+    }
+    for (const linha of (data ?? []) as { item_id: string; custo_unitario: number | string }[]) {
+      custos.set(linha.item_id, Number(linha.custo_unitario));
+    }
+  }
+  return ordens.map((ordem) => ({
+    ...ordem,
+    itens: ordem.itens?.map((item) =>
+      custos.has(item.id) ? { ...item, custo_unitario: custos.get(item.id) } : item,
+    ),
+  }));
 }
 
 // Busca o nome de cada funcionário citado nestas ordens, e só deles. Devolve
@@ -603,6 +645,12 @@ export async function editarItemOrdem(
     p_operador: operadorId,
   });
   if (error) throw error;
+  // Depois da 0117 custo vazio quer dizer "não mexa": apagar o que se via é um
+  // pedido à parte. Sem a função (banco antigo), o vazio acima já apagou.
+  if (patch.custo_unitario === null && itemOriginal.custo_unitario != null) {
+    const limpeza = await supabase.rpc("limpar_custo_do_item", { p_item: itemOriginal.id });
+    if (limpeza.error && !ehObjetoQueFaltaNoBanco(limpeza.error)) throw limpeza.error;
+  }
 }
 
 // Trocar peça ou serviço de uma OS JÁ FATURADA, com o total igual (#1145).

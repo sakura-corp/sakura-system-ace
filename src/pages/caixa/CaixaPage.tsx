@@ -1,3 +1,4 @@
+import { podeVerCusto } from "@/types/operador";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Botao } from "@/components/Botao";
@@ -20,6 +21,7 @@ import { Aviso } from "@/components/Aviso";
 
 export function CaixaPage() {
   const { lojaAtual, operador } = useAuth();
+  const verCusto = podeVerCusto(operador);
   const [dia, setDia] = useState(() => hojeLocal());
   // O que está no campo "Dia" enquanto a pessoa digita um ano (#1287): o
   // Chromium solta o ano pela metade ("0002", "0020", "0202"); o Caixa só
@@ -64,9 +66,12 @@ export function CaixaPage() {
       ]);
       if (!carga.aindaEhAtual()) return;
       // Sem o custo o lucro sairia inflado: se falhar, a tela mostra o erro.
-      const custos = await buscarCustoDasOrdens(
-        movimentosCarregados.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
-      );
+      // Sem "Ver custo e lucro" (#1327) o banco recusa: nem pergunta.
+      const custos: CustoDoBanco = verCusto
+        ? await buscarCustoDasOrdens(
+            movimentosCarregados.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
+          )
+        : new Map();
       if (!carga.aindaEhAtual()) return;
       setMovimentos(movimentosCarregados);
       setCustoDasOrdens(custos);
@@ -220,6 +225,7 @@ export function CaixaPage() {
           lojaId={lojaAtual.id}
           movimentos={movimentos}
           custoDasOrdens={custoDasOrdens}
+          verCusto={verCusto}
           categorias={categorias}
           fechamentos={fechamentos}
           podeDesfazer={operador?.admin === true}

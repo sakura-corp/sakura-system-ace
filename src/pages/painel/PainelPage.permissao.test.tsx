@@ -22,10 +22,12 @@ vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("@/components/AreaRolavel", () => ({
   AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
+const buscarCustoDasOrdens = vi.fn<(...a: unknown[]) => Promise<Map<string, unknown>>>(async () => new Map());
+let cartoesDoBanco = ["vendas_mes"];
 let movimentosDoBanco: unknown[] = [];
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => movimentosDoBanco,
-  buscarCustoDasOrdens: async () => new Map(),
+  buscarCustoDasOrdens: (...a: unknown[]) => buscarCustoDasOrdens(...a),
 }));
 let contasDoBanco: unknown[] = [];
 vi.mock("@/lib/contasPagar", () => ({ listarContasPagar: async () => contasDoBanco }));
@@ -44,7 +46,7 @@ vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
 vi.mock("@/lib/servicos", () => ({ listarServicos: async () => [] }));
 vi.mock("@/lib/configuracoes", () => ({
   buscarConfiguracaoFiscal: async () => null,
-  buscarConfiguracaoPainelInicio: async () => ["vendas_mes"],
+  buscarConfiguracaoPainelInicio: async () => cartoesDoBanco,
   confirmarAliquotaCompetencia: vi.fn(),
 }));
 
@@ -74,6 +76,8 @@ beforeEach(() => {
   // pátio e as OS do dia mudam com o mês, e o teste não pode mudar junto.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(HOJE_DO_TESTE);
+  cartoesDoBanco = ["vendas_mes"];
+  buscarCustoDasOrdens.mockClear();
   movimentosDoBanco = [];
   contasDoBanco = [];
   abrirWhatsappSemNumero.mockReset().mockResolvedValue(undefined);
@@ -144,5 +148,25 @@ describe("PainelPage — o resumo pro dono não está mais no Início", () => {
     expect(screen.queryByRole("button", { name: "Este mês" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hoje" })).toBeNull();
     expect(abrirWhatsappSemNumero).not.toHaveBeenCalled();
+  });
+});
+
+// #1327: "Ganho do mês" e "Custos do mês" são feitos do custo das peças.
+describe("PainelPage — quem não vê custo (#1327)", () => {
+  it("os dois cartões dizem por quê, sem número, e o custo nem é pedido", async () => {
+    cartoesDoBanco = ["vendas_mes", "custos_mes", "lucro_mes"];
+    operador = { id: "op", admin: false, permissoes: ["caixa"] };
+    montar();
+    expect(await screen.findAllByText('Só com "Ver custo e lucro"')).toHaveLength(2);
+    expect(buscarCustoDasOrdens).not.toHaveBeenCalled();
+  });
+
+  it("com a permissão, os cartões têm número e o custo é pedido", async () => {
+    cartoesDoBanco = ["vendas_mes", "custos_mes", "lucro_mes"];
+    operador = { id: "op", admin: false, permissoes: ["caixa"], permissoes_finas: ["ver_custo"] };
+    montar();
+    await waitFor(() => expect(buscarCustoDasOrdens).toHaveBeenCalled());
+    await screen.findByText("Ganho do mês");
+    expect(screen.queryByText('Só com "Ver custo e lucro"')).toBeNull();
   });
 });

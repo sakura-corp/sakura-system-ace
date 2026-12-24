@@ -31,7 +31,7 @@ import {
   cadastrarVeiculoRapido,
   listarClientesParaEscolha,
 } from "@/lib/clientes";
-import { temPermissao } from "@/types/operador";
+import { podeVerCusto, temPermissao } from "@/types/operador";
 import {
   listarModelosWhatsapp,
   registrarMensagemAberta,
@@ -197,6 +197,7 @@ export function OrdensServicoPage() {
   const { operador, lojaAtual } = useAuth();
   // Sem o módulo Clientes a lista vem pela janela estreita (migration 0068).
   const podeVerCadastro = temPermissao(operador, "clientes");
+  const verCusto = podeVerCusto(operador);
   const location = useLocation();
   const navigate = useNavigate();
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
@@ -275,6 +276,8 @@ export function OrdensServicoPage() {
   // Peça digitada sem cadastro e sem custo (#655) não tem lucro: devolve
   // `null` e a coluna mostra o texto, em vez de um número inventado.
   function textoLucro(ordem: OrdemServico) {
+    // Sem "Ver custo e lucro" a coluna some; a frase vem embaixo da lista.
+    if (!verCusto) return null;
     const { lucro } = lucroDaOrdemPeloBanco(ordem.itens ?? [], custoDasOrdens.get(ordem.id));
     if (lucro === null) {
       return <span className="text-meta text-texto-2">{TEXTO_CUSTO_NAO_INFORMADO}</span>;
@@ -480,7 +483,7 @@ export function OrdensServicoPage() {
       // aparece como "Faturada", que é o comportamento de antes.
       const ids = ordensCarregadas.map((o) => o.id);
       const [custo, notas, link, liberacoes] = await Promise.allSettled([
-        buscarCustoDasOrdens(ids),
+        verCusto ? buscarCustoDasOrdens(ids) : Promise.resolve<CustoDoBanco>(new Map()),
         listarArquivosDasOrdens(ids),
         // async: um erro ao CHAMAR (e não só ao esperar) também cai no allSettled.
         (async () => buscarLinkAvaliacao(lojaId))(),
@@ -1446,6 +1449,9 @@ export function OrdensServicoPage() {
             erro={erro ? { mensagem: erro, tentarDeNovo: () => void carregar() } : undefined}
           />
         </div>
+      )}
+      {!paginaPropria && temOrdens && !carregando && !verCusto && (
+        <p className="text-rotulo text-texto-2">A sobra aparece só pra quem tem "Ver custo e lucro".</p>
       )}
       {!paginaPropria && temOrdens && !carregando && (
         <p className="text-rotulo text-texto-2">

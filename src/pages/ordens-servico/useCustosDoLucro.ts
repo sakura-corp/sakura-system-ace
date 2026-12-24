@@ -3,7 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { buscarCustoDasOrdens } from "@/lib/caixa";
 import { listarPecas } from "@/lib/pecas";
 import { mapaCustoPecas, type MapaCusto } from "@/schemas/metricasCaixa";
-import { temPermissao } from "@/types/operador";
+import { podeVerCusto, temPermissao } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
 /**
@@ -28,10 +28,15 @@ export function useCustosDoLucro(ordemExistente?: OrdemServico): {
   custoDosExistentes: { custo: number; completo: boolean } | undefined;
   custoPeca: MapaCusto | null;
   calculando: boolean;
+  /** "Ver custo e lucro" (#1327): sem ela não há sobra prevista nem se pede custo. */
+  verCusto: boolean;
 } {
   const { operador } = useAuth();
-  const podeVerCusto = temPermissao(operador ?? null, "estoque");
-  const ordemId = ordemExistente?.id;
+  const verCusto = podeVerCusto(operador ?? null);
+  // O custo da peça do cadastro também exige o módulo Estoque (#366).
+  const leCustoDasPecas = verCusto && temPermissao(operador ?? null, "estoque");
+  // Sem ver o custo, nem a OS é perguntada ao banco.
+  const ordemId = verCusto ? ordemExistente?.id : undefined;
 
   // O custo junto da OS (o objeto) em que ele foi buscado.
   const [doBanco, setDoBanco] = useState<{
@@ -62,7 +67,7 @@ export function useCustosDoLucro(ordemExistente?: OrdemServico): {
   }, [ordemId, ordemExistente]);
 
   useEffect(() => {
-    if (!podeVerCusto) return;
+    if (!leCustoDasPecas) return;
     let cancelado = false;
     (async () => {
       try {
@@ -76,13 +81,14 @@ export function useCustosDoLucro(ordemExistente?: OrdemServico): {
     return () => {
       cancelado = true;
     };
-  }, [podeVerCusto]);
+  }, [leCustoDasPecas]);
 
-  const existentesEmDia = !ordemExistente || doBanco?.ordem === ordemExistente;
-  const pecasEmDia = !podeVerCusto || pecasCarregadas !== null;
+  const existentesEmDia = !ordemId || doBanco?.ordem === ordemExistente;
+  const pecasEmDia = !leCustoDasPecas || pecasCarregadas !== null;
   return {
     custoDosExistentes: existentesEmDia && doBanco ? doBanco.custo : undefined,
-    custoPeca: podeVerCusto ? (pecasCarregadas?.custo ?? null) : null,
+    custoPeca: leCustoDasPecas ? (pecasCarregadas?.custo ?? null) : null,
     calculando: !existentesEmDia || !pecasEmDia,
+    verCusto,
   };
 }

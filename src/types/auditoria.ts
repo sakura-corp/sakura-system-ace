@@ -27,6 +27,7 @@ export const TABELA_AUDITORIA_LABEL: Record<string, string> = {
   contas_receber: "Contas a Receber",
   ordens_servico: "Ordens de Serviço",
   ordens_servico_itens: "Itens de OS",
+  ordens_servico_itens_custos: "Custo de item de OS",
   clientes: "Clientes",
   fornecedores: "Fornecedores",
   pedidos_compra: "Pedidos de Compra",

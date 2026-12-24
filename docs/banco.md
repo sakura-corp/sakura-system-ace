@@ -831,6 +831,14 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
+- `0116` e `0117`: **custo, ganho e sobra só com "Ver custo e lucro"** (#1327, item 0.12 da Leva 9;
+  números provisórios até o merge). Vê custo quem tem a chave, Relações, Funcionários ou é admin
+  (`operador_ve_custo()`). A **`0116`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
+  A **`0117`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
+  (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
+  como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
+  funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e
+  `servicos.custo` continuam abertos (#1328). Teste: `testar-ver-custo.sql`.
 - **Dinheiro: nenhuma coluna é `double precision`/`real`.** Todas as 16 colunas de valor são
   `numeric` — ou seja, o erro clássico de ponto flutuante nunca entrou pelo armazenamento. As 5
   que estavam sem casas declaradas foram fechadas pela migration `0048` acima; o resto já era
