@@ -322,9 +322,9 @@ export async function salvarConfiguracaoFiscal(
 // de toda NFS-e que a prefeitura autoriza no mês — se ela autorizou, a
 // alíquota está lá, e continuar avisando seria só barulho.
 //
-// É `upsert` e não `update` porque uma loja pode ainda não ter linha de
-// configuração fiscal nenhuma: um `update` que não encontra linha não dá
-// erro, só não faz nada (PROJETO_STATUS.md, seção 6, item 15), e o aviso
+// A função do banco faz "insere ou altera" porque uma loja pode ainda não ter
+// linha de configuração fiscal nenhuma: um `update` que não encontra linha não
+// dá erro, só não faz nada (PROJETO_STATUS.md, seção 6, item 15), e o aviso
 // voltaria na próxima abertura como se o clique não tivesse acontecido.
 export async function confirmarAliquotaCompetencia(
   lojaId: string,
@@ -351,7 +351,7 @@ async function confirmarCompetenciaFiscal(
 }
 
 // "Confirmei a alíquota deste mês" dos tributos aproximados (#1040): o mesmo
-// jeito do confirmarAliquotaCompetencia acima (upsert, fora do formulário),
+// jeito do confirmarAliquotaCompetencia acima (fora do formulário),
 // pra salvar os dados fiscais num computador não apagar a confirmação feita
 // no outro. Grava pela função do banco (ver acima).
 export async function confirmarTributosDoMes(lojaId: string, competencia: string): Promise<void> {
