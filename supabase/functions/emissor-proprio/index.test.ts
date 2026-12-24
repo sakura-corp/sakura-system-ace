@@ -1248,7 +1248,7 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
     expect(resposta.status).toBe(200);
     const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteDeEnvio };
     const pacote = corpo.dados;
-    expect(pacote.xmlAssinado).toContain("<infNFeSupl>");
+    expect(pacote.xmlAssinado).toMatch(/\|2\|2\|\d+\|[0-9A-F]{40}<\/qrCode>/);
     expect(pacote.corpo).toContain("NFeAutorizacao4");
     expect(pacote.corpo).toContain("<indSinc>1</indSinc>");
     expect(pacote.url).toBe(
@@ -1268,6 +1268,19 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
     const corpo = JSON.stringify(await resposta.json());
     expect(corpo).toContain(`/qrcode?p=${CHAVE_NFCE_TESTE}|3|2</qrCode>`);
     expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("leitura do CSC que falha na rede: 501 sem_csc, sem trocar de versão", async () => {
+    const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc: CSC_TESTE });
+    const original = amb.fetch;
+    amb.fetch = ((url: string, opcoes?: RequestInit) =>
+      String(url).includes("csc_codigo") ? Promise.reject(new Error("rede")) : original(url, opcoes)) as typeof fetch;
+    const resposta = await atender(
+      pedidoPreparar("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
+      amb,
+    );
+    expect(resposta.status).toBe(501);
+    expect(((await resposta.json()) as { motivo: string }).motivo).toBe("sem_csc");
   });
 
   it("sem certificado no cofre: 501 sem_assinatura", async () => {

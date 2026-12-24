@@ -87,7 +87,9 @@ describe("validador de NFC-e", () => {
   });
 
   it("chave/DV adulterados, nNF com zero à esquerda, grupo de ICMS trocado e pagamento que não fecha reprovam", () => {
-    expect(validarNfce(preparar("H1", (x) => x.replace("<cDV>{{CDV}}</cDV>", "<cDV>9</cDV>"))).join()).toMatch(/cDV/);
+    // O cNF é sorteado, então o DV certo muda: troca por outro dígito qualquer.
+    const dvErrado = preparar("H1").replace(/<cDV>(\d)/, (_: string, dv: string) => `<cDV>${(Number(dv) + 1) % 10}`);
+    expect(validarNfce(dvErrado).join()).toMatch(/cDV/);
     expect(validarNfce(preparar("H1", (x) => x.replace("<nNF>{{NNF}}</nNF>", "<nNF>0123</nNF>"))).join()).toMatch(/nNF/);
     expect(validarNfce(preparar("H1", (x) => x.replaceAll("ICMSSN500", "ICMSSN102"))).join()).toMatch(/grupo de ICMS/);
     expect(validarNfce(preparar("H1", (x) => x.replace("<vPag>10.00</vPag>", "<vPag>9.00</vPag>"))).join()).toMatch(/pagamentos/);
