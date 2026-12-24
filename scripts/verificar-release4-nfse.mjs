@@ -193,7 +193,7 @@ async function main() {
     console.log(`\nNão li o cronograma (só apoio): ${e.message}`);
   }
   console.log(`\nResultado (homologação): ${homologacao.texto}`);
-  console.log(`Produção, só pra saber (código ${producao.codigo}): ${producao.texto.split("\n")[0]}`);
+  console.log(`Produção, só pra saber: ${["os campos saíram", "", "os campos ainda não saíram", "o esquema mudou de outro jeito"][producao.codigo]}.`);
   process.exitCode = homologacao.codigo;
 }
 

@@ -83,4 +83,10 @@ describe("DPS com texto sujo do cadastro", () => {
     expect(xml).toContain("linha 1\nlinha 2 – 🚗\nfim");
     expect(xml).not.toContain("\r");
   });
+
+  it("nome e descrição saem sem caractere de controle, que o XML não aceita", () => {
+    const xml = dps({ nome: "Cliente\u0001 Exemplo\uFFFE" }, "3503208", "Troca\u000B de óleo\u0000\tok");
+    expect(tag(xml, "xNome")).toBe("Cliente Exemplo");
+    expect(tag(xml, "xDescServ")?.split("\n")[0]).toBe("Troca de óleo\tok");
+  });
 });

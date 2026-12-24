@@ -268,12 +268,16 @@ function textoNfe(valor: string | null | undefined, maximo: number): string {
 /** O mesmo, já escapado pra entrar no XML. */
 const campoNfe = (valor: string | null | undefined, maximo: number) => escaparXml(textoNfe(valor, maximo));
 
+// Caractere de controle que o XML 1.0 não aceita nem escapado.
+// eslint-disable-next-line no-control-regex
+const semControle = (texto: string) => texto.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
+
 // O tomador da DPS. Endereço cadastrado que não cabe no esquema recusa com
 // frase: tirar o grupo calado mudaria o que a pessoa cadastrou.
 function grupoTomador(corpo: NFSeNacionalCorpo): string {
   if (!corpo.cpf_tomador && !corpo.cnpj_tomador) return "";
   // O TSNomeRazaoSocial aceita qualquer caractere: só ponta, linha e tamanho.
-  const nome = Array.from((corpo.razao_social_tomador ?? "").replace(/[\r\n\t]+/g, " ").trim())
+  const nome = Array.from(semControle(corpo.razao_social_tomador ?? "").replace(/[\r\n\t]+/g, " ").trim())
     .slice(0, 300)
     .join("")
     .trim();
@@ -621,7 +625,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     (camposNt009 ? `<cAtvSN>${escaparXml(String(cAtvSn))}</cAtvSN>` : "") +
     // A descrição aceita quebra de linha, mas o "\r" quebraria a assinatura
     // (o leitor do assinador não normaliza o fim de linha).
-    `<xDescServ>${escaparXml(corpo.descricao_servico.replace(/\r\n?/g, "\n"))}</xDescServ>` +
+    `<xDescServ>${escaparXml(semControle(corpo.descricao_servico).replace(/\r\n?/g, "\n"))}</xDescServ>` +
     `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +
