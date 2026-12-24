@@ -75,21 +75,14 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
   textoDoModelo: () => "",
   registrarMensagemAberta: vi.fn(),
 }));
-<<<<<<< HEAD
 const avisar = vi.fn();
 vi.mock("@/lib/avisoQueSome", () => ({ avisar: (texto: string) => avisar(texto) }));
-// Quem opera: "ordens_servico" e, quase sempre, "Faturar e receber"; não é admin.
+// Quem opera: "ordens_servico" e, quase sempre, "Faturar e receber"; não é admin (um teste troca).
+const quem = vi.hoisted(() => ({ admin: false }));
 let finas: string[] = ["os_faturar"];
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
-    operador: { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: finas },
-=======
-// Quem opera: só com "ordens_servico", e não é admin (um teste troca).
-const quem = vi.hoisted(() => ({ admin: false }));
-vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({
-    operador: { id: "op", admin: quem.admin, permissoes: ["ordens_servico"] },
->>>>>>> local/1322-item-sem-preco
+    operador: { id: "op", admin: quem.admin, permissoes: ["ordens_servico"], permissoes_finas: finas },
     lojaAtual: { id: "loja-a", nome: "Loja Centro" },
   }),
 }));
@@ -98,13 +91,10 @@ const { OrdensServicoPage } = await import("./OrdensServicoPage");
 
 beforeEach(() => {
   localStorage.clear();
-<<<<<<< HEAD
   finas = ["os_faturar"];
   avisar.mockReset();
-=======
   quem.admin = false;
   liberarConferencia.mockReset();
->>>>>>> local/1322-item-sem-preco
   pedirLiberacao.mockReset().mockImplementation(async () => {
     banco.ordem.liberacao_pedida_em = "2026-12-01T10:00:00.000Z";
     return "gravada";
