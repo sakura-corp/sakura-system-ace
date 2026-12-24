@@ -100,6 +100,11 @@ export interface Operador {
    */
   permissoes_finas?: PermissaoFinaChave[];
   ativo: boolean;
+  /**
+   * O dono da empresa (0102): no máximo um, marcado só por SQL. Só ele exclui
+   * loja (0109). Opcional: banco sem a 0102 não tem a coluna.
+   */
+  dono?: boolean;
   deve_trocar_senha: boolean;
   criado_em: string;
 }
@@ -111,7 +116,7 @@ export interface Operador {
 // caixinha fina grava de verdade.
 export type NovoOperador = Omit<
   Operador,
-  "id" | "criado_em" | "deve_trocar_senha" | "permissoes_finas"
+  "id" | "criado_em" | "deve_trocar_senha" | "permissoes_finas" | "dono"
 > & { permissoes_finas: PermissaoFinaChave[] };
 
 /** A chave é uma das 4 permissões finas? */

@@ -828,6 +828,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
 
+- `0109`: **só o dono da empresa exclui loja** (#1418; número provisório até o merge). A policy de excluir
+  `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
+  a 0.9.69 apaga a configuração em pedidos soltos **antes** da loja, um gatilho por comando em `depositos`
+  (o primeiro pedido) recusa com erro quem não é o dono, e nada se perde. O programa novo usa a função
+  `excluir_loja()` (tudo ou nada, respeitando a RLS); **tabela nova de configuração por loja entra nela**.
+  **Sem dono marcado ninguém exclui** (inativar resolve; marcar o dono: `docs/operacao.md`). O dono no
+  0.9.69 ainda perde a configuração se a loja tiver dados e a exclusão for recusada no fim. Teste em
+  `supabase/scripts/testar-excluir-loja.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
@@ -857,8 +866,8 @@ outro projeto Supabase do zero (ver seção 9).
 
 - **`lojas`**: id (uuid), nome, cidade, uf, ativo, criado_em. A loja real da usuária virou a "Loja
   1", com um **UUID fixo** (`00000000-0000-0000-0000-000000000001`, não gerado na hora) — é assim
-  que o backfill das outras migrations sabe pra qual loja apontar os dados já existentes. Sem
-  exclusão pelo app, só `ativo = false` (mesmo padrão de `pecas`/`servicos`/`funcionarios`).
+  que o backfill das outras migrations sabe pra qual loja apontar os dados já existentes. O normal é
+  inativar (`ativo = false`); excluir de verdade, só loja sem dados e só o dono (`0109`).
 - **`operador_lojas`**: tabela de junção many-to-many (`operador_id`, `loja_id`, PK composta) —
   **não** existe coluna `loja_id` em `operadores`. Um operador comum tem 1 linha (acesso só à
   própria loja); o dono/gerente que administra 2+ lojas tem 2+ linhas. `operadores.admin` continua
@@ -1199,7 +1208,7 @@ outro projeto Supabase do zero (ver seção 9).
   `operador_e_admin_da_loja`). **Informa, nunca tranca**: nada do programa consulta esta tabela pra
   bloquear (teste `src/lib/ativacaoFiscal.naoTranca.test.ts`). Nenhum segredo: a observação é
   texto livre e a tela avisa pra não escrever senha, token nem CSC. Entra no "excluir loja"
-  (`TABELAS_CONFIG_POR_LOJA`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
+  (função `excluir_loja`, `0109`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,
