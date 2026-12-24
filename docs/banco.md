@@ -844,7 +844,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   administrador da loja grava. A exceção é o "confirmei a alíquota do mês", por
   `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
   comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
-- `0111` (número provisório): **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
+- `0111`: **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
   de `anon` e `authenticated` das duas funções **de gatilho** que sobravam
   (`sincroniza_funcionario_operador` e `registrar_auditoria`); os gatilhos seguem disparando. As 6
   que as policies `to public` chamam **ficam abertas de propósito**: sem login respondem `false`, e
