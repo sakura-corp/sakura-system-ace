@@ -130,3 +130,11 @@ describe("H1 é o controle da homologação", () => {
     expect(validarNfce(preparar("H1"))).toEqual([]);
   });
 });
+
+describe("AAMM da chave do roteiro: o mesmo relógio do dhEmi (Brasília)", () => {
+  it("31/12/2026 22:00 em Brasília ainda é 2612", () => {
+    const xml = prepararXml(caso("H1").xml, { cnpj: "12345678000195", agora: Date.parse("2026-12-31T22:00:00-03:00") });
+    expect(xml).toContain("<dhEmi>2026-12-31T22:00:00-03:00</dhEmi>");
+    expect(xml.match(/Id="NFe(\d{44})"/)?.[1].slice(2, 6)).toBe("2612");
+  });
+});

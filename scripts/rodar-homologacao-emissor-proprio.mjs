@@ -210,9 +210,10 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   let cNf;
   do cNf = String(randomInt(0, 100_000_000)).padStart(8, "0");
   while (Number(cNf) === Number(nNf) || /^(\d)\1{7}$/.test(cNf) || cNf === "12345678");
-  const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
-  const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
+  // AAMM do mesmo relógio do dhEmi (Brasília), não do UTC.
   const { data, hora } = partesDataSP(agora);
+  const anoMes = data.slice(2, 4) + data.slice(5, 7);
+  const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
     .replaceAll("{{IE_LOJA}}", ie)
