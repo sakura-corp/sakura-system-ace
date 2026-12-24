@@ -828,7 +828,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
 
-- `0112` (**número provisório até o merge**): **quem tira o vínculo de quem em `operador_lojas`**
+- `0112`: **quem tira o vínculo de quem em `operador_lojas`**
   (tarefa #1395, parte 2). Vínculo de administrador só o dono apaga; o admin só sai da própria loja
   se ela ficar com outro admin ativo; o admin continua tirando da loja dele quem não é admin, mesmo
   que a pessoa esteja em outra também. A policy de `UPDATE` sai (o programa só insere e apaga); o
