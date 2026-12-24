@@ -16349,15 +16349,15 @@ insert into schema_versao (versao) values (113) on conflict do nothing;
 -- versao-minima-do-programa: 0.9.69
 --
 -- NUMERAÇÃO. Provisória (0110 a 0114 reservadas): pega o próximo número livre na
--- hora do merge. Depende da 0109 (a permissão de faturar e "faturada não sai").
+-- hora do merge. Depende da 0113 (a permissão de faturar e "faturada não sai").
 --
--- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0109, na frente dela na fila: não
+-- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
 -- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
 -- O 0.9.69 já fatura por `faturar_ordem` e mostra as frases daqui como estão.
 --
 -- O QUE JÁ ERA TRAVADO (não se repete aqui): orçamento só vira OS ou recusado, e
 -- recusado só volta pelo "Reabrir" (0091); faturada não sai, e faturar exige a
--- permissão (0109); a conferência ao encerrar (0101).
+-- permissão (0113); a conferência ao encerrar (0101).
 --
 -- O QUE ENTRA, só pra conta de API (`authenticated`; SQL direto e chave de
 -- serviço ficam livres):
