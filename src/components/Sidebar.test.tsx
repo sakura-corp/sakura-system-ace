@@ -207,3 +207,18 @@ describe("Sidebar — o rodapé", () => {
     expect(document.documentElement.dataset.tema).toBe("escuro");
   });
 });
+
+describe("Sidebar — a minha conta (#1400)", () => {
+  it("operador comum, com o menu aberto ou encolhido, abre a conta pelo próprio nome", async () => {
+    operador = SO_CAIXA;
+    const { user } = renderizar(<Sidebar />);
+    for (const encolher of [false, true]) {
+      if (encolher) await user.click(screen.getByRole("button", { name: "Encolher o menu" }));
+      await user.click(screen.getByRole("button", { name: /Minha conta/ }));
+      const janela = screen.getByRole("dialog", { name: "Minha conta" });
+      expect(within(janela).getByRole("button", { name: "Sair de todos os aparelhos" })).toBeInTheDocument();
+      await user.click(within(janela).getByRole("button", { name: "Fechar" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    }
+  });
+});

@@ -49,11 +49,11 @@ begin
 
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_caixa,   'tc_caixa',   'Só Caixa',            false, array['painel','caixa'],          true),
-    (o_os,      'tc_os',      'Só OS',               false, array['painel','ordens_servico'], true),
+    (o_os,      'tc_os',      'Só OS',               false, array['painel','ordens_servico','os_faturar'], true),
     (o_rh,      'tc_rh',      'Só Funcionários',     false, array['painel','funcionarios'],   true),
     (o_pagar,   'tc_pagar',   'Só Contas a Pagar',   false, array['painel','contas_pagar'],   true),
     (o_receber, 'tc_receber', 'Só Contas a Receber', false, array['painel','contas_receber'], true),
-    (o_os_ab,   'tc_os_ab',   'Só OS, nas duas',     false, array['painel','ordens_servico'], true)
+    (o_os_ab,   'tc_os_ab',   'Só OS, nas duas',     false, array['painel','ordens_servico','os_faturar'], true)
     on conflict (id) do nothing;
 
   -- Todos são da loja A. Só o o_os_ab tem acesso também à B.

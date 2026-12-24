@@ -48,8 +48,8 @@ begin
     ('13233333-0000-0000-0000-000000000001', loja, 'Principal', true);
   insert into auth.users (id) values (o_a), (o_b), (gerente) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_a, 't1323_a', 'Operadora Exemplo', false, array['painel', 'ordens_servico'], true),
-    (o_b, 't1323_b', 'Operador Exemplo Dois', false, array['painel', 'ordens_servico'], true),
+    (o_a, 't1323_a', 'Operadora Exemplo', false, array['painel', 'ordens_servico', 'os_faturar'], true),
+    (o_b, 't1323_b', 'Operador Exemplo Dois', false, array['painel', 'ordens_servico', 'os_faturar'], true),
     (gerente, 't1323_g', 'Gerente Exemplo', true, array['painel', 'ordens_servico'], true);
   insert into operador_lojas (operador_id, loja_id) values (o_a, loja), (o_b, loja), (gerente, loja);
   insert into clientes (id, nome) values (cliente, 'Cliente (teste #1323)');

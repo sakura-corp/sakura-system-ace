@@ -30,7 +30,7 @@ begin
     on conflict (id) do nothing;
   insert into auth.users (id) values (o_balcao) on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (o_balcao, 'tv_balcao', 'Balconista da venda', false, array['painel', 'ordens_servico'], true)
+    (o_balcao, 'tv_balcao', 'Balconista da venda', false, array['painel', 'ordens_servico', 'os_faturar'], true)
     on conflict (id) do nothing;
   insert into operador_lojas (operador_id, loja_id) values (o_balcao, loja) on conflict do nothing;
   insert into clientes (id, nome) values (cliente, 'Cliente de verdade') on conflict (id) do nothing;

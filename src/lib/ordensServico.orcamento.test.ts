@@ -161,6 +161,16 @@ function rpcDeMentira(nome: string, args: Record<string, unknown>) {
     }
     return { data: null, error: null };
   }
+  if (nome === "editar_item_ordem") {
+    Object.assign(banco.ordens_servico_itens.find((l) => l.id === args.p_item)!, args.p_patch as object);
+    return { data: null, error: null };
+  }
+  if (nome === "adicionar_itens_ordem") {
+    for (const item of args.p_itens as object[]) {
+      banco.ordens_servico_itens.push({ id: `id-${proximoId++}`, ordem_servico_id: args.p_ordem, ...item } as Linha);
+    }
+    return { data: null, error: null };
+  }
   return { data: null, error: { message: `rpc desconhecida ${nome}` } };
 }
 
@@ -184,6 +194,7 @@ const {
   criarOrcamentoBalcao,
   faturarOrdem,
   recusarOrcamento,
+  salvarOrcamentoBalcao,
   virarVendaDoOrcamento,
   VendaSemFaturamentoError,
   VirarVendaSemConfirmacaoError,
@@ -307,6 +318,34 @@ describe("orçamento no balcão (#888)", () => {
     expect(criado.numero_orcamento).toBe(1);
     expect(estoque()).toHaveLength(0);
     expect(caixa.lancamentos).toHaveLength(0);
+  });
+
+  it("salvar o orçamento aberto de novo: muda o que mudou, põe o novo, sem estoque e sem caixa", async () => {
+    const orcamento = await orcarNoBalcao();
+    const calota: NovoItemOS = { ...pneu, peca_id: "calota", descricao: "Calota", quantidade: 1, preco_unitario: 50 };
+    await salvarOrcamentoBalcao(
+      orcamento,
+      { cliente_id: "cliente-1", vendedor_id: null },
+      [{ ...pneu, quantidade: 2 }, calota],
+      "op-2",
+    );
+    expect(ordem(orcamento.id)).toMatchObject({ status: "orcamento", cliente_id: "cliente-1" });
+    expect(banco.ordens_servico_itens.map((i) => [i.peca_id, i.quantidade])).toEqual([
+      ["pneu", 2],
+      ["calota", 1],
+    ]);
+    expect(estoque()).toHaveLength(0);
+    expect(caixa.lancamentos).toHaveLength(0);
+  });
+
+  it("salvar um orçamento que já virou venda em outro computador não muda nada", async () => {
+    const orcamento = await orcarNoBalcao();
+    await virarVendaDoOrcamento(orcamento, { cliente_id: consumidor, vendedor_id: null }, pix, "op-1");
+    await expect(
+      salvarOrcamentoBalcao(orcamento, { cliente_id: "cliente-1", vendedor_id: null }, [{ ...pneu, quantidade: 9 }], "op-2"),
+    ).rejects.toThrow(/já foi aprovado ou recusado/);
+    expect(ordem(orcamento.id)).toMatchObject({ cliente_id: consumidor });
+    expect(banco.ordens_servico_itens.map((i) => i.quantidade)).toEqual([4]);
   });
 
   it("virar venda: baixa o estoque uma vez, vira Venda 18 e entra no caixa", async () => {

@@ -58,13 +58,14 @@ segunda loja/regime.
 | `cUF` / `cMunFG` | código — EP:510 / cadastro | `35` (SP) ⚠ fixo: loja de outra UF recusa (EP:565) | não |
 | `serie` | código — EP:1289 | `1` ⚠ fixo | não |
 | `nNF` | relógio — EP:1288 | últimos 9 dígitos do instante (sem controle por loja) ⚠ | **sim** (numeração por loja) |
+| `cNF` | sorteado, nunca igual ao `nNF` | 8 dígitos aleatórios | não |
 | `dhEmi` | relógio — EP:591 | hora local com fuso, sem milésimos (corrigido neste PR) | não |
 | `natOp` | código — FN:482 | `VENDA AO CONSUMIDOR` | **sim** |
 | `tpImp`, `tpEmis`, `idDest`, `procEmi` | código — EP:662-667 | `4`, `1`, `1`, `0` | não |
 | `tpAmb` | código — EP:666 | `2` | não |
 | `finNFe`, `indFinal`, `indPres` | código — EP:666-667 | `1`, `1`, `1` (balcão, presencial) | **sim** (entrega a domicílio muda `indPres`) |
 | `emit` (xNome, ender, IE, CNPJ) | cadastro — EP:568-598 | recusa com frase se faltar razão social, IE ou município | não |
-| `emit/CRT` | cadastro (`regime_tributario`) — EP:680 | `1` Simples, senão `3` | **sim** |
+| `emit/CRT` | código | `1`; loja fora do Simples é recusada (o montador só escreve CSOSN) | **sim** (MEI, CRT `4`) |
 | `dest` | cliente da OS — EP:600-609 | CPF/CNPJ + `indIEDest` `9`; sem documento, sem `dest` | não |
 | `prod/CFOP` | peça — FN:342 | `cfop_padrao` só dígitos; sem valor, `5102` ⚠ | **sim** |
 | `prod/NCM` | peça — FN:335 | obrigatório (recusa se faltar, EP:1272) | não |
@@ -74,9 +75,10 @@ segunda loja/regime.
 | `PIS/COFINS` | código — EP:638-639 | `PISOutr`/`COFINSOutr` CST `99` zerado ⚠ fixo | **sim** |
 | `IBSCBS/CST`, `cClassTrib` | código — FN:367-368 | `000` / `000001` ⚠ fixo | **sim** |
 | alíquotas IBS-UF / IBS-Mun / CBS | código — FN:370-374 | `0,10%` / `0,00%` / `0,90%` (teste de 2026 da LC 214) ⚠ fixo; muda em 2027 | **sim** |
-| `total` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens | não |
+| `total/ICMSTot` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens; `vICMS` e `vBC` zerados | não |
+| `total/IBSCBSTot` | soma dos itens (`src/schemas/totaisIbsCbs.ts`) | diferimento, devolução e crédito presumido zerados; `vNFTot` não vai | **sim** |
 | `transp/modFrete` | código — FN:507 | `9` (sem frete) | não |
-| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ | não |
+| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ; `99` leva `xPag`; `03`/`04`/`17` levam `card` com `tpIntegra` `2` | não |
 | `infNFeSupl` (QR Code) | **montado no envio** pelo porteiro, com CSC/ID Token do cofre | nunca no corpo | não |
 
 ### 1.3 O que está fixo no código e devia vir do cadastro (ao ligar a 2ª loja)
@@ -94,27 +96,36 @@ Nada disso foi mexido neste PR (mexer sem a resposta do contador seria chute).
 ## 2. NT 009, campo a campo (DPS 1.02)
 
 Fonte: o que o repositório documenta (`docs/pendencias-e-futuro.md`, "Exceção (12/2026, #1299)") e a
-estrutura que a Produção Restrita **autorizou** em 09–11/12/2026. O XSD oficial **não está no
-repositório** e o ambiente das sessões não alcança o portal do governo: a conferência abaixo é
-contra o que o código prova, não contra o XSD. Pra conferir contra o XSD de verdade, ver o item
+estrutura que a Produção Restrita **autorizou** em 09–11/12/2026. O XSD oficial não está no
+repositório, mas a ordem e os obrigatórios dele estão em `scripts/leiaute-dps-1.02.json`, e
+`scripts/leiaute-dps.test.ts` confere o nosso XML contra eles. Pra conferir contra o XSD de verdade, ver o item
 "XSD" no fim do roteiro (`docs/emissor-proprio-homologacao.md`).
 
 | # | Campo / regra da NT 009 | Situação | Prova |
 |---|---|---|---|
 | NT-1 | `indDest` obrigatório no `infDPS`, entre o tomador e o serviço | **já existe** | EP:485 (`<indDest>`); testes `emissorProprio.test.ts` "o XML traz o indDest presente, logo depois do tomador" e "sem tomador, o indDest continua presente"; o validador (`scripts/validar-xml-emissor-proprio.mjs`) reprova DPS sem ele ou fora de ordem (`scripts/validar-xml-emissor-proprio.test.ts`) |
-| NT-2 | `finNFSe` obrigatório no esquema | **existe só em homologação** (`tpAmb=2`). Em produção (`tpAmb=1`) faltava. **Implementado atrás de trava**: `fin_nfse_em_producao` no corpo, padrão `FIN_NFSE_EM_PRODUCAO_PADRAO = false` (`FIN_NFSE_EM_PRODUCAO_PADRAO`, EP:68). Nenhum caminho do programa liga; a Focus não passa por aqui | testes "NT 009: finNFSe atrás de trava" em `emissorProprio.test.ts` (reprovaram antes do código) |
+| NT-2 | `finNFSe` obrigatório no esquema | **existe só em homologação** (`tpAmb=2`). Em produção (`tpAmb=1`) faltava. **Implementado atrás de trava**: `fin_nfse_em_producao` no corpo, padrão `FIN_NFSE_EM_PRODUCAO_PADRAO = false` (`FIN_NFSE_EM_PRODUCAO_PADRAO`, EP:68). Nenhum caminho do programa liga; a Focus não passa por aqui. **O esquema de produção 1.02 (08/12/2026) exige o campo**: com a trava desligada, a nota de produção na 1.02 seria recusada. Ligar segue dependendo do sim da dona (C12) | testes "NT 009: finNFSe atrás de trava" em `emissorProprio.test.ts` (reprovaram antes do código) |
 | NT-3 | `versao="1.02"` | já existe | EP:64; teste "garante versao 1.02" |
 | NT-4 | grupo `IBSCBS` só com `cIndOp` + `valores/trib` (CST, cClassTrib), **sem** grupo de valores (E1235) | já existe | EP:494-495; validador reprova `gIBSCBS` na DPS |
 | NT-5 | `cNBS` quando há IBS/CBS (E0322) | já existe (só 14.01) | EP:415, 488 |
 | NT-6 | `indFinal` e demais campos "da reforma" (consumidor final, tipo de operação etc.) | **não implementado, de propósito**: a Focus e a contabilidade disseram que só são obrigatórios em 2027, e **sem o XSD não dá pra saber o lugar certo do elemento** — escrever de memória repetiria o erro do #1299. Entra atrás de trava assim que o XSD de produção estiver à mão | `DPS_PENDENCIAS_XSD` (EP:76) |
 
-| NT-7 | `regApIBSCBSSN`, dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (`CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pro optante (`opSimpNac` 2 ou 3). Valor vem do **perfil** `PERFIS_SIMPLES` (EP:88): "Simples Nacional · Anexo III · sem Fator R" = `1` (resposta do contador da loja piloto, 16/12). **Não há perfil padrão**: ligada a trava, a loja precisa ter o perfil escolhido de propósito (`perfil_simples` no corpo, sem migration); sem escolha, a nota é recusada — o perfil não vale pra "qualquer loja do Simples" Grupo confirmado pela dona; **ordem** (fim do grupo, depois de `regEspTrib`) **a confirmar contra o XSD** | testes "NT 009 (liberação de 24/12…)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
-| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. Ordem (fim do grupo, depois de `xDescServ`) a confirmar | idem |
-| NT-9 | `cIndOp` variável pelo local da prestação | **só com a trava ligada**: `cIndOpPorLocalDaPrestacao` (EP:102) → município da prestação = do prestador: `050101`; fora: `050102`. Com a trava desligada o XML é **idêntico ao de hoje** (`cIndOp` `050101` da tabela, como na homologação autorizada). Posição no grupo `IBSCBS` já é a do XML autorizado | testes: regra pura (2 casos), igualdade com a trava desligada, 050102 fora do município |
+| NT-7 | `regApIBSCBSSN`, dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (`CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pra ME/EPP (`opSimpNac` 3): MEI e não optante são **proibidos** de mandar (Anexo VI v1.04.02, regras 320 e 456). Valor vem do **perfil** `PERFIS_SIMPLES` (EP:88): "Simples Nacional · Anexo III · sem Fator R" = `1` (resposta do contador da loja piloto, 16/12). **Não há perfil padrão**: ligada a trava, a loja precisa ter o perfil escolhido de propósito (`perfil_simples` no corpo, sem migration); sem escolha, a nota é recusada — o perfil não vale pra "qualquer loja do Simples" **Ordem oficial** (Anexo VI v1.04.02, linhas 156 a 159): depois de `regApTribSN` e **antes** de `regEspTrib`. O H6 de 24/12 ainda mandava no fim do grupo | testes "NT 009 (liberação de 24/12…)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
+| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. **Ordem oficial** (linhas 232 a 237 da planilha): depois de `cNBS`, antes de `cIntContrib` e `xDescServ`. **A confirmar no XSD da Release 4:** a NT 009 v1.02 escreve o código como `7` e o Anexo VI como `07` | idem |
+| NT-9 | `cIndOp` variável pelo local da prestação | **só com a trava ligada**: `cIndOpPorLocalDaPrestacao` (EP:102) → município da prestação = do prestador: `050101`; fora: `050102`. Com a trava desligada o XML é **idêntico ao de hoje** (`cIndOp` `050101` da tabela, como na homologação autorizada). **Pergunta aberta ao contador (C22):** o Anexo VII v1.03.00 não fala em município. Posição no grupo `IBSCBS` já é a do XML autorizado | testes: regra pura (2 casos), igualdade com a trava desligada, 050102 fora do município |
 
-> **Datas:** a obrigação desses campos é só de **01/01/2027**. **24/12/2026** é a **liberação**: a
+> **Datas:** no Anexo VI v1.04.02, a frase "só serão obrigatórios a partir de 2027" está no grupo
+> **`IBSCBS`** dos optantes do Simples. As regras **319** e **455**, que obrigam `regApIBSCBSSN` e
+> `cAtvSN`, **não trazem data**: o servidor pode passar a exigir os dois quando a Release 4 entrar.
+> É a primeira coisa a testar em homologação (H2 sem os campos e H6 com eles, na mesma rodada).
+> **24/12/2026** era a data da **liberação** (ainda não saiu): a
 > Release da NFS-e Nacional (a "Release 4") passa a aceitá-los, e entra em produção e em teste no
 > mesmo dia, sem janela prévia. Na virada do ano a loja segue na Focus.
+>
+> **Conferido em 24/12/2026, 11h (Brasília):** ainda **não saiu**. O cronograma do portal diz "Release 4
+> (em desenvolvimento)" e o esquema publicado (08/12/2026, igual em homologação e produção) não tem os
+> dois campos: até sair, a nota com eles é recusada com `E1235` em qualquer ordem. Pra saber se
+> saiu: `node scripts/verificar-release4-nfse.mjs`.
 
 **Achado extra (corrigido):** a NFC-e do emissor próprio mandava `dhEmi` em UTC com milésimos
 (`2026-12-16T15:30:00.123Z`) — o corpo da Focus usa `new Date().toISOString()` e o montador
@@ -150,7 +161,7 @@ Preencher a coluna **Resposta**. Em cada linha: onde muda e o teste que segura.
 
 | C19 | Valor de `regApIBSCBSSN` | **1** — Simples Nacional · Anexo III · sem Fator R (o contador da loja piloto respondeu em 16/12) | constante `PERFIS_SIMPLES.anexo3_sem_fator_r` (EP:88); perfil, nunca ligado a loja/CNPJ | `emissorProprio.test.ts` "NT 009 (liberação de 24/12…)" |
 | C20 | Valor de `cAtvSN` | **7** — mesmo perfil (resposta de 16/12) | idem | idem |
-| C22 | `cIndOp` pelo local da prestação | **050101** dentro do município do prestador, **050102** fora (resposta de 16/12) | `cIndOpPorLocalDaPrestacao` (EP:102), só com a trava ligada | testes da regra pura e da igualdade com a trava desligada |
+| C22 | `cIndOp` pelo local da prestação | **050101** dentro do município do prestador, **050102** fora (resposta de 16/12). **Em aberto:** o Anexo VII v1.03.00 define `050101` = estabelecimento do fornecedor como local da prestação e `050102` = local **diverso do estabelecimento do fornecedor**. Serviço fora da oficina, na mesma cidade, sai hoje como `050101`; qual vale? | `cIndOpPorLocalDaPrestacao` (EP:102), só com a trava ligada | testes da regra pura e da igualdade com a trava desligada |
 | C21 | A parametrização do 14.01 (C4/C5) vale pro dia 24/12 ou o contador manda outra pro regime do Simples com a NT 009? | | EP:266-274 | `emissorProprio.test.ts` `parametrizacaoIbsCbs` |
 
 ### Perguntas que o código precisa respondidas (resumo pra mandar ao contador)
