@@ -837,6 +837,14 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   0.9.69 ainda perde a configuração se a loja tiver dados e a exclusão for recusada no fim. Teste em
   `supabase/scripts/testar-excluir-loja.sql`.
 
+- `0110`: **arquivos de nota só com o módulo; configurações da loja só gravadas pelo administrador dela**
+  (#1364, #1365). O bucket `notas-fiscais` e a tabela `notas_fiscais_arquivos` pedem Notas Fiscais ou Ordens
+  de Serviço, e o arquivo ser de uma loja do operador (a loja vem da linha da tabela; arquivo sem linha fica
+  visível a quem tem o módulo). As 8 tabelas `configuracoes_*` por loja: todo mundo da loja lê, só o
+  administrador da loja grava. A exceção é o "confirmei a alíquota do mês", por
+  `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
+  comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
