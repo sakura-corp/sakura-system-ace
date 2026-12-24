@@ -94,27 +94,32 @@ Nada disso foi mexido neste PR (mexer sem a resposta do contador seria chute).
 ## 2. NT 009, campo a campo (DPS 1.02)
 
 Fonte: o que o repositório documenta (`docs/pendencias-e-futuro.md`, "Exceção (12/2026, #1299)") e a
-estrutura que a Produção Restrita **autorizou** em 09–11/12/2026. O XSD oficial **não está no
-repositório** e o ambiente das sessões não alcança o portal do governo: a conferência abaixo é
-contra o que o código prova, não contra o XSD. Pra conferir contra o XSD de verdade, ver o item
+estrutura que a Produção Restrita **autorizou** em 09–11/12/2026. O XSD oficial não está no
+repositório, mas a ordem e os obrigatórios dele estão em `scripts/leiaute-dps-1.02.json`, e
+`scripts/leiaute-dps.test.ts` confere o nosso XML contra eles. Pra conferir contra o XSD de verdade, ver o item
 "XSD" no fim do roteiro (`docs/emissor-proprio-homologacao.md`).
 
 | # | Campo / regra da NT 009 | Situação | Prova |
 |---|---|---|---|
 | NT-1 | `indDest` obrigatório no `infDPS`, entre o tomador e o serviço | **já existe** | EP:485 (`<indDest>`); testes `emissorProprio.test.ts` "o XML traz o indDest presente, logo depois do tomador" e "sem tomador, o indDest continua presente"; o validador (`scripts/validar-xml-emissor-proprio.mjs`) reprova DPS sem ele ou fora de ordem (`scripts/validar-xml-emissor-proprio.test.ts`) |
-| NT-2 | `finNFSe` obrigatório no esquema | **existe só em homologação** (`tpAmb=2`). Em produção (`tpAmb=1`) faltava. **Implementado atrás de trava**: `fin_nfse_em_producao` no corpo, padrão `FIN_NFSE_EM_PRODUCAO_PADRAO = false` (`FIN_NFSE_EM_PRODUCAO_PADRAO`, EP:68). Nenhum caminho do programa liga; a Focus não passa por aqui | testes "NT 009: finNFSe atrás de trava" em `emissorProprio.test.ts` (reprovaram antes do código) |
+| NT-2 | `finNFSe` obrigatório no esquema | **existe só em homologação** (`tpAmb=2`). Em produção (`tpAmb=1`) faltava. **Implementado atrás de trava**: `fin_nfse_em_producao` no corpo, padrão `FIN_NFSE_EM_PRODUCAO_PADRAO = false` (`FIN_NFSE_EM_PRODUCAO_PADRAO`, EP:68). Nenhum caminho do programa liga; a Focus não passa por aqui. **O esquema de produção 1.02 (08/12/2026) exige o campo**: com a trava desligada, a nota de produção na 1.02 seria recusada. Ligar segue dependendo do sim da dona (C12) | testes "NT 009: finNFSe atrás de trava" em `emissorProprio.test.ts` (reprovaram antes do código) |
 | NT-3 | `versao="1.02"` | já existe | EP:64; teste "garante versao 1.02" |
 | NT-4 | grupo `IBSCBS` só com `cIndOp` + `valores/trib` (CST, cClassTrib), **sem** grupo de valores (E1235) | já existe | EP:494-495; validador reprova `gIBSCBS` na DPS |
 | NT-5 | `cNBS` quando há IBS/CBS (E0322) | já existe (só 14.01) | EP:415, 488 |
 | NT-6 | `indFinal` e demais campos "da reforma" (consumidor final, tipo de operação etc.) | **não implementado, de propósito**: a Focus e a contabilidade disseram que só são obrigatórios em 2027, e **sem o XSD não dá pra saber o lugar certo do elemento** — escrever de memória repetiria o erro do #1299. Entra atrás de trava assim que o XSD de produção estiver à mão | `DPS_PENDENCIAS_XSD` (EP:76) |
 
-| NT-7 | `regApIBSCBSSN`, dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (`CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pro optante (`opSimpNac` 2 ou 3). Valor vem do **perfil** `PERFIS_SIMPLES` (EP:88): "Simples Nacional · Anexo III · sem Fator R" = `1` (resposta do contador da loja piloto, 16/12). **Não há perfil padrão**: ligada a trava, a loja precisa ter o perfil escolhido de propósito (`perfil_simples` no corpo, sem migration); sem escolha, a nota é recusada — o perfil não vale pra "qualquer loja do Simples" Grupo confirmado pela dona; **ordem** (fim do grupo, depois de `regEspTrib`) **a confirmar contra o XSD** | testes "NT 009 (liberação de 24/12…)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
-| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. Ordem (fim do grupo, depois de `xDescServ`) a confirmar | idem |
+| NT-7 | `regApIBSCBSSN`, dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (`CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pra ME/EPP (`opSimpNac` 3): MEI e não optante são **proibidos** de mandar (Anexo VI v1.04.01, regras 314 e 450). Valor vem do **perfil** `PERFIS_SIMPLES` (EP:88): "Simples Nacional · Anexo III · sem Fator R" = `1` (resposta do contador da loja piloto, 16/12). **Não há perfil padrão**: ligada a trava, a loja precisa ter o perfil escolhido de propósito (`perfil_simples` no corpo, sem migration); sem escolha, a nota é recusada — o perfil não vale pra "qualquer loja do Simples" **Ordem oficial** (Anexo VI v1.04.01, linhas 151 a 154): depois de `regApTribSN` e **antes** de `regEspTrib`. O H6 de 24/12 ainda mandava no fim do grupo | testes "NT 009 (liberação de 24/12…)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
+| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. **Ordem oficial** (linhas 228 a 233): depois de `cNBS`, antes de `cIntContrib` e `xDescServ`. **A confirmar no XSD da Release 4:** a NT 009 v1.02 escreve o código como `7` e o Anexo VI como `07` | idem |
 | NT-9 | `cIndOp` variável pelo local da prestação | **só com a trava ligada**: `cIndOpPorLocalDaPrestacao` (EP:102) → município da prestação = do prestador: `050101`; fora: `050102`. Com a trava desligada o XML é **idêntico ao de hoje** (`cIndOp` `050101` da tabela, como na homologação autorizada). Posição no grupo `IBSCBS` já é a do XML autorizado | testes: regra pura (2 casos), igualdade com a trava desligada, 050102 fora do município |
 
 > **Datas:** a obrigação desses campos é só de **01/01/2027**. **24/12/2026** é a **liberação**: a
 > Release da NFS-e Nacional (a "Release 4") passa a aceitá-los, e entra em produção e em teste no
 > mesmo dia, sem janela prévia. Na virada do ano a loja segue na Focus.
+>
+> **Conferido em 24/12/2026, 11h (Brasília):** ainda **não saiu**. O cronograma do portal diz "Release 4
+> (em desenvolvimento)" e o esquema publicado (08/12/2026, igual em homologação e produção) não tem os
+> dois campos: até sair, a nota com eles é recusada com `E1235` em qualquer ordem. Pra saber se
+> saiu: `node scripts/verificar-release4-nfse.mjs`.
 
 **Achado extra (corrigido):** a NFC-e do emissor próprio mandava `dhEmi` em UTC com milésimos
 (`2026-12-16T15:30:00.123Z`) — o corpo da Focus usa `new Date().toISOString()` e o montador
