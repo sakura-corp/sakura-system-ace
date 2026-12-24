@@ -1730,11 +1730,13 @@ describe("o que é conferido é o que é assinado", () => {
     expect(r.leuOCofre).toBe(false);
   });
 
-  it("assina os casos do roteiro de homologação (H e P)", async () => {
+  it("assina os casos do roteiro de homologação (H, P e S)", async () => {
     const emissoes = CASOS.casos.filter((c) => c.acao === "emitir" && c.xml);
-    expect(emissoes.map((c) => c.id)).toStrictEqual(["H1", "H2", "H3", "H6", "P1", "P2", "P3", "P4"]);
+    expect(emissoes.map((c) => c.id)).toStrictEqual(["H1", "H2", "H3", "H6", "P1", "P2", "P3", "P4", "S1", "S2"]);
     for (const caso of emissoes) {
-      const xml = prepararXml(caso.xml as string, { cnpj: CNPJ_LOJA, ie: "123456789012" });
+      const xml = prepararXml(caso.xml as string, {
+        cnpj: CNPJ_LOJA, ie: "123456789012", aliquotasSn: { ibs: 1.2345, cbs: 2.5 },
+      });
       const r = await preparar(xml, caso.tipo);
       expect(r.status, `${caso.id}: ${r.corpo.erro}`).toBe(200);
     }

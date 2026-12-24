@@ -95,11 +95,12 @@ describe("validador de NFC-e", () => {
 });
 
 describe("--dry-run", () => {
-  it("valida as emissões (H e P) e não roda consulta/cancelamento; passa sem variável de ambiente", () => {
+  it("valida as emissões (H, P e S) e não roda consulta/cancelamento; passa sem variável de ambiente", () => {
     const r = rodarDryRun(CASOS, []);
     expect(r.map((x: { casoId: string; status: string }) => `${x.casoId}:${x.status}`)).toEqual([
       "H1:validado", "H2:validado", "H3:validado", "H4:nao-rodou", "H5:nao-rodou", "H6:validado", "H7:nao-rodou",
       "P1:validado", "P2:validado", "P3:validado", "P4:validado", "P5:nao-rodou", "P6:nao-rodou",
+      "S1:validado", "S2:validado",
     ]);
   });
 

@@ -4,9 +4,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CENARIOS_DE_PECA, comMarcadores, xmlDoPrograma } from "./cenarios-de-peca.test-dados";
+import { CENARIOS_DE_PECA, comMarcadores, xmlDoPrograma, xmlDoSimples } from "./cenarios-de-peca.test-dados";
 // @ts-expect-error — .mjs standalone, sem tipos
-import { comAssinaturaDeMentira, interpretarRespostaEventoNfce, lerOpcaoPecas, prepararXml } from "./rodar-homologacao-emissor-proprio.mjs";
+import { comAssinaturaDeMentira, interpretarRespostaEventoNfce, lerOpcaoPecas, lerOpcaoSimples, motivoDePular, prepararXml, rodarDryRun } from "./rodar-homologacao-emissor-proprio.mjs";
 // @ts-expect-error — .mjs standalone, sem tipos
 import { validarNfce } from "./validar-xml-emissor-proprio.mjs";
 
@@ -25,7 +25,7 @@ describe("casos de peça P1–P4", () => {
   const ids = Object.keys(CENARIOS_DE_PECA) as (keyof typeof CENARIOS_DE_PECA)[];
 
   it("vêm depois do H7, sem mexer na ordem dos H, e todos marcados so_pecas", () => {
-    expect(CASOS.casos.map((c: Caso) => c.id)).toEqual(["H1", "H2", "H3", "H4", "H5", "H6", "H7", "P1", "P2", "P3", "P4", "P5", "P6"]);
+    expect(CASOS.casos.map((c: Caso) => c.id)).toEqual(["H1", "H2", "H3", "H4", "H5", "H6", "H7", "P1", "P2", "P3", "P4", "P5", "P6", "S1", "S2"]);
     expect(CASOS.casos.filter((c: Caso) => c.so_pecas).map((c: Caso) => c.id)).toEqual(["P1", "P2", "P3", "P4", "P5", "P6"]);
     expect([caso("P5").depende_de, caso("P6").depende_de]).toEqual(["P1", "P1"]);
   });
@@ -136,5 +136,36 @@ describe("AAMM da chave do roteiro: o mesmo relógio do dhEmi (Brasília)", () =
     const xml = prepararXml(caso("H1").xml, { cnpj: "12345678000195", agora: Date.parse("2026-12-31T22:00:00-03:00") });
     expect(xml).toContain("<dhEmi>2026-12-31T22:00:00-03:00</dhEmi>");
     expect(xml.match(/Id="NFe(\d{44})"/)?.[1].slice(2, 6)).toBe("2612");
+  });
+});
+
+describe("casos do Simples (NT 2026.005): só com opção explícita", () => {
+  const RODADA = { cnpj: "12345678000195", cLocEmi: "3503208", ie: "123456789012", agora: 1798000000000 };
+  const arg = (ibs: string, cbs: string) => ["--com-casos-simples", `--aliquota-ibs-sn=${ibs}`, `--aliquota-cbs-sn=${cbs}`];
+
+  it("S1 e S2 são o XML do montador, e o S1 só tem marcador no lugar da alíquota", () => {
+    for (const [ibs, cbs] of [[1.2345, 2.5], [0.05, 0]]) {
+      const doCaso = prepararXml(caso("S1").xml, { ...RODADA, aliquotasSn: { ibs, cbs } });
+      const doPrograma = prepararXml(comMarcadores(xmlDoSimples("S1", { ibs, cbs })), RODADA);
+      const semSorteio = (x: string) => x.replace(/Id="NFe\d{44}"|<cNF>\d+<\/cNF>|<cDV>\d<\/cDV>/g, "");
+      expect(semSorteio(doCaso)).toBe(semSorteio(doPrograma));
+    }
+    expect(caso("S2").xml).toBe(comMarcadores(xmlDoSimples("S2")));
+    expect(caso("S2").xml).not.toContain("IBSCBS");
+  });
+
+  it("o dry-run valida os dois com alíquota de mentira", () => {
+    const resultados = rodarDryRun(CASOS).filter((r: { casoId: string }) => /^S/.test(r.casoId));
+    expect(resultados.map((r: { status: string }) => r.status)).toEqual(["validado", "validado"]);
+  });
+
+  it("sem a opção não vão; com ela, as duas alíquotas são obrigatórias", () => {
+    expect(motivoDePular(caso("S1"), { simples: false }, {})).toMatch(/--com-casos-simples/);
+    expect(motivoDePular(caso("S1"), { simples: true }, {})).toBeNull();
+    expect(lerOpcaoSimples([], CASOS)).toEqual({ ligado: false });
+    expect(lerOpcaoSimples(arg("0.5", "1.25"), CASOS)).toEqual({ ligado: true, aliquotas: { ibs: 0.5, cbs: 1.25 } });
+    for (const ruim of [["--com-casos-simples"], arg("", "1"), arg("1", "x"), arg("1.23456", "1"), arg("-1", "1")]) {
+      expect(() => lerOpcaoSimples(ruim, CASOS)).toThrow(/TRAVADO.*contabilidade/);
+    }
   });
 });

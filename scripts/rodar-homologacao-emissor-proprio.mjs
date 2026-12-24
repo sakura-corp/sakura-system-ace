@@ -1,7 +1,8 @@
 // Teste de homologação do emissor próprio, rodando sozinho (frente C).
 //
 // O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json;
-// H6/H7 só com --com-campos-nt009 e os de peça, P1…, só com --com-casos-de-pecas)
+// H6/H7 só com --com-campos-nt009, os de peça, P1…, só com --com-casos-de-pecas, e
+// S1/S2 só com --com-casos-simples --aliquota-ibs-sn= --aliquota-cbs-sn=)
 // contra o porteiro `emissor-proprio` em homologação e diz o que passou e o
 // que falhou. Só isso.
 //
@@ -207,7 +208,7 @@ export function cnfProibido(cnf, numeroNota) {
  * {{CLOCEMI}} — código IBGE do município emissor (do cadastro da loja).
  * {{NNF}} / {{CHAVE_NFCE}} — número e chave da NFC-e (do relógio).
  */
-export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "", perfil, cLocPrest }) {
+export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000", ie = "", perfil, cLocPrest, aliquotasSn }) {
   // O elemento nDPS não aceita zeros à esquerda (TSNumDPS): sai o inteiro
   // puro. O Id do infDPS é que carrega o número preenchido em 15 posições
   // (montarIdInfDps já preenche).
@@ -224,6 +225,14 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   const { data, hora } = partesDataSP(agora);
   const anoMes = data.slice(2, 4) + data.slice(5, 7);
   const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
+  // S1: o item vale 100,00, então o imposto é a própria alíquota, em centavos.
+  if (aliquotasSn) {
+    for (const [nome, aliquota] of [["IBS", aliquotasSn.ibs], ["CBS", aliquotasSn.cbs]]) {
+      xml = xml
+        .replaceAll(`{{P_${nome}_SN}}`, aliquota.toFixed(4))
+        .replaceAll(`{{V_${nome}_SN}}`, (Math.round(Math.round(aliquota * 10_000) / 100) / 100).toFixed(2));
+    }
+  }
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
     .replaceAll("{{IE_LOJA}}", ie)
@@ -1228,9 +1237,10 @@ export function lerOpcaoNt009(argv, casosArquivo) {
 }
 
 /** Por que o caso não vai ao servidor nesta rodada; `null` = vai. */
-export function motivoDePular(caso, { nt009, pecas }, emitidas) {
+export function motivoDePular(caso, { nt009, pecas, simples }, emitidas) {
   if (caso.so_nt009 && !nt009) return "Só roda com --com-campos-nt009 (trava da NT 009 desligada).";
   if (caso.so_pecas && !pecas) return "Só roda com --com-casos-de-pecas.";
+  if (caso.so_simples && !simples) return "Só roda com --com-casos-simples.";
   const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
   if (pai && !emitidas[pai]?.autorizou) return `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`;
   return null;
@@ -1267,6 +1277,29 @@ export function lerOpcaoPecas(argv, casosArquivo) {
     }
   }
   return { ligado: true };
+}
+
+// Alíquotas de MENTIRA, só pro dry-run.
+const DRY_RUN_ALIQUOTAS_SN = { ibs: 1.2345, cbs: 2.5 };
+
+/** Lê --com-casos-simples (S1, S2). As duas alíquotas efetivas vêm da linha de
+ *  comando: não há valor padrão. Não envia nada. */
+export function lerOpcaoSimples(argv, casosArquivo) {
+  if (!argv.includes("--com-casos-simples")) return { ligado: false };
+  const ler = (nome) => {
+    const texto = argv.find((a) => a.startsWith(`--${nome}=`))?.slice(nome.length + 3) ?? "";
+    if (!/^\d{1,3}(\.\d{1,4})?$/.test(texto) || Number(texto) > 100) {
+      throw new Error(`TRAVADO: --com-casos-simples exige --${nome}= (em %, até 4 casas), informada pela contabilidade.`);
+    }
+    return Number(texto);
+  };
+  const aliquotas = { ibs: ler("aliquota-ibs-sn"), cbs: ler("aliquota-cbs-sn") };
+  for (const c of casosArquivo.casos.filter((x) => x.so_simples)) {
+    if (!/<tpAmb>2<\/tpAmb>/.test(c.xml)) {
+      throw new Error(`TRAVADO: o caso ${c.id} não está em tpAmb 2 (homologação); --com-casos-simples recusa produção.`);
+    }
+  }
+  return { ligado: true, aliquotas };
 }
 
 // CNPJ e município INVENTADOS só pro dry-run (nenhum dado de loja).
@@ -1317,6 +1350,7 @@ export function rodarDryRun(casosArquivo, argv = []) {
     const xml = prepararXml(caso.xml, {
       cnpj: DRY_RUN_CNPJ, agora, cLocEmi: DRY_RUN_MUNICIPIO, ie: DRY_RUN_IE,
       perfil: caso.so_nt009 ? PERFIS_NT009[arg("perfil") ?? PERFIL_DRY_RUN] : undefined,
+      aliquotasSn: caso.so_simples ? (lerOpcaoSimples(argv, casosArquivo).aliquotas ?? DRY_RUN_ALIQUOTAS_SN) : undefined,
     });
     const problemas = caso.tipo === "nfsen" ? validarDps(xml) : validarNfce(xml);
     if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], caso.tipo === "nfce" ? comAssinaturaDeMentira(xml) : xml));
@@ -1369,6 +1403,7 @@ async function main() {
   const nt009 = lerOpcaoNt009(process.argv, casosArquivo);
 
   const comPecas = lerOpcaoPecas(process.argv, casosArquivo).ligado;
+  const simples = lerOpcaoSimples(process.argv, casosArquivo);
 
   if (args.has("--so-gerar")) {
     const perfilNome = process.argv.find((a) => a.startsWith("--perfil="))?.slice("--perfil=".length);
@@ -1461,7 +1496,7 @@ async function main() {
 
   for (const caso of casos) {
     const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
-    const pular = motivoDePular(caso, { nt009: nt009.ligado, pecas: comPecas }, emitidas);
+    const pular = motivoDePular(caso, { nt009: nt009.ligado, pecas: comPecas, simples: simples.ligado }, emitidas);
     if (pular) {
       resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: pular });
       continue;
@@ -1472,6 +1507,7 @@ async function main() {
     if (caso.acao === "emitir") {
       pedido.xml = prepararXml(caso.xml, {
         cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja, perfil: caso.so_nt009 ? nt009.perfil : undefined,
+        aliquotasSn: caso.so_simples ? simples.aliquotas : undefined,
       });
       if (caso.so_nt009) {
         // Confere no XML que VAI ser enviado: sem os 3 campos, não envia.
