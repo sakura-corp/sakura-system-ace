@@ -415,3 +415,123 @@ describe("conferirLinhas — ajustes da revisão de 16/11", () => {
     expect(r.linhas[1].avisos).not.toContain("veículo sem placa: não vai entrar");
   });
 });
+
+// CNPJ com letras (#992): o exemplo oficial da Receita e um vizinho que, sem as
+// letras, vira um CPF válido (12345678909).
+const ALFA = "12ABC34501DE35";
+const ALFA_VIZINHO = "AB12C345678909";
+
+/** Uma linha só com este texto na coluna do documento. */
+const doc = (texto: string, existente = VAZIO) => {
+  const r = conferir([linha({ nome: "Cliente Um", cpf_cnpj: texto })], existente);
+  return { ...r.linhas[0], gravado: r.clientes[0]?.cliente };
+};
+
+describe("conferirLinhas — CNPJ com letras (#992)", () => {
+  it.each([
+    ["12.ABC.345/01DE-35", ALFA],
+    ["12abc34501de35", ALFA],
+    ["'12.abc.345/01de-35", ALFA],
+    ["\u200b12.ABC.345/01DE\u201335\u00a0", ALFA],
+    ["CNPJ: 12.ABC.345/01DE-35", ALFA],
+    [ALFA_VIZINHO, ALFA_VIZINHO],
+  ])("%j entra como pessoa jurídica, com as letras", (texto, gravado) => {
+    expect(doc(texto)).toMatchObject({
+      situacao: "entra",
+      documento: gravado,
+      gravado: { cpf_cnpj: gravado, tipo_pessoa: "juridica" },
+    });
+  });
+
+  it.each([
+    ["12ABC34501DE36", /^CNPJ com dígito errado \(se há uma palavra junto do número, apague a palavra\)$/],
+    ["11222333000182", /^CNPJ com dígito errado$/],
+    ["12ABC34501DE3A", /letras fora do lugar/],
+    ["258.475O22-81", /letras fora do lugar/],
+    ["25847502281 X", /letras fora do lugar/],
+    ["258.475.022-81 (esposa)", /letras fora do lugar/],
+    // "DOC" + 11 números dá 14 caracteres, com cara de CNPJ com letras
+    ["DOC 25847502281", /apague a palavra/],
+    ["1234567890A", /letras fora do lugar/],
+    // notação científica: os números que o Excel cortou não voltam
+    ["2,5847502281E+10", /notação científica/],
+    ["1,2345678901E+13", /notação científica/],
+    ["25847502281,00", /tamanho estranho/],
+  ])("%j é problema e a linha fica de fora", (texto, motivo) => {
+    const r = doc(texto);
+    expect(r.situacao).toBe("problema");
+    expect(r.problemas).toEqual([expect.stringMatching(motivo)]);
+    expect(r.gravado).toBeUndefined();
+  });
+
+  it.each([
+    "CPF: 258.475.022-81",
+    "cpf 258.475.022-81",
+    "C.P.F.: 25847502281",
+    "CPF nº 258.475.022-81",
+    "CPF/CNPJ: 25847502281",
+    "CPF - 258.475.022-81",
+    "\u200b25847502281\u00a0",
+  ])("o rótulo escrito na célula continua entrando como antes: %j", (texto) => {
+    expect(doc(texto)).toMatchObject({ situacao: "entra", gravado: { cpf_cnpj: CPF_A, tipo_pessoa: "fisica" } });
+  });
+
+  it("rótulo na frente não impede completar o zero", () => {
+    expect(doc("CPF: 1234567890")).toMatchObject({ gravado: { cpf_cnpj: "01234567890" } });
+  });
+
+  it.each(["ISENTO", "não informado", "N/A", "S/N"])(
+    "%j (nenhum número) continua entrando sem documento, agora com aviso",
+    (texto) => {
+      expect(doc(texto)).toMatchObject({
+        situacao: "entra",
+        avisos: ["a coluna do CPF/CNPJ não tem número nenhum: o cliente entra sem documento"],
+        gravado: { cpf_cnpj: "" },
+      });
+    },
+  );
+
+  it.each(["", "  ", "-", "./-"])("%j é vazio: entra sem aviso", (texto) => {
+    expect(doc(texto)).toMatchObject({ situacao: "entra", avisos: [], gravado: { cpf_cnpj: "" } });
+  });
+
+  it.each([
+    [ALFA, "12.ABC.345/01DE-35"],
+    ["12.abc.345/01de-35", ALFA],
+    [ALFA, " 12.abc.345/01de-35 "],
+    [ALFA_VIZINHO, "ab.12c.345/6789-09"],
+    [CPF_A, "CPF: 258.475.022-81"],
+    // lixo antigo no banco, que hoje é achado, continua sendo
+    [CPF_A, "258.475.022-81 (esposa)"],
+  ])("planilha %j acha o cadastro %j", (planilha, banco) => {
+    const existente = { clientes: [{ id: "c1", nome: "Outro Nome", cpf_cnpj: banco }], placas: [] };
+    expect(doc(planilha, existente).situacao).toBe("ja_existe");
+  });
+
+  it.each([
+    ["123.456.789-09", ALFA_VIZINHO],
+    [ALFA_VIZINHO, "123.456.789-09"],
+    // cadastro antigo com letra trocada (dígito não confere) não vira o CPF que sobra sem elas
+    ["123.456.789-09", "XY12C345678909"],
+  ])("planilha %j NÃO se liga ao cadastro %j", (planilha, banco) => {
+    const existente = { clientes: [{ id: "c1", nome: "Outro Nome", cpf_cnpj: banco }], placas: [] };
+    expect(doc(planilha, existente)).toMatchObject({ situacao: "entra", avisos: [] });
+  });
+
+  it("agrupa pelo documento inteiro: máscara e caixa juntam, o CPF vizinho não", () => {
+    const r = conferir([
+      linha({ nome: "Empresa", cpf_cnpj: "ab.12c.345/6789-09", placa: "ABC1234" }),
+      linha({ nome: "Empresa", cpf_cnpj: ALFA_VIZINHO, placa: "BRA1A23" }),
+      linha({ nome: "Pessoa", cpf_cnpj: "12345678909", placa: "DEF5678" }),
+    ]);
+    expect(r.clientes.map((c) => [c.chave, c.veiculos.length])).toEqual([
+      [ALFA_VIZINHO, 2],
+      ["12345678909", 1],
+    ]);
+  });
+
+  it("homônimo: cadastro com CNPJ com letras conta como 'tem documento'", () => {
+    const existente = { clientes: [{ id: "c1", nome: "Cliente Um", cpf_cnpj: ALFA }], placas: [] };
+    expect(doc("", existente).problemas[0]).toMatch(/mesmo nome/);
+  });
+});

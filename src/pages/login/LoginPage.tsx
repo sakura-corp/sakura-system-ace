@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Aviso } from "@/components/Aviso";
 import { Botao } from "@/components/Botao";
 import { Logo } from "@/components/Logo";
 import { useAuth } from "@/contexts/AuthContext";
@@ -11,7 +12,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onConfigurarConexao }: LoginPageProps) {
-  const { login } = useAuth();
+  const { login, sessaoEncerrada } = useAuth();
   const navigate = useNavigate();
   const [usuario, setUsuario] = useState("");
   const [senha, setSenha] = useState("");
@@ -47,6 +48,11 @@ export function LoginPage({ onConfigurarConexao }: LoginPageProps) {
         </h1>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {sessaoEncerrada && (
+            <Aviso tipo="info" role="status">
+              Sua sessão foi encerrada (senha trocada ou saída de todos os aparelhos). Entre de novo.
+            </Aviso>
+          )}
           {erro && (
             <p role="alert" className="rounded-xl bg-perigo/15 px-4 py-2 text-corpo text-perigo">
               {erro}
