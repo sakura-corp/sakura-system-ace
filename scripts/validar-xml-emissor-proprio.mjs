@@ -242,6 +242,33 @@ const NOME_DESTINATARIO = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR F
 const soma = (lista) => lista.reduce((s, v) => s + Number(v || 0), 0);
 const difere = (a, b, folga = 0.005) => !(Math.abs(a - b) <= folga);
 
+// IBSCBSTot: soma dos itens. O H1 (autorizado) mandou o grupo nos itens, tudo
+// zerado, sem o total; por isso só se cobra quando algum item tem valor.
+function conferirTotaisIbsCbs(total, dets) {
+  if (!total) return [];
+  const problemas = conferirOrdem(total, ["ICMSTot", "ISSQNtot", "retTrib", "ISTot", "IBSCBSTot", "vNFTot"], ["ICMSTot"], "total");
+  const grupos = dets.map((d) => filho(filho(filho(d, "imposto"), "IBSCBS"), "gIBSCBS")).filter(Boolean);
+  const somaDe = (...caminho) => soma(grupos.map((g) => txt(caminho.slice(0, -1).reduce(filho, g), caminho.at(-1))));
+  const tot = filho(total, "IBSCBSTot");
+  if (!tot) {
+    const temValor = somaDe("gIBSUF", "vIBSUF") + somaDe("gIBSMun", "vIBSMun") + somaDe("gCBS", "vCBS") > 0;
+    if (temValor) problemas.push("total: falta <IBSCBSTot> com itens de IBS/CBS (rejeição 1119)");
+    return problemas;
+  }
+  const ibs = filho(tot, "gIBS");
+  const pares = [
+    ["vBCIBSCBS", txt(tot, "vBCIBSCBS"), somaDe("vBC")],
+    ["vIBSUF", txt(filho(ibs, "gIBSUF"), "vIBSUF"), somaDe("gIBSUF", "vIBSUF")],
+    ["vIBSMun", txt(filho(ibs, "gIBSMun"), "vIBSMun"), somaDe("gIBSMun", "vIBSMun")],
+    ["vIBS", txt(ibs, "vIBS"), somaDe("vIBS")],
+    ["vCBS", txt(filho(tot, "gCBS"), "vCBS"), somaDe("gCBS", "vCBS")],
+  ];
+  for (const [nome, escrito, esperado] of pares) {
+    if (difere(Number(escrito), esperado)) problemas.push(`IBSCBSTot: ${nome} não é a soma dos itens`);
+  }
+  return problemas;
+}
+
 /** @returns {string[]} problemas */
 export function validarNfce(xml) {
   const problemas = [];
@@ -348,6 +375,7 @@ export function validarNfce(xml) {
   if (difere(soma(dets.map((d) => txt(filho(d, "imposto"), "vTotTrib"))), Number(txt(tot, "vTotTrib")))) {
     problemas.push("total vTotTrib não é a soma dos itens (rejeição 685)");
   }
+  problemas.push(...conferirTotaisIbsCbs(filho(inf, "total"), dets));
   for (const p of filho(inf, "pag")?.filhos ?? []) {
     problemas.push(...conferirOrdem(p, ["indPag", "tPag", "xPag", "vPag"], ["tPag", "vPag"], "detPag"));
     if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");

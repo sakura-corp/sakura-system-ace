@@ -19,6 +19,7 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { dataHoraLocalComFuso } from "./datas";
+import { totaisIbsCbs } from "@/schemas/totaisIbsCbs";
 import {
   EsperaVencidaError,
   codigoTributacaoNacional,
@@ -658,6 +659,21 @@ export interface OpcoesNfceXml {
   numero: number;
 }
 
+// Totais do IBS/CBS (NT 2025.002). Diferimento, devolução e crédito presumido
+// não existem na venda de balcão: vão zerados, o esquema pede todos.
+function grupoIbsCbsTot(itens: NFCeCorpo["items"]): string {
+  const t = totaisIbsCbs(itens);
+  const zero = "<vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>";
+  const credito = "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus>";
+  return (
+    `<IBSCBSTot><vBCIBSCBS>${t.base}</vBCIBSCBS>` +
+    `<gIBS><gIBSUF>${zero}<vIBSUF>${t.ibsUf}</vIBSUF></gIBSUF>` +
+    `<gIBSMun>${zero}<vIBSMun>${t.ibsMun}</vIBSMun></gIBSMun>` +
+    `<vIBS>${t.ibs}</vIBS>${credito}</gIBS>` +
+    `<gCBS>${zero}<vCBS>${t.cbs}</vCBS>${credito}</gCBS></IBSCBSTot>`
+  );
+}
+
 export function montarNfceXml(
   corpo: NFCeCorpo,
   configuracaoFiscal: ConfiguracaoFiscalLoja,
@@ -797,7 +813,7 @@ export function montarNfceXml(
     `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
     `<vOutro>0.00</vOutro><vNF>${corpo.valor_total}</vNF>` +
     (corpo.valor_total_tributos ? `<vTotTrib>${corpo.valor_total_tributos}</vTotTrib>` : "") +
-    `</ICMSTot></total>` +
+    `</ICMSTot>${grupoIbsCbsTot(corpo.items)}</total>` +
     `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
     `<pag>${pagamentos}</pag>` +
     (corpo.informacoes_adicionais_contribuinte

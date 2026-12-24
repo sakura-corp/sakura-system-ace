@@ -70,3 +70,28 @@ describe("cNF: aleatório, nunca o próprio número da nota", () => {
     expect(new Set([1, 2, 3].map(() => tag(montar(), "cNF"))).size).toBeGreaterThan(1);
   });
 });
+
+describe("total do IBS/CBS (IBSCBSTot)", () => {
+  // Valores que, somados em ponto flutuante, sobram casas: 0,03 + 0,07 + 0,01.
+  const corpo = () => corpoDe([{ preco: 30 }, { preco: 70 }, { preco: 10.5 }]);
+
+  it("vai depois do ICMSTot com a soma exata dos itens", () => {
+    const xml = montar(corpo());
+    expect(xml).toContain(
+      "</ICMSTot><IBSCBSTot><vBCIBSCBS>110.50</vBCIBSCBS>" +
+        "<gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.11</vIBSUF></gIBSUF>" +
+        "<gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun>" +
+        "<vIBS>0.11</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS>" +
+        "<gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.99</vCBS>" +
+        "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot></total>",
+    );
+    expect(validarNfce(xml)).toEqual([]);
+  });
+
+  it("o validador cobra o grupo quando há IBS/CBS com valor, e a soma", () => {
+    const xml = montar(corpo());
+    expect(validarNfce(xml.replace(/<IBSCBSTot>.*<\/IBSCBSTot>/, "")).join()).toMatch(/falta <IBSCBSTot>/);
+    expect(validarNfce(xml.replace("<vCBS>0.99</vCBS>", "<vCBS>1.00</vCBS>")).join()).toMatch(/IBSCBSTot.*vCBS/);
+    expect(validarNfce(xml.replace("<vBCIBSCBS>110.50", "<vBCIBSCBS>100.00")).join()).toMatch(/vBCIBSCBS/);
+  });
+});
