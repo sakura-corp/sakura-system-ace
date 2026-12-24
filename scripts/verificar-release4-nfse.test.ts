@@ -1,27 +1,40 @@
 // Testes do verificador da Release 4. Sem rede: XSD e .zip inventados aqui.
 
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { LEIAUTE_DPS } from "./conferir-leiaute-dps.mjs";
 // @ts-expect-error — .mjs standalone, sem tipos
 import { analisarEsquema, veredito, pacotesDeEsquema, textosDoZip } from "./verificar-release4-nfse.mjs";
 
-function zipDeUmArquivo(nome: string, texto: string) {
-  const dados = deflateRawSync(Buffer.from(texto));
-  const local = Buffer.alloc(30);
-  local.write("PK\x03\x04", 0, "latin1");
-  local.writeUInt16LE(8, 8);
-  local.writeUInt16LE(nome.length, 26);
-  const indice = Buffer.alloc(46);
-  indice.write("PK\x01\x02", 0, "latin1");
-  indice.writeUInt16LE(8, 10);
-  indice.writeUInt32LE(dados.length, 20);
-  indice.writeUInt16LE(nome.length, 28);
+function zipDe(arquivos: Record<string, string>) {
+  const locais: Buffer[] = [];
+  const indices: Buffer[] = [];
+  let posicao = 0;
+  for (const [nome, texto] of Object.entries(arquivos)) {
+    const dados = deflateRawSync(Buffer.from(texto));
+    const local = Buffer.alloc(30);
+    local.write("PK\x03\x04", 0, "latin1");
+    local.writeUInt16LE(8, 8);
+    local.writeUInt16LE(nome.length, 26);
+    const indice = Buffer.alloc(46);
+    indice.write("PK\x01\x02", 0, "latin1");
+    indice.writeUInt16LE(8, 10);
+    indice.writeUInt32LE(dados.length, 20);
+    indice.writeUInt16LE(nome.length, 28);
+    indice.writeUInt32LE(posicao, 42);
+    locais.push(local, Buffer.from(nome), dados);
+    indices.push(indice, Buffer.from(nome));
+    posicao += 30 + nome.length + dados.length;
+  }
   const fim = Buffer.alloc(22);
   fim.write("PK\x05\x06", 0, "latin1");
-  fim.writeUInt16LE(1, 10);
-  fim.writeUInt32LE(30 + nome.length + dados.length, 16);
-  return Buffer.concat([local, Buffer.from(nome), dados, indice, Buffer.from(nome), fim]);
+  fim.writeUInt16LE(Object.keys(arquivos).length, 10);
+  fim.writeUInt32LE(posicao, 16);
+  return Buffer.concat([...locais, ...indices, fim]);
 }
 
 type Particula = { nome?: string; min: number; max: number | null; escolha?: Particula[] };
@@ -49,7 +62,9 @@ function esquema({
     const occ = `minOccurs="${p.min}" maxOccurs="${p.max ?? "unbounded"}"`;
     if (p.escolha) return `<xs:choice ${occ}>${p.escolha.map((e) => el(g, e)).join("")}</xs:choice>`;
     const filho = g === "infDPS" ? p.nome! : `${g}/${p.nome}`;
-    return `<xs:element name="${p.nome}" type="${grupos[filho]?.tipo ?? tipos[p.nome!] ?? "xs:string"}" ${occ}/>`;
+    const tipo = grupos[filho]?.tipo ?? tipos[p.nome!] ?? "xs:string";
+    // Como o XSD oficial faz às vezes: minOccurs antes do name.
+    return tipos[p.nome!] ? `<xs:element ${occ} name="${p.nome}" type="${tipo}"/>` : `<xs:element name="${p.nome}" type="${tipo}" ${occ}/>`;
   };
   const xs = (corpo: string) => `<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">${corpo}</xs:schema>`;
   const complexos = new Map(
@@ -80,9 +95,42 @@ function esquema({
 
 const julgar = (opcoes?: Parameters<typeof esquema>[0]) => veredito([analisarEsquema(esquema(opcoes))]);
 
+// O comando de verdade, com o portal trocado por respostas de mentira.
+function rodarComando(arquivos: Record<string, string> | null) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "r4-"));
+  const zip = arquivos ? zipDe(arquivos).toString("base64") : "";
+  const portal = path.join(dir, "portal.cjs");
+  fs.writeFileSync(
+    portal,
+    `globalThis.fetch = async (url) => new Response(url.endsWith(".zip/@@download/file")
+      ? Buffer.from("${zip}", "base64")
+      : JSON.stringify({ a: "https://www.gov.br/nfse/x/esquemas-xsd-20261208.zip" }));`,
+  );
+  const script = path.join(__dirname, "verificar-release4-nfse.mjs");
+  const r = spawnSync("node", ["--require", portal, script], { env: { PATH: process.env.PATH ?? "" }, encoding: "utf8" });
+  fs.rmSync(dir, { recursive: true });
+  return r;
+}
+
+describe("o comando sai com o código do veredito", () => {
+  it.each([
+    [0, esquema({ campos: true })],
+    [2, esquema()],
+    [3, esquema({ campos: true, codigos: ["07"] })],
+  ])("código %i", (codigo, arquivos) => {
+    expect(rodarComando(arquivos).status).toBe(codigo);
+  });
+
+  it("código 1 quando não dá pra saber", () => {
+    const r = rodarComando(null);
+    expect(r.stderr).toMatch(/Não deu pra saber/);
+    expect(r.status).toBe(1);
+  });
+});
+
 describe("verificador da Release 4 da NFS-e", () => {
   it("abre o .zip", () => {
-    const arquivos = textosDoZip(zipDeUmArquivo("1.02/x.xsd", "<a/>"));
+    const arquivos = textosDoZip(zipDe({ "1.02/x.xsd": "<a/>" }));
     expect(arquivos["1.02/x.xsd"]).toBe("<a/>");
   });
 
@@ -149,6 +197,11 @@ describe("verificador da Release 4 da NFS-e", () => {
       mexer: (g) => (g["serv/cServ"].particulas = g["serv/cServ"].particulas.filter((p) => p.nome !== "cAtvSN")),
     });
     expect(um.texto).toMatch(/só um dos dois/);
+    const soUm = esquema({
+      campos: true,
+      mexer: (g) => (g["serv/cServ"].particulas = g["serv/cServ"].particulas.filter((p) => p.nome !== "cAtvSN")),
+    });
+    expect(analisarEsquema(soUm).tem).toBe(false);
     const sumiu = julgar({
       campos: true,
       mexer: (g) => (g.infDPS.particulas = g.infDPS.particulas.filter((p) => p.nome !== "finNFSe")),

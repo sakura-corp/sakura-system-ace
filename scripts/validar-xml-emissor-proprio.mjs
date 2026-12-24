@@ -121,9 +121,9 @@ export function validarDps(xml, opcoes = {}) {
   if (!inf) return [...problemas, "falta <infDPS>"];
 
   const tpAmb = txt(inf, "tpAmb");
-  // O XSD restrito exige finNFSe; fora da Produção Restrita o montador o
-  // deixa de fora de propósito (trava FIN_NFSE_EM_PRODUCAO_PADRAO).
-  problemas.push(...conferirLeiaute(inf, { dispensados: tpAmb === "2" ? [] : ["infDPS/finNFSe"] }));
+  // Vale nos dois ambientes: o XSD de produção também exige finNFSe (o
+  // montador ainda o omite em produção, trava FIN_NFSE_EM_PRODUCAO_PADRAO).
+  problemas.push(...conferirLeiaute(inf));
   // O XSD aceita sem IBSCBS; a DPS regular (finNFSe 0, NT 009) não.
   if (!filho(inf, "IBSCBS")) problemas.push("infDPS: falta <IBSCBS>");
 

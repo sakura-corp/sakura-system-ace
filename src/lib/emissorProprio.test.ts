@@ -1170,6 +1170,8 @@ describe("NT 009: finNFSe atrás de trava (desligada por padrão)", () => {
   it("padrão: em tpAmb 1 (produção) o finNFSe NÃO vai — o caminho de hoje não muda", () => {
     const xml = montarDpsXml({ ...corpoNfsen(), tp_ambiente: 1 } as never);
     expect(xml).not.toContain("<finNFSe>");
+    // Desligada a trava, o XSD de produção recusaria: o validador tem que dizer.
+    expect(validarDps(xml, { permitirProducao: true })).toEqual(["infDPS: falta <finNFSe>"]);
   });
 
   it("trava ligada: em tpAmb 1 o finNFSe vai, no mesmo lugar do leiaute", () => {

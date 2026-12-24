@@ -30,6 +30,8 @@ import {
   lerOpcaoNt009,
   montarChaveNfce,
   montarIdInfDps,
+  montarPedido,
+  motivoDePular,
   montarRelatorioTexto,
   montarResumo,
   prepararXml,
@@ -591,6 +593,30 @@ describe("autocorreção — decidirProximaAcao, limite, kill-switch e auditoria
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "off" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "0" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "false" })).toBe(false);
+  });
+});
+
+describe("que caso vai ao servidor, e com que pedido", () => {
+  const nada = { nt009: false, pecas: false };
+  const p1 = { id: "P1", acao: "emitir", tipo: "nfce", so_pecas: true };
+  const p6 = { id: "P6", acao: "cancelar", tipo: "nfce", so_pecas: true, depende_de: "P1" };
+  const emitidas = { P1: { ref: "ref-p1", chave: "chave-p1", protocolo: "proto-p1", autorizou: true } };
+
+  it("peça só vai com --com-casos-de-pecas; NT 009 só com --com-campos-nt009", () => {
+    expect(motivoDePular(p1, nada, {})).toMatch(/--com-casos-de-pecas/);
+    expect(motivoDePular(p1, { ...nada, pecas: true }, {})).toBeNull();
+    expect(motivoDePular({ id: "H6", acao: "emitir", so_nt009: true }, nada, {})).toMatch(/--com-campos-nt009/);
+  });
+
+  it("sem a nota de origem autorizada, não consulta nem cancela", () => {
+    expect(motivoDePular(p6, { ...nada, pecas: true }, {})).toMatch(/Depende do P1/);
+    expect(motivoDePular(p6, { ...nada, pecas: true }, emitidas)).toBeNull();
+  });
+
+  it("cancelamento da NFC-e leva a ref, a chave e o protocolo da nota de origem", () => {
+    expect(montarPedido(p6, { lojaId: "loja", ref: "nova", emitidas })).toMatchObject({
+      loja_id: "loja", acao: "cancelar", ref: "ref-p1", chave: "chave-p1", protocolo: "proto-p1",
+    });
   });
 });
 

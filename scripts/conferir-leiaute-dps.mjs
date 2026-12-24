@@ -28,10 +28,9 @@ export function ordemDoGrupo(grupo, opcoes) {
 
 /**
  * @param inf nó do infDPS (lerXml)
- * @param dispensados "grupo/nome" que o esquema exige mas quem chama aceita faltar
  * @returns {string[]} problemas
  */
-export function conferirLeiaute(inf, { dispensados = [] } = {}) {
+export function conferirLeiaute(inf) {
   const problemas = [];
   const conferir = (no, grupo) => {
     const particulas = particulasDoGrupo(grupo);
@@ -57,7 +56,7 @@ export function conferirLeiaute(inf, { dispensados = [] } = {}) {
       for (const e of presentes) {
         if (e.max !== null && contagem.get(e.nome) > e.max) problemas.push(`${grupo}: <${e.nome}> repetido`);
       }
-      if (p.min > 0 && presentes.length === 0 && !alternativas.some((e) => dispensados.includes(`${grupo}/${e.nome}`))) {
+      if (p.min > 0 && presentes.length === 0) {
         problemas.push(`${grupo}: falta ${rotulo}`);
       }
     }

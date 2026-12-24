@@ -41,6 +41,16 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
     );
   });
 
+  it("sem o grupo IBSCBS reprova (o XSD aceita; a DPS regular não)", () => {
+    const sem = preparar("H2", (x) => x.replace(/<IBSCBS>.*<\/IBSCBS>/, ""));
+    expect(validarDps(sem)).toContain("infDPS: falta <IBSCBS>");
+  });
+
+  it("sem finNFSe reprova também em produção: o XSD de produção exige o campo", () => {
+    const prod = preparar("H2", (x) => x.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>").replace("<finNFSe>0</finNFSe>", ""));
+    expect(validarDps(prod, { permitirProducao: true })).toContain("infDPS: falta <finNFSe>");
+  });
+
   it("tpAmb 1 (produção) reprova: o dry-run nunca aceita produção", () => {
     expect(validarDps(preparar("H2", (x) => x.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"))).join()).toMatch(/tpAmb=1/);
   });

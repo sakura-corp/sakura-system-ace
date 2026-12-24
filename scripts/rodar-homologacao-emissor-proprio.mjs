@@ -1212,6 +1212,27 @@ export function lerOpcaoNt009(argv, casosArquivo) {
   return { ligado: true, perfil: PERFIS_NT009[nome] };
 }
 
+/** Por que o caso não vai ao servidor nesta rodada; `null` = vai. */
+export function motivoDePular(caso, { nt009, pecas }, emitidas) {
+  if (caso.so_nt009 && !nt009) return "Só roda com --com-campos-nt009 (trava da NT 009 desligada).";
+  if (caso.so_pecas && !pecas) return "Só roda com --com-casos-de-pecas.";
+  const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
+  if (pai && !emitidas[pai]?.autorizou) return `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`;
+  return null;
+}
+
+/** O pedido ao porteiro (sem o XML). Consulta e cancelamento usam a ref, a
+ *  chave e o protocolo da nota de origem: ref nova daria nota_desconhecida. */
+export function montarPedido(caso, { lojaId, ref, emitidas }) {
+  const origem = caso.acao === "emitir" ? null : emitidas[caso.depende_de ?? "H2"];
+  const pedido = { loja_id: lojaId, acao: caso.acao, tipo: caso.tipo, ref: origem?.ref ?? ref };
+  if (caso.acao === "cancelar") pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
+  if (origem?.chave) pedido.chave = origem.chave;
+  // O cancelamento da NFC-e precisa do protocolo de autorização.
+  if (caso.acao === "cancelar" && caso.tipo === "nfce" && origem?.protocolo) pedido.protocolo = origem.protocolo;
+  return pedido;
+}
+
 /** Os 3 campos que o H6 promete: devolve os que NÃO estão no XML. */
 export function conferirCamposNt009(xml) {
   const faltando = [];
@@ -1425,31 +1446,14 @@ async function main() {
 
   for (const caso of casos) {
     const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
-    // Casos da NT 009 (H6 e o cancelamento dele) só rodam com --com-campos-nt009.
-    if (caso.so_nt009 && !nt009.ligado) {
-      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-campos-nt009 (trava da NT 009 desligada)." });
-      continue;
-    }
-    // Casos de peça (P1…): só rodam com --com-casos-de-pecas.
-    if (caso.so_pecas && !comPecas) {
-      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-casos-de-pecas." });
-      continue;
-    }
-    if (pai && !emitidas[pai]?.autorizou) {
-      resultados.push({
-        casoId: caso.id,
-        status: "nao-rodou",
-        detalhe: `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`,
-      });
+    const pular = motivoDePular(caso, { nt009: nt009.ligado, pecas: comPecas }, emitidas);
+    if (pular) {
+      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: pular });
       continue;
     }
     const agora = Date.now();
     const tipo = caso.tipo;
-    // H4/H5 consultam/cancelam A NOTA DO H2: a ref é a dele, não uma nova
-    // (ref nova nunca estaria registrada nem teria chave — o porteiro
-    // recusaria com nota_desconhecida).
-    const ref = pai ? emitidas[pai].ref : `os${osExemplo}-${tipo}-proprio-${agora}`;
-    const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
+    const pedido = montarPedido(caso, { lojaId, ref: `os${osExemplo}-${tipo}-proprio-${agora}`, emitidas });
     if (caso.acao === "emitir") {
       pedido.xml = prepararXml(caso.xml, {
         cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja, perfil: caso.so_nt009 ? nt009.perfil : undefined,
@@ -1462,16 +1466,6 @@ async function main() {
           continue;
         }
       }
-    }
-    if (caso.acao === "cancelar") {
-      pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
-    }
-    if ((caso.acao === "cancelar" || caso.acao === "consultar") && emitidas[pai]?.chave) {
-      pedido.chave = emitidas[pai].chave;
-    }
-    // O cancelamento da NFC-e precisa do protocolo de autorização.
-    if (caso.acao === "cancelar" && tipo === "nfce" && emitidas[pai]?.protocolo) {
-      pedido.protocolo = emitidas[pai].protocolo;
     }
     // `emitir` em duas partes: o porteiro prepara (valida + assina) e
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
