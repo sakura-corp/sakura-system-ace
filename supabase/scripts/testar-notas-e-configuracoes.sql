@@ -39,9 +39,14 @@ declare
   p_a_v text := 'nfe/2026-12/aaaa-nota-a.valores.json';
   p_b   text := 'nfe/2026-12/bbbb-nota-b.xml';
   p_orf text := 'nfe/2026-12/orfao.xml';
+  o_velho uuid := '0e061111-0000-0000-0000-000000000007'; -- Notas Fiscais, loja A, login anterior ao "sair de todos"
+  p_a2  text := 'nfe/2026-12/dddd-nota-a2.xml';            -- nota da A ainda sem o arquivinho de valores
+  saiu  bigint := 1700000000;                              -- a hora do "sair de todos os aparelhos"
+  mes   date := date_trunc('month', timezone('America/Sao_Paulo', now()))::date;
   quantas int;
   linhas  int;
   t       text;
+  quem    record;
 begin
   -- 1. a versão
   if not exists (select 1 from schema_versao where versao = 110) then
@@ -62,6 +67,19 @@ begin
       raise exception 'FALHOU 2b: % ainda tem policy for all', t;
     end if;
   end loop;
+  -- 2e. o conteúdo: gravar, alterar e apagar as 8 configurações é do admin DA LOJA
+  -- (a matriz só prova update/delete onde o cenário tem linha)
+  select count(*) into quantas from pg_policies
+   where schemaname = 'public'
+     and tablename in ('configuracoes_fiscais_loja', 'configuracoes_garantia', 'configuracoes_juros_parcelas',
+                       'configuracoes_painel_inicio', 'configuracoes_whatsapp', 'configuracoes_avaliacao',
+                       'configuracoes_contabilidade', 'configuracoes_atendimento')
+     and ((cmd = 'INSERT' and with_check = 'operador_e_admin_da_loja(loja_id)')
+       or (cmd = 'UPDATE' and qual = 'operador_e_admin_da_loja(loja_id)' and with_check = 'operador_e_admin_da_loja(loja_id)')
+       or (cmd = 'DELETE' and qual = 'operador_e_admin_da_loja(loja_id)'));
+  if quantas <> 24 then
+    raise exception 'FALHOU 2e: % de 24 policies de inserir/alterar/apagar exigem o admin da loja', quantas;
+  end if;
   select count(*) into quantas from pg_policies
    where schemaname = 'storage' and tablename = 'objects' and policyname like 'notas_fiscais_storage_%';
   if quantas <> 4 then
@@ -82,7 +100,7 @@ begin
   insert into lojas (id, nome, cidade, uf) values
     (loja_a, 'Loja A (teste 0110)', 'Araraquara', 'SP'),
     (loja_b, 'Loja B (teste 0110)', 'Araraquara', 'SP');
-  insert into auth.users (id) values (o_admin_a), (o_notas_a), (o_os_a), (o_caixa_a), (o_notas_b), (o_deslig)
+  insert into auth.users (id) values (o_admin_a), (o_notas_a), (o_os_a), (o_caixa_a), (o_notas_b), (o_deslig), (o_velho)
     on conflict do nothing;
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_admin_a, 't0110_admin_a', 'Dono da A (teste 0110)',  true,  array[]::text[], true),
@@ -90,13 +108,16 @@ begin
     (o_os_a,    't0110_os_a',    'OS da A (teste 0110)',    false, array['ordens_servico'], true),
     (o_caixa_a, 't0110_caixa_a', 'Caixa da A (teste 0110)', false, array['caixa'], true),
     (o_notas_b, 't0110_notas_b', 'Notas da B (teste 0110)', false, array['notas_fiscais'], true),
-    (o_deslig,  't0110_deslig',  'Desligado (teste 0110)',  false, array['notas_fiscais'], false);
+    (o_deslig,  't0110_deslig',  'Desligado (teste 0110)',  false, array['notas_fiscais'], false),
+    (o_velho,   't0110_velho',   'Login velho (teste 0110)', false, array['notas_fiscais'], true);
+  update operadores set sessoes_validas_desde = to_timestamp(saiu) where id = o_velho;
   insert into operador_lojas (operador_id, loja_id) values
-    (o_admin_a, loja_a), (o_notas_a, loja_a), (o_os_a, loja_a), (o_caixa_a, loja_a), (o_notas_b, loja_b), (o_deslig, loja_a);
+    (o_admin_a, loja_a), (o_notas_a, loja_a), (o_os_a, loja_a), (o_caixa_a, loja_a), (o_notas_b, loja_b), (o_deslig, loja_a), (o_velho, loja_a);
 
   insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path)
     values (loja_a, 'nfe', '2026-12-01', 'nota-a.xml', p_a),
-           (loja_b, 'nfe', '2026-12-01', 'nota-b.xml', p_b);
+           (loja_b, 'nfe', '2026-12-01', 'nota-b.xml', p_b),
+           (loja_a, 'nfe', '2026-12-01', 'nota-a2.xml', p_a2);
   insert into storage.objects (bucket_id, name) values
     ('notas-fiscais', p_a), ('notas-fiscais', p_a_v), ('notas-fiscais', p_b), ('notas-fiscais', p_orf);
   insert into configuracoes_garantia (loja_id, texto) values (loja_a, 'teste'), (loja_b, 'teste') on conflict do nothing;
@@ -113,7 +134,7 @@ begin
   if quantas <> 0 then raise exception 'FALHOU 3b: Notas da A leu o arquivo da loja B'; end if;
   -- (o órfão, sem linha que aponte pra ele, fica visível: ver o cabeçalho da migration)
   select count(*) into quantas from notas_fiscais_arquivos;
-  if quantas <> 1 then raise exception 'FALHOU 3d: Notas da A viu % linhas de notas_fiscais_arquivos (devia ser 1)', quantas; end if;
+  if quantas <> 2 then raise exception 'FALHOU 3d: Notas da A viu % linhas de notas_fiscais_arquivos (devia ser 2)', quantas; end if;
 
   -- 4. ... e sobe arquivo novo e apaga o órfão, como o programa faz
   insert into storage.objects (bucket_id, name) values ('notas-fiscais', 'nfe/2026-12/cccc-nova.xml');
@@ -161,12 +182,76 @@ begin
   select count(*) into quantas from storage.objects where bucket_id = 'notas-fiscais' and name = p_b;
   if quantas <> 1 then raise exception 'FALHOU 7b: Notas da B não leu o arquivo da loja B'; end if;
 
+  -- 7c. outra loja não "toma" o arquivo gravando uma linha dela com o caminho alheio
+  -- (nem o XML, nem o arquivinho, nem um final que dê no mesmo arquivinho)
+  foreach t in array array[p_a, p_a_v, 'nfe/2026-12/aaaa-nota-a.XML', 'nfe/2026-12/aaaa-nota-a'] loop
+    begin
+      insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path)
+        values (loja_b, 'nfe', '2026-12-01', 'x.xml', t);
+      raise exception 'FALHOU 7c: a loja B gravou linha apontando pro arquivo da A (%)', t;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  begin
+    update notas_fiscais_arquivos set storage_path = p_a where storage_path = p_b;
+    raise exception 'FALHOU 7d: a loja B trocou o caminho de uma linha dela pelo da A';
+  exception when insufficient_privilege then null;
+  end;
+  -- ... nem planta o arquivinho de valores de uma nota da A que ainda não tem
+  begin
+    insert into storage.objects (bucket_id, name) values ('notas-fiscais', 'nfe/2026-12/dddd-nota-a2.valores.json');
+    raise exception 'FALHOU 7e: a loja B subiu o arquivinho de valores de uma nota da loja A';
+  exception when insufficient_privilege then null;
+  end;
+  -- o que continua valendo: a linha própria muda (cancelar) e o arquivo novo sobe e registra
+  update notas_fiscais_arquivos set status = 'cancelado' where storage_path = p_b;
+  get diagnostics linhas = row_count;
+  if linhas <> 1 then raise exception 'FALHOU 7f: a loja B não conseguiu cancelar a própria nota'; end if;
+  insert into storage.objects (bucket_id, name) values ('notas-fiscais', 'nfe/2026-12/eeee-b.xml');
+  insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path)
+    values (loja_b, 'nfe', '2026-12-01', 'b.xml', 'nfe/2026-12/eeee-b.xml');
+  -- e a própria loja sobe o arquivinho da nota dela
+  perform set_config('request.jwt.claim.sub', o_os_a::text, true);
+  insert into storage.objects (bucket_id, name) values ('notas-fiscais', 'nfe/2026-12/dddd-nota-a2.valores.json');
+
   -- 8. desligado: nada
   perform set_config('request.jwt.claim.sub', o_deslig::text, true);
   select count(*) into quantas from storage.objects where bucket_id = 'notas-fiscais';
   if quantas <> 0 then raise exception 'FALHOU 8a: o operador desligado leu % arquivo(s)', quantas; end if;
   select count(*) into quantas from notas_fiscais_arquivos;
   if quantas <> 0 then raise exception 'FALHOU 8b: o operador desligado leu notas_fiscais_arquivos'; end if;
+
+  -- 8c. desligado e login velho: nem sobem, nem trocam, nem apagam arquivo de nota
+  for quem in select * from (values (o_deslig, 'o desligado', saiu + 1), (o_velho, 'o login velho', saiu - 1)) as v(id, nome, iat) loop
+    perform set_config('request.jwt.claim.sub', quem.id::text, true);
+    perform set_config('request.jwt.claims', json_build_object('sub', quem.id, 'iat', quem.iat)::text, true);
+    -- auth.jwt() do stub lê request.jwt.claim antes de .claims: esvazia o primeiro
+    perform set_config('request.jwt.claim', '', true);
+    select (select count(*) from storage.objects where bucket_id = 'notas-fiscais')
+         + (select count(*) from notas_fiscais_arquivos) into quantas;
+    if quantas <> 0 then raise exception 'FALHOU 8c: % leu % arquivo(s)/linha(s) de nota', quem.nome, quantas; end if;
+    begin
+      insert into storage.objects (bucket_id, name) values ('notas-fiscais', 'nfe/2026-12/' || quem.id || '.xml');
+      raise exception 'FALHOU 8d: % subiu arquivo de nota', quem.nome;
+    exception when insufficient_privilege then null;
+    end;
+    update storage.objects set name = name where bucket_id = 'notas-fiscais';
+    get diagnostics linhas = row_count;
+    if linhas <> 0 then raise exception 'FALHOU 8e: % alterou % arquivo(s)', quem.nome, linhas; end if;
+    delete from storage.objects where bucket_id = 'notas-fiscais';
+    get diagnostics linhas = row_count;
+    if linhas <> 0 then raise exception 'FALHOU 8f: % apagou % arquivo(s)', quem.nome, linhas; end if;
+    begin
+      perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', mes);
+      raise exception 'FALHOU 8g: % confirmou o mês', quem.nome;
+    exception when insufficient_privilege then null;
+    end;
+  end loop;
+  -- o mesmo operador com login novo lê: a recusa acima era do login velho
+  perform set_config('request.jwt.claims', json_build_object('sub', o_velho, 'iat', saiu + 1)::text, true);
+  select count(*) into quantas from storage.objects where bucket_id = 'notas-fiscais' and name = p_a;
+  if quantas <> 1 then raise exception 'FALHOU 8h: com login novo o operador de Notas não leu o XML'; end if;
+  perform set_config('request.jwt.claims', '', true);
 
   -- 9. as configurações: o balconista LÊ e NÃO grava
   perform set_config('request.jwt.claim.sub', o_caixa_a::text, true);
@@ -195,40 +280,60 @@ begin
 
   -- 11. confirmar_competencia_fiscal: o balconista grava SÓ o mês, só na loja dele
   perform set_config('request.jwt.claim.sub', o_caixa_a::text, true);
-  perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', date '2026-12-01');
-  perform confirmar_competencia_fiscal(loja_a, 'competencia_tributos_confirmada', date '2026-12-01');
+  perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', mes);
+  perform confirmar_competencia_fiscal(loja_a, 'competencia_tributos_confirmada', mes);
   reset role;
   if not exists (select 1 from configuracoes_fiscais_loja
-                  where loja_id = loja_a and competencia_aliquota_confirmada = date '2026-12-01'
-                    and competencia_tributos_confirmada = date '2026-12-01' and cnpj = '11111111111111') then
+                  where loja_id = loja_a and competencia_aliquota_confirmada = mes
+                    and competencia_tributos_confirmada = mes and cnpj = '11111111111111') then
     raise exception 'FALHOU 11a: a confirmação não gravou, ou mexeu em outra coluna';
   end if;
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_caixa_a::text, true);
   begin
-    perform confirmar_competencia_fiscal(loja_b, 'competencia_aliquota_confirmada', date '2026-12-01');
+    perform confirmar_competencia_fiscal(loja_b, 'competencia_aliquota_confirmada', mes);
     raise exception 'FALHOU 11b: gravou a confirmação na loja B';
   exception when insufficient_privilege then null;
   end;
   begin
-    perform confirmar_competencia_fiscal(loja_a, 'cnpj', date '2026-12-01');
+    perform confirmar_competencia_fiscal(loja_a, 'cnpj', mes);
     raise exception 'FALHOU 11c: aceitou gravar outra coluna';
   exception when invalid_parameter_value then null;
   end;
-  perform set_config('request.jwt.claim.sub', o_deslig::text, true);
+  -- 11d. mês que ainda não começou não se confirma (calaria o aviso antes da hora);
+  -- nem vazio, nem sem dizer o campo. O mês passado continua aceito.
+  foreach t in array array[(mes + interval '1 month')::date::text, (mes + interval '2 months')::date::text, null] loop
+    begin
+      perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', t::date);
+      raise exception 'FALHOU 11d: aceitou a competência %', coalesce(t, '(vazia)');
+    exception when invalid_parameter_value then null;
+    end;
+  end loop;
   begin
-    perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', date '2026-11-01');
-    raise exception 'FALHOU 11d: o desligado gravou a confirmação';
-  exception when insufficient_privilege then null;
+    perform confirmar_competencia_fiscal(loja_a, null, mes);
+    raise exception 'FALHOU 11f: aceitou campo vazio';
+  exception when invalid_parameter_value then null;
   end;
+  perform confirmar_competencia_fiscal(loja_a, 'competencia_tributos_confirmada', (mes - interval '1 month')::date);
   perform set_config('request.jwt.claim.sub', '', true);
   set local role anon;
   begin
-    perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', date '2026-11-01');
+    perform confirmar_competencia_fiscal(loja_a, 'competencia_aliquota_confirmada', mes);
     raise exception 'FALHOU 11e: o anônimo chamou a função';
   exception when insufficient_privilege then null;
   end;
   reset role;
+
+  -- 12. a virada do mês, com a hora na mão: o programa manda o mês do relógio da
+  -- loja, e o banco (em UTC) não pode recusar o mês que já começou na loja
+  if not competencia_ja_comecou(date '2027-01-01', timestamptz '2027-01-01 00:00:00-03')   -- Brasília, 1º minuto
+     or not competencia_ja_comecou(date '2027-01-01', timestamptz '2027-01-01 00:00:00-02') -- Noronha, o mais adiantado
+     or not competencia_ja_comecou(date '2026-12-01', timestamptz '2026-12-31 22:00:00-03') -- já é janeiro em UTC
+     or not competencia_ja_comecou(date '2026-12-01', timestamptz '2027-01-01 00:00:00-05') -- Acre, ainda dezembro
+     or competencia_ja_comecou(date '2027-01-01', timestamptz '2026-12-31 22:00:00-03')     -- véspera às 22h
+     or competencia_ja_comecou(date '2027-02-01', timestamptz '2027-01-31 12:00:00-03') then
+    raise exception 'FALHOU 12: a regra do mês recusou o mês que já começou, ou aceitou um que não começou';
+  end if;
 
   -- Limpeza
   delete from storage.objects where bucket_id = 'notas-fiscais';
@@ -237,8 +342,8 @@ begin
   delete from configuracoes_garantia where loja_id in (loja_a, loja_b);
   delete from configuracoes_fiscais_loja where loja_id in (loja_a, loja_b);
   delete from operador_lojas where loja_id in (loja_a, loja_b);
-  delete from operadores where id in (o_admin_a, o_notas_a, o_os_a, o_caixa_a, o_notas_b, o_deslig);
-  delete from auth.users where id in (o_admin_a, o_notas_a, o_os_a, o_caixa_a, o_notas_b, o_deslig);
+  delete from operadores where id in (o_admin_a, o_notas_a, o_os_a, o_caixa_a, o_notas_b, o_deslig, o_velho);
+  delete from auth.users where id in (o_admin_a, o_notas_a, o_os_a, o_caixa_a, o_notas_b, o_deslig, o_velho);
   delete from lojas where id in (loja_a, loja_b);
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';

@@ -15592,9 +15592,14 @@ insert into schema_versao (versao) values (108) on conflict do nothing;
 -- apaga o órfão logo depois da falha. O nome é um UUID sorteado; sem linha, não
 -- há loja a que ele pertença.
 --
--- Residual declarado: o INSERT no bucket só confere o módulo (o programa sobe o
--- arquivo ANTES de gravar a linha, então ainda não dá pra saber a loja). Quem
--- tem o módulo pode subir arquivo, não ler nem apagar o de outra loja.
+-- Residual declarado: o arquivo novo ainda não tem linha (o programa sobe
+-- ANTES de gravar), então o INSERT no bucket não tem como saber a loja dele;
+-- quem tem o módulo sobe arquivo solto, e o órfão é visível a quem tem o módulo
+-- em qualquer loja da empresa.
+--
+-- Programa antigo com o banco novo (por isso NÃO há versao-minima-do-programa):
+-- a única escrita de operador comum que passa a ser recusada é o "confirmei o
+-- mês", e ela dá erro (42501), não some calada; nada é apagado.
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -15662,6 +15667,29 @@ revoke all on function nota_fiscal_arquivo_da_loja(text) from public, anon, auth
 revoke all on function operador_acessa_arquivo_de_nota(text, boolean) from public, anon;
 grant execute on function operador_acessa_arquivo_de_nota(text, boolean) to authenticated;
 
+-- Como a loja do arquivo vem da linha, uma linha de outra loja apontando pro
+-- mesmo caminho "tomaria" o arquivo. Esta função diz se o caminho (ou o
+-- arquivinho de valores dele) já é de uma nota de OUTRA loja.
+create or replace function caminho_de_nota_de_outra_loja(p_caminho text, p_loja_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+      from notas_fiscais_arquivos a,
+           lateral (select regexp_replace(a.storage_path, '\.xml$', '', 'i') || '.valores.json' as dele,
+                           regexp_replace(p_caminho, '\.xml$', '', 'i') || '.valores.json' as novo) v
+     where a.loja_id is distinct from p_loja_id
+       and (a.storage_path = p_caminho or v.dele = p_caminho or v.dele = v.novo)
+  );
+$$;
+
+revoke all on function caminho_de_nota_de_outra_loja(text, uuid) from public, anon;
+grant execute on function caminho_de_nota_de_outra_loja(text, uuid) to authenticated;
+
 -- ===================================================================
 -- 2. O bucket
 -- ===================================================================
@@ -15684,6 +15712,9 @@ create policy "notas_fiscais_storage_insercao" on storage.objects
     bucket_id = 'notas-fiscais'
     and (select operador_pode_usar_notas())
     and (select operador_ativo_com_loja())
+    -- o arquivo novo ainda não tem linha; o arquivinho de valores já tem a do
+    -- XML, e aí só a loja dela planta
+    and operador_acessa_arquivo_de_nota(name, true)
   );
 
 drop policy if exists "notas_fiscais_storage_alteracao" on storage.objects;
@@ -15723,13 +15754,19 @@ create policy "notas_fiscais_arquivos_leitura" on notas_fiscais_arquivos
 drop policy if exists "notas_fiscais_arquivos_insercao" on notas_fiscais_arquivos;
 create policy "notas_fiscais_arquivos_insercao" on notas_fiscais_arquivos
   for insert to authenticated
-  with check (operador_tem_acesso_loja(loja_id) and (select operador_pode_usar_notas()));
+  with check (
+    operador_tem_acesso_loja(loja_id) and (select operador_pode_usar_notas())
+    and not caminho_de_nota_de_outra_loja(storage_path, loja_id)
+  );
 
 drop policy if exists "notas_fiscais_arquivos_alteracao" on notas_fiscais_arquivos;
 create policy "notas_fiscais_arquivos_alteracao" on notas_fiscais_arquivos
   for update to authenticated
   using (operador_tem_acesso_loja(loja_id) and (select operador_pode_usar_notas()))
-  with check (operador_tem_acesso_loja(loja_id) and (select operador_pode_usar_notas()));
+  with check (
+    operador_tem_acesso_loja(loja_id) and (select operador_pode_usar_notas())
+    and not caminho_de_nota_de_outra_loja(storage_path, loja_id)
+  );
 
 drop policy if exists "notas_fiscais_arquivos_exclusao" on notas_fiscais_arquivos;
 create policy "notas_fiscais_arquivos_exclusao" on notas_fiscais_arquivos
@@ -15778,6 +15815,21 @@ $$;
 -- 5. "Confirmei a alíquota do mês": o que o operador comum ainda grava
 -- ===================================================================
 
+-- O programa manda o mês do relógio da loja; o banco está em UTC. Compara com o
+-- fuso mais adiantado do Brasil (Noronha, UTC-2): nenhuma loja é recusada na
+-- virada do mês.
+create or replace function competencia_ja_comecou(p_competencia date, p_agora timestamptz)
+returns boolean
+language sql
+set search_path = public
+stable
+as $$
+  select date_trunc('month', p_competencia)::date
+      <= date_trunc('month', timezone('America/Noronha', p_agora))::date;
+$$;
+
+revoke all on function competencia_ja_comecou(date, timestamptz) from public, anon, authenticated;
+
 create or replace function confirmar_competencia_fiscal(p_loja_id uuid, p_campo text, p_competencia date)
 returns void
 language plpgsql
@@ -15788,8 +15840,13 @@ begin
   if not (select operador_ativo_com_loja()) or not operador_tem_acesso_loja(p_loja_id) then
     raise exception 'Sem acesso a esta loja.' using errcode = '42501';
   end if;
-  if p_campo not in ('competencia_aliquota_confirmada', 'competencia_tributos_confirmada') then
+  if p_campo is null or p_campo not in ('competencia_aliquota_confirmada', 'competencia_tributos_confirmada') then
     raise exception 'Campo não permitido: %', p_campo using errcode = '22023';
+  end if;
+
+  -- Mês que não começou calaria o aviso antes da hora.
+  if p_competencia is null or not competencia_ja_comecou(p_competencia, now()) then
+    raise exception 'Só dá pra confirmar o mês atual (confira a data deste computador).' using errcode = '22023';
   end if;
 
   if p_campo = 'competencia_aliquota_confirmada' then
