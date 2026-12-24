@@ -290,7 +290,7 @@ export const MAX_TENTATIVAS_AUTOCORRECAO = 3;
 export const VERSAO_DPS_CORRETA = "1.02";
 export const DECLARACAO_XML_UTF8 = '<?xml version="1.0" encoding="UTF-8"?>';
 
-/** Ordem canônica dos filhos diretos do infDPS (leiaute 1.02 restrita). */
+/** Ordem canônica dos filhos diretos do infDPS (XSD 1.02 restrita, conferida por teste contra leiaute-dps-1.02.json). */
 export const ORDEM_INF_DPS = [
   "tpAmb",
   "dhEmi",
@@ -299,11 +299,16 @@ export const ORDEM_INF_DPS = [
   "nDPS",
   "dCompet",
   "tpEmit",
+  "cMotivoEmisTI",
   "finNFSe",
+  "chNFSeRej",
   "cLocEmi",
+  "subst",
   "prest",
   "toma",
   "indDest",
+  "dest",
+  "interm",
   "serv",
   "valores",
   "IBSCBS",

@@ -1,0 +1,726 @@
+{
+ "origem": {
+  "esquema": "XSD oficial da DPS 1.02 (Produção Restrita), portal da NFS-e no gov.br",
+  "data": "2026-12-08",
+  "sha256Zip": "1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3",
+  "sha256Arquivos": {
+   "DPS_v1.02.xsd": "9a63a03fc220eb1859075354fd32e7acd96c0903ee905c5dd0ca928074c25a07",
+   "tiposComplexos_v1.02.xsd": "e54883863f2add2dd7e14586cfc56519e2a79422e0d8bca113e962b921effe77",
+   "tiposSimples_v1.02.xsd": "62b3de90b9678a587b00da737866399157c11368e3a673686d6ea65f275b9a6a"
+  },
+  "geradoPor": "scripts/extrair-leiaute-dps.mjs"
+ },
+ "grupos": {
+  "infDPS": {
+   "tipo": "TCInfDPS",
+   "particulas": [
+    {
+     "nome": "tpAmb",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "dhEmi",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "verAplic",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "serie",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "nDPS",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "dCompet",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "tpEmit",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "cMotivoEmisTI",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "finNFSe",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "chNFSeRej",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "cLocEmi",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "subst",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "prest",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "toma",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "indDest",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "dest",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "interm",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "serv",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "valores",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "IBSCBS",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "prest": {
+   "tipo": "TCInfoPrestador",
+   "particulas": [
+    {
+     "escolha": [
+      {
+       "nome": "CNPJ",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "CPF",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "NIF",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "cNaoNIF",
+       "min": 1,
+       "max": 1
+      }
+     ],
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "CAEPF",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "IM",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "xNome",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "end",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "fone",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "email",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "regTrib",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "prest/regTrib": {
+   "tipo": "TCRegTrib",
+   "particulas": [
+    {
+     "nome": "opSimpNac",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "regApTribSN",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "regEspTrib",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "toma": {
+   "tipo": "TCInfoPessoa",
+   "particulas": [
+    {
+     "escolha": [
+      {
+       "nome": "CNPJ",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "CPF",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "NIF",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "cNaoNIF",
+       "min": 1,
+       "max": 1
+      }
+     ],
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "CAEPF",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "IM",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "xNome",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "end",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "fone",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "email",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "toma/end": {
+   "tipo": "TCEndereco",
+   "particulas": [
+    {
+     "escolha": [
+      {
+       "nome": "endNac",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "endExt",
+       "min": 1,
+       "max": 1
+      }
+     ],
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "xLgr",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "nro",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "xCpl",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "xBairro",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "toma/end/endNac": {
+   "tipo": "TCEnderNac",
+   "particulas": [
+    {
+     "nome": "cMun",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "CEP",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "serv": {
+   "tipo": "TCServ",
+   "particulas": [
+    {
+     "nome": "locPrest",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "cServ",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "comExt",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "obra",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "atvEvento",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "infoCompl",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "serv/locPrest": {
+   "tipo": "TCLocPrest",
+   "particulas": [
+    {
+     "escolha": [
+      {
+       "nome": "cLocPrestacao",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "cPaisPrestacao",
+       "min": 1,
+       "max": 1
+      }
+     ],
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "serv/cServ": {
+   "tipo": "TCCServ",
+   "particulas": [
+    {
+     "nome": "cTribNac",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "cTribMun",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "cNBS",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "cIntContrib",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "xDescServ",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "valores": {
+   "tipo": "TCInfoValores",
+   "particulas": [
+    {
+     "nome": "vServPrest",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "vDescCondIncond",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "vAjusteBC",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "trib",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "valores/vServPrest": {
+   "tipo": "TCVServPrest",
+   "particulas": [
+    {
+     "nome": "vReceb",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "vServ",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "valores/trib": {
+   "tipo": "TCInfoTributacao",
+   "particulas": [
+    {
+     "nome": "tribMun",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "tribFed",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "totTrib",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "valores/trib/tribMun": {
+   "tipo": "TCTribMunicipal",
+   "particulas": [
+    {
+     "nome": "tribISSQN",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "cPaisResult",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "tpImunidade",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "exigSusp",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "BM",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "tpRetISSQN",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "pAliq",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "valores/trib/tribFed": {
+   "tipo": "TCTribFederal",
+   "particulas": [
+    {
+     "nome": "piscofins",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "vRetCP",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "vRetIRRF",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "vRetCSLL",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "valores/trib/totTrib": {
+   "tipo": "TCTribTotal",
+   "particulas": [
+    {
+     "escolha": [
+      {
+       "nome": "vTotTrib",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "pTotTrib",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "indTotTrib",
+       "min": 1,
+       "max": 1
+      },
+      {
+       "nome": "pTotTribSN",
+       "min": 1,
+       "max": 1
+      }
+     ],
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "IBSCBS": {
+   "tipo": "TCRTCInfoIBSCBS",
+   "particulas": [
+    {
+     "nome": "indFinal",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "cIndOp",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "tpOper",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "gRefNFSe",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "tpEnteGov",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "imovel",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "bensMoveis",
+     "min": 0,
+     "max": 1000
+    },
+    {
+     "nome": "condominios",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "valores",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "IBSCBS/valores": {
+   "tipo": "TCRTCInfoValoresIBSCBS",
+   "particulas": [
+    {
+     "nome": "trib",
+     "min": 1,
+     "max": 1
+    }
+   ]
+  },
+  "IBSCBS/valores/trib": {
+   "tipo": "TCRTCInfoTribIBSCBS",
+   "particulas": [
+    {
+     "nome": "CST",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "cClassTrib",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "nome": "gIBSCBS",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  },
+  "IBSCBS/valores/trib/gIBSCBS": {
+   "tipo": "TCRTCInfoTributosSitClas",
+   "particulas": [
+    {
+     "nome": "cCredPres",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "gTribRegular",
+     "min": 0,
+     "max": 1
+    },
+    {
+     "nome": "gDif",
+     "min": 0,
+     "max": 1
+    }
+   ]
+  }
+ },
+ "release4": {
+  "fonte": "Anexo VI v1.04.01 da NT 009, aba \"LEIAUTE DPS_NFS-e - RT\" (ausentes do XSD 1.02)",
+  "campos": [
+   {
+    "grupo": "infDPS",
+    "nome": "tpNFSeDebito",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "finNFSe",
+    "linha": 119
+   },
+   {
+    "grupo": "infDPS",
+    "nome": "tpNFSeCredito",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "tpNFSeDebito",
+    "linha": 120
+   },
+   {
+    "grupo": "prest/regTrib",
+    "nome": "regApIBSCBSSN",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "regApTribSN",
+    "linha": 153
+   },
+   {
+    "grupo": "serv/cServ",
+    "nome": "cAtvSN",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "cNBS",
+    "linha": 231
+   },
+   {
+    "grupo": "IBSCBS",
+    "nome": "indZFMALC",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "cIndOp",
+    "linha": 376
+   },
+   {
+    "grupo": "IBSCBS",
+    "nome": "indDoacao",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "tpEnteGov",
+    "linha": 381
+   },
+   {
+    "grupo": "IBSCBS",
+    "nome": "gPgtoVinc",
+    "min": 0,
+    "max": 1,
+    "depoisDe": "valores",
+    "linha": 442
+   }
+  ]
+ }
+}

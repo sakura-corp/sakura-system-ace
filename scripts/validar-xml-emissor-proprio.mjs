@@ -9,6 +9,11 @@
 // `xmllint --schema` (opção --xsd-dps=ARQUIVO / --xsd-nfce=ARQUIVO).
 //
 // Só leitura de texto: não manda nada pra lugar nenhum.
+//
+// Na DPS, grupo, ordem e obrigatoriedade vêm do leiaute derivado do XSD
+// oficial (leiaute-dps-1.02.json); o que fica aqui é regra de valor.
+
+import { conferirLeiaute } from "./conferir-leiaute-dps.mjs";
 
 // ---------------------------------------------------------------------------
 // Mini-leitor de XML (sem dependência). Devolve a árvore ou lança erro.
@@ -95,15 +100,6 @@ function conferirOrdem(no, ordem, obrigatorios, rotulo) {
 // DPS (NFS-e Nacional) 1.02 — Produção Restrita, NT 009.
 // ---------------------------------------------------------------------------
 
-export const ORDEM_INF_DPS = [
-  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit", "finNFSe",
-  "cLocEmi", "prest", "toma", "indDest", "serv", "valores", "IBSCBS",
-];
-const OBRIGATORIOS_INF_DPS = [
-  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit",
-  "cLocEmi", "prest", "indDest", "serv", "valores", "IBSCBS",
-];
-
 /**
  * Valida a DPS. `opcoes.permitirProducao` só existe pro teste do próprio
  * validador: o dry-run NUNCA passa isso (tpAmb 1 é reprovado).
@@ -124,9 +120,13 @@ export function validarDps(xml, opcoes = {}) {
   const inf = filho(dps, "infDPS");
   if (!inf) return [...problemas, "falta <infDPS>"];
 
-  problemas.push(...conferirOrdem(inf, ORDEM_INF_DPS, OBRIGATORIOS_INF_DPS, "infDPS"));
-
   const tpAmb = txt(inf, "tpAmb");
+  // O XSD restrito exige finNFSe; fora da Produção Restrita o montador o
+  // deixa de fora de propósito (trava FIN_NFSE_EM_PRODUCAO_PADRAO).
+  problemas.push(...conferirLeiaute(inf, { dispensados: tpAmb === "2" ? [] : ["infDPS/finNFSe"] }));
+  // O XSD aceita sem IBSCBS; a DPS regular (finNFSe 0, NT 009) não.
+  if (!filho(inf, "IBSCBS")) problemas.push("infDPS: falta <IBSCBS>");
+
   if (tpAmb !== "2" && !(opcoes.permitirProducao && tpAmb === "1")) {
     problemas.push(`tpAmb=${tpAmb}: o dry-run e a homologação só aceitam 2 (Produção Restrita)`);
   }
@@ -153,7 +153,6 @@ export function validarDps(xml, opcoes = {}) {
   if (!reg) {
     problemas.push("prest sem regTrib");
   } else {
-    problemas.push(...conferirOrdem(reg, ["opSimpNac", "regApTribSN", "regApIBSCBSSN", "regEspTrib"], ["opSimpNac", "regEspTrib"], "regTrib"));
     opSimpNac = txt(reg, "opSimpNac");
     if (!/^[123]$/.test(opSimpNac)) problemas.push("opSimpNac fora de 1..3");
     if (opSimpNac === "3" && !txt(reg, "regApTribSN")) problemas.push("opSimpNac=3 pede regApTribSN");
@@ -176,7 +175,6 @@ export function validarDps(xml, opcoes = {}) {
     const cServ = filho(serv, "cServ");
     if (!cServ) problemas.push("serv sem cServ");
     else {
-      problemas.push(...conferirOrdem(cServ, ["cTribNac", "cTribMun", "cNBS", "cAtvSN", "cIntContrib", "xDescServ"], ["cTribNac", "xDescServ"], "cServ"));
       if (!/^\d{6}$/.test(txt(cServ, "cTribNac"))) problemas.push("cTribNac com 6 dígitos");
       if (filho(cServ, "cNBS") && !/^\d{9}$/.test(txt(cServ, "cNBS"))) problemas.push("cNBS com 9 dígitos");
     }
@@ -189,7 +187,6 @@ export function validarDps(xml, opcoes = {}) {
     const mun = filho(trib, "tribMun");
     if (!mun) problemas.push("valores/trib sem tribMun");
     else {
-      problemas.push(...conferirOrdem(mun, ["tribISSQN", "tpImunidade", "tpRetISSQN", "pAliq"], ["tribISSQN", "tpRetISSQN"], "tribMun"));
       if (filho(mun, "pAliq") && (opSimpNac === "2" || opSimpNac === "3") && txt(mun, "tpRetISSQN") === "1") {
         problemas.push("pAliq com optante do Simples sem retenção (recusa E0625)");
       }
@@ -199,7 +196,6 @@ export function validarDps(xml, opcoes = {}) {
 
   const ibs = filho(inf, "IBSCBS");
   if (ibs) {
-    problemas.push(...conferirOrdem(ibs, ["cIndOp", "valores"], ["valores"], "IBSCBS"));
     const t = filho(filho(ibs, "valores"), "trib");
     const cst = txt(t, "CST");
     const cls = txt(t, "cClassTrib");
