@@ -59,7 +59,7 @@ describe("casos de peça P1–P4", () => {
 
   it("pagamento diferente do total reprova", () => {
     expect(reprova("P3", "<vPag>60.00</vPag>", "<vPag>59.00</vPag>")).toMatch(/pagamentos diferente/);
-    expect(reprova("P3", "<tPag>17</tPag>", "<tPag>99</tPag>")).toMatch(/xPag/);
+    expect(reprova("P3", "<tPag>17</tPag>", "<tPag>99</tPag>")).toMatch(/436/);
   });
 
   it("grupo de ICMS trocado reprova", () => {
