@@ -1,7 +1,6 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0110 (NÚMERO PROVISÓRIO: a 0109 é da fila, na frente desta;
--- renumerar na vez do merge, com o `gerar-instalacao` e o número em
--- `VERSAO_ESQUEMA_ESPERADA`).
+-- Migration 0110: arquivos de nota só com o módulo, configurações da loja só
+-- gravadas pelo administrador dela.
 --
 -- Achados da auditoria de segurança de dez/2026 (issues #1364 e #1365).
 --

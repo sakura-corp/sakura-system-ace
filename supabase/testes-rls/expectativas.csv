@@ -405,7 +405,7 @@ depositos,delete,2,1,0,0,0,0,0,0,0,0,0,
 lojas,select,2,2,2,0,0,2,2,2,2,0,0,todo mundo logado vê a lista de lojas (é o seletor da Sidebar)
 lojas,insert,1,1,0,0,0,0,0,0,0,0,0,
 lojas,update,2,1,0,0,0,0,0,0,0,0,0,
-lojas,delete,2,1,0,0,0,0,0,0,0,0,0,
+lojas,delete,2,0,0,0,0,0,0,0,0,0,0,só o dono exclui loja (0109, #1418): o admin_a, que não é o dono, passou de 1 para 0. A matriz desliga gatilhos, então depositos.delete segue 2,1; pela API quem não é dono é barrado pelo gatilho (testar-excluir-loja)
 operadores,select,10,10,10,1,0,10,10,10,10,1,1,operador ativo com loja lê a lista; sem loja ou inativo lê só a própria linha (#1366)
 operadores,insert,1,1,0,0,0,0,0,0,0,0,0,
 operadores,update,9,8,0,0,0,0,0,0,0,0,0,admin: a própria linha (só nome e usuário) e quem tem TODAS as lojas dentro das dele; admin alvo só por quem tem lojas a mais (#1370)
