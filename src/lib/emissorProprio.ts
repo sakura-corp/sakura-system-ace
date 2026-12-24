@@ -822,7 +822,18 @@ export function montarNfceXml(
     .join("");
 
   const pagamentos = corpo.formas_pagamento
-    .map((pagamento) => `<detPag><tPag>${escaparXml(pagamento.forma_pagamento)}</tPag><vPag>${pagamento.valor_pagamento}</vPag></detPag>`)
+    .map((pagamento) => {
+      const tPag = pagamento.forma_pagamento;
+      // 99 pede a descrição. Cartão e pix pedem o grupo card; o programa não
+      // conversa com a maquininha, então é sempre "não integrado" (2).
+      return (
+        `<detPag><tPag>${escaparXml(tPag)}</tPag>` +
+        (tPag === "99" ? "<xPag>Outro meio de pagamento</xPag>" : "") +
+        `<vPag>${pagamento.valor_pagamento}</vPag>` +
+        (["03", "04", "17"].includes(tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : "") +
+        `</detPag>`
+      );
+    })
     .join("");
 
   return (

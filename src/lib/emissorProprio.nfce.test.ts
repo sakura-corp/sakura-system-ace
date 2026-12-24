@@ -139,3 +139,21 @@ describe("o que vem do cadastro cabe no esquema", () => {
     expect(validarNfce(xml.replace("<vICMS>0.00</vICMS>", "<vICMS>18.00</vICMS>")).join()).toMatch(/532|vICMS/);
   });
 });
+
+describe("pagamentos", () => {
+  it("tPag 99 leva a descrição (xPag)", () => {
+    const xml = montar(corpoDe([{ preco: 10 }], ["outros"]));
+    expect(xml).toContain("<detPag><tPag>99</tPag><xPag>Outro meio de pagamento</xPag><vPag>10.00</vPag></detPag>");
+    expect(validarNfce(xml)).toEqual([]);
+  });
+
+  it("cartão e pix levam o grupo card, como maquininha não integrada", () => {
+    for (const [forma, tPag] of [["cartao_credito", "03"], ["cartao_debito", "04"], ["pix", "17"]]) {
+      const xml = montar(corpoDe([{ preco: 10 }], [forma]));
+      expect(xml).toContain(`<tPag>${tPag}</tPag><vPag>10.00</vPag><card><tpIntegra>2</tpIntegra></card></detPag>`);
+      expect(validarNfce(xml)).toEqual([]);
+      expect(validarNfce(xml.replace("<card><tpIntegra>2</tpIntegra></card>", "")).join()).toMatch(/391/);
+    }
+    expect(montar(corpoDe([{ preco: 10 }], ["dinheiro"]))).not.toContain("<card>");
+  });
+});

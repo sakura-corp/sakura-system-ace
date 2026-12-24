@@ -381,7 +381,10 @@ export function validarNfce(xml) {
   }
   problemas.push(...conferirTotaisIbsCbs(filho(inf, "total"), dets));
   for (const p of filho(inf, "pag")?.filhos ?? []) {
-    problemas.push(...conferirOrdem(p, ["indPag", "tPag", "xPag", "vPag"], ["tPag", "vPag"], "detPag"));
+    problemas.push(...conferirOrdem(p, ["indPag", "tPag", "xPag", "vPag", "card"], ["tPag", "vPag"], "detPag"));
+    if (/^(03|04|17)$/.test(txt(p, "tPag")) && !/^[12]$/.test(txt(filho(p, "card"), "tpIntegra"))) {
+      problemas.push("detPag de cartão ou pix sem o grupo card (rejeição 391)");
+    }
     if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");
   }
   const vProd = Number(txt(tot, "vProd"));
