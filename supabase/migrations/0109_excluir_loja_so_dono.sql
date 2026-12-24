@@ -1,8 +1,6 @@
 -- Migration 0109: só o dono da empresa exclui loja, e a recusa não apaga nada
 -- (Leva 9, #1418)
 --
--- ⚠️ NÚMERO PROVISÓRIO: confirmar na hora do merge.
---
 -- O PROBLEMA. Excluir loja só pedia ser administrador dela (0031), e os vínculos
 -- de todos (inclusive o do dono) saíam junto em cascata. Inativar não muda.
 --

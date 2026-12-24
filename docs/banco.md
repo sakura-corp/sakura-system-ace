@@ -828,7 +828,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
 
-- `0109`: **só o dono da empresa exclui loja** (#1418; número provisório até o merge). A policy de excluir
+- `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
   `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
   a 0.9.69 apaga a configuração em pedidos soltos **antes** da loja, um gatilho por comando em `depositos`
   (o primeiro pedido) recusa com erro quem não é o dono, e nada se perde. O programa novo usa a função
