@@ -5,6 +5,7 @@ import { Selo } from "@/components/Selo";
 import { Valor } from "@/components/Valor";
 import { valorDaPecaEmEstoque, valorDoEstoque } from "@/schemas/valorItem";
 import type { MovimentoEstoque } from "@/types/estoque";
+import { TEXTO_SO_QUEM_VE_CUSTO } from "@/types/operador";
 import type { Peca } from "@/types/peca";
 
 interface RelatoriosEstoqueSectionProps {
@@ -13,6 +14,8 @@ interface RelatoriosEstoqueSectionProps {
   saldos: Map<string, number>;
   /** Abre o Comprar na aba "Dinheiro parado" (#1109). Sem ela (sem acesso), o link não aparece. */
   onVerDinheiroParado?: () => void;
+  /** "Ver custo e lucro" (#1328): o valor do estoque é saldo × custo, e some sem ela. */
+  verCusto?: boolean;
 }
 
 type FiltroSaldo = "todos" | "positivo" | "negativo" | "zerado";
@@ -26,6 +29,7 @@ export function RelatoriosEstoqueSection({
   movimentos,
   saldos,
   onVerDinheiroParado,
+  verCusto = true,
 }: RelatoriosEstoqueSectionProps) {
   const [filtroSaldo, setFiltroSaldo] = useState<FiltroSaldo>("todos");
 
@@ -68,7 +72,11 @@ export function RelatoriosEstoqueSection({
           titulo="Valor do estoque"
           explicacao="Dinheiro parado nas prateleiras: o saldo atual de cada produto × o preço de custo dele. Só entram os produtos ativos."
         >
-          <Valor valor={valorTotalEstoque} />
+          {verCusto ? (
+            <Valor valor={valorTotalEstoque} />
+          ) : (
+            <span className="text-corpo font-medium text-texto-2">{TEXTO_SO_QUEM_VE_CUSTO}</span>
+          )}
         </CartaoNumero>
       </div>
 
@@ -101,7 +109,7 @@ export function RelatoriosEstoqueSection({
                 <tr>
                   <th>Produto</th>
                   <th className="text-right">Saldo</th>
-                  <th className="text-right">Valor em estoque</th>
+                  {verCusto && <th className="text-right">Valor em estoque</th>}
                 </tr>
               </thead>
               <tbody>
@@ -117,9 +125,11 @@ export function RelatoriosEstoqueSection({
                           {saldo === 0 && <Selo tipo="atencao" palavra="Sem estoque" />}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap text-right">
-                        {formatarMoeda(valorDaPecaEmEstoque(saldo, peca.preco_custo))}
-                      </td>
+                      {verCusto && (
+                        <td className="whitespace-nowrap text-right">
+                          {formatarMoeda(valorDaPecaEmEstoque(saldo, peca.preco_custo))}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

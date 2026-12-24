@@ -900,7 +900,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
   como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
   funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e
-  `servicos.custo` continuam abertos (#1328). Teste: `testar-ver-custo.sql`.
+  `servicos.custo` são da `0120` (#1328). Teste: `testar-ver-custo.sql`.
+- `0119` e `0120`: **custo do cadastro de peças e de serviços só com "Ver custo e
+  lucro"** (#1328). A **`0119`** só acrescenta `custo_das_pecas()` e `custo_dos_servicos()`. A **`0120`**
+  (espera a 0.9.70) tira a leitura de `pecas.preco_custo` e `servicos.custo` por privilégio de coluna: o
+  dado não muda de lugar, gravar continua igual, e ninguém lê pela tabela, nem o administrador. Quem não vê
+  o custo e salva vazio ou zero não apaga o que estava. **`select("*")` nessas duas tabelas passa a ser
+  recusado**, e **coluna nova nelas precisa de `grant select (coluna) ... to authenticated, anon`** na
+  própria migration (e entrar em `src/lib/custoDoCadastro.ts`). A escrita em `servicos` só com o módulo já
+  vale desde a `0102`. Teste: `testar-custo-pecas-servicos.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

@@ -1044,6 +1044,12 @@ export const FUNCOES = {
   custo_das_ordens: ({ p_ordens }: Qualquer) => custoDasOrdens(p_ordens ?? []),
   // Na demonstração o custo vem na própria linha do item: nada a acrescentar.
   custo_dos_itens: () => [],
+  custo_das_pecas: ({ p_pecas }: Qualquer) =>
+    TABELAS.pecas
+      .filter((p) => p.preco_custo != null && (!p_pecas || p_pecas.includes(p.id)))
+      .map((p) => ({ id: p.id, custo: p.preco_custo })),
+  custo_dos_servicos: () =>
+    TABELAS.servicos.filter((s) => s.custo != null).map((s) => ({ id: s.id, custo: s.custo })),
   // A da nota fiscal e da garantia (migration 0068): o cadastro do cliente e
   // do veículo de UMA OS. Sem ela, o "Confirmar emissão" da nota saía calado
   // na demonstração (sem cliente), em vez de mostrar o aviso de que nota não sai.

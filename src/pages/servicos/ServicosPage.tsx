@@ -8,6 +8,7 @@ import { Modal } from "@/components/Modal";
 import { AvisoDeErro } from "@/components/Aviso";
 import { LinhaDeLista } from "@/components/molde/LinhaDeLista";
 import { MoldeLista } from "@/components/molde/MoldeLista";
+import { useAuth } from "@/contexts/AuthContext";
 import { listarCategoriasServico } from "@/lib/categoriasServico";
 import { mensagemDeErro } from "@/lib/errors";
 import {
@@ -18,6 +19,7 @@ import {
   listarServicos,
 } from "@/lib/servicos";
 import type { CategoriaServico } from "@/types/categoriaServico";
+import { podeVerCusto, semApagarCustoEscondido } from "@/types/operador";
 import type { NovoServico, Servico } from "@/types/servico";
 import { ServicoForm } from "./ServicoForm";
 import { servicoCasaComBusca } from "./buscaDeServico";
@@ -36,6 +38,7 @@ function formatarPreco(valor: number | null): string {
 }
 
 export function ServicosPage() {
+  const verCusto = podeVerCusto(useAuth().operador ?? null);
   const [servicos, setServicos] = useState<Servico[]>([]);
   const [categorias, setCategorias] = useState<CategoriaServico[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -75,7 +78,7 @@ export function ServicosPage() {
   }
 
   async function handleSalvarEdicao(id: string, servico: NovoServico) {
-    await atualizarServico(id, servico);
+    await atualizarServico(id, semApagarCustoEscondido(servico, "custo", verCusto));
     setServicoEditando(null);
     await carregar();
   }
@@ -155,7 +158,8 @@ export function ServicosPage() {
             key={servicoEditando.id}
             emJanela
             categorias={categorias}
-            servicoExistente={servicoEditando}
+            servicoExistente={verCusto ? servicoEditando : { ...servicoEditando, custo: null }}
+            verCusto={verCusto}
             onSalvar={handleSalvar}
             onSalvarEdicao={handleSalvarEdicao}
             onCancelar={() => setServicoEditando(null)}
@@ -202,7 +206,7 @@ export function ServicosPage() {
               servico.codigo_interno || undefined,
               // O custo saía numa coluna da tabela antiga: continua à vista
               // (nenhum campo some, #1093), mais fraco que o preço.
-              servico.custo === null ? undefined : `custo ${formatarPreco(servico.custo)}`,
+              servico.custo === null || !verCusto ? undefined : `custo ${formatarPreco(servico.custo)}`,
               servico.ativo ? undefined : "Inativo",
             ]
               .filter(Boolean)
