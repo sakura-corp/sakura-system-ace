@@ -58,7 +58,7 @@ segunda loja/regime.
 | `cUF` / `cMunFG` | código — EP:510 / cadastro | `35` (SP) ⚠ fixo: loja de outra UF recusa (EP:565) | não |
 | `serie` | código — EP:1289 | `1` ⚠ fixo | não |
 | `nNF` | relógio — EP:1288 | últimos 9 dígitos do instante (sem controle por loja) ⚠ | **sim** (numeração por loja) |
-| `cNF` | sorteado, nunca igual ao `nNF` | 8 dígitos aleatórios | não |
+| `cNF` | sorteado (`src/schemas/regrasNfce.ts`) | 8 dígitos, fora os proibidos da B03-10 (repetidos, sequências e o `nNF`) | não |
 | `dhEmi` | relógio — EP:591 | hora local com fuso, sem milésimos (corrigido neste PR) | não |
 | `natOp` | código — FN:482 | `VENDA AO CONSUMIDOR` | **sim** |
 | `tpImp`, `tpEmis`, `idDest`, `procEmi` | código — EP:662-667 | `4`, `1`, `1`, `0` | não |
@@ -67,9 +67,9 @@ segunda loja/regime.
 | `emit` (xNome, ender, IE, CNPJ) | cadastro — EP:568-598 | recusa com frase se faltar razão social, IE ou município | não |
 | `emit/CRT` | código | `1`; loja fora do Simples é recusada (o montador só escreve CSOSN) | **sim** (MEI, CRT `4`) |
 | `dest` | cliente da OS — EP:600-609 | CPF/CNPJ + `indIEDest` `9`; sem documento, sem `dest` | não |
-| `prod/CFOP` | peça — FN:342 | `cfop_padrao` só dígitos; sem valor, `5102` ⚠ | **sim** |
+| `prod/CFOP` | peça — FN:342 | `cfop_padrao` só dígitos; sem valor, `5102` ⚠. Com 102: 5101 a 5104 e 5115; com 500: 5405, 5656, 5667; fora disso recusa antes (725, 386) | **sim** |
 | `prod/NCM` | peça — FN:335 | obrigatório (recusa se faltar, EP:1272) | não |
-| `ICMS/…/CSOSN` e grupo | peça (`cst_ou_csosn`) — FN:349, EP:548 | só `102` e `500`; outro recusa com frase | **sim** |
+| `ICMS/…/CSOSN` e grupo | peça (`cst_ou_csosn`) — FN:349, EP:548 | só `102` e `500`; outro recusa com frase (383, ou "não sabe escrever" para 103/300/400/900) | **sim** |
 | `ICMS/…/orig` | peça — FN:348 | `0` se vazio | **sim** |
 | ICMS-ST do `500` | **não vai** (vBCSTRet etc.) | OK no consumidor final (contabilidade, 13/10); volta na NF-e 55 | **sim** |
 | `PIS/COFINS` | código — EP:638-639 | `PISOutr`/`COFINSOutr` CST `99` zerado ⚠ fixo | **sim** |
@@ -78,8 +78,9 @@ segunda loja/regime.
 | `total/ICMSTot` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens; `vICMS` e `vBC` zerados | não |
 | `total/IBSCBSTot` | soma dos itens (`src/schemas/totaisIbsCbs.ts`) | diferimento, devolução e crédito presumido zerados; `vNFTot` não vai | **sim** |
 | `transp/modFrete` | código — FN:507 | `9` (sem frete) | não |
-| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ; `99` leva `xPag`; `03`/`04`/`17` levam `card` com `tpIntegra` `2` | não |
-| `infNFeSupl` (QR Code) | **montado no envio** pelo porteiro, com CSC/ID Token do cofre | nunca no corpo | não |
+| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ; `14`, `90` e `99` recusam antes (857, 899, 436), e a soma tem que ser o `vNF`; `03`/`04`/`17` levam `card` com `tpIntegra` `2` | **sim** (pix) |
+| `infNFeSupl` (QR Code) | **montado no envio** pelo porteiro: versão 2 com o CSC/ID Token do cofre; sem CSC, versão 3 (NT 2025.001) | nunca no corpo | não |
+| `cAtivSN`, `gTribSN` (NT 2026.005) | trava `GRUPO_SIMPLES_NT2026005_PADRAO` **desligada**; só os casos S1/S2 | `01`; alíquotas efetivas sem padrão | **sim** |
 
 ### 1.3 O que está fixo no código e devia vir do cadastro (ao ligar a 2ª loja)
 
@@ -92,6 +93,22 @@ segunda loja/regime.
 6. Tabela `PARAMETRIZACAO_IBSCBS` (EP:266): só o serviço 14.01.
 
 Nada disso foi mexido neste PR (mexer sem a resposta do contador seria chute).
+
+### 1.4 NFC-e: o que depende de fora
+
+Regras conferidas na fonte oficial (MOC 7.0 Anexo I, NT 2025.002 v1.62, NT 2026.005 v1.01,
+NT 2025.001 v1.01, pacote 010i): <https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos>.
+
+- **Contabilidade:** venda "a receber depois" (a tabela tem `05` crediário e `91` pagamento
+  posterior) e conta recebida por transferência (`16` ou `18`) hoje viram `99` e não saem; pix no
+  balcão é `17` (dinâmico, o que vai hoje) ou `20` (estático, chave); alíquotas efetivas e base
+  do `gTribSN`.
+- **A critério da UF (só a SEFAZ-SP responde):** responsável técnico (ZD01-10), ICMS efetivo no
+  CSOSN 500 (N12a-60), CSOSN 103/400 (N12a-30), cartão não integrado (YA04a-20).
+- **Sem a tabela oficial à mão:** unidade comercial (I09-10, 734) e NCM inexistente ou
+  incompatível com NFC-e (778, 779).
+- **Só o programa avisa:** NFC-e acima de R$ 10.000 sem destinatário (W16-40, 750).
+- **CEST** com CSOSN 500 é exigência do modelo 55 (N23-10), não da NFC-e.
 
 ## 2. NT 009, campo a campo (DPS 1.02)
 

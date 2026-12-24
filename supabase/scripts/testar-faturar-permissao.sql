@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0109 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
+-- TESTE da migration 0113 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
 -- com a permissão `os_faturar` ("Faturar e receber"), pelas DUAS funções e pelo
 -- `update` direto. NÃO é migration, e NUNCA deve ser rodado no Supabase de
 -- verdade.
@@ -23,7 +23,7 @@
 -- Como rodar: `npm run test:sql -- testar-faturar-permissao`.
 
 -- Idempotente: de novo por cima da instalação, antes das checagens.
-\ir ../migrations/0109_faturar_so_com_a_permissao.sql
+\ir ../migrations/0113_faturar_so_com_a_permissao.sql
 
 do $$
 declare
@@ -50,12 +50,12 @@ begin
   insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D21', 1000);
   insert into auth.users (id) values (mec),(atend),(cx),(rec),(adm),(inat);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (mec,   't109_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
-    (atend, 't109_atend', 'Atendimento',false, array['painel','ordens_servico'], true),
-    (cx,    't109_cx',    'Só Caixa',   false, array['painel','caixa'], true),
-    (rec,   't109_rec',   'Só Receber', false, array['painel','contas_receber'], true),
-    (adm,   't109_adm',   'Admin',      true,  array['painel'], true),
-    (inat,  't109_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
+    (mec,   't113_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
+    (atend, 't113_atend', 'Atendimento',false, array['painel','ordens_servico'], true),
+    (cx,    't113_cx',    'Só Caixa',   false, array['painel','caixa'], true),
+    (rec,   't113_rec',   'Só Receber', false, array['painel','contas_receber'], true),
+    (adm,   't113_adm',   'Admin',      true,  array['painel'], true),
+    (inat,  't113_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
   -- A chave no lugar de verdade: a coluna das permissões finas (0105).
   update operadores set permissoes_finas = array['os_faturar'] where id in (atend, inat);
   -- O backfill da 0105 deu a chave também a quem só tem Caixa ou Contas a Receber.

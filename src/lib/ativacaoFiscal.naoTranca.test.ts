@@ -22,7 +22,6 @@ const PERMITIDOS = new Set([
   "src/lib/ativacaoFiscal.naoTranca.test.ts",
   "src/lib/errors.ts",
   "src/lib/errors.test.ts",
-  "src/lib/lojas.ts",
   "src/schemas/ativacaoFiscal.ts",
   "src/schemas/ativacaoFiscal.test.ts",
   "src/pages/configuracoes/AtivacaoFiscalSection.tsx",
@@ -30,6 +29,8 @@ const PERMITIDOS = new Set([
   "src/pages/configuracoes/ConfiguracoesPage.tsx",
   "src/pages/configuracoes/ConfiguracoesPage.trocaLoja.test.tsx",
   "supabase/migrations/0098_ativacao_fiscal.sql",
+  // A exclusão da loja (função excluir_loja, #1418): só apaga os passos.
+  "supabase/migrations/0109_excluir_loja_so_dono.sql",
 ]);
 
 // O que denuncia uso: o nome da tabela, ou importar a lib/o schema.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Leva 9 · 0.6 (#1321): faturar e receber só com a permissão `os_faturar`. A
- * trava de verdade é a do banco (migration 0109, `testar-faturar-permissao.sql`);
+ * trava de verdade é a do banco (migration 0113, `testar-faturar-permissao.sql`);
  * aqui só se confere que a tela não oferece o que ia dar erro: quem não tem a
  * chave não vê "Faturar" na lista nem "Venda de balcão" (só guarda orçamento de
  * balcão); quem tem, e o administrador, veem.

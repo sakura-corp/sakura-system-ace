@@ -106,6 +106,10 @@ alter default privileges in schema public
   grant select, insert, update, delete on tables to authenticated, anon, service_role;
 alter default privileges in schema public
   grant usage, select on sequences to authenticated, anon, service_role;
+-- Função nova também nasce com EXECUTE DIRETO pros três (#1396): sem isto,
+-- "revoke ... from public" parece fechar aqui e deixa aberto no Supabase.
+alter default privileges in schema public
+  grant execute on functions to authenticated, anon, service_role;
 
 -- E pras que porventura já existam.
 grant select, insert, update, delete on all tables in schema public to authenticated, anon, service_role;

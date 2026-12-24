@@ -203,7 +203,7 @@ export function OrcamentosPage() {
   const podeVerCadastro = temPermissao(operador, "clientes");
   // "Faturar e receber" (Leva 9 · 0.6): o orçamento de balcão vira venda aprovando
   // (as peças saem do estoque) E cobrando; sem a chave a venda ficaria sem cobrança.
-  // O banco também recusa (0109); aqui só não se oferece o que ia dar erro. Sem a
+  // O banco também recusa (0113); aqui só não se oferece o que ia dar erro. Sem a
   // chave a mesma tela de balcão abre o orçamento só pra editar e salvar.
   const podeFaturar = temPermissao(operador, "os_faturar");
   const navigate = useNavigate();

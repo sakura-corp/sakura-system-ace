@@ -25,6 +25,7 @@ export const VERSAO_ESQUEMA_ESPERADA = 115;
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
  * cada uma. Essas sobem DEPOIS da versão do programa, de propósito: o botão
  * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0109, 0115).
+ * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0113).
  * Então o programa novo passa dias num banco sem elas, e isso não é atraso:
  * a faixa amarela nessa espera viraria telefonema em toda loja (#757).
  *
@@ -67,6 +68,7 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // como a 0077. Nada no programa depende dela.
   109: "0.9.69",
   115: "0.9.69",
+  113: "0.9.69",
 };
 
 /**
