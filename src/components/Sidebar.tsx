@@ -4,6 +4,7 @@ import {
   CircleArrowOutDownLeft,
   CircleArrowOutUpRight,
   ClipboardList,
+  EllipsisVertical,
   FileText,
   House,
   IdCard,
@@ -34,6 +35,7 @@ import { AreaRolavel } from "./AreaRolavel";
 import { Dica } from "./Dica";
 import { MarcaDoMenu } from "./Logo";
 import { LojaSwitcher } from "./LojaSwitcher";
+import { MinhaConta } from "./MinhaConta";
 
 /**
  * O menu do visual novo (#990, tarefa 3). Regras:
@@ -125,6 +127,7 @@ export function Sidebar() {
   const { operador, lojaAtual, lojasDisponiveis, logout } = useAuth();
   const [encolhido, setEncolhido] = useState(lerMenuEncolhido);
   const tema = useTema();
+  const [vendoAConta, setVendoAConta] = useState(false);
   const { pathname } = useLocation();
 
   const modulosLiberados: readonly ItemDoMenu[] = (
@@ -215,158 +218,170 @@ export function Sidebar() {
   const temVariasLojas = lojasDisponiveis.length > 1;
 
   return (
-    <aside
-      data-menu={encolhido ? "encolhido" : "aberto"}
-      className={`relative z-[3] flex h-full flex-none flex-col gap-2.5 border-r border-linha bg-painel px-3 pb-3 pt-3.5 transition-[width] duration-[260ms] ease-suave motion-reduce:transition-none baixa:gap-1.5 baixa:pt-2.5 ${
-        encolhido ? "w-[68px]" : "w-[236px]"
-      }`}
-    >
-      <MarcaDoMenu encolhido={encolhido} />
+    <>
+      <aside
+        data-menu={encolhido ? "encolhido" : "aberto"}
+        className={`relative z-[3] flex h-full flex-none flex-col gap-2.5 border-r border-linha bg-painel px-3 pb-3 pt-3.5 transition-[width] duration-[260ms] ease-suave motion-reduce:transition-none baixa:gap-1.5 baixa:pt-2.5 ${
+          encolhido ? "w-[68px]" : "w-[236px]"
+        }`}
+      >
+        <MarcaDoMenu encolhido={encolhido} />
 
-      {/* Vem ANTES dos itens na ordem do teclado: quem chega com o Tab num
-          menu encolhido acha primeiro o botão que abre. */}
-      <Dica texto={encolhido ? "Abrir o menu" : "Encolher o menu"} lado="direita">
-        <button
-          type="button"
-          onClick={alternar}
-          aria-label={encolhido ? "Abrir o menu" : "Encolher o menu"}
-          aria-expanded={!encolhido}
-          className="absolute -right-[13px] top-[22px] z-[4] grid h-[26px] w-[26px] place-items-center rounded-full border border-linha-forte bg-cartao text-texto-2 transition-colors hover:bg-passar hover:text-texto baixa:top-[18px]"
-        >
-          <ChevronLeft
-            aria-hidden
-            className={`h-3.5 w-3.5 transition-transform duration-[260ms] ease-suave motion-reduce:transition-none ${
-              encolhido ? "rotate-180" : ""
-            }`}
-          />
-        </button>
-      </Dica>
+        {/* Vem ANTES dos itens na ordem do teclado: quem chega com o Tab num
+            menu encolhido acha primeiro o botão que abre. */}
+        <Dica texto={encolhido ? "Abrir o menu" : "Encolher o menu"} lado="direita">
+          <button
+            type="button"
+            onClick={alternar}
+            aria-label={encolhido ? "Abrir o menu" : "Encolher o menu"}
+            aria-expanded={!encolhido}
+            className="absolute -right-[13px] top-[22px] z-[4] grid h-[26px] w-[26px] place-items-center rounded-full border border-linha-forte bg-cartao text-texto-2 transition-colors hover:bg-passar hover:text-texto baixa:top-[18px]"
+          >
+            <ChevronLeft
+              aria-hidden
+              className={`h-3.5 w-3.5 transition-transform duration-[260ms] ease-suave motion-reduce:transition-none ${
+                encolhido ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+        </Dica>
 
-      <div className="-mx-3 min-h-0 flex-1">
-        <AreaRolavel>
-          {/* Um bloco só por dentro da área rolável: ela remede a barra de
-              rolagem quando o PRIMEIRO filho muda de altura (#876). */}
-          <nav ref={navRef} aria-label="Menu" className="relative flex flex-col gap-px px-3">
-            {trilho && (
-              <div
-                aria-hidden
-                data-trilho
-                style={{ transform: `translateY(${trilho.topo}px)`, height: trilho.altura }}
-                className={`pointer-events-none absolute inset-x-3 top-0 rounded-[10px] bg-gradient-to-r from-acao/20 to-carmesim/10 ring-1 ring-inset ring-acao-clara/25 ease-suave motion-reduce:transition-none ${
-                  trilho.desliza ? "transition-transform duration-300" : ""
-                }`}
-              />
-            )}
-            {grupos.length === 0 && !encolhido && (
-              <p className="px-3 py-2.5 text-rotulo text-texto-2">
-                Nenhum módulo liberado. Fale com o administrador.
-              </p>
-            )}
-            {grupos.length === 0 && encolhido && (
-              <p className="sr-only">Nenhum módulo liberado. Fale com o administrador.</p>
-            )}
-            {grupos.map((grupo, indice) => (
-              <div key={grupo.chave} role="group" aria-label={grupo.label} className="flex flex-col gap-px">
-                {encolhido ? (
-                  // Encolhido, o título vira um traço entre os grupos (o
-                  // primeiro não precisa: não há grupo antes dele).
-                  indice > 0 && <div aria-hidden className="mx-3.5 my-1.5 h-px flex-none bg-linha baixa:my-[3px]" />
-                ) : (
-                  <p
-                    aria-hidden
-                    className="flex h-7 flex-none items-end whitespace-nowrap px-3 pb-1 text-meta font-semibold uppercase tracking-[0.14em] text-texto-3 baixa:h-6 muito-baixa:h-5"
-                  >
-                    {grupo.label}
-                  </p>
-                )}
-                {grupo.itens.map((item) => (
-                  <ItemDoMenuLink key={item.chave} item={item} encolhido={encolhido} />
-                ))}
-              </div>
-            ))}
-          </nav>
-        </AreaRolavel>
-      </div>
-
-      {operador && (
-        <div ref={rodapeRef} className="flex flex-none flex-col gap-2 border-t border-linha pt-2.5 baixa:gap-1 baixa:pt-2">
-          {/* O nome inteiro fica na dica: aberto, ele pode estar cortado em
-              duas linhas; encolhido, só as iniciais aparecem. */}
-          <Dica texto={`${operador.nome} (@${operador.usuario})`} lado={encolhido ? "direita" : "cima"}>
-            <div className="flex items-center gap-2.5 pl-1">
-              <div
-                aria-hidden
-                className="grid h-9 w-9 flex-none place-items-center rounded-full border border-linha-forte bg-passar text-rotulo font-bold text-texto baixa:h-8 baixa:w-8"
-              >
-                {iniciais(operador.nome ?? "")}
-              </div>
-              <div className={encolhido ? "sr-only" : "min-w-0 leading-tight"}>
-                {/* Até duas linhas, e não "Marcos A..." (#876). */}
-                <p className={encolhido ? "" : "line-clamp-2 break-words text-rotulo font-semibold text-texto"}>
-                  {operador.nome}
-                </p>
-                <p className={encolhido ? "" : "truncate text-meta text-texto-2"}>@{operador.usuario}</p>
-              </div>
-            </div>
-          </Dica>
-
-          {/* A troca de loja (só pra quem tem mais de uma). Encolhido não cabe
-              a lista: o ícone diz qual é a loja e abre o menu pra trocar. */}
-          {encolhido
-            ? temVariasLojas && (
-                <Dica texto={`Loja: ${lojaAtual?.nome ?? ""}. Clique pra abrir o menu e trocar.`} lado="direita">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFocarALoja(true);
-                      alternar();
-                    }}
-                    aria-label={`Abrir o menu pra trocar de loja (agora: ${lojaAtual?.nome ?? ""})`}
-                    className={`self-center ${BOTAO_DO_RODAPE_BASE} ${ALTURA_DO_RODAPE_ENCOLHIDO} ${BOTAO_DO_RODAPE_PARADO}`}
-                  >
-                    <Store aria-hidden className="h-[18px] w-[18px]" />
-                  </button>
-                </Dica>
-              )
-            : <LojaSwitcher />}
-
-          <div className={encolhido ? "flex flex-col items-center gap-0.5" : "flex flex-wrap gap-0.5"}>
-            {/* Diagnóstico fica FORA do `operador.admin` de propósito: quem
-                liga pedindo socorro é quem está no balcão com o cliente na
-                frente, e não é ele quem tem senha de administrador. */}
-            <LinkDoRodape para="/diagnostico" nome="Diagnóstico" encolhido={encolhido}>
-              <Info aria-hidden className="h-[18px] w-[18px]" />
-            </LinkDoRodape>
-            {operador.admin && (
-              <>
-                <LinkDoRodape para="/auditoria" nome="Auditoria" encolhido={encolhido}>
-                  <SquareCheckBig aria-hidden className="h-[18px] w-[18px]" />
-                </LinkDoRodape>
-                <LinkDoRodape para="/configuracoes" nome="Configurações" encolhido={encolhido}>
-                  <Settings aria-hidden className="h-[18px] w-[18px]" />
-                </LinkDoRodape>
-              </>
-            )}
-            {/* O atalho do tema: Configurações só o administrador abre, e a
-                aparência é de cada computador. */}
-            <BotaoDoRodape
-              nome={tema === "escuro" ? "Mudar pro tema claro" : "Mudar pro tema escuro"}
-              encolhido={encolhido}
-              aoClicar={() => definirTema(tema === "escuro" ? "claro" : "escuro")}
-            >
-              {tema === "escuro" ? (
-                <Sun aria-hidden className="h-[18px] w-[18px]" />
-              ) : (
-                <Moon aria-hidden className="h-[18px] w-[18px]" />
+        <div className="-mx-3 min-h-0 flex-1">
+          <AreaRolavel>
+            {/* Um bloco só por dentro da área rolável: ela remede a barra de
+                rolagem quando o PRIMEIRO filho muda de altura (#876). */}
+            <nav ref={navRef} aria-label="Menu" className="relative flex flex-col gap-px px-3">
+              {trilho && (
+                <div
+                  aria-hidden
+                  data-trilho
+                  style={{ transform: `translateY(${trilho.topo}px)`, height: trilho.altura }}
+                  className={`pointer-events-none absolute inset-x-3 top-0 rounded-[10px] bg-gradient-to-r from-acao/20 to-carmesim/10 ring-1 ring-inset ring-acao-clara/25 ease-suave motion-reduce:transition-none ${
+                    trilho.desliza ? "transition-transform duration-300" : ""
+                  }`}
+                />
               )}
-            </BotaoDoRodape>
-            <BotaoDoRodape nome="Sair" encolhido={encolhido} aoClicar={() => logout()}>
-              <LogOut aria-hidden className="h-[18px] w-[18px]" />
-            </BotaoDoRodape>
-          </div>
+              {grupos.length === 0 && !encolhido && (
+                <p className="px-3 py-2.5 text-rotulo text-texto-2">
+                  Nenhum módulo liberado. Fale com o administrador.
+                </p>
+              )}
+              {grupos.length === 0 && encolhido && (
+                <p className="sr-only">Nenhum módulo liberado. Fale com o administrador.</p>
+              )}
+              {grupos.map((grupo, indice) => (
+                <div key={grupo.chave} role="group" aria-label={grupo.label} className="flex flex-col gap-px">
+                  {encolhido ? (
+                    // Encolhido, o título vira um traço entre os grupos (o
+                    // primeiro não precisa: não há grupo antes dele).
+                    indice > 0 && <div aria-hidden className="mx-3.5 my-1.5 h-px flex-none bg-linha baixa:my-[3px]" />
+                  ) : (
+                    <p
+                      aria-hidden
+                      className="flex h-7 flex-none items-end whitespace-nowrap px-3 pb-1 text-meta font-semibold uppercase tracking-[0.14em] text-texto-3 baixa:h-6 muito-baixa:h-5"
+                    >
+                      {grupo.label}
+                    </p>
+                  )}
+                  {grupo.itens.map((item) => (
+                    <ItemDoMenuLink key={item.chave} item={item} encolhido={encolhido} />
+                  ))}
+                </div>
+              ))}
+            </nav>
+          </AreaRolavel>
         </div>
-      )}
-    </aside>
+
+        {operador && (
+          <div ref={rodapeRef} className="flex flex-none flex-col gap-2 border-t border-linha pt-2.5 baixa:gap-1 baixa:pt-2">
+            {/* O nome inteiro fica na dica: aberto, ele pode estar cortado em
+                duas linhas; encolhido, só as iniciais aparecem. */}
+            <Dica
+              texto={`Minha conta · ${operador.nome} (@${operador.usuario})`}
+              lado={encolhido ? "direita" : "cima"}
+            >
+              <button
+                type="button"
+                onClick={() => setVendoAConta(true)}
+                aria-label={`Minha conta: ${operador.nome} (@${operador.usuario})`}
+                className="flex w-full items-center gap-2.5 rounded-[10px] pl-1 text-left transition-colors hover:bg-passar"
+              >
+                <div
+                  aria-hidden
+                  className="grid h-9 w-9 flex-none place-items-center rounded-full border border-linha-forte bg-passar text-rotulo font-bold text-texto baixa:h-8 baixa:w-8"
+                >
+                  {iniciais(operador.nome ?? "")}
+                </div>
+                <div className={encolhido ? "sr-only" : "min-w-0 flex-1 leading-tight"}>
+                  {/* Até duas linhas, e não "Marcos A..." (#876). */}
+                  <p className={encolhido ? "" : "line-clamp-2 break-words text-rotulo font-semibold text-texto"}>
+                    {operador.nome}
+                  </p>
+                  <p className={encolhido ? "" : "truncate text-meta text-texto-2"}>@{operador.usuario}</p>
+                </div>
+                {!encolhido && <EllipsisVertical aria-hidden className="h-4 w-4 flex-none text-texto-3" />}
+              </button>
+            </Dica>
+
+            {/* A troca de loja (só pra quem tem mais de uma). Encolhido não cabe
+                a lista: o ícone diz qual é a loja e abre o menu pra trocar. */}
+            {encolhido
+              ? temVariasLojas && (
+                  <Dica texto={`Loja: ${lojaAtual?.nome ?? ""}. Clique pra abrir o menu e trocar.`} lado="direita">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocarALoja(true);
+                        alternar();
+                      }}
+                      aria-label={`Abrir o menu pra trocar de loja (agora: ${lojaAtual?.nome ?? ""})`}
+                      className={`self-center ${BOTAO_DO_RODAPE_BASE} ${ALTURA_DO_RODAPE_ENCOLHIDO} ${BOTAO_DO_RODAPE_PARADO}`}
+                    >
+                      <Store aria-hidden className="h-[18px] w-[18px]" />
+                    </button>
+                  </Dica>
+                )
+              : <LojaSwitcher />}
+
+            <div className={encolhido ? "flex flex-col items-center gap-0.5" : "flex flex-wrap gap-0.5"}>
+              {/* Diagnóstico fica FORA do `operador.admin` de propósito: quem
+                  liga pedindo socorro é quem está no balcão com o cliente na
+                  frente, e não é ele quem tem senha de administrador. */}
+              <LinkDoRodape para="/diagnostico" nome="Diagnóstico" encolhido={encolhido}>
+                <Info aria-hidden className="h-[18px] w-[18px]" />
+              </LinkDoRodape>
+              {operador.admin && (
+                <>
+                  <LinkDoRodape para="/auditoria" nome="Auditoria" encolhido={encolhido}>
+                    <SquareCheckBig aria-hidden className="h-[18px] w-[18px]" />
+                  </LinkDoRodape>
+                  <LinkDoRodape para="/configuracoes" nome="Configurações" encolhido={encolhido}>
+                    <Settings aria-hidden className="h-[18px] w-[18px]" />
+                  </LinkDoRodape>
+                </>
+              )}
+              {/* O atalho do tema: Configurações só o administrador abre, e a
+                  aparência é de cada computador. */}
+              <BotaoDoRodape
+                nome={tema === "escuro" ? "Mudar pro tema claro" : "Mudar pro tema escuro"}
+                encolhido={encolhido}
+                aoClicar={() => definirTema(tema === "escuro" ? "claro" : "escuro")}
+              >
+                {tema === "escuro" ? (
+                  <Sun aria-hidden className="h-[18px] w-[18px]" />
+                ) : (
+                  <Moon aria-hidden className="h-[18px] w-[18px]" />
+                )}
+              </BotaoDoRodape>
+              <BotaoDoRodape nome="Sair" encolhido={encolhido} aoClicar={() => logout()}>
+                <LogOut aria-hidden className="h-[18px] w-[18px]" />
+              </BotaoDoRodape>
+            </div>
+          </div>
+        )}
+      </aside>
+      {vendoAConta && operador && <MinhaConta operador={operador} onFechar={() => setVendoAConta(false)} />}
+    </>
   );
 }
 
