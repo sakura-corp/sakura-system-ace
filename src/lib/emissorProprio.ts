@@ -20,6 +20,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { dataHoraLocalComFuso } from "./datas";
 import { totaisIbsCbs } from "@/schemas/totaisIbsCbs";
+import { aliquotaSimplesValida, tributosDoSimples, type AliquotasSimples } from "@/schemas/simplesNacional";
 import { cnfProibido, problemaCfopCsosn, problemaPagamentosNfce } from "@/schemas/regrasNfce";
 import {
   EsperaVencidaError,
@@ -81,6 +82,16 @@ export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
  * qualquer ordem. Conferir com `--dry-run --xsd-dps=` antes de ligar.
  */
 export const CAMPOS_NT009_SIMPLES_PADRAO = false;
+
+/**
+ * Trava do grupo do Simples na NFC-e (NT 2026.005: cAtivSN, gTribSN no lugar
+ * do gIBSCBS e o total). Desligada por padrão: só o roteiro de homologação
+ * usa, e o programa não liga em lugar nenhum.
+ */
+export const GRUPO_SIMPLES_NT2026005_PADRAO = false;
+
+/** cAtivSN 01: revenda de mercadorias (Anexo I), o caso da peça. */
+const ATIVIDADE_SN_REVENDA = "01";
 
 /**
  * PERFIS do Simples Nacional pros campos novos da NT 009. Um perfil é um
@@ -714,6 +725,10 @@ const NOME_DESTINATARIO_HOMOLOGACAO =
 export interface OpcoesNfceXml {
   serie: number;
   numero: number;
+  /** Liga o grupo do Simples (ver `GRUPO_SIMPLES_NT2026005_PADRAO`). */
+  grupoSimples?: boolean;
+  /** Obrigatórias com o grupo ligado. */
+  aliquotasSimples?: AliquotasSimples;
 }
 
 // Totais do IBS/CBS (NT 2025.002). Diferimento, devolução e crédito presumido
@@ -728,6 +743,33 @@ function grupoIbsCbsTot(itens: NFCeCorpo["items"]): string {
     `<gIBSMun>${zero}<vIBSMun>${t.ibsMun}</vIBSMun></gIBSMun>` +
     `<vIBS>${t.ibs}</vIBS>${credito}</gIBS>` +
     `<gCBS>${zero}<vCBS>${t.cbs}</vCBS>${credito}</gCBS></IBSCBSTot>`
+  );
+}
+
+function grupoIbsCbs(item: NFCeCorpo["items"][number]): string {
+  return (
+    `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
+    `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
+    `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
+    // Ordem do esquema NT 2025.002: vBC, gIBSUF, gIBSMun, vIBS, gCBS.
+    `<vIBS>${(Number(item.ibs_uf_valor) + Number(item.ibs_mun_valor)).toFixed(2)}</vIBS>` +
+    `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
+    `</gIBSCBS>`
+  );
+}
+
+function grupoTribSn(valores: { ibs: string; cbs: string }, aliquotas: AliquotasSimples): string {
+  return (
+    `<gTribSN><gIBSSN><pIBSSN>${aliquotas.ibs.toFixed(4)}</pIBSSN><vIBSSN>${valores.ibs}</vIBSSN></gIBSSN>` +
+    `<gCBSSN><pCBSSN>${aliquotas.cbs.toFixed(4)}</pCBSSN><vCBSSN>${valores.cbs}</vCBSSN></gCBSSN></gTribSN>`
+  );
+}
+
+// vBCIBSCBS é obrigatório no esquema e soma os gIBSCBS, que aqui não vão.
+function grupoIbsCbsTotSimples(total: { ibs: string; cbs: string }): string {
+  return (
+    `<IBSCBSTot><vBCIBSCBS>0.00</vBCIBSCBS>` +
+    `<gTribSN><vIBSSN>${total.ibs}</vIBSSN><vCBSSN>${total.cbs}</vCBSSN></gTribSN></IBSCBSTot>`
   );
 }
 
@@ -785,6 +827,18 @@ export function montarNfceXml(
       "O cliente está com o CNPJ da própria loja, e a SEFAZ não aceita a loja como destinatária. " +
         "Confira o cadastro do cliente. A nota não foi enviada.",
     );
+  }
+  // CRT 1 sem regime regular (o único caso que o montador escreve).
+  let simples: ReturnType<typeof tributosDoSimples> | null = null;
+  if (opcoes.grupoSimples ?? GRUPO_SIMPLES_NT2026005_PADRAO) {
+    const aliquotas = opcoes.aliquotasSimples;
+    if (!aliquotaSimplesValida(aliquotas?.ibs) || !aliquotaSimplesValida(aliquotas?.cbs)) {
+      throw new EmissorProprioError(
+        "Faltam as alíquotas efetivas de IBS e CBS do Simples Nacional (a contabilidade informa). " +
+          "A nota não foi enviada.",
+      );
+    }
+    simples = tributosDoSimples(corpo.items.map((i) => i.ibs_cbs_base_calculo), aliquotas as AliquotasSimples);
   }
   const informacoes = textoNfe(corpo.informacoes_adicionais_contribuinte, 5000);
   const codigoNumerico = codigoNumericoAleatorio(opcoes.numero);
@@ -848,6 +902,7 @@ export function montarNfceXml(
         `<qTrib>${item.quantidade_tributavel}</qTrib>` +
         `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
         `<indTot>1</indTot>` +
+        (simples ? `<cAtivSN>${ATIVIDADE_SN_REVENDA}</cAtivSN>` : "") +
         `</prod><imposto>` +
         // O total (vTotTrib) precisa ser a soma dos itens (rejeição 685).
         (item.valor_total_tributos ? `<vTotTrib>${item.valor_total_tributos}</vTotTrib>` : "") +
@@ -857,18 +912,12 @@ export function montarNfceXml(
         `<COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
         `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
         `<cClassTrib>${escaparXml(item.ibs_cbs_classificacao_tributaria)}</cClassTrib>` +
-        `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
-        `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
-        `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
-        // Ordem do esquema NT 2025.002: vBC, gIBSUF, gIBSMun, vIBS, gCBS.
-        `<vIBS>${(Number(item.ibs_uf_valor) + Number(item.ibs_mun_valor)).toFixed(2)}</vIBS>` +
-        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
-        `</gIBSCBS></IBSCBS>` +
+        (simples ? grupoTribSn(simples.itens[indice], opcoes.aliquotasSimples as AliquotasSimples) : grupoIbsCbs(item)) +
+        `</IBSCBS>` +
         `</imposto></det>`
       );
     })
     .join("");
-
   const pagamentos = corpo.formas_pagamento
     .map((pagamento) => {
       const tPag = pagamento.forma_pagamento;
@@ -914,7 +963,7 @@ export function montarNfceXml(
     `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
     `<vOutro>0.00</vOutro><vNF>${corpo.valor_total}</vNF>` +
     (corpo.valor_total_tributos ? `<vTotTrib>${corpo.valor_total_tributos}</vTotTrib>` : "") +
-    `</ICMSTot>${grupoIbsCbsTot(corpo.items)}</total>` +
+    `</ICMSTot>${simples ? grupoIbsCbsTotSimples(simples.total) : grupoIbsCbsTot(corpo.items)}</total>` +
     `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
     `<pag>${pagamentos}</pag>` +
     (informacoes ? `<infAdic><infCpl>${escaparXml(informacoes)}</infCpl></infAdic>` : "") +
