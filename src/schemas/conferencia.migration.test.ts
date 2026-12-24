@@ -22,6 +22,9 @@ function semComentarios(sql: string): string {
 }
 
 const sql = semComentarios(readFileSync(MIGRATION, "utf8"));
+/** A última definição da trava e da cobertura da liberação (#1322). */
+const MIGRATION_DA_TRAVA = "supabase/migrations/0113_liberacao_cobre_os_itens.sql";
+const sqlDaTrava = semComentarios(readFileSync(MIGRATION_DA_TRAVA, "utf8"));
 
 /** Os ids do `check (regra in (...))` da trava `ck_liberacoes_regra`. */
 function idsDoCheck(): string[] {
@@ -32,8 +35,8 @@ function idsDoCheck(): string[] {
 
 /** Os ids que o gatilho põe na lista (um `array_append(v_falta, '<id>')` por regra). */
 function idsDoGatilho(): string[] {
-  const corpo = /create or replace function trava_conferencia_ao_encerrar\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/i.exec(sql);
-  if (!corpo) throw new Error(`Não achei a função trava_conferencia_ao_encerrar em ${MIGRATION}`);
+  const corpo = /create or replace function trava_conferencia_ao_encerrar\(\)[\s\S]*?\$\$([\s\S]*?)\$\$/i.exec(sqlDaTrava);
+  if (!corpo) throw new Error(`Não achei a função trava_conferencia_ao_encerrar em ${MIGRATION_DA_TRAVA}`);
   return [...corpo[1].matchAll(/array_append\(\s*v_falta\s*,\s*'([a-z_]+)'\s*\)/g)].map((m) => m[1]);
 }
 
@@ -56,5 +59,18 @@ describe("a migration 0101 trava as mesmas regras de BLOQUEIOS_DO_BANCO", () => 
     for (const id of BLOQUEIOS_DO_BANCO) {
       expect(REGRAS.find((r) => r.id === id)?.nivel).toBe("bloqueia");
     }
+  });
+});
+
+describe("a cobertura da liberação é a mesma no banco e no programa (#1322)", () => {
+  it("as chaves que o banco grava são as que o programa lê", () => {
+    const gravadas = [...sqlDaTrava.matchAll(/'([qbtdp])', i\./g)].map((m) => m[1]);
+    const cobre = { x: { q: 1, b: 0, t: "servico" as const, d: "d", p: null } };
+    expect(gravadas.sort()).toEqual(Object.keys(cobre.x).sort());
+  });
+
+  it("a conta do item a zero é a de itens_zerados_da_ordem", () => {
+    const corpo = /function itens_zerados_da_ordem[\s\S]*?\$\$([\s\S]*?)\$\$/.exec(sqlDaTrava)?.[1];
+    expect(corpo).toContain("round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0");
   });
 });
