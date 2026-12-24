@@ -161,9 +161,12 @@ export async function definirLojasDoOperador(
       .in("loja_id", sairam)
       .select("loja_id");
     if (erroExclusao) throw erroExclusao;
-    // A RLS barra calada (zero linhas): só o administrador da loja tira alguém dela.
+    // A RLS barra calada (zero linhas). As três recusas possíveis (0034 e 0112):
     if ((apagadas?.length ?? 0) < sairam.length) {
-      throw new Error("Você não pode tirar este operador de uma loja que você não administra.");
+      throw new Error(
+        "Não deu pra tirar este operador da loja. Só quem administra a loja tira alguém dela, " +
+          "só o dono tira um administrador, e o único administrador de uma loja não sai dela.",
+      );
     }
   }
 }
