@@ -1,6 +1,5 @@
 import { supabase } from "./supabase";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
-import { buscarDepositoPadraoId } from "./depositos";
 import { ehErroDeRede, ehObjetoQueFaltaNoBanco, mensagemDeErro } from "./errors";
 import { diaLocal, hojeLocal } from "./datas";
 import { TaxasDoFaturamento } from "./taxasMaquininha";
@@ -9,7 +8,6 @@ import { formatarMoeda, paraCentavos, somar } from "@/schemas/dinheiro";
 import { formaECartao } from "@/schemas/taxaMaquininha";
 import { idsDeFuncionarios, nomearFuncionarios } from "@/schemas/ordemServico";
 import {
-  baixaEstoqueAoLancarItem,
   contaNosNumeros,
   STATUS_DE_ORCAMENTO,
 } from "@/schemas/orcamento";
@@ -198,49 +196,36 @@ async function buscarNomesDeFuncionarios(
   return new Map((data as { id: string; nome: string }[]).map((f) => [f.id, f.nome]));
 }
 
-// Grava os itens e, se `baixarEstoque`, lança a saída das peças. Orçamento
-// não baixa (#379): a peça só sai da prateleira na aprovação, que é a função
-// `aprovar_orcamento` do banco (migration 0071, ver `aprovarOrcamento`).
-async function inserirItens(
-  ordemId: string,
-  referencia: string,
-  itens: NovoItemOS[],
-  lojaId: string,
-  baixarEstoque: boolean,
-): Promise<void> {
-  if (itens.length === 0) return;
-
-  const { error: erroItens } = await supabase.from("ordens_servico_itens").insert(
-    itens.map((item) => ({ ...item, ordem_servico_id: ordemId })),
-  );
-  if (erroItens) throw erroItens;
-
-  if (baixarEstoque) await baixarEstoqueDasPecas(itens, referencia, lojaId);
+/**
+ * A ordem desta janela já tinha sido gravada (#1326): a resposta da vez
+ * anterior se perdeu. Nada foi gravado de novo. A frase vem do banco e diz
+ * qual é a ordem; a tela só precisa mandar conferir a lista.
+ */
+export class OrdemJaGravadaError extends Error {
+  constructor(mensagem: string) {
+    super(mensagem);
+    this.name = "OrdemJaGravadaError";
+  }
 }
 
-// A saída de estoque das peças de uma ordem. Item de serviço e peça digitada
-// à mão (sem cadastro) não mexem no estoque.
-async function baixarEstoqueDasPecas(
-  itens: Pick<NovoItemOS, "tipo" | "peca_id" | "quantidade">[],
-  referencia: string,
-  lojaId: string,
-): Promise<void> {
-  const itensPeca = itens.filter((item) => item.tipo === "peca" && item.peca_id);
-  if (itensPeca.length > 0) {
-    const depositoId = await buscarDepositoPadraoId(lojaId);
-    const { error: erroEstoque } = await supabase.from("estoque_movimentos").insert(
-      itensPeca.map((item) => ({
-        peca_id: item.peca_id,
-        deposito_id: depositoId,
-        tipo: "saida" as const,
-        quantidade: item.quantidade,
-        motivo: "uso_em_os" as const,
-        referencia,
-        loja_id: lojaId,
-      })),
-    );
-    if (erroEstoque) throw erroEstoque;
+// A criação é UMA chamada (`criar_ordem`, migration 0118, #1326): cabeçalho,
+// itens e baixa das peças na mesma transação. Ou entra tudo ou nada, então não
+// há o que desfazer. `chave` vira o id da ordem: a tela manda a mesma enquanto
+// a janela está aberta, e repetir depois de resposta perdida não duplica.
+async function gravarOrdem(
+  cabecalho: Record<string, unknown>,
+  itens: NovoItemOS[],
+  chave: string,
+): Promise<OrdemServico> {
+  const { data, error } = await supabase.rpc("criar_ordem", {
+    p_ordem: { ...cabecalho, id: chave },
+    p_itens: itens,
+  });
+  if (error) {
+    if ((error as { code?: string }).code === "SKJAG") throw new OrdemJaGravadaError(error.message);
+    throw error;
   }
+  return data as OrdemServico;
 }
 
 export async function criarOrdem(
@@ -248,37 +233,18 @@ export async function criarOrdem(
   itens: NovoItemOS[],
   operadorId: string,
   lojaId: string,
+  chave: string = crypto.randomUUID(),
 ): Promise<OrdemServico> {
-  const { data: ordemCriada, error: erroOrdem } = await supabase
-    .from("ordens_servico")
-    .insert({
-      ...ordem,
-      criado_por_id: operadorId,
-      atualizado_por_id: operadorId,
-      loja_id: lojaId,
-    })
-    .select()
-    .single();
-
-  if (erroOrdem) throw erroOrdem;
-
-  const criada = ordemCriada as OrdemServico;
-  await inserirItens(
-    criada.id,
-    nomeDocumento(criada),
+  return gravarOrdem(
+    { ...ordem, criado_por_id: operadorId, atualizado_por_id: operadorId, loja_id: lojaId },
     itens,
-    lojaId,
-    baixaEstoqueAoLancarItem(criada.status),
+    chave,
   );
-
-  return criada;
 }
 
 /**
  * Cria um orçamento (#379): uma ordem com status "orcamento", sem número de
- * OS (o banco dá o número do orçamento) e SEM baixar estoque. Se os itens
- * não gravam, o orçamento é apagado — não há estoque a desfazer, então
- * tentar de novo é seguro.
+ * OS (o banco dá o número do orçamento) e SEM baixar estoque.
  *
  * `dados` é o mesmo da OS, sem `status`; o `tipo` só vem do orçamento do
  * balcão (`criarOrcamentoBalcao`, #888). `validade` é dia de calendário
@@ -290,34 +256,20 @@ export async function criarOrcamento(
   validade: string,
   operadorId: string,
   lojaId: string,
+  chave: string = crypto.randomUUID(),
 ): Promise<OrdemServico> {
-  const { data, error } = await supabase
-    .from("ordens_servico")
-    .insert({
+  return gravarOrdem(
+    {
       ...dados,
       status: "orcamento",
       validade,
       criado_por_id: operadorId,
       atualizado_por_id: operadorId,
       loja_id: lojaId,
-    })
-    .select()
-    .single();
-  if (error) throw error;
-  const orcamento = data as OrdemServico;
-
-  try {
-    await inserirItens(orcamento.id, nomeDocumento(orcamento), itens, lojaId, false);
-  } catch (erroItens) {
-    const { error: erroDesfazer } = await supabase
-      .from("ordens_servico")
-      .delete()
-      .eq("id", orcamento.id);
-    if (erroDesfazer) console.error("Não deu pra desfazer o orçamento pela metade:", erroDesfazer);
-    throw erroItens;
-  }
-
-  return orcamento;
+    },
+    itens,
+    chave,
+  );
 }
 
 const MENSAGEM_JA_RESPONDIDO =
@@ -945,14 +897,14 @@ export interface PagamentoDaVenda {
  *
  * Por baixo é uma ordem de serviço `tipo = 'venda_balcao'` que já nasce
  * concluída — e é por isso que estoque, caixa, contas a receber e nota fiscal
- * funcionam sem uma linha nova: são os mesmos `inserirItens` e
- * `faturarOrdem` da OS.
+ * funcionam sem uma linha nova.
  *
  * O que muda é o cuidado com a falha pela metade, que aqui custaria mais que
  * numa OS: a venda é feita com o cliente no balcão, e o reflexo de quem vê
  * um erro é clicar de novo. Então:
- *   • falhou ANTES de o pagamento entrar (a venda ou os itens não gravaram) →
- *     a venda é desfeita inteira, e tentar de novo é seguro;
+ *   • falhou ao gravar a venda → o banco não gravou nada (#1326), e tentar de
+ *     novo é seguro; se gravou e só a resposta se perdeu, a mesma `chave`
+ *     recusa a segunda (`OrdemJaGravadaError`);
  *   • falhou NO pagamento → a venda fica, e o erro diz pra faturar a que já
  *     existe (`VendaSemFaturamentoError`), nunca pra registrar outra.
  */
@@ -962,12 +914,12 @@ export async function registrarVendaBalcao(
   pagamento: PagamentoDaVenda,
   operadorId: string,
   lojaId: string,
+  chave: string = crypto.randomUUID(),
 ): Promise<{ ordem: OrdemServico } & ResultadoFaturamento> {
   if (itens.length === 0) throw new Error("A venda não tem nenhuma peça.");
 
-  const { data, error } = await supabase
-    .from("ordens_servico")
-    .insert({
+  const ordem = await gravarOrdem(
+    {
       cliente_id: venda.cliente_id,
       vendedor_id: venda.vendedor_id,
       origem: venda.origem ?? null,
@@ -980,25 +932,10 @@ export async function registrarVendaBalcao(
       criado_por_id: operadorId,
       atualizado_por_id: operadorId,
       loja_id: lojaId,
-    })
-    .select()
-    .single();
-  if (error) throw error;
-  const ordem = data as OrdemServico;
-
-  try {
-    await inserirItens(ordem.id, nomeDocumento(ordem), itens, lojaId, true);
-  } catch (erroItens) {
-    // Os itens entram antes da baixa de estoque (ver `inserirItens`), então
-    // apagar a venda aqui leva os itens junto (cascata) e não deixa estoque
-    // mexido. Se nem apagar der, o erro original é o que importa mostrar.
-    const { error: erroDesfazer } = await supabase
-      .from("ordens_servico")
-      .delete()
-      .eq("id", ordem.id);
-    if (erroDesfazer) console.error("Não deu pra desfazer a venda pela metade:", erroDesfazer);
-    throw erroItens;
-  }
+    },
+    itens,
+    chave,
+  );
 
   let resultado: ResultadoFaturamento;
   try {
@@ -1035,6 +972,7 @@ export async function criarOrcamentoBalcao(
   validade: string,
   operadorId: string,
   lojaId: string,
+  chave?: string,
 ): Promise<OrdemServico> {
   if (itens.length === 0) throw new Error("O orçamento não tem nenhuma peça.");
   return criarOrcamento(
@@ -1052,6 +990,7 @@ export async function criarOrcamentoBalcao(
     validade,
     operadorId,
     lojaId,
+    chave,
   );
 }
 

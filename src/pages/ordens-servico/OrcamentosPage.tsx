@@ -29,6 +29,7 @@ import {
 import { temPermissao } from "@/types/operador";
 import { diaBrasileiro, dataCurta } from "@/lib/datas";
 import { useCargaMaisNova } from "@/hooks/useCargaMaisNova";
+import { useChaveDaCriacao } from "@/hooks/useChaveDaCriacao";
 import { mensagemDeErro } from "@/lib/errors";
 import { listarJurosParcelas } from "@/lib/configuracoes";
 import { listarSaldos } from "@/lib/estoque";
@@ -316,6 +317,7 @@ export function OrcamentosPage() {
 
   // O saldo só serve pro formulário aberto (mesma ideia da lista de OS).
   const formularioAberto = mostrarFormulario || !!aberto || !!virando;
+  const chaveDaCriacao = useChaveDaCriacao(formularioAberto);
   useEffect(() => {
     if (!formularioAberto || !lojaAtual) {
       setSaldos(null);
@@ -356,7 +358,7 @@ export function OrcamentosPage() {
     validade?: string,
   ) {
     if (!operador || !lojaAtual || !validade) return;
-    await criarOrcamento(dados, itens, validade, operador.id, lojaAtual.id);
+    await criarOrcamento(dados, itens, validade, operador.id, lojaAtual.id, chaveDaCriacao());
     setMostrarFormulario(false);
     setLista("abertos");
     await carregar();

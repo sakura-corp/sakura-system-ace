@@ -126,12 +126,23 @@ function construtor(tabela: string) {
   return q;
 }
 
-// As duas funções do banco que a venda de balcão usa ao virar venda (#888),
-// do jeito que a lib enxerga: `aprovar_orcamento` (0071) só pega a linha se
+// As funções do banco que o orçamento e a venda de balcão usam, do jeito que a
+// lib enxerga: `criar_ordem` (0118) grava a ordem e os itens numa transação
+// (falhou, não grava nada), sem baixa em orçamento; `aprovar_orcamento` (0071) só pega a linha se
 // ela ainda for orçamento (senão devolve null e nada muda) e baixa as peças;
 // `faturar_ordem` (0106) marca faturada e lança o Caixa na mesma transação (o
 // banco de mentira faz as duas coisas, em `caixa.lancamentos`).
 function rpcDeMentira(nome: string, args: Record<string, unknown>) {
+  if (nome === "criar_ordem") {
+    if (falharEm.has("rpc:criar_ordem")) return { data: null, error: { message: "falhou criar_ordem" } };
+    const linha: Linha = { status: "em_andamento", ...(args.p_ordem as Linha) };
+    gatilhoNumero(linha, (banco.ordens_servico ??= []));
+    banco.ordens_servico.push(linha);
+    for (const item of args.p_itens as Linha[]) {
+      (banco.ordens_servico_itens ??= []).push({ id: `id-${proximoId++}`, ...item, ordem_servico_id: linha.id });
+    }
+    return { data: { ...linha }, error: null };
+  }
   if (nome === "aprovar_orcamento") {
     // A rede cai: o fetch não chega (TypeError "Failed to fetch"), sem `code`.
     if (falharEm.has("rpc:aprovar_orcamento:rede")) throw new TypeError("Failed to fetch");
@@ -263,8 +274,8 @@ describe("criarOrcamento", () => {
     expect(estoque()).toHaveLength(0);
   });
 
-  it("se os itens não gravam, o orçamento é desfeito (tentar de novo é seguro)", async () => {
-    falharEm.add("ordens_servico_itens:insert");
+  it("se a criação falha, não fica orçamento nenhum (tentar de novo é seguro)", async () => {
+    falharEm.add("rpc:criar_ordem");
     await expect(orcar()).rejects.toBeTruthy();
     expect(banco.ordens_servico.filter((l) => l.status === "orcamento")).toHaveLength(0);
   });

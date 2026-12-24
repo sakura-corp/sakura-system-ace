@@ -51,6 +51,11 @@ function gravadoEm(tabela: string) {
   return sb.inserts.find((i) => i.tabela === tabela)?.dados as Record<string, unknown>;
 }
 
+// A ordem vai pro banco por `criar_ordem` (0118): o cabeçalho é o `p_ordem`.
+function ordemGravada() {
+  return sb.rpcs.find((r) => r.nome === "criar_ordem")?.args.p_ordem as Record<string, unknown>;
+}
+
 const ordem: NovaOrdemServico = {
   cliente_id: "c-1",
   veiculo_id: null,
@@ -64,12 +69,12 @@ const ordem: NovaOrdemServico = {
 describe("a origem chega no banco", () => {
   it("na OS", async () => {
     await criarOrdem(ordem, [], "op-1", "loja-1");
-    expect(gravadoEm("ordens_servico")).toMatchObject({ origem: "google", origem_detalhe: "IG-pneu-nov" });
+    expect(ordemGravada()).toMatchObject({ origem: "google", origem_detalhe: "IG-pneu-nov" });
   });
 
   it("no orçamento", async () => {
     await criarOrcamento(ordem, [], "2026-12-01", "op-1", "loja-1");
-    expect(gravadoEm("ordens_servico")).toMatchObject({
+    expect(ordemGravada()).toMatchObject({
       status: "orcamento",
       origem: "google",
       origem_detalhe: "IG-pneu-nov",
@@ -100,7 +105,7 @@ describe("a origem chega no banco", () => {
       "op-1",
       "loja-1",
     );
-    expect(gravadoEm("ordens_servico")).toMatchObject({
+    expect(ordemGravada()).toMatchObject({
       tipo: "venda_balcao",
       origem: "passou_na_frente",
       origem_detalhe: null,
@@ -126,7 +131,7 @@ describe("a origem chega no banco", () => {
       "op-1",
       "loja-1",
     );
-    expect(gravadoEm("ordens_servico")).toMatchObject({ origem: null, origem_detalhe: null });
+    expect(ordemGravada()).toMatchObject({ origem: null, origem_detalhe: null });
   });
 
   it("no cadastro completo do cliente", async () => {

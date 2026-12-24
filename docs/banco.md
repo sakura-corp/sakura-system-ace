@@ -853,6 +853,13 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   local passou a dar `EXECUTE` direto em função nova, como o Supabase. Lembrete: no Supabase,
   `revoke ... from public` **não fecha** nada; revogar sempre de `public, anon` (e de
   `authenticated` quando for o caso). Nenhuma policy muda, sem ordem especial pra subir.
+- `0118` (número provisório): **criar a ordem numa transação só** (#1326, parte 1). Função nova
+  `criar_ordem(ordem, itens)` (`security invoker`): grava o cabeçalho e chama `adicionar_itens_ordem`
+  pros itens e a baixa, então a OS, o orçamento e a venda de balcão entram inteiros ou não entram (o
+  "desfazer pela metade" do programa saiu). O `id` vem do programa, um por janela: repetir depois de
+  resposta perdida recusa com `SKJAG` em vez de duplicar. Só acrescenta, sem versão mínima; mas o
+  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0118.
+  Teste em `supabase/scripts/testar-criar-ordem.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

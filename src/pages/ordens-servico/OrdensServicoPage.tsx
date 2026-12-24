@@ -22,6 +22,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { buscarLinkAvaliacao, listarJurosParcelas } from "@/lib/configuracoes";
 import { dataCurta, diaLocal, hojeLocal, primeiroDiaDoMesLocal } from "@/lib/datas";
 import { mensagemDeErro } from "@/lib/errors";
+import { useChaveDaCriacao } from "@/hooks/useChaveDaCriacao";
 import { useRecarregarQuandoVoltar } from "@/hooks/useRecarregarQuandoVoltar";
 import { ultimaFormaDoCliente } from "@/schemas/faturamento";
 import type { CustoDoBanco } from "@/schemas/metricasCaixa";
@@ -57,6 +58,7 @@ import {
   pedirLiberacao,
   listarTrocasDaOrdem,
   registrarVendaBalcao,
+  OrdemJaGravadaError,
   VendaSemFaturamentoError,
 } from "@/lib/ordensServico";
 import type {
@@ -602,6 +604,7 @@ export function OrdensServicoPage() {
   // lançar peça numa OS mexe no estoque, então um saldo guardado da vez
   // anterior mostraria número velho na próxima abertura.
   const formularioAberto = mostrarFormulario || !!ordemEmEdicao || mostrarVenda;
+  const chaveDaCriacao = useChaveDaCriacao(formularioAberto);
   useEffect(() => {
     if (!formularioAberto || !lojaAtual) {
       setSaldoPorPeca(null);
@@ -626,7 +629,7 @@ export function OrdensServicoPage() {
 
   async function handleSalvarNova(ordem: NovaOrdemServico, itens: NovoItemOS[]) {
     if (!operador || !lojaAtual) return;
-    await criarOrdem(ordem, itens, operador.id, lojaAtual.id);
+    await criarOrdem(ordem, itens, operador.id, lojaAtual.id, chaveDaCriacao());
     setMostrarFormulario(false);
     await carregar();
   }
@@ -808,7 +811,8 @@ export function OrdensServicoPage() {
   //   • `VendaSemFaturamentoError` NÃO volta: a venda existe e já baixou o
   //     estoque, e um segundo "Confirmar venda" registraria outra. Então o
   //     formulário fecha, a venda aparece na lista, e o erro fica no topo da
-  //     página dizendo pra faturar a que já existe.
+  //     página dizendo pra faturar a que já existe. O mesmo pra
+  //     `OrdemJaGravadaError` (a venda entrou numa tentativa sem resposta).
   async function handleRegistrarVenda(
     venda: DadosVendaBalcao,
     itens: NovoItemOS[],
@@ -822,6 +826,7 @@ export function OrdensServicoPage() {
         pagamento,
         operador.id,
         lojaAtual.id,
+        chaveDaCriacao(),
       );
       setMostrarVenda(false);
       setLista("vendas");
@@ -833,7 +838,7 @@ export function OrdensServicoPage() {
       const completa = recarregadas?.find((o) => o.id === criada.id);
       if (completa) setVendaParaNota(completa);
     } catch (err) {
-      if (!(err instanceof VendaSemFaturamentoError)) throw err;
+      if (!(err instanceof VendaSemFaturamentoError) && !(err instanceof OrdemJaGravadaError)) throw err;
       setMostrarVenda(false);
       setLista("vendas");
       await carregar();
@@ -845,7 +850,14 @@ export function OrdensServicoPage() {
   // O erro sobe pro formulário, que o mostra e deixa tentar de novo.
   async function handleSalvarOrcamentoDaVenda(venda: DadosVendaBalcao, itens: NovoItemOS[]) {
     if (!operador || !lojaAtual) return;
-    const criado = await criarOrcamentoBalcao(venda, itens, validadePadrao(), operador.id, lojaAtual.id);
+    const criado = await criarOrcamentoBalcao(
+      venda,
+      itens,
+      validadePadrao(),
+      operador.id,
+      lojaAtual.id,
+      chaveDaCriacao(),
+    );
     setMostrarVenda(false);
     avisarOrcamentosMudaram();
     avisar(`${nomeDocumento(criado)} salvo. Ele está em Orçamentos.`);
