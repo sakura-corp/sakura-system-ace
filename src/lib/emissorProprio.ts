@@ -70,10 +70,13 @@ export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
 /**
  * Trava dos campos novos da NT 009 pro optante do Simples (Release de
  * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
- * cServ). Desligada por padrão; a Focus não passa por aqui. Os GRUPOS
- * (`prest/regTrib` e `serv/cServ`) foram confirmados pela dona em fonte
- * oficial; a ORDEM dentro do grupo (fim do grupo) está "a confirmar contra o
- * XSD" — conferir com `--dry-run --xsd-dps=` antes de ligar.
+ * cServ). Desligada por padrão; a Focus não passa por aqui. Grupo e ORDEM
+ * vêm do Anexo VI v1.04.01 da NT 009 (aba "LEIAUTE DPS_NFS-e - RT"):
+ *   regTrib: opSimpNac, regApTribSN, regApIBSCBSSN, regEspTrib;
+ *   cServ: cTribNac, cTribMun, cNBS, cAtvSN, cIntContrib, xDescServ.
+ * O XSD publicado (Produção Restrita, 08/12/2026) ainda NÃO tem os dois
+ * campos: até sair o da Release 4, a DPS com eles é recusada com E1235 em
+ * qualquer ordem. Conferir com `--dry-run --xsd-dps=` antes de ligar.
  */
 export const CAMPOS_NT009_SIMPLES_PADRAO = false;
 
@@ -421,11 +424,13 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
   // do programa liga isto hoje, e a Focus não passa por aqui.
   const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
-  // Campos novos do Simples (trava): só pro optante. Valores do perfil
-  // (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil desconhecido recusa.
+  // Campos novos do Simples (trava): só ME/EPP (opSimpNac 3). MEI (2) e não
+  // optante (1) são PROIBIDOS de mandar (Anexo VI v1.04.01, regras 314 e 450).
+  // Valores do perfil (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil
+  // desconhecido recusa.
   const camposNt009 =
     (corpoComVersao.campos_nt009_simples ?? CAMPOS_NT009_SIMPLES_PADRAO) &&
-    (corpo.codigo_opcao_simples_nacional === 2 || corpo.codigo_opcao_simples_nacional === 3);
+    corpo.codigo_opcao_simples_nacional === 3;
   // NÃO existe perfil padrão: o perfil vale pra loja que o escolheu, e só.
   if (camposNt009 && !corpoComVersao.perfil_simples) {
     throw new EmissorProprioError(
@@ -547,8 +552,8 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
-    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
     (camposNt009 ? `<regApIBSCBSSN>${regApIbscbsSn}</regApIBSCBSSN>` : "") +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
     `</regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
@@ -557,8 +562,8 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
     (camposNt009 ? `<cAtvSN>${escaparXml(String(cAtvSn))}</cAtvSN>` : "") +
+    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
     `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +

@@ -56,8 +56,13 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
 
   it("campos novos do Simples: H6 passa; fora de ordem reprova", () => {
     expect(validarDps(preparar("H6"))).toEqual([]);
-    const p = validarDps(preparar("H6", (x) => x.replace("<regApIBSCBSSN>{{REG_AP_IBSCBS_SN}}</regApIBSCBSSN>", "").replace("<regEspTrib>", "<regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>")));
-    expect(p.join()).toMatch(/regTrib: <regEspTrib> fora de ordem/);
+    // A ordem antiga (fim do grupo), que o H6 mandou em 24/12/2026, tem que reprovar.
+    const reg = "<regApIBSCBSSN>{{REG_AP_IBSCBS_SN}}</regApIBSCBSSN>";
+    const regNoFim = validarDps(preparar("H6", (x) => x.replace(reg, "").replace("</regTrib>", `${reg}</regTrib>`)));
+    expect(regNoFim.join()).toMatch(/regTrib: <\w+> fora de ordem/);
+    const atv = "<cAtvSN>{{C_ATV_SN}}</cAtvSN>";
+    const atvNoFim = validarDps(preparar("H6", (x) => x.replace(atv, "").replace("</cServ>", `${atv}</cServ>`)));
+    expect(atvNoFim.join()).toMatch(/cServ: <\w+> fora de ordem/);
   });
 
   it("XML malformado reprova com a razão", () => {
