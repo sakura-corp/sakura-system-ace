@@ -49,7 +49,9 @@ Pronta, apontada pra branch do #1414. **Só depois do #1411 e da #1326.**
 
 **Por que a #1326 vem antes da #1322 e da #1327:** as duas esperam a versão 0.9.70, e o atualizador de bancos para na primeira que espera. Se `criar_ordem` ficar atrás delas, o programa novo não cria OS até a loja inteira atualizar. Se a dona não quiser a #1326 agora, a #1322 pode entrar, mas aí a #1326 só sai numa versão depois da 0.9.70.
 
-**Ensaio dos quatro com o #1411:** 63 de 63 testes de banco, 2728 células, 3938 testes da área. Achou 2 choques, já consertados nas branches. Está em `claude/ensaio-preparos-leva-9` (só consulta), com o teste do conjunto, `testar-conjunto-da-os.sql`, que deve ir com a última a entrar.
+**Ensaio dos quatro com o #1411, nesta ordem e já com os números finais:** 63 de 63 testes de banco, 2728 células da matriz e `test:atualizar-bancos` ok. Na ordem dos números velhos, também os 3938 testes da área. Achou 2 choques, já consertados nas branches.
+
+A branch `claude/ensaio-preparos-leva-9` é só consulta, nunca mesclar. Ela mostra os conflitos resolvidos e a numeração pronta: 0113 (#1411), 0114 e 0115 (#1326), 0116 (#1325), 0117 (#1322), 0118 e 0119 (#1327). O teste do conjunto, `testar-conjunto-da-os.sql`, deve ir com a última a entrar.
 
 ### 4. Depois
 - #1328 (custo de peças e serviços) depende da #1327. #1329 (só consulta) depende da #1325 e da #1326.
