@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0113 (#1322, item sem preço não fatura). NÃO é migration e
+-- TESTE da migration 0114 (#1322, item sem preço não fatura). NÃO é migration e
 -- nunca roda no Supabase de verdade: grava dado de teste numa transação
 -- desfeita no fim.
 --
@@ -73,7 +73,7 @@ begin
 end $$;
 
 -- A segunda rodada, com dado dentro: idempotente.
-\ir ../migrations/0113_liberacao_cobre_os_itens.sql
+\ir ../migrations/0114_liberacao_cobre_os_itens.sql
 
 do $$
 declare

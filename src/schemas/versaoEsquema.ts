@@ -19,7 +19,7 @@ import { compararVersoes } from "./computadores";
  * Sobe junto com toda migration nova — `versaoEsquema.test.ts` reprova se
  * este número ficar pra trás da pasta `supabase/migrations/`.
  */
-export const VERSAO_ESQUEMA_ESPERADA = 113;
+export const VERSAO_ESQUEMA_ESPERADA = 114;
 
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
@@ -63,7 +63,7 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // 0108 todo desconto dado nela seria recusado. A 0107 (as colunas) NÃO espera:
   // o programa novo precisa dela pra gravar o motivo.
   108: "0.9.69",
-  113: "0.9.70",
+  114: "0.9.70",
 };
 
 /**

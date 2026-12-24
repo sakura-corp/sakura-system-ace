@@ -1231,7 +1231,7 @@ export async function listarLiberacoes(
     linhas = await buscarPorIdsEmBlocos(ordemIds, (bloco, de, ate) =>
       supabase
         .from("liberacoes")
-        // `*`: a coluna `cobre` (0113) entra quando existir, sem quebrar o banco que não a tem.
+        // `*`: a coluna `cobre` (0114) entra quando existir, sem quebrar o banco que não a tem.
         .select("*, operador:operadores(nome)")
         .in("ordem_id", bloco)
         .order("id")

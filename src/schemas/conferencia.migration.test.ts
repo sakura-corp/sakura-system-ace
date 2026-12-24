@@ -23,7 +23,7 @@ function semComentarios(sql: string): string {
 
 const sql = semComentarios(readFileSync(MIGRATION, "utf8"));
 /** A última definição da trava e da cobertura da liberação (#1322). */
-const MIGRATION_DA_TRAVA = "supabase/migrations/0113_liberacao_cobre_os_itens.sql";
+const MIGRATION_DA_TRAVA = "supabase/migrations/0114_liberacao_cobre_os_itens.sql";
 const sqlDaTrava = semComentarios(readFileSync(MIGRATION_DA_TRAVA, "utf8"));
 
 /** Os ids do `check (regra in (...))` da trava `ck_liberacoes_regra`. */

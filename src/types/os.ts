@@ -189,7 +189,7 @@ export interface LiberacaoDaOrdem {
   /** Nome de quem liberou (da tabela de operadores); null se não deu pra ler. */
   operador_nome: string | null;
   criado_em: string;
-  /** Só em item_zerado: o que foi liberado (0113, #1322). Ausente = banco sem a coluna. */
+  /** Só em item_zerado: o que foi liberado (0114, #1322). Ausente = banco sem a coluna. */
   cobre?: CoberturaDaLiberacao | null;
 }
 

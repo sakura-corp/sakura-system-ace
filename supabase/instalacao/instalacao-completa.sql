@@ -15558,14 +15558,14 @@ insert into schema_versao (versao) values (108) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0113_liberacao_cobre_os_itens.sql
+-- 0114_liberacao_cobre_os_itens.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0113: a liberação de "item por R$ 0,00" vale só pros itens que
+-- Migration 0114: a liberação de "item por R$ 0,00" vale só pros itens que
 -- existiam quando ela foi dada (#1322, Leva 9 · onda 0 · 0.7)
 --
--- NUMERAÇÃO. Provisória (0109 a 0112 reservadas): pega o próximo número livre
+-- NUMERAÇÃO. Provisória (depois da 0113, do #1411): pega o próximo número livre
 -- na hora do merge.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -15662,7 +15662,7 @@ as $$
 $$;
 
 comment on function liberacao_vale(text, uuid, jsonb) is
-  '#1322 (0113). A liberação ainda vale? Só item_zerado vence: quando há item a R$ 0,00 que '
+  '#1322 (0114). A liberação ainda vale? Só item_zerado vence: quando há item a R$ 0,00 que '
   'ela não cobre, em OS não faturada.';
 
 revoke all on function liberacao_vale(text, uuid, jsonb) from public, anon;
@@ -15832,14 +15832,14 @@ end;
 $$;
 
 comment on function trava_conferencia_ao_encerrar() is
-  '#1108 (0101), #1322 (0113). Gatilho de ordens_servico: quando a OS passa pra concluída ou '
+  '#1108 (0101), #1322 (0114). Gatilho de ordens_servico: quando a OS passa pra concluída ou '
   'faturada, confere km_faltando, os_sem_veiculo e item_zerado e recusa com '
   '"trava_conferencia:<ids>" (SK108) as que não têm liberação que ainda valha (liberacao_vale). '
   'OS já encerrada que não muda de status não é tocada.';
 
 revoke all on function trava_conferencia_ao_encerrar() from public, anon, authenticated;
 
-insert into schema_versao (versao) values (113) on conflict do nothing;
+insert into schema_versao (versao) values (114) on conflict do nothing;
 
 -- O que aparece no SQL Editor depois do Run: quantos itens a R$ 0,00 há em OS e
 -- orçamentos não faturados (só contagem; nada foi mudado).
