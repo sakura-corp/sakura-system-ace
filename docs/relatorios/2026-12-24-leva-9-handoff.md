@@ -1,88 +1,74 @@
-# Handoff da Leva 9 (24/12/2026)
+# Handoff da Leva 9 (24/12/2026, 17h45)
 
 Pra quem abrir a próxima sessão da Leva 9. Ler inteiro antes de mexer na fila.
 
-## O que já entrou na `main` hoje
-- #1407: relatório da #1320 corrigido.
-- #1412: importação de clientes mantém as letras do CNPJ novo. Fecha a #992.
-- #1416: botão "Sair de todos os aparelhos" e entrada na hora no aparelho derrubado. Fecha a #1400.
-- #1383: fechado sem mesclar; tudo dele está na `main` ou no #1411.
+## O que entrou na `main` hoje
+
+| PR | O que é | Tarefa | Migration |
+|---|---|---|---|
+| #1407 | relatório da #1320 corrigido | | |
+| #1412 | importação mantém as letras do CNPJ novo | #992 | |
+| #1416 | "Sair de todos os aparelhos" e entrada na hora no aparelho derrubado | #1400 | |
+| #1420 | a tela não reinicia mais sozinha no meio da digitação | #1417 | |
+| #1421 | excluir loja é só do dono, e a recusa não apaga nada | #1418 | 0109 |
+| #1422 | arquivos de nota e configurações da loja protegidos | #1364, #1365 | 0110 |
+| #1424 | funções internas fechadas, com trava pras próximas | #1396 | 0111 |
+| #1426 | administrador da loja não tira o dono nem outro administrador | #1395 | 0112 |
+
+Fechados sem mesclar, com o conteúdo aproveitado: #1383 (no #1411) e #1382 (no #1422).
 
 ## Autorização da dona (24/12)
-- Push, PR, comentário e merge liberados pra fila da Leva 9, sem pedir um a um: um de cada vez, com CI verde, revisão colada com a marca do painel e leitura de volta da `main`.
-- Vale também pros PRs com migration da fila abaixo. À tarde ela mandou seguir a fila sem esperar o #1411, na ordem segura.
+- Push, PR, comentário e merge liberados pra fila da Leva 9: um de cada vez, com CI verde, revisão colada com a marca do painel e leitura de volta da `main`.
 - **Parar e avisar, com prova**, se uma mudança de quem pode o quê quebrar loja em programa velho.
-- Continua reservado a ela: aplicar migration em produção fora do fluxo do merge, publicar função ou versão, apagar dado, dinheiro e cliente.
+- **Só com o sim dela, pelo nome:** produção fora do fluxo do merge, publicar função ou versão, trava, dinheiro, cliente e apagar dado.
 - O merge entrega: a rodada das 9h e das 18h leva a migration sozinha pras lojas.
 
-## Primeiro de tudo: dois defeitos que a dona pôs na leva
-Pegar logo, sem esperar o #1411, nesta ordem:
+## A fila que sobra
 
-1. **#1418, segurança (prioridade 1):** administrador que não é o dono exclui loja sem movimento e leva o vínculo do dono junto. Conserto: excluir loja só pelo dono; inativar fica como está.
-   - Já provado: num Postgres local, com a 0112 aplicada, o administrador da loja 1 excluiu a loja e o dono perdeu o vínculo.
-   - Falta provar: o teste SQL reprovando antes; o dono ainda exclui loja vazia; a matriz de RLS; o que o programa velho mostra quando o banco recusa (erro ou silêncio).
-   - Tem migration, e é a primeira da fila (0109).
-   - **Cuidado provado no código:** `excluirLoja` apaga depósitos e configurações antes da loja. A recusa tem que vir antes disso, senão o programa velho limpa a loja e só então ouve "não".
-2. **#1417 (prioridade 2):** minimizar e voltar remonta o programa e perde o que não tem rascunho. Conserto em `src/contexts/AuthContext.tsx`: só mostrar "carregando" quando muda o usuário. O #1416 mexe no mesmo arquivo: partir da `main` com ele.
-   - Já provado: no navegador, com o evento disparado à mão.
-   - Falta provar: que acontece no Windows (digitar, minimizar, voltar); o teste reprovando antes; que trocar de usuário e o aparelho derrubado continuam certos.
-   - Sem migration: entra com CI verde, sem esperar a fila.
+### 1. #1411, faturar só com a permissão: espera quem o fez
+O número 0109 foi usado. O **#1414**, apontado pra branch dele, já traz a `main` de hoje, a migration renumerada pra **0113** e os três ajustes pedidos na revisão. Falta:
+- mesclar o #1414 na branch do #1411, CI 7/7, trocar 0109 por 0113 no título e na descrição;
+- **a dona conferir em Configurações quem tem Ordens de Serviço e está sem "Faturar e receber"**, antes do merge. Essa pessoa para de faturar.
 
-## A fila, nesta ordem
+### 2. #1322, item sem preço: PR #1427, migration 0114
+Pronto, apontado pra branch do #1414. **Só depois do #1411:** ela espera a versão 0.9.70, e uma migration que espera versão segura todas as que vêm atrás. Quando o #1411 entrar, trocar a base pra `main` e juntar a `main`.
 
-O #1411 espera quem o fez, então não segura mais os outros. Só a #1322 fica **depois** dele: ela espera a versão 0.9.70, e uma migration que espera versão segura todas as que vêm atrás.
+### 3. Preparos prontos, sem PR, esperando o sim da dona
+Decisões e provas estão no último comentário de cada tarefa.
 
-| Ordem | Tarefa | Branch | Número |
+| Tarefa | Branch | Nº provisório | Por que espera |
 |---|---|---|---|
-| 1 | #1418, excluir loja só o dono | `claude/1418-excluir-loja-so-dono` | 0109 |
-| 2 | #1382, bucket, arquivos de nota e configurações | `claude/1382-destravado` | 0110 |
-| 3 | #1396, funções internas fechadas | `claude/1396-higiene-funcoes` | 0111 |
-| 4 | #1395, parte 2: vínculo de loja | `claude/1395-vinculo-de-loja` | 0112 |
-| 5 | #1411, faturar só com a permissão | a do próprio PR, mais o #1414 | hoje 0109; vira 0113 |
-| 6 | #1322, item sem preço | `claude/1322-item-sem-preco` | hoje 0113; vira 0114 |
+| #1325, trava de status da OS | `claude/1325-trava-de-status` | 0115 | trava em toda gravação de OS; vem depois do #1411 |
+| #1327, ver custo e lucro | `claude/1327-ver-custo` | 0116 e 0117 | muda de lugar o custo das peças avulsas |
+| #1326, criar e apagar OS | `claude/1326-criar-e-apagar-os` | 0118 e 0119 | mexe em estoque; decidir "dono" ou "administrador" |
 
-As branches de #1382, #1396, #1395 e #1322 estão revisadas; o estado de cada PR está no GitHub. O PR #1382 antigo continua aberto, com a versão velha: abrir um novo a partir da branch e fechar o antigo apontando pra ele.
+Os números mudam conforme a ordem em que ela liberar. Nenhum dos três foi ensaiado junto com os outros dois.
 
-### #1411: está com quem fez o PR
-Falta:
-- aproveitar os 3 commits do #1414 (CI 7/7; `git cherry-pick 5ee1e19 93302ef 05a9e45`);
-- CI 7/7 no commit novo e descrição atualizada;
-- **antes de a migration dele chegar nas lojas**, a dona conferir em Configurações quem tem Ordens de Serviço e está sem "Faturar e receber". Essa pessoa para de faturar.
+### 4. Depois
+- #1328 (custo de peças e serviços) depende da #1327. #1329 (só consulta) depende da #1325 e da #1326.
+- #1366 e #1370: código já na `main`; falta a conferência no banco de teste e fechar.
 
-### As outras: como fazer cada uma
-1. Trazer a `main` nova pra branch. O conflito esperado é só em `src/schemas/versaoEsquema.ts` e na instalação completa, que é gerada: nunca resolver à mão.
-2. Conferir na hora qual é o próximo número livre.
-3. `npm run gerar-instalacao`, `test:sql`, `test:rls`, `test:atualizar-bancos` e `typecheck`.
-4. PR, CI 7/7, revisão, merge e leitura de volta. Só então a próxima.
+## Como juntar a `main` numa branch da fila
+O conflito esperado é em `src/schemas/versaoEsquema.ts`, `docs/banco.md` e na instalação completa. Esta é gerada: rodar `npm run gerar-instalacao`, nunca resolver à mão. Depois: `test:sql`, `test:rls`, `test:atualizar-bancos` e `typecheck`.
 
-Antes da vez, o CI reprova só pelo buraco de numeração. É esperado.
+## Versão 0.9.70: cuidados antes de publicar
+- O programa da `main` usa funções das migrations 0109 e 0110: publicar só com todos os bancos nelas.
+- Se a #1326 entrar, a versão também precisa da 0118 em todos os bancos: sem ela não se cria OS.
+- A 0114 e a 0117 declaram 0.9.70. Se a versão sair com outro número, trocar nas duas e em `versaoEsquema.ts`.
 
-**Se precisar renumerar**, o número aparece no nome da migration, no cabeçalho e na última linha dela, em `VERSAO_ESQUEMA_ESPERADA`, no teste SQL dela, em `docs/banco.md` e no `expectativas.csv`. Mais estes:
-- 0110: `testar-atendimento-da-loja.sql`, `testar-contato-contabilidade.sql`, `testar-link-avaliacao.sql`, `testar-sessoes-validas.sql`, `src/lib/configuracoes.ts` e o teste dele.
-- 0113: `MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES` e `conferencia.migration.test.ts`.
+## Testes à mão devidos (banco de teste ou PC)
+Os passos estão em cada PR.
+- #1416: "Sair de todos" com duas janelas.
+- #1420: formulário aberto por mais de 1 hora; o texto continua lá.
+- #1421: administrador não exclui loja; o dono exclui loja vazia.
+- #1422: enviar, baixar e apagar um XML. É o que mais vale: o teste local imita o bucket.
+- #1424: a conferência só leitura da descrição.
+- #1426: tirar o dono da loja recusa; tirar balconista funciona.
 
-**Conflito de verdade, um só:** `OrdensServicoPage.fluxoLiberacao.test.tsx`, entre o #1411 e a #1322. Está resolvido em `claude/ensaio-fila-leva-9` (só consulta, nunca mesclar).
-
-### Programa velho com banco novo
-
-| Migration | O que acontece no 0.9.69 |
-|---|---|
-| do #1411 | Mostra os botões; o banco recusa com frase clara e nada fica pela metade. Espera a 0.9.69. |
-| 0110 | Operador comum recebe erro ao confirmar a alíquota do mês; a nota sai e nada se apaga. Não espera versão. |
-| 0111 | Nada muda. |
-| 0112 | A recusa aparece com a frase antiga, incompleta. Não espera versão. |
-| da #1322 | OS concluída com item sem preço não teria onde liberar. **Espera a 0.9.70** (número presumido: se a versão sair com outro, trocar na migration e em `versaoEsquema.ts`). |
-
-## Prova do conjunto
-Ensaio local com a 0109 a 0113 juntas, na ordem, mais o #1412 e o #1416: `test:sql` 57 de 57, `test:rls` 2684 células, `test:atualizar-bancos` "Tudo certo", `typecheck` limpo e suíte 5437 de 5437. **Não provado:** Supabase real e programa aberto no Windows.
-
-## O que espera a dona
-- Conferir quem está sem "Faturar e receber" (acima).
-- #1322: confirmar que serviço grátis pede liberação com o motivo "cortesia". Já é assim desde a 0101; o texto da tarefa dizia o contrário.
-- #1395: a branch deixa o administrador tirar da própria loja quem não é administrador. A proposta original tiraria dele esse poder com quem trabalha em duas lojas.
-- #1416: teste em duas janelas no Supabase de teste. Os passos estão no PR.
+## O que mais espera a dona
+- #1322: confirmar que serviço grátis pede liberação com o motivo "cortesia". Já é assim desde a 0101.
+- **Até a próxima versão, não usar "Excluir" em loja com movimento:** o programa atual apaga as configurações antes de recusar. Defeito antigo, já resolvido na `main`.
 
 ## Anotado, sem tarefa
 - A NFC-e tira as letras do CNPJ do cliente (`src/lib/focusNfe.ts`): lido no código, não executado. É da frente de nota.
-- Quem só tem Ordens de Serviço consegue apagar uma OS faturada "a receber", e a conta fica solta: levar pra #1326.
-- Um administrador consegue vincular à loja dele um operador sem loja nenhuma e passar a administrá-lo. O programa não cria operador assim.
+- Um administrador consegue ligar à loja dele um operador sem loja nenhuma. O programa não cria operador assim.
