@@ -285,6 +285,27 @@ begin
   end if;
 
   -- ---- 6. apagar de propósito ------------------------------------------------
+  -- Recusada e com nota ficam como estão (#1325), também pro custo à parte.
+  insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status, tipo)
+    values ('13276666-0000-0000-0000-0000000000f0', loja, cli, vei, 1000, 'recusado', 'os');
+  insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario, custo_unitario)
+    values ('13276666-0000-0000-0000-0000000000f1', '13276666-0000-0000-0000-0000000000f0', 'peca', 'Recusada', 1, 10, 4);
+  insert into notas_fiscais_arquivos (loja_id, ordem_servico_id, tipo, competencia, nome_arquivo, storage_path, status)
+    values (loja, os, 'nfse', date_trunc('month', current_date), 'n.xml', 'teste/n.xml', 'autorizado');
+  update ordens_servico set status = 'concluida' where id = os;
+  perform pg_temp.entrar(com);
+  set role authenticated;
+  perform limpar_custo_do_item('13276666-0000-0000-0000-0000000000f1');
+  perform limpar_custo_do_item(a1);
+  reset role;
+  if pg_temp.guardado('13276666-0000-0000-0000-0000000000f1') is distinct from 4 then
+    raise exception 'FALHOU (6b): apagou o custo de orçamento recusado';
+  end if;
+  if pg_temp.guardado(a1) is distinct from 40 then
+    raise exception 'FALHOU (6c): apagou o custo de OS com nota';
+  end if;
+  update ordens_servico set status = 'faturada' where id = os;
+  delete from notas_fiscais_arquivos where ordem_servico_id = os;
   update ordens_servico set status = 'concluida' where id = orc;
   select id into novo from ordens_servico_itens where ordem_servico_id = orc and id = o1;
   perform pg_temp.entrar(com);

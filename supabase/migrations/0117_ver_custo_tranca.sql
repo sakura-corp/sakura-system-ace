@@ -142,7 +142,12 @@ begin
   delete from ordens_servico_itens_custos c
    using ordens_servico_itens i, ordens_servico o
    where c.item_id = p_item and i.id = c.item_id and o.id = i.ordem_servico_id
-     and o.status <> 'faturada' and operador_tem_acesso_loja(o.loja_id);
+     and operador_tem_acesso_loja(o.loja_id)
+     -- o custo saiu da linha do item, então a trava dos itens (#1325) não o vê:
+     -- faturada, recusada e com nota ficam como estão
+     and o.status not in ('faturada', 'recusado')
+     and not exists (select 1 from notas_fiscais_arquivos n
+                      where n.ordem_servico_id = o.id and coalesce(n.status, '') <> 'cancelado');
 end;
 $$;
 
