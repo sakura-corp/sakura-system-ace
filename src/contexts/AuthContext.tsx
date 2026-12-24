@@ -2,12 +2,17 @@ import type { Session } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { buscarOperadorAtual, entrar, sair } from "@/lib/auth";
+import { modoDemonstracao } from "@/lib/conexao";
 import { listarLojasDoOperador } from "@/lib/lojas";
+import { sairDeTodosOsAparelhos } from "@/lib/operadores";
+import { sessaoFoiEncerrada } from "@/lib/sessaoEncerrada";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { Loja } from "@/types/loja";
 import type { Operador } from "@/types/operador";
 
 const CHAVE_LOJA_ATIVA = "sakura_loja_ativa_id";
+// De quanto em quanto tempo conferir se este aparelho foi derrubado (#1400).
+const INTERVALO_DE_CONFERIR_MS = 60_000;
 
 interface AuthContextValue {
   carregando: boolean;
@@ -25,6 +30,10 @@ interface AuthContextValue {
   definirLojaAtual: (lojaId: string) => void;
   login: (usuario: string, senha: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Derruba o login deste operador em todo aparelho, este incluído (#1400). */
+  sairDeTodos: () => Promise<void>;
+  /** Este aparelho caiu por saída de todos ou senha trocada noutro (#1400). */
+  sessaoEncerrada: boolean;
   recarregarOperador: () => Promise<void>;
 }
 
@@ -41,6 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // renovação do token outra: só a mais recente escreve, senão uma antiga
   // que falha depois apaga o perfil que a nova já carregou.
   const ultimaBusca = useRef(0);
+  const [sessaoEncerrada, setSessaoEncerrada] = useState(false);
+  // Este aparelho está saindo de todos por vontade própria: não é "derrubado".
+  const saindoDeTodos = useRef(false);
   const [lojasDisponiveis, setLojasDisponiveis] = useState<Loja[]>([]);
   const [lojaAtual, setLojaAtual] = useState<Loja | null>(null);
 
@@ -62,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const minha = ++ultimaBusca.current;
       const valendo = () => ativo && minha === ultimaBusca.current;
       setSession(novaSessao);
+      if (novaSessao) setSessaoEncerrada(false);
       setPerfilFalhou(false);
       if (!novaSessao) {
         setOperador(null);
@@ -114,6 +127,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // O aparelho derrubado (#1400): confere ao voltar pra janela e a cada minuto.
+  // Preso ao usuário logado: deslogado não consulta, e a resposta atrasada de um
+  // login anterior é jogada fora (`vivo`).
+  const idLogado = session?.user.id;
+  useEffect(() => {
+    if (!isSupabaseConfigured || modoDemonstracao() || !idLogado) return;
+    let vivo = true;
+    let conferindo = false;
+    const caiu = async () => (await sessaoFoiEncerrada()) && vivo;
+
+    async function conferir() {
+      if (conferindo || document.visibilityState === "hidden") return;
+      conferindo = true;
+      try {
+        // Duas vezes antes de derrubar: o crachá pode ter sido renovado no meio.
+        if (!(await caiu()) || !(await caiu()) || saindoDeTodos.current) return;
+        try {
+          // "local": o crachá daqui já não vale, e os outros não são com a gente.
+          await supabase.auth.signOut({ scope: "local" });
+        } catch (err) {
+          console.error("Sessão encerrada: não consegui apagar o login:", err);
+        }
+        // Mesmo que o signOut falhe, a pessoa vai pra tela de entrada.
+        await processar.current(null);
+        setSessaoEncerrada(true);
+      } finally {
+        conferindo = false;
+      }
+    }
+
+    const conferirAgora = () => void conferir();
+    const relogio = window.setInterval(conferirAgora, INTERVALO_DE_CONFERIR_MS);
+    window.addEventListener("focus", conferirAgora);
+    document.addEventListener("visibilitychange", conferirAgora);
+    return () => {
+      vivo = false;
+      window.clearInterval(relogio);
+      window.removeEventListener("focus", conferirAgora);
+      document.removeEventListener("visibilitychange", conferirAgora);
+    };
+  }, [idLogado]);
+
   function definirLojaAtual(lojaId: string) {
     const loja = lojasDisponiveis.find((l) => l.id === lojaId);
     if (!loja) return;
@@ -127,6 +182,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function logout() {
     await sair();
+  }
+
+  // Erro sobe pra tela mostrar, e este aparelho continua logado.
+  async function sairDeTodos() {
+    saindoDeTodos.current = true;
+    try {
+      await sairDeTodosOsAparelhos();
+      await processar.current(null);
+    } finally {
+      saindoDeTodos.current = false;
+    }
   }
 
   // Recarrega só o perfil do operador logado — usado depois de confirmar a
@@ -151,6 +217,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         definirLojaAtual,
         login,
         logout,
+        sairDeTodos,
+        sessaoEncerrada,
         recarregarOperador,
       }}
     >
