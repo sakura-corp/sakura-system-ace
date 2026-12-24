@@ -243,10 +243,14 @@ function escaparXml(valor: string): string {
     .replace(/"/g, "&quot;");
 }
 
-// Texto livre no formato do TString da NF-e: só Latin-1 imprimível, sem quebra
-// de linha nem espaço nas pontas, no tamanho do campo. Fora disso o esquema
-// recusa a nota (um emoji ou uma aspa curva no cadastro já bastam).
+// Texto livre no formato do TString (NF-e) e do TSString (DPS): só Latin-1
+// imprimível, sem quebra de linha nem espaço nas pontas, no tamanho do campo.
+// Fora disso o esquema recusa a nota (um emoji ou uma aspa curva no cadastro já
+// bastam). O que já cabe no tipo sai como está.
+const TEXTO_DO_ESQUEMA = /^[!-\u00ff](?:[ -\u00ff]*[!-\u00ff])?$/;
+
 function textoNfe(valor: string | null | undefined, maximo: number): string {
+  if (valor && valor.length <= maximo && TEXTO_DO_ESQUEMA.test(valor)) return valor;
   return (valor ?? "")
     .normalize("NFC")
     .replace(/[\u2018\u2019]/g, "'")
@@ -263,6 +267,56 @@ function textoNfe(valor: string | null | undefined, maximo: number): string {
 
 /** O mesmo, já escapado pra entrar no XML. */
 const campoNfe = (valor: string | null | undefined, maximo: number) => escaparXml(textoNfe(valor, maximo));
+
+// O tomador da DPS. Endereço cadastrado que não cabe no esquema recusa com
+// frase: tirar o grupo calado mudaria o que a pessoa cadastrou.
+function grupoTomador(corpo: NFSeNacionalCorpo): string {
+  if (!corpo.cpf_tomador && !corpo.cnpj_tomador) return "";
+  // O TSNomeRazaoSocial aceita qualquer caractere: só ponta, linha e tamanho.
+  const nome = Array.from((corpo.razao_social_tomador ?? "").replace(/[\r\n\t]+/g, " ").trim())
+    .slice(0, 300)
+    .join("")
+    .trim();
+  if (!nome) {
+    throw new EmissorProprioError("O nome do cliente está em branco: preencha no cadastro pra ele sair na nota.");
+  }
+
+  let endereco = "";
+  const { logradouro_tomador: rua, bairro_tomador: bairroBruto, cep_tomador: cep } = corpo;
+  if (rua !== undefined && bairroBruto !== undefined && cep !== undefined) {
+    const logradouro = textoNfe(rua, 255);
+    const bairro = textoNfe(bairroBruto, 60);
+    const municipio = String(corpo.codigo_municipio_tomador ?? "");
+    if (!logradouro || !bairro || !/^\d{8}$/.test(cep) || !/^\d{7}$/.test(municipio)) {
+      throw new EmissorProprioError(
+        "O endereço do cliente está incompleto para a nota: confira rua, bairro, CEP (8 números) " +
+          "e o código do município (7 números).",
+      );
+    }
+    endereco =
+      `<end><endNac><cMun>${municipio}</cMun><CEP>${cep}</CEP></endNac>` +
+      `<xLgr>${escaparXml(logradouro)}</xLgr>` +
+      `<nro>${campoNfe(corpo.numero_tomador, 60) || "S/N"}</nro>` +
+      `<xBairro>${escaparXml(bairro)}</xBairro></end>`;
+  }
+
+  // E-mail cortado ou sem um caractere é outro e-mail: recusa em vez de mexer.
+  const email = (corpo.email_tomador ?? "").trim();
+  if (email && (email.length > 80 || !TEXTO_DO_ESQUEMA.test(email))) {
+    throw new EmissorProprioError("O e-mail do cliente não cabe na nota: confira no cadastro.");
+  }
+
+  return (
+    `<toma>` +
+    (corpo.cnpj_tomador
+      ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>`
+      : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`) +
+    `<xNome>${escaparXml(nome)}</xNome>` +
+    endereco +
+    (email ? `<email>${escaparXml(email)}</email>` : "") +
+    `</toma>`
+  );
+}
 
 function numeroCom2Casas(valor: number): string {
   return valor.toFixed(2);
@@ -512,30 +566,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // NBS: obrigatória quando há IBS/CBS declarado (E0322). Vem do corpo,
   // senão da tabela (14.01 → 120013110).
   const cNbs = corpoComVersao.codigo_nbs ?? param.cNbs;
-  const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
-  const temEnderecoTomador = Boolean(
-    temTomador &&
-      corpo.logradouro_tomador?.trim() &&
-      corpo.bairro_tomador?.trim() &&
-      corpo.cep_tomador &&
-      corpo.codigo_municipio_tomador,
-  );
-  const tomador = temTomador
-    ? `<toma>${corpo.cnpj_tomador ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>` : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`}` +
-      `<xNome>${escaparXml(corpo.razao_social_tomador ?? "")}</xNome>` +
-      (temEnderecoTomador
-        ? `<end><endNac>` +
-          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
-          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
-          `</endNac>` +
-          `<xLgr>${escaparXml(corpo.logradouro_tomador as string)}</xLgr>` +
-          `<nro>${escaparXml(corpo.numero_tomador ?? "S/N")}</nro>` +
-          `<xBairro>${escaparXml(corpo.bairro_tomador as string)}</xBairro>` +
-          `</end>`
-        : "") +
-      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
-      `</toma>`
-    : "";
+  const tomador = grupoTomador(corpo);
   // O grupo trib: tribISSQN + tpRetISSQN sempre; a alíquota só fora do
   // Simples (mandar alíquota no Simples sem retenção é recusado, E0625);
   // o totTrib é obrigatório — pTotTribSN para o optante do Simples com
@@ -588,7 +619,9 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
     (camposNt009 ? `<cAtvSN>${escaparXml(String(cAtvSn))}</cAtvSN>` : "") +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
+    // A descrição aceita quebra de linha, mas o "\r" quebraria a assinatura
+    // (o leitor do assinador não normaliza o fim de linha).
+    `<xDescServ>${escaparXml(corpo.descricao_servico.replace(/\r\n?/g, "\n"))}</xDescServ>` +
     `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +

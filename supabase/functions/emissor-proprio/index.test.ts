@@ -887,6 +887,33 @@ describe("envelopes SOAP da NFC-e — um XML só, sem declaração no meio", () 
   });
 });
 
+describe("xMotivo do cancelamento da NFS-e no formato do TSMotivo", () => {
+  const sujo = "  Serviço não prestado\r\n– cliente “desistiu” 🚗  ";
+  const limpo = "Serviço não prestado - cliente &quot;desistiu&quot;";
+
+  it("o evento sai sem ponta, quebra de linha ou símbolo fora do tipo", () => {
+    const xml = montarPedRegEventoCancelamento({
+      chave: "1".repeat(50),
+      cnpjAutor: CNPJ_LOJA,
+      cMotivo: 9,
+      xMotivo: sujo,
+      agora: new Date("2026-12-09T10:00:00-03:00"),
+    });
+    expect(xml).toContain(`<xMotivo>${limpo}</xMotivo>`);
+  });
+
+  it("o tamanho é conferido depois da limpeza", () => {
+    const pedido = validarPedido({
+      loja_id: "00000000-0000-0000-0000-000000000000",
+      acao: "cancelar",
+      tipo: "nfsen",
+      ref: "os18-nfsen-proprio-1",
+      justificativa: "erro 🚗🚗🚗🚗🚗🚗🚗",
+    });
+    expect(pedido).toMatch(/15 a 255/);
+  });
+});
+
 describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
   function b64ParaBytes(b64: string): Uint8Array {
     return new Uint8Array(Buffer.from(b64, "base64"));

@@ -330,7 +330,7 @@ export function validarPedido(bruto: unknown): Pedido | string {
   }
   if (p.acao === "cancelar") {
     const bruta = typeof p.justificativa === "string" ? p.justificativa : "";
-    const justificativa = p.tipo === "nfce" ? textoNfe(bruta) : bruta.trim();
+    const justificativa = textoNfe(bruta);
     if (justificativa.length < 15 || justificativa.length > 255) {
       return "A justificativa do cancelamento precisa ter de 15 a 255 caracteres.";
     }
@@ -371,9 +371,11 @@ export function validarPedido(bruto: unknown): Pedido | string {
   return pedido;
 }
 
-// Mesma limpeza de texto do montador da NFC-e (src/lib/emissorProprio.ts): o
-// esquema da NF-e só aceita Latin-1 imprimível, sem quebra de linha nem ponta.
+// Mesma limpeza de texto do montador (src/lib/emissorProprio.ts): o TString da
+// NF-e e o TSString da NFS-e só aceitam Latin-1 imprimível, sem quebra de linha
+// nem ponta. O que já cabe no tipo sai como está.
 function textoNfe(valor: string): string {
+  if (/^[!-\u00ff](?:[ -\u00ff]*[!-\u00ff])?$/.test(valor)) return valor;
   return valor
     .normalize("NFC")
     .replace(/[\u2018\u2019]/g, "'")
@@ -1348,7 +1350,7 @@ export function montarPedRegEventoCancelamento(dados: {
     `<chNFSe>${dados.chave}</chNFSe>` +
     `<e101101><xDesc>Cancelamento de NFS-e</xDesc>` +
     `<cMotivo>${dados.cMotivo}</cMotivo>` +
-    `<xMotivo>${escaparXml(dados.xMotivo)}</xMotivo>` +
+    `<xMotivo>${escaparXml(textoNfe(dados.xMotivo))}</xMotivo>` +
     `</e101101></infPedReg></pedRegEvento>`
   );
 }
