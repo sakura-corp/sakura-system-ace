@@ -1150,17 +1150,16 @@ export function OrdensServicoPage() {
         </div>
         {nadaAberto && operador && lojaAtual && (
           <div className="flex gap-3">
-            {podeFaturar && (
-              <Botao
-                icone={<Plus />}
-                onClick={() => {
-                  fecharPaineis();
-                  setMostrarVenda(true);
-                }}
-              >
-                Venda de balcão
-              </Botao>
-            )}
+            {/* Sem "Faturar e receber" o balcão é só orçamento (#1321). */}
+            <Botao
+              icone={<Plus />}
+              onClick={() => {
+                fecharPaineis();
+                setMostrarVenda(true);
+              }}
+            >
+              {podeFaturar ? "Venda de balcão" : "Orçamento de balcão"}
+            </Botao>
             {clientes.length > 0 && (
               <Botao
                 variante="principal"
@@ -1274,7 +1273,7 @@ export function OrdensServicoPage() {
           saldoPorPeca={saldosParaForm}
           saldoCarregado={saldoPorPeca !== null}
           jurosParcelas={jurosParcelas}
-          onRegistrar={handleRegistrarVenda}
+          onRegistrar={podeFaturar ? handleRegistrarVenda : undefined}
           onSalvarOrcamento={handleSalvarOrcamentoDaVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
           formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}

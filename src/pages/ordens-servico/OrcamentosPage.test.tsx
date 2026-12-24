@@ -19,6 +19,7 @@ const listarOrcamentos = vi.fn();
 const listarOrdens = vi.fn();
 const listarOrdensDoVeiculo = vi.fn();
 const virarVendaDoOrcamento = vi.fn();
+const salvarOrcamentoBalcao = vi.fn();
 const cadastrarClienteRapido = vi.fn();
 const listarJurosParcelas = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({
@@ -27,6 +28,7 @@ vi.mock("@/lib/ordensServico", () => ({
   listarOrdensDoVeiculo: (...a: unknown[]) => listarOrdensDoVeiculo(...a),
   aprovarOrcamento: (...a: unknown[]) => aprovarOrcamento(...a),
   virarVendaDoOrcamento: (...a: unknown[]) => virarVendaDoOrcamento(...a),
+  salvarOrcamentoBalcao: (...a: unknown[]) => salvarOrcamentoBalcao(...a),
   VendaSemFaturamentoError: class VendaSemFaturamentoError extends Error {},
   VirarVendaSemConfirmacaoError: class VirarVendaSemConfirmacaoError extends Error {},
   recusarOrcamento: (...a: unknown[]) => recusarOrcamento(...a),
@@ -652,6 +654,60 @@ describe("OrcamentosPage: orçamento de balcão (#888)", () => {
     // o orçamento de OS segue com o Aprovar (aprovar OS não cobra)
     const linhaOs = screen.getByText("Orçamento 1").closest("li") as HTMLElement;
     expect(within(linhaOs).getByRole("button", { name: /^Aprovar/ })).toBeInTheDocument();
+  });
+
+  const semChave = { id: "op", admin: false, permissoes: ["ordens_servico"] };
+
+  it("sem a chave: a linha e o Mais ações abrem o orçamento de balcão, que salva sem cobrar", async () => {
+    operadorAtual = semChave;
+    salvarOrcamentoBalcao.mockResolvedValue(undefined);
+    const user = montar();
+    await abrirMais(user, "Orçamento 5");
+    await user.click(screen.getByRole("menuitem", { name: "Abrir o orçamento" }));
+    expect(await screen.findByRole("heading", { name: "Orçamento 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    const linha = (await screen.findByText("Orçamento 5")).closest("li") as HTMLElement;
+    await user.click(within(linha).getByRole("button", { name: /Consumidor/ }));
+    await user.click(await screen.findByRole("button", { name: "Salvar orçamento" }));
+
+    expect(salvarOrcamentoBalcao).toHaveBeenCalledTimes(1);
+    const [orcamento, , itens, operadorId] = salvarOrcamentoBalcao.mock.calls[0];
+    expect(orcamento.id).toBe("b2");
+    expect(itens).toEqual([expect.objectContaining({ quantidade: 2 })]);
+    expect(operadorId).toBe("op");
+    expect(await screen.findByText("Orçamento 5 salvo.")).toBeInTheDocument();
+    expect(virarVendaDoOrcamento).not.toHaveBeenCalled();
+    expect(listarOrcamentos).toHaveBeenCalledTimes(2);
+  });
+
+  it("sem a chave: o erro de salvar fica na tela do orçamento", async () => {
+    operadorAtual = semChave;
+    salvarOrcamentoBalcao.mockRejectedValue(new Error("Este orçamento já foi aprovado ou recusado."));
+    const user = montar();
+    await abrirMais(user, "Orçamento 5");
+    await user.click(screen.getByRole("menuitem", { name: "Abrir o orçamento" }));
+    await user.click(await screen.findByRole("button", { name: "Salvar orçamento" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("já foi aprovado ou recusado");
+    expect(screen.getByRole("heading", { name: "Orçamento 5" })).toBeInTheDocument();
+  });
+
+  it("sem a chave: o balcão recusado só reabre ('Já aprovar agora' desligado) e não abre tela de venda", async () => {
+    operadorAtual = semChave;
+    listarOrcamentos.mockResolvedValue([ordem({ ...balcaoDaMaria, status: "recusado" })]);
+    const user = montar();
+    await user.click(await screen.findByRole("tab", { name: /Recusados/ }));
+    // Sem "Mais ações": o recusado de balcão só tem o Reabrir.
+    expect(screen.queryByRole("button", { name: "Mais ações — Orçamento 4" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reabrir — Orçamento 4" }));
+    expect(screen.getByRole("checkbox")).toBeDisabled();
+  });
+
+  it("com a chave o balcão não muda: sem 'Abrir o orçamento' no Mais ações", async () => {
+    const user = montar();
+    await abrirMais(user, "Orçamento 4");
+    expect(screen.queryByRole("menuitem", { name: "Abrir o orçamento" })).not.toBeInTheDocument();
   });
 
   it("com a chave os_faturar o balcão oferece o Virar venda", async () => {

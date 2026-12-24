@@ -3,10 +3,11 @@
  * Leva 9 · 0.6 (#1321): faturar e receber só com a permissão `os_faturar`. A
  * trava de verdade é a do banco (migration 0109, `testar-faturar-permissao.sql`);
  * aqui só se confere que a tela não oferece o que ia dar erro: quem não tem a
- * chave não vê "Faturar" na lista nem "Venda de balcão"; quem tem, e o
- * administrador, veem.
+ * chave não vê "Faturar" na lista nem "Venda de balcão" (só guarda orçamento de
+ * balcão); quem tem, e o administrador, veem.
  */
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -115,6 +116,23 @@ describe("OrdensServicoPage: faturar só com a permissão (0.6)", () => {
     expect(screen.queryByRole("button", { name: /Venda de balcão/ })).not.toBeInTheDocument();
     // Abrir OS não é faturar: o botão do mecânico continua lá.
     expect(screen.getByRole("button", { name: "Nova ordem de serviço" })).toBeInTheDocument();
+  });
+
+  it("sem a chave: o balcão vira só orçamento, sem nenhum botão que cobre", async () => {
+    operador = { id: "op", admin: false, permissoes: ["ordens_servico", "clientes"] };
+    montar();
+    await userEvent.click(await screen.findByRole("button", { name: "Orçamento de balcão" }));
+    expect(screen.getByRole("button", { name: "Salvar orçamento" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).not.toBeInTheDocument();
+  });
+
+  it("com a chave a Venda de balcão segue igual: pagamento e salvar como orçamento", async () => {
+    operador = { id: "op", admin: false, permissoes: ["ordens_servico", "clientes"], permissoes_finas: ["os_faturar"] };
+    montar();
+    await userEvent.click(await screen.findByRole("button", { name: "Venda de balcão" }));
+    expect(screen.getByRole("button", { name: "Ir para o pagamento" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar como orçamento" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Orçamento de balcão" })).not.toBeInTheDocument();
   });
 
   it("com a chave os_faturar: oferece Faturar e Venda de balcão", async () => {

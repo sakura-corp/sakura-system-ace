@@ -60,6 +60,9 @@ import { useCustosDoLucro } from "./useCustosDoLucro";
  * travadas — o total do pagamento é calculado quando ele abre, e uma peça a
  * mais depois disso deixaria os dois discordando (a mesma razão da trava de
  * OS faturada, PROJETO_STATUS.md §6 item 31). "Mudar as peças" destrava.
+ *
+ * Sem `onRegistrar` (quem não tem "Faturar e receber", #1321) a tela só guarda
+ * orçamento: não há pagamento, e o Enter salva. Aí `orcamento` é a edição dele.
  */
 
 interface VendaBalcaoFormProps {
@@ -76,7 +79,8 @@ interface VendaBalcaoFormProps {
   saldoPorPeca: Map<string, number>;
   saldoCarregado: boolean;
   jurosParcelas: JurosParcela[];
-  onRegistrar: (
+  /** Sem esta função a tela não cobra: só o "Salvar orçamento". */
+  onRegistrar?: (
     venda: DadosVendaBalcao,
     itens: NovoItemOS[],
     pagamento: PagamentoDaVenda,
@@ -85,12 +89,16 @@ interface VendaBalcaoFormProps {
    * Guarda a venda como orçamento (#888): o cliente perguntou o preço e não
    * levou. Mesmas regras da venda (exige peça; sem cliente, fica no
    * Consumidor), mas sem pagamento. Sem esta função, o botão não aparece.
+   * Editando um orçamento, as primeiras linhas são as peças gravadas nele, na
+   * ordem (`pecasDoOrcamento`), e depois as postas agora.
    */
   onSalvarOrcamento?: (venda: DadosVendaBalcao, itens: NovoItemOS[]) => Promise<void>;
   /**
    * "Virar venda" (#888): o orçamento de balcão que o cliente voltou pra
    * levar. As peças vêm dele e ficam travadas (preço e estoque são os do
-   * orçamento); cliente, vendedor e origem continuam editáveis.
+   * orçamento); cliente, vendedor e origem continuam editáveis. Sem
+   * `onRegistrar` é o "abrir o orçamento": as peças se corrigem e entram
+   * novas; as gravadas não saem (o orçamento da OS também não tira item).
    */
   orcamento?: OrdemServico;
   /** A última forma de pagamento do cliente (#1106), pra sugerir no pagamento. */
@@ -124,8 +132,9 @@ export function VendaBalcaoForm({
   const buscaRef = useRef<HTMLInputElement>(null);
   const [salvandoOrcamento, setSalvandoOrcamento] = useState(false);
   const [erroDoOrcamento, setErroDoOrcamento] = useState<string | null>(null);
+  const soOrcamento = !onRegistrar;
   // Virando venda: as peças são as do orçamento e não mudam aqui.
-  const pecasTravadas = !!orcamento;
+  const pecasTravadas = !!orcamento && !soOrcamento;
   const pecasGravadas = pecasDoOrcamento(orcamento?.itens ?? []);
 
   const {
@@ -210,20 +219,28 @@ export function VendaBalcaoForm({
   return (
     <>
       <form
-        onSubmit={handleSubmit(irParaPagamento)}
+        onSubmit={handleSubmit(soOrcamento ? salvarComoOrcamento : irParaPagamento)}
         className="space-y-6 sakura-card p-6 shadow-sm"
-        aria-label="Venda de balcão"
+        aria-label={soOrcamento ? "Orçamento de balcão" : "Venda de balcão"}
       >
         <div className="flex items-center gap-3">
           <BotaoVoltar onClick={onCancelar} />
           <div>
             <h2 className="text-subtitulo font-semibold text-texto">
-              {orcamento ? `Virar venda — ${nomeDocumento(orcamento)}` : "Venda de balcão"}
+              {soOrcamento
+                ? orcamento
+                  ? nomeDocumento(orcamento)
+                  : "Orçamento de balcão"
+                : orcamento
+                  ? `Virar venda — ${nomeDocumento(orcamento)}`
+                  : "Venda de balcão"}
             </h2>
             <p className="text-rotulo text-texto-2">
-              {orcamento
-                ? "O cliente voltou e levou. As peças e os preços são os do orçamento; confira o cliente e receba."
-                : "Peça pra quem não vai deixar o carro. Baixa o estoque, lança no caixa e emite a NFC-e."}
+              {soOrcamento
+                ? 'Preço pra quem não vai deixar o carro. Não baixa estoque nem cobra: vira venda com quem tem "Faturar e receber".'
+                : orcamento
+                  ? "O cliente voltou e levou. As peças e os preços são os do orçamento; confira o cliente e receba."
+                  : "Peça pra quem não vai deixar o carro. Baixa o estoque, lança no caixa e emite a NFC-e."}
             </p>
           </div>
         </div>
@@ -320,7 +337,8 @@ export function VendaBalcaoForm({
                     erroQuantidade={erros?.quantidade?.message}
                     erroDesconto={erros?.desconto?.message}
                     erroMotivo={erros?.desconto_motivo?.message}
-                    gravada={pecasGravadas[indice]}
+                    gravada={pecasTravadas ? pecasGravadas[indice] : undefined}
+                    fica={indice < pecasGravadas.length}
                     onRemover={() => remove(indice)}
                   />
                 );
@@ -346,7 +364,7 @@ export function VendaBalcaoForm({
               <Botao variante="fantasma" tamanho="grande" onClick={onCancelar}>
                 Cancelar
               </Botao>
-              {onSalvarOrcamento && !orcamento && (
+              {onSalvarOrcamento && !orcamento && !soOrcamento && (
                 <Botao
                   variante="secundario"
                   tamanho="grande"
@@ -356,8 +374,8 @@ export function VendaBalcaoForm({
                   Salvar como orçamento
                 </Botao>
               )}
-              <Botao variante="principal" tamanho="grande" type="submit">
-                Ir para o pagamento
+              <Botao variante="principal" tamanho="grande" type="submit" ocupado={salvandoOrcamento && soOrcamento}>
+                {soOrcamento ? "Salvar orçamento" : "Ir para o pagamento"}
               </Botao>
             </div>
           </div>
@@ -373,7 +391,7 @@ export function VendaBalcaoForm({
           do outro é HTML inválido. Abre numa janela (visual novo, tarefa 7):
           as peças ficam travadas atrás dela, e "Mudar as peças" volta pra
           elas. */}
-      {itensDoPagamento && (
+      {onRegistrar && itensDoPagamento && (
         <FaturamentoCard
           ordem={{
             numero: 0,
@@ -426,6 +444,7 @@ function LinhaDaVenda({
   erroDesconto,
   erroMotivo,
   gravada,
+  fica,
   onRemover,
 }: {
   indice: number;
@@ -443,6 +462,8 @@ function LinhaDaVenda({
    * travados, e o motivo do desconto é o que já está gravado nele.
    */
   gravada: ItemOS | undefined;
+  /** Peça já gravada no orçamento: corrige, mas não sai. */
+  fica: boolean;
   onRemover: () => void;
 }) {
   const nome = item?.descricao ?? "peça";
@@ -523,7 +544,7 @@ function LinhaDaVenda({
         ))
       }
       acao={
-        travada ? null : (
+        travada || fica ? null : (
           <Dica texto="Tirar da venda">
             <Botao
               soIcone
