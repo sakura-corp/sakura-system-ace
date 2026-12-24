@@ -74,13 +74,13 @@ No CI, em Postgres de verdade, numa branch descartável:
 - O ajuste de 22/12 não passou por ajudante revisor: são poucas linhas, e a revisão do PR cobre.
 
 ## O que depende de alguém
-- **A dona, nesta ordem**: (1) mesclar (feito em 22/12); (2) a rodada dos bancos aplicar a **0106** (roda sozinha às 9h e às 18h, ou na mão) e conferir que todas as empresas receberam; (3) só depois publicar e liberar a versão que traz este código. **Invertido, ninguém fatura**, e o "Liberar versão" não confere o banco.
+- **A dona, nesta ordem (as três partes feitas em 22/12)**: (1) mesclar; (2) a rodada dos bancos aplicar a **0106** (roda sozinha às 9h e às 18h, ou na mão) e conferir que todas as empresas receberam; (3) só depois publicar e liberar a versão que traz este código. **Invertido, ninguém fatura**, e o "Liberar versão" não confere o banco.
 - A linha de R$ 0,00 no Caixa (item 4) foi **confirmada pela dona** em 21/12.
-- **A dona**: teste na loja-teste antes de liberar (dinheiro, risco alto).
-- O PR #1383 (0.6) está empilhado neste e o #1382 também usa a 0106: os dois renumeram.
+- O ensaio automatizado passou no `ssace-teste` antes de a 0.9.68 ser liberada pra todas as lojas (22/12, anotado na #1320).
+- O #1383 (0.6) foi substituído pelo #1411, que usa a 0109; o #1382 vem depois dele e renumera.
 
 ## Onde parou
-PR mesclado em 22/12, com o CI 7/7 verde. Falta o que depende da dona (este relatório foi corrigido depois do merge).
+PR mesclado em 22/12, com o CI 7/7 verde; 0106 nos bancos das lojas, 0.9.68 liberada e #1320 fechada no mesmo dia. Este relatório foi corrigido depois do merge.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a revisão do zero por ajudante e o "teste não visto reprovar não vale" acharam 4 problemas num PR que já tinha 3 aprovações.
