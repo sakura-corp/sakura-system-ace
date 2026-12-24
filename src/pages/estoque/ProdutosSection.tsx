@@ -30,6 +30,7 @@ import { Selo } from "@/components/Selo";
 import { AvisoDeErro } from "@/components/Aviso";
 import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { LinhaDeLista } from "@/components/molde/LinhaDeLista";
+import { semApagarCustoEscondido } from "@/types/operador";
 import { MoldeLista } from "@/components/molde/MoldeLista";
 
 // "Importar por foto/PDF" desligado a pedido dela (25/09/2026), até ela
@@ -92,6 +93,8 @@ interface ProdutosSectionProps {
    * formulário com a peça de ANTES da edição (revisão final da #1093).
    */
   onEditarAoAbrirUsado?: () => void;
+  /** "Ver custo e lucro" (#1328): sem ela a margem some e salvar não apaga o custo. */
+  verCusto?: boolean;
 }
 
 function formatarPreco(valor: number | null): string {
@@ -116,6 +119,7 @@ export function ProdutosSection({
   onComprar,
   editarAoAbrir = null,
   onEditarAoAbrirUsado,
+  verCusto = true,
 }: ProdutosSectionProps) {
   const [mostrarFormulario, setMostrarFormulario] = useState(editarAoAbrir !== null);
   const [pecaEmEdicao, setPecaEmEdicao] = useState<Peca | null>(editarAoAbrir);
@@ -206,7 +210,7 @@ export function ProdutosSection({
     setErro(null);
     onAvisoEstoqueInicial(null);
     if (pecaEmEdicao) {
-      await atualizarPeca(pecaEmEdicao.id, peca);
+      await atualizarPeca(pecaEmEdicao.id, semApagarCustoEscondido(peca, "preco_custo", verCusto));
     } else {
       // Se a peça não foi criada, o erro sobe e o formulário fica aberto.
       const pecaCriada = await criarPeca(peca);
@@ -275,7 +279,9 @@ export function ProdutosSection({
   function linhaDaPeca(peca: Peca) {
     const saldo = saldos.get(peca.id) ?? 0;
     const barra = lerBarraDoEstoque(saldo, peca.estoque_minimo);
-    const margem = margemSobreAVenda(peca.preco_custo?.toString() ?? "", peca.preco_venda?.toString() ?? "");
+    const margem = verCusto
+      ? margemSobreAVenda(peca.preco_custo?.toString() ?? "", peca.preco_venda?.toString() ?? "")
+      : "";
     const categoria = categorias.find((c) => c.id === peca.categoria_id)?.nome;
     // A medida só entra quando NÃO está na descrição: a maioria das peças de
     // pneu já traz a medida no nome ("Pneu 175/70 R14"), e repetir vira ruído.
@@ -398,7 +404,10 @@ export function ProdutosSection({
             const completa = pecas.find((p) => p.id === achada.id);
             if (completa) handleEditar(completa);
           }}
-          pecaExistente={pecaEmEdicao ?? undefined}
+          // Sem ver o custo, ele não vai pro formulário nem em banco antigo, que
+          // ainda o devolve.
+          pecaExistente={pecaEmEdicao && !verCusto ? { ...pecaEmEdicao, preco_custo: null } : (pecaEmEdicao ?? undefined)}
+          verCusto={verCusto}
           categorias={categorias}
           regime={regime}
           csosnSugerido={csosnSugerido}

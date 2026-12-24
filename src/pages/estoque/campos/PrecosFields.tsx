@@ -6,6 +6,7 @@ import {
   type PecaFormValues,
 } from "@/schemas/peca";
 import { AvisoDeAtencao } from "@/components/Aviso";
+import { TEXTO_CUSTO_ESCONDIDO } from "@/types/operador";
 import { Campo, inputClasse, Secao } from "./FormCompartilhado";
 
 export function PrecosFields({
@@ -13,11 +14,14 @@ export function PrecosFields({
   watch,
   setValue,
   editando = false,
+  custoEscondido = false,
 }: {
   register: UseFormRegister<PecaFormValues>;
   watch: UseFormWatch<PecaFormValues>;
   setValue: UseFormSetValue<PecaFormValues>;
   editando?: boolean;
+  /** Editando sem "Ver custo e lucro" (#1328): o campo nasce vazio e diz por quê. */
+  custoEscondido?: boolean;
 }) {
   const custo = register("preco_custo");
   const margem = register("margem");
@@ -82,6 +86,8 @@ export function PrecosFields({
           </Campo>
         )}
       </div>
+
+      {custoEscondido && <p className="mt-3 text-rotulo text-texto-2">{TEXTO_CUSTO_ESCONDIDO}</p>}
 
       {/* O aviso fica FORA do bloco dos campos: faixa de aviso é clara, e
           `globals.css` força letra branca em todo input, então campo dentro

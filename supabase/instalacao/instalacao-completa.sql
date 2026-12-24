@@ -6,7 +6,7 @@
 -- ARQUIVO GERADO AUTOMATICAMENTE — não editar à mão.
 -- Para regerar: npm run gerar-instalacao
 --
--- Contém as 119 migrations de supabase/migrations/, na ordem.
+-- Contém as 121 migrations de supabase/migrations/, na ordem.
 --
 -- Como usar: painel do Supabase → SQL Editor → New query → colar TUDO
 -- deste arquivo → Run. Leva alguns segundos.
@@ -17411,3 +17411,180 @@ as
      and operador_tem_acesso_loja(o.loja_id)
      and (select operador_tem_permissao('funcionarios'));
 insert into schema_versao (versao) values (119) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0120_custo_do_cadastro_leitura.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0120: o custo do cadastro de peças e de serviços por função, pra
+-- quem tem "Ver custo e lucro" (Leva 9 · onda 0 · 0.13, #1328). Parte 1 de 2:
+-- SÓ ACRESCENTA.
+--
+-- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
+-- da dona, 11/12/2026). A 0121 (a tranca) anda sempre depois desta. As duas
+-- dependem de `operador_ve_custo()`, da 0118 (#1327).
+--
+-- O QUE FAZ. Duas funções de leitura. Nada muda pra versão 0.9.69: nenhuma
+-- coluna, policy ou função existente é alterada.
+--   • `custo_das_pecas(peças)`: exige ver custo E poder ler o cadastro de peças
+--     (Estoque, Relações ou Funcionários, a mesma regra da 0074). Sem a lista,
+--     devolve todas.
+--   • `custo_dos_servicos()`: exige ver custo e ser operador ativo com loja (o
+--     cadastro de serviços é lido por todos eles, 0102).
+--
+-- Idempotente: seguro rodar de novo.
+
+drop function if exists custo_das_pecas(uuid[]);
+create function custo_das_pecas(p_pecas uuid[] default null)
+returns table (id uuid, custo numeric)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+#variable_conflict use_column
+begin
+  if not (operador_ve_custo() and (
+         operador_tem_permissao('estoque')
+      or operador_tem_permissao('relatorios')
+      or operador_tem_permissao('funcionarios'))) then
+    raise exception 'O custo é só de quem tem "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.preco_custo
+      from pecas p
+     where p.preco_custo is not null
+       and (p_pecas is null or p.id = any (p_pecas));
+end;
+$$;
+
+revoke all on function custo_das_pecas(uuid[]) from public, anon;
+grant execute on function custo_das_pecas(uuid[]) to authenticated;
+
+drop function if exists custo_dos_servicos();
+create function custo_dos_servicos()
+returns table (id uuid, custo numeric)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+#variable_conflict use_column
+begin
+  if not (operador_ve_custo() and operador_ativo_com_loja()) then
+    raise exception 'O custo é só de quem tem "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  return query
+    select s.id, s.custo from servicos s where s.custo is not null;
+end;
+$$;
+
+revoke all on function custo_dos_servicos() from public, anon;
+grant execute on function custo_dos_servicos() to authenticated;
+
+insert into schema_versao (versao) values (120) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0121_custo_do_cadastro_tranca.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0121: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
+-- onda 0 · 0.13, #1328). Parte 2 de 2: a TRANCA.
+--
+-- versao-minima-do-programa: 0.9.70
+--
+-- POR QUE ESPERA OS COMPUTADORES. A versão antiga pede a linha inteira das duas
+-- tabelas (`select *`): com esta migration, o Estoque, os Serviços, as Relações
+-- e a OS dela dariam erro pra TODO MUNDO, até pro administrador.
+--
+-- NUMERAÇÃO. Provisória, sempre depois da 0120 (ver o cabeçalho de lá).
+--
+-- COMO. Privilégio de coluna: `authenticated` lê todas as colunas, menos o
+-- custo. O dado NÃO muda de lugar, e gravar continua igual (nota de compra,
+-- importação de XML, cadastro à mão): só a leitura de volta é que não existe.
+-- Quem vê o custo lê pelas funções da 0120.
+--
+-- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0119). Lá, as funções do item leem a
+-- linha inteira com os direitos de quem chama. Aqui, medido: as funções que
+-- rodam com os direitos de quem chama só leem a `descricao` da peça; as que
+-- leem o custo (custo_das_ordens, juntar_pecas...) rodam com os do dono.
+--
+-- COLUNA NOVA, DAQUI PRA FRENTE. Coluna criada depois em `pecas` ou `servicos`
+-- nasce SEM leitura pro programa. A migration que a criar precisa de
+-- `grant select (coluna) on pecas to authenticated, anon;`. Quem esquecer é
+-- reprovado por `testar-custo-pecas-servicos.sql` (6b).
+--
+-- VAZIO NÃO APAGA. Quem não vê o custo e salva o cadastro manda o campo vazio
+-- (ou zero): o banco mantém o que estava. Quem vê apaga normalmente.
+--
+-- A ESCRITA EM SERVIÇOS SÓ COM O MÓDULO já está valendo desde a 0102; aqui não
+-- muda, só entra no teste.
+--
+-- Idempotente: seguro rodar de novo.
+
+do $$
+declare
+  alvo record;
+  colunas text;
+begin
+  for alvo in
+    select * from (values ('pecas', 'preco_custo'), ('servicos', 'custo')) as t (tabela, custo)
+  loop
+    select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into colunas
+      from information_schema.columns
+     where table_schema = 'public' and table_name = alvo.tabela and column_name <> alvo.custo;
+    -- O revoke da tabela leva junto os de coluna: sem sobra de uma rodada anterior.
+    execute format('revoke select on public.%I from public, anon, authenticated', alvo.tabela);
+    -- O anon continua barrado pela RLS, como antes (nenhuma policy é dele).
+    execute format('grant select (%s) on public.%I to anon, authenticated', colunas, alvo.tabela);
+  end loop;
+end $$;
+
+create or replace function pecas_manter_custo()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and coalesce(new.preco_custo, 0) = 0
+     and old.preco_custo > 0 and not operador_ve_custo() then
+    new.preco_custo := old.preco_custo;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function servicos_manter_custo()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and coalesce(new.custo, 0) = 0
+     and old.custo > 0 and not operador_ve_custo() then
+    new.custo := old.custo;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function pecas_manter_custo() from public, anon, authenticated;
+revoke all on function servicos_manter_custo() from public, anon, authenticated;
+
+-- Sem `of <coluna>`: gatilho preso à coluna impede a 0048 de rodar de novo
+-- (ela acerta o tipo do custo) e quebraria a reaplicação da instalação.
+drop trigger if exists trigger_manter_custo on pecas;
+create trigger trigger_manter_custo
+  before update on pecas
+  for each row execute function pecas_manter_custo();
+
+drop trigger if exists trigger_manter_custo on servicos;
+create trigger trigger_manter_custo
+  before update on servicos
+  for each row execute function servicos_manter_custo();
+
+insert into schema_versao (versao) values (121) on conflict do nothing;

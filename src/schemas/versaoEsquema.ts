@@ -19,14 +19,12 @@ import { compararVersoes } from "./computadores";
  * Sobe junto com toda migration nova — `versaoEsquema.test.ts` reprova se
  * este número ficar pra trás da pasta `supabase/migrations/`.
  */
-export const VERSAO_ESQUEMA_ESPERADA = 119;
+export const VERSAO_ESQUEMA_ESPERADA = 121;
 
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
  * cada uma. Essas sobem DEPOIS da versão do programa, de propósito: o botão
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0113).
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0113, 0116).
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0119).
+ * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0113, 0116, 0117, 0119, 0121).
  * Então o programa novo passa dias num banco sem elas, e isso não é atraso:
  * a faixa amarela nessa espera viraria telefonema em toda loja (#757).
  *
@@ -74,6 +72,10 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // pela função. A 0118 (as funções) NÃO espera; a 0119 tira o custo da linha
   // do item e espera.
   119: "0.9.70",
+  // Custo do cadastro só com "Ver custo e lucro" (#1328): a versão antiga pede
+  // `select *` de peças e serviços, que passa a falhar pra todo mundo. A 0120
+  // (as funções) NÃO espera; a 0121 tira o custo da leitura e espera.
+  121: "0.9.70",
 };
 
 /**

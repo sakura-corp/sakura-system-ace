@@ -102,6 +102,8 @@ interface PecaFormProps {
   onAbrirExistente?: (peca: PecaJanela) => void;
   onSalvar: (peca: NovaPeca, quantidadeInicial: number | null) => Promise<void>;
   onCancelar: () => void;
+  /** "Ver custo e lucro" (#1328). Sem ela, editar mostra o custo vazio, com a explicação. */
+  verCusto?: boolean;
   /** Só pros testes: o prazo do "Salvando..." (o normal é 30 s). */
   prazoParaSalvarMs?: number;
 }
@@ -116,6 +118,7 @@ export function PecaForm({
   onAbrirExistente,
   onSalvar,
   onCancelar,
+  verCusto = true,
   prazoParaSalvarMs = PRAZO_PARA_SALVAR_MS,
 }: PecaFormProps) {
   const [erro, setErro] = useState<string | null>(null);
@@ -312,6 +315,7 @@ export function PecaForm({
           watch={watch}
           setValue={setValue}
           editando={Boolean(pecaExistente)}
+          custoEscondido={Boolean(pecaExistente) && !verCusto}
         />
 
         {/* Os erros moram aqui, junto do botão Salvar, e não no topo (#1129):

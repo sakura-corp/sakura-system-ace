@@ -14,6 +14,7 @@ import {
   type ServicoFormValues,
 } from "@/schemas/servico";
 import type { CategoriaServico } from "@/types/categoriaServico";
+import { TEXTO_CUSTO_ESCONDIDO } from "@/types/operador";
 import type { NovoServico, Servico } from "@/types/servico";
 
 interface ServicoFormProps {
@@ -24,6 +25,8 @@ interface ServicoFormProps {
   onCancelar: () => void;
   /** Dentro de uma janela (Modal): sem cartão nem título próprios, a janela já tem. */
   emJanela?: boolean;
+  /** "Ver custo e lucro" (#1328). Sem ela, editar mostra o custo vazio, com a explicação. */
+  verCusto?: boolean;
 }
 
 export function ServicoForm({
@@ -33,6 +36,7 @@ export function ServicoForm({
   onSalvarEdicao,
   onCancelar,
   emJanela = false,
+  verCusto = true,
 }: ServicoFormProps) {
   const formId = useId();
   const [erro, setErro] = useState<string | null>(null);
@@ -123,6 +127,9 @@ export function ServicoForm({
             {...register("custo")}
             className="sakura-campo"
           />
+          {servicoExistente && !verCusto && (
+            <span className="text-rotulo text-texto-2">{TEXTO_CUSTO_ESCONDIDO}</span>
+          )}
         </label>
 
         <label className="sakura-rotulo">

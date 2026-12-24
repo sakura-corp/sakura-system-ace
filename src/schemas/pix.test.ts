@@ -225,7 +225,7 @@ describe("montarPixCopiaECola", () => {
   it("chave telefone: vai com +55", () => {
     const esperado = comCrc(
       "000201" +
-        "26360014br.gov.bcb.pix0117+5516991234567" +
+        "26360014br.gov.bcb.pix0114+5516991234567" +
         "52040000" +
         "5303986" +
         "5802BR" +

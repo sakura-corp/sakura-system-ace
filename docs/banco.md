@@ -900,6 +900,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   mínima; a exceção sai quando todas as lojas estiverem em `criar_ordem`. SQL direto continua
   apagando. Teste em `supabase/scripts/testar-apagar-ordem.sql`.
 
+- `0120` e `0121` (números provisórios): **custo do cadastro de peças e de serviços só com "Ver custo e
+  lucro"** (#1328). A **`0120`** só acrescenta `custo_das_pecas()` e `custo_dos_servicos()`. A **`0121`**
+  (espera a 0.9.70) tira a leitura de `pecas.preco_custo` e `servicos.custo` por privilégio de coluna: o
+  dado não muda de lugar, gravar continua igual, e ninguém lê pela tabela, nem o administrador. Quem não vê
+  o custo e salva vazio ou zero não apaga o que estava. **`select("*")` nessas duas tabelas passa a ser
+  recusado**, e **coluna nova nelas precisa de `grant select (coluna) ... to authenticated, anon`** na
+  própria migration (e entrar em `src/lib/custoDoCadastro.ts`). A escrita em `servicos` só com o módulo já
+  vale desde a `0102`. Teste: `testar-custo-pecas-servicos.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
@@ -910,7 +919,7 @@ do guia de melhorias (TR-05.3 e TR-05.5):
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
   como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
   funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e
-  `servicos.custo` continuam abertos (#1328). Teste: `testar-ver-custo.sql`.
+  `servicos.custo` são da `0121` (#1328). Teste: `testar-ver-custo.sql`.
 - **Dinheiro: nenhuma coluna é `double precision`/`real`.** Todas as 16 colunas de valor são
   `numeric` — ou seja, o erro clássico de ponto flutuante nunca entrou pelo armazenamento. As 5
   que estavam sem casas declaradas foram fechadas pela migration `0048` acima; o resto já era

@@ -58,7 +58,10 @@ function construtor(tabela: string) {
   return q;
 }
 
-vi.mock("./supabase", () => ({ supabase: { from: (t: string) => construtor(t) } }));
+// `rpc`: o custo das peças (#1328) vem por função, da "tabela" de mesmo nome.
+vi.mock("./supabase", () => ({
+  supabase: { from: (t: string) => construtor(t), rpc: (nome: string) => construtor(nome) },
+}));
 vi.mock("./caixa", () => ({ criarMovimentoCaixa: async () => undefined }));
 vi.mock("./contasReceber", () => ({ criarContaReceber: async () => undefined }));
 vi.mock("./depositos", () => ({ buscarDepositoPadraoId: async () => "deposito-1" }));
@@ -134,8 +137,10 @@ describe("as outras listas por ids (#498)", () => {
   it("buscarPecasPorIds traz todas as peças pedidas, mesmo mais de 200", async () => {
     const pecas = ids("peca", 320);
     tabelas.pecas = pecas.map((id) => ({ id, nome: id }));
+    tabelas.custo_das_pecas = pecas.map((id) => ({ id, custo: 5 }));
     const achadas = await buscarPecasPorIds(pecas);
     expect(achadas).toHaveLength(320);
+    expect(achadas.every((p) => p.preco_custo === 5)).toBe(true);
   });
 
   it("buscarFichaDoVeiculo traz as 1.500 visitas do carro, não só 1.000", async () => {
