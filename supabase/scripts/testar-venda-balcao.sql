@@ -85,11 +85,10 @@ begin
     values (venda_id, loja, consumidor, 'venda_balcao', 'concluida', null);
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (venda_id, 'peca', 'Palheta 20"', 2, 35);
-  update ordens_servico set status = 'faturada', forma_pagamento = 'Pix', data_fechamento = now()
-    where id = venda_id;
-  get diagnostics quantas = row_count;
-  if quantas <> 1 then
-    raise exception 'FALHOU: o balconista não conseguiu faturar a venda (% linhas)', quantas;
+  -- Desde a 0115 (#1325) a API só fatura pela função, nunca por update direto.
+  perform marcar_ordem_faturada(venda_id, 'Pix', 1, 70, o_balcao);
+  if (select status from ordens_servico where id = venda_id) <> 'faturada' then
+    raise exception 'FALHOU: o balconista não conseguiu faturar a venda';
   end if;
 
   select numero into n_venda from ordens_servico where id = venda_id;
