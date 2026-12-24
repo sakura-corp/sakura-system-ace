@@ -16434,9 +16434,15 @@ as $$
                  and (agora.value->>'b')::numeric <= (p_cobre->agora.key->>'b')::numeric
                  and agora.value->>'t' = p_cobre->agora.key->>'t'
                  and agora.value->>'d' = p_cobre->agora.key->>'d'
-                 -- ligar a peça avulsa ao cadastro (null -> peça) não vence
+                 -- ligar a peça avulsa ao cadastro (null -> peça) não vence; nem
+                 -- juntar fichas repetidas (a junção fica na auditoria)
                  and (p_cobre->agora.key->>'p' is null
-                      or p_cobre->agora.key->>'p' = agora.value->>'p'),
+                      or p_cobre->agora.key->>'p' = agora.value->>'p'
+                      or exists (
+                            select 1 from auditoria j
+                             where j.tabela = 'pecas'
+                               and j.registro_id = (agora.value->>'p')::uuid
+                               and j.dados_antes->'peca_que_saiu'->>'id' = p_cobre->agora.key->>'p')),
                  false)
       )
     end;
