@@ -15778,8 +15778,9 @@ comment on table caixa_taxas_cartao is
 comment on table caixa_cartao_a_receber is
   'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
 
--- Só conta (sem nome): quem usa Ordens de Serviço, Caixa ou Contas a Receber e
--- está sem a permissão. Conferir em Configurações se foi de propósito.
+-- Só conta (sem nome): quem usa Ordens de Serviço e está sem a permissão (quem
+-- só tem Caixa ou Contas a Receber não precisa dela pras portas do módulo).
+-- Conferir em Configurações se foi de propósito.
 do $$
 declare
   v_sem integer;
@@ -15787,10 +15788,10 @@ begin
   select count(*) into v_sem
     from operadores
    where ativo and not admin
-     and permissoes && array['ordens_servico', 'caixa', 'contas_receber']
+     and 'ordens_servico' = any (permissoes)
      and not ('os_faturar' = any (permissoes_finas) or 'os_faturar' = any (permissoes));
   if v_sem > 0 then
-    raise notice '% operador(es) ativo(s) com OS, Caixa ou Contas a Receber estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
+    raise notice '% operador(es) ativo(s) com Ordens de Serviço estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
   end if;
 end;
 $$;

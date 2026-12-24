@@ -836,8 +836,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   nada estorna o Caixa; SQL direto e chave de serviço seguem livres. As portas da OS em `caixa_movimentos`,
   `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
   de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
-  orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com OS, Caixa ou Contas a
-  Receber estão sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
+  orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
+  sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
   0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
