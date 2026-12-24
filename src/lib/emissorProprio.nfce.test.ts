@@ -1,7 +1,7 @@
 // Riscos de recusa da NFC-e do emissor próprio. Dados inventados; nenhuma rede.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { montarNfceXml } from "./emissorProprio";
+import { interpretarRespostaNfcePropria, montarNfceXml } from "./emissorProprio";
 import { montarCorpoNFCe, type DadosEmissaoNFCe } from "./focusNfe";
 // @ts-expect-error — .mjs standalone, sem tipos
 import { validarNfce } from "../../scripts/validar-xml-emissor-proprio.mjs";
@@ -53,7 +53,10 @@ const montar = (corpo = corpoDe(), cfg = loja(), numero = 123) =>
   montarNfceXml(corpo, cfg, { serie: 1, numero });
 const tag = (xml: string, nome: string) => xml.match(new RegExp(`<${nome}>([^<]*)</${nome}>`))?.[1];
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe("cNF: aleatório, nunca o próprio número da nota", () => {
   it("não repete o nNF quando o nono dígito do relógio é zero", () => {
@@ -141,10 +144,29 @@ describe("o que vem do cadastro cabe no esquema", () => {
 });
 
 describe("pagamentos", () => {
-  it("tPag 99 leva a descrição (xPag)", () => {
-    const xml = montar(corpoDe([{ preco: 10 }], ["outros"]));
-    expect(xml).toContain("<detPag><tPag>99</tPag><xPag>Outro meio de pagamento</xPag><vPag>10.00</vPag></detPag>");
-    expect(validarNfce(xml)).toEqual([]);
+  it("meio que a NFC-e recusa (99, 14 e 90) para antes, dizendo qual pagamento conferir", () => {
+    // "a receber depois" e conta recebida por transferência caem em 99 hoje.
+    for (const forma of ["outros", "transferencia"]) {
+      expect(() => montar(corpoDe([{ preco: 10 }], [forma]))).toThrow(/1º pagamento \(R\$ 10,00\).*Dinheiro, Pix/s);
+    }
+    for (const [tPag, codigo] of [["14", "857"], ["90", "899"], ["99", "436"]]) {
+      const corpo = corpoDe([{ preco: 10 }], ["pix", "dinheiro"]);
+      corpo.formas_pagamento[1].forma_pagamento = tPag;
+      expect(() => montar(corpo), codigo).toThrow(/2º pagamento/);
+    }
+  });
+
+  it("soma dos pagamentos diferente do total da nota para (rejeições 865 e 866)", () => {
+    for (const valor of ["9.99", "10.01"]) {
+      const corpo = corpoDe([{ preco: 10 }]);
+      corpo.formas_pagamento[0].valor_pagamento = valor;
+      expect(() => montar(corpo)).toThrow(/pagamentos somam R\$ .*nota é de R\$ 10,00/);
+    }
+  });
+
+  it("o validador dos casos também reprova o 99", () => {
+    const xml = montar().replace("<tPag>01</tPag>", "<tPag>99</tPag>");
+    expect(validarNfce(xml).join()).toMatch(/436/);
   });
 
   it("cartão e pix levam o grupo card, como maquininha não integrada", () => {
@@ -156,4 +178,65 @@ describe("pagamentos", () => {
     }
     expect(montar(corpoDe([{ preco: 10 }], ["dinheiro"]))).not.toContain("<card>");
   });
+});
+
+describe("cNF proibido (B03-10, rejeição 897)", () => {
+  const PROIBIDOS = [
+    "00000000", "11111111", "22222222", "33333333", "44444444", "55555555", "66666666", "77777777",
+    "88888888", "99999999", "12345678", "23456789", "34567890", "45678901", "56789012", "67890123",
+    "78901234", "89012345", "90123456", "01234567",
+  ];
+
+  it("os vinte da regra e o próprio nNF são sorteados de novo", () => {
+    const fila = [...PROIBIDOS.map(Number), 123, 55_443_322];
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((v) => {
+      (v as Uint32Array)[0] = fila.shift()!;
+      return v;
+    });
+    expect(tag(montar(), "cNF")).toBe("55443322");
+    expect(fila).toEqual([]);
+  });
+});
+
+describe("CFOP e CSOSN da NFC-e (I08-150, N12a-20, N12a-40 e N12a-44)", () => {
+  const com = (cst_ou_csosn: string, cfop_padrao: string) => () =>
+    montar(corpoDe([{ preco: 10, peca: { cst_ou_csosn, cfop_padrao, descricao: "Pneu Exemplo" } }]));
+
+  it("aceita os pares que a regra permite", () => {
+    for (const cfop of ["5101", "5102", "5103", "5104", "5115"]) expect(com("102", cfop)).not.toThrow();
+    for (const cfop of ["5405", "5656", "5667"]) expect(com("500", cfop)).not.toThrow();
+  });
+
+  it("CSOSN fora da lista para, com o nome da peça (383)", () => {
+    for (const csosn of ["101", "201", "202", "999", "00", "60"]) {
+      expect(com(csosn, "5102")).toThrow(/Pneu Exemplo.*não é aceito na NFC-e/s);
+    }
+    for (const csosn of ["103", "300", "400", "900"]) {
+      expect(com(csosn, "5102")).toThrow(/Pneu Exemplo.*não sabe escrever/s);
+    }
+  });
+
+  it("CFOP fora da lista para, com o nome da peça (725)", () => {
+    for (const cfop of ["6102", "5933", "5910", "1102"]) {
+      expect(com("102", cfop)).toThrow(new RegExp(`Pneu Exemplo.*CFOP ${cfop}.*não é aceito na NFC-e`, "s"));
+    }
+  });
+
+  it("CFOP que não combina com o CSOSN para (386)", () => {
+    expect(com("500", "5102")).toThrow(/Pneu Exemplo.*CSOSN 500.*5405/s);
+    expect(com("102", "5405")).toThrow(/Pneu Exemplo.*CSOSN 102.*5102/s);
+  });
+});
+
+it("cliente com o mesmo CNPJ da loja para (E02-20, rejeição 220)", () => {
+  const corpo = corpoDe();
+  corpo.cnpj_destinatario = "12345678000195";
+  expect(() => montar(corpo)).toThrow(/CNPJ da própria loja/);
+});
+
+it("recusa de horário pela SEFAZ (703/704) manda conferir o relógio do computador", () => {
+  for (const cStat of ["703", "704"]) {
+    const xml = `<retEnviNFe><cStat>104</cStat><protNFe><infProt><cStat>${cStat}</cStat><xMotivo>Data</xMotivo></infProt></protNFe></retEnviNFe>`;
+    expect(() => interpretarRespostaNfcePropria(xml, 200)).toThrow(/relógio do computador/);
+  }
 });

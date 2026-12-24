@@ -385,7 +385,7 @@ export function validarNfce(xml) {
     if (/^(03|04|17)$/.test(txt(p, "tPag")) && !/^[12]$/.test(txt(filho(p, "card"), "tpIntegra"))) {
       problemas.push("detPag de cartão ou pix sem o grupo card (rejeição 391)");
     }
-    if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");
+    if (/^(14|90|99)$/.test(txt(p, "tPag"))) problemas.push(`detPag com tPag ${txt(p, "tPag")}: a NFC-e recusa (857, 899, 436)`);
   }
   const vProd = Number(txt(tot, "vProd"));
   const vDesc = Number(txt(tot, "vDesc") || 0);

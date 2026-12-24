@@ -189,6 +189,16 @@ function partesDataSP(agora) {
   };
 }
 
+/** B03-10 (897): a mesma regra de src/schemas/regrasNfce.ts (o roteiro não importa TS). */
+export function cnfProibido(cnf, numeroNota) {
+  const digitos = [...cnf].map(Number);
+  return (
+    Number(cnf) === Number(numeroNota) ||
+    digitos.every((d) => d === digitos[0]) ||
+    digitos.every((d, i) => d === (digitos[0] + i) % 10)
+  );
+}
+
 /**
  * Substitui os marcadores do XML do caso pelos valores da rodada.
  * {{CNPJ_LOJA}} — o CNPJ da loja de teste (do cadastro, não do caso).
@@ -206,10 +216,10 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   // o número vem do relógio e pode começar com 0 — rejeição 225 provada
   // em 11/12/2026. A chave preenche com zeros de qualquer jeito.
   const nNf = String(agora).slice(-9).replace(/^0+/, "") || "1";
-  // cNF aleatório e diferente do nNF (mesma regra do montador do programa).
+  // cNF aleatório, sem os valores que a regra proíbe.
   let cNf;
   do cNf = String(randomInt(0, 100_000_000)).padStart(8, "0");
-  while (Number(cNf) === Number(nNf) || /^(\d)\1{7}$/.test(cNf) || cNf === "12345678");
+  while (cnfProibido(cNf, nNf));
   // AAMM do mesmo relógio do dhEmi (Brasília), não do UTC.
   const { data, hora } = partesDataSP(agora);
   const anoMes = data.slice(2, 4) + data.slice(5, 7);

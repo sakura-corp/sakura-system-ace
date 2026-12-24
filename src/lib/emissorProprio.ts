@@ -20,6 +20,7 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { dataHoraLocalComFuso } from "./datas";
 import { totaisIbsCbs } from "@/schemas/totaisIbsCbs";
+import { cnfProibido, problemaCfopCsosn, problemaPagamentosNfce } from "@/schemas/regrasNfce";
 import {
   EsperaVencidaError,
   codigoTributacaoNacional,
@@ -683,16 +684,14 @@ export function chaveNfce(
 
 /**
  * O cNF é aleatório (o esquema pede "número aleatório"). Tirado do mesmo
- * relógio do nNF, os dois saíam iguais sempre que o 9º dígito era zero. Fora
- * também as repetições e sequências óbvias.
+ * relógio do nNF, os dois saíam iguais sempre que o 9º dígito era zero.
  */
 function codigoNumericoAleatorio(numeroNota: number): number {
   const sorteio = new Uint32Array(1);
   for (;;) {
     crypto.getRandomValues(sorteio);
     const codigo = sorteio[0] % 100_000_000;
-    const texto = String(codigo).padStart(8, "0");
-    if (codigo !== numeroNota && !/^(\d)\1{7}$/.test(texto) && texto !== "12345678") return codigo;
+    if (!cnfProibido(String(codigo).padStart(8, "0"), numeroNota)) return codigo;
   }
 }
 
@@ -778,6 +777,15 @@ export function montarNfceXml(
   }
   const nomeFantasia = textoNfe(configuracaoFiscal.nome_fantasia, 60);
   const telefone = (configuracaoFiscal.telefone ?? "").replace(/\D/g, "");
+  const problemaPagamentos = problemaPagamentosNfce(corpo.formas_pagamento, corpo.valor_total);
+  if (problemaPagamentos) throw new EmissorProprioError(problemaPagamentos);
+  // E02-20 (220).
+  if (corpo.cnpj_destinatario === corpo.cnpj_emitente) {
+    throw new EmissorProprioError(
+      "O cliente está com o CNPJ da própria loja, e a SEFAZ não aceita a loja como destinatária. " +
+        "Confira o cadastro do cliente. A nota não foi enviada.",
+    );
+  }
   const informacoes = textoNfe(corpo.informacoes_adicionais_contribuinte, 5000);
   const codigoNumerico = codigoNumericoAleatorio(opcoes.numero);
   // O corpo (que é o da Focus) traz a data em UTC com milésimos
@@ -807,10 +815,13 @@ export function montarNfceXml(
 
   const itens = corpo.items
     .map((item, indice) => {
-      const grupoIcms = GRUPO_ICMS_POR_CSOSN[item.icms_situacao_tributaria.trim()];
+      const csosn = item.icms_situacao_tributaria.trim();
+      const problema = problemaCfopCsosn(item.descricao, csosn, item.cfop);
+      if (problema) throw new EmissorProprioError(problema);
+      const grupoIcms = GRUPO_ICMS_POR_CSOSN[csosn];
       if (!grupoIcms) {
         throw new EmissorProprioError(
-          `A peça "${item.descricao}" usa o código ${item.icms_situacao_tributaria} (CSOSN/CST), ` +
+          `A peça "${item.descricao}" usa o CSOSN ${csosn}, ` +
             "que o emissor próprio ainda não sabe escrever no XML da NFC-e. " +
             "A nota não foi enviada: confira o código com a contabilidade da loja.",
         );
@@ -841,7 +852,7 @@ export function montarNfceXml(
         // O total (vTotTrib) precisa ser a soma dos itens (rejeição 685).
         (item.valor_total_tributos ? `<vTotTrib>${item.valor_total_tributos}</vTotTrib>` : "") +
         `<ICMS><${grupoIcms}><orig>${escaparXml(item.icms_origem)}</orig>` +
-        `<CSOSN>${escaparXml(item.icms_situacao_tributaria)}</CSOSN></${grupoIcms}></ICMS>` +
+        `<CSOSN>${csosn}</CSOSN></${grupoIcms}></ICMS>` +
         `<PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
         `<COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
         `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
@@ -861,11 +872,10 @@ export function montarNfceXml(
   const pagamentos = corpo.formas_pagamento
     .map((pagamento) => {
       const tPag = pagamento.forma_pagamento;
-      // 99 pede a descrição. Cartão e pix pedem o grupo card; o programa não
+      // Cartão e pix pedem o grupo card; o programa não
       // conversa com a maquininha, então é sempre "não integrado" (2).
       return (
         `<detPag><tPag>${escaparXml(tPag)}</tPag>` +
-        (tPag === "99" ? "<xPag>Outro meio de pagamento</xPag>" : "") +
         `<vPag>${pagamento.valor_pagamento}</vPag>` +
         (["03", "04", "17"].includes(tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : "") +
         `</detPag>`
@@ -1108,10 +1118,15 @@ export function interpretarRespostaNfcePropria(
     );
   }
   if (cStat) {
+    // B09-10 e B09-40: a SEFAZ tolera 5 minutos de diferença.
+    const relogio =
+      cStat === "703" || cStat === "704"
+        ? " Confira a data, a hora e o fuso do relógio do computador (a diferença aceita é de 5 minutos) e emita de novo."
+        : "";
     throw new EmissorProprioError(
-      xMotivo
+      (xMotivo
         ? `A SEFAZ recusou a NFC-e (${cStat}): ${xMotivo}`
-        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`,
+        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`) + relogio,
       statusHttp,
     );
   }
