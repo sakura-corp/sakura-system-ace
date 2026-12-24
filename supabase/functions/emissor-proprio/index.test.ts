@@ -16,6 +16,8 @@ import {
   cnpjDoDps,
   dataHoraBrasilia,
   enderecoSefaz,
+  CAMINHOS_SEFAZ_HOMOLOGACAO,
+  HOSTS_SEFAZ_HOMOLOGACAO,
   envelopeAutorizacaoNfce,
   envelopeConsultaProtocoloNfce,
   envelopeRecepcaoEventoNfce,
@@ -1418,5 +1420,83 @@ describe("atender — NFC-e com envio SOAP (CSC no cofre)", () => {
     expect(corpo.motivo).toBe("sem_mtls");
     expect(corpo.detalhe).toMatch(/não oferece um cliente mTLS/);
     expect(chamadasSefaz()).toBe(0);
+  });
+});
+
+describe("o corpo do pedido não abre produção nem liga a liberação", () => {
+  // Tudo que quem chama poderia mandar para tentar passar por cima do banco.
+  const INTRUSOS = {
+    ambiente: "homologacao",
+    focus_nfe_ambiente: "homologacao",
+    testeLiberado: true,
+    emissor_proprio_teste_habilitado: true,
+    url: "https://sefin.nfse.gov.br/SefinNacional/nfse",
+    host: "sefin.nfse.gov.br",
+  };
+  const ACOES = ["emitir", "preparar", "consultar", "cancelar", "baixar"] as const;
+
+  function pedido(acao: (typeof ACOES)[number]) {
+    return new Request("https://funcao.exemplo/", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...INTRUSOS,
+        loja_id: LOJA_ID,
+        acao,
+        tipo: "nfsen",
+        ref: "os18-nfsen-proprio-1700000000000",
+        xml: DPS_DE_TESTE,
+        chave: CHAVE_NFSE_TESTE,
+        justificativa: "Nota de teste cancelada no teste.",
+        arquivo: "xml",
+      }),
+    });
+  }
+
+  async function recusaPorAmbiente(
+    acao: (typeof ACOES)[number],
+    opcoes: Parameters<typeof ambienteDeMentira>[0],
+  ) {
+    const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE, notaRegistrada: true, ...opcoes });
+    const resposta = await atender(pedido(acao), amb);
+    expect(resposta.status).toBe(403);
+    expect(((await resposta.json()) as { motivo: string }).motivo).toBe("producao");
+    // Recusou antes de chegar perto do certificado.
+    const urls = vi.mocked(amb.fetch).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes("segredos_emissor_proprio_loja"))).toBe(false);
+  }
+
+  it.each(ACOES)("%s: loja em produção recusa, mesmo com o pedido dizendo homologação", async (acao) => {
+    await recusaPorAmbiente(acao, { ambienteLoja: "producao" });
+  });
+
+  it.each(ACOES)("%s: liberação desligada no banco recusa, mesmo com o pedido dizendo que ligou", async (acao) => {
+    await recusaPorAmbiente(acao, { testeLiberado: false });
+  });
+
+  it.each(["true", 1])("a liberação só vale o booleano true: %j não vale", async (valor) => {
+    await recusaPorAmbiente("preparar", { testeLiberado: valor as unknown as boolean });
+  });
+
+  it("o endereço do pacote é o de homologação, não o que veio no pedido", async () => {
+    for (const acao of ["preparar", "consultar", "cancelar"] as const) {
+      const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+      const resposta = await atender(pedido(acao), amb);
+      const corpo = (await resposta.json()) as { dados: PacoteMtls };
+      expect(new URL(corpo.dados.url).host, acao).toBe("sefin.producaorestrita.nfse.gov.br");
+    }
+  });
+
+  it("a lista de endereços da função só tem os dois hosts de homologação", () => {
+    expect(HOSTS_SEFAZ_HOMOLOGACAO).toStrictEqual({
+      nfsen: "sefin.producaorestrita.nfse.gov.br",
+      nfce: "homologacao.nfce.fazenda.sp.gov.br",
+    });
+    for (const [tipo, caminhos] of Object.entries(CAMINHOS_SEFAZ_HOMOLOGACAO)) {
+      for (const servico of Object.keys(caminhos)) {
+        const host = new URL(enderecoSefaz(tipo as "nfce" | "nfsen", servico) as string).host;
+        expect(host).toBe(HOSTS_SEFAZ_HOMOLOGACAO[tipo]);
+      }
+    }
   });
 });

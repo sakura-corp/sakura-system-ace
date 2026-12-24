@@ -6,8 +6,10 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CAMPOS_NT009_SIMPLES_PADRAO,
   EMISSOR_PADRAO,
   EmissorProprioError,
+  FIN_NFSE_EM_PRODUCAO_PADRAO,
   PARAMETRIZACAO_IBSCBS,
   PERFIS_SIMPLES,
   VERSAO_DPS,
@@ -1242,5 +1244,84 @@ describe("NT 009 (liberação de 24/12, obrigação em 01/01/2027): campos do Si
     const xml = montarDpsXml({ ...corpoNfsen(), campos_nt009_simples: true, codigo_opcao_simples_nacional: 1 } as never);
     expect(xml).not.toContain("cAtvSN");
     expect(xml).not.toContain("regApIBSCBSSN");
+  });
+});
+
+describe("travas de conteúdo: o caminho da tela não liga nenhuma", () => {
+  // Campos que um cadastro, uma OS ou um cliente "contaminado" poderia trazer.
+  const INTRUSOS = {
+    tp_ambiente: 1,
+    campos_nt009_simples: true,
+    perfil_simples: "anexo3_sem_fator_r",
+    fin_nfse_em_producao: true,
+    reg_ap_ibscbs_sn: 1,
+    c_atv_sn: "7",
+  };
+
+  async function xmlPedidoAoPorteiro(emitir: () => Promise<unknown>): Promise<string> {
+    invoke.mockResolvedValue({ data: null, error: new Error("parar aqui") });
+    await expect(emitir()).rejects.toThrow(EmissorProprioError);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    return (invoke.mock.calls[0][1] as { body: { xml: string } }).body.xml;
+  }
+
+  it("as duas travas nascem desligadas", () => {
+    expect(CAMPOS_NT009_SIMPLES_PADRAO).toBe(false);
+    expect(FIN_NFSE_EM_PRODUCAO_PADRAO).toBe(false);
+  });
+
+  it("NFS-e: dados com campos intrusos saem em tpAmb 2 e sem os campos do Simples", async () => {
+    const xml = await xmlPedidoAoPorteiro(() =>
+      emitirNFSePeloProprio(
+        {
+          ...INTRUSOS,
+          ordem: { numero: 18, ...INTRUSOS } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: { ...clientePessoaFisica(), ...INTRUSOS },
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: { ...configuracaoFiscal(), ...INTRUSOS },
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    );
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).not.toContain("<tpAmb>1</tpAmb>");
+    expect(xml).not.toContain("regApIBSCBSSN");
+    expect(xml).not.toContain("cAtvSN");
+  });
+
+  it("NFC-e: sai sempre em tpAmb 2, mesmo com campos intrusos", async () => {
+    const xml = await xmlPedidoAoPorteiro(() =>
+      emitirNFCePeloProprio(
+        {
+          ordem: { numero: 18, ...INTRUSOS } as never,
+          itens: [{ peca: peca(), quantidade: 1, precoUnitario: 250, desconto: 0 }],
+          cliente: clientePessoaFisica(),
+          pagamentos: [{ formaPagamento: "pix", valor: 250 }],
+          configuracaoFiscal: { ...configuracaoFiscal(), ...INTRUSOS },
+        },
+        CONDICOES_DE_TESTE,
+      ),
+    );
+    expect(xml).toContain("<tpAmb>2</tpAmb>");
+    expect(xml).not.toContain("<tpAmb>1</tpAmb>");
+  });
+
+  it("loja sem a liberação do teste nem chama o porteiro", async () => {
+    await expect(
+      emitirNFSePeloProprio(
+        {
+          ordem: { numero: 18 } as never,
+          discriminacao: "Serviço de exemplo",
+          valorServicos: 150,
+          cliente: clientePessoaFisica(),
+          codigoMunicipioCliente: "3503208",
+          configuracaoFiscal: configuracaoFiscal(),
+        },
+        { ...CONDICOES_DE_TESTE, testeLiberado: false },
+      ),
+    ).rejects.toThrow(EmissorProprioError);
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

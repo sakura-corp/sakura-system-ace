@@ -2,6 +2,7 @@
 // O script é .mjs standalone; o Vitest importa as funções puras (a execução
 // só roda quando o arquivo é chamado direto por `node`). Valores FICTÍCIOS.
 
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
@@ -26,6 +27,7 @@ import {
   interpretarRespostaEventoNfce,
   interpretarRespostaEventoNfse,
   interpretarRespostaNfse,
+  lerOpcaoNt009,
   montarChaveNfce,
   montarIdInfDps,
   montarRelatorioTexto,
@@ -583,5 +585,28 @@ describe("autocorreção — decidirProximaAcao, limite, kill-switch e auditoria
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "off" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "0" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "false" })).toBe(false);
+  });
+});
+
+describe("casos de homologação: nenhum é de produção", () => {
+  const arquivo = JSON.parse(
+    readFileSync(new URL("./casos-homologacao-emissor-proprio.json", import.meta.url), "utf8"),
+  ) as { casos: { id: string; acao: string; xml?: string; so_nt009?: boolean }[] };
+
+  it("todo XML de emissão está em tpAmb 2", () => {
+    const emissoes = arquivo.casos.filter((c) => c.acao === "emitir");
+    expect(emissoes.length).toBeGreaterThan(0);
+    for (const caso of emissoes) {
+      expect(caso.xml?.match(/<tpAmb>[^<]*<\/tpAmb>/g), caso.id).toEqual(["<tpAmb>2</tpAmb>"]);
+    }
+  });
+
+  it("--com-campos-nt009 recusa caso em tpAmb 1", () => {
+    const emProducao = {
+      casos: arquivo.casos.map((c) => ({ ...c, xml: c.xml?.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>") })),
+    };
+    expect(() =>
+      lerOpcaoNt009(["--com-campos-nt009", "--perfil=anexo3_sem_fator_r"], emProducao),
+    ).toThrow(/recusa produção/);
   });
 });
