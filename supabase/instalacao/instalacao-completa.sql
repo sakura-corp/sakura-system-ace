@@ -16012,8 +16012,7 @@ insert into schema_versao (versao) values (110) on conflict do nothing;
 -- 0111_fecha_funcoes_de_gatilho.sql
 -- -------------------------------------------------------------------
 
--- Migration 0111 (número provisório, renumera na hora do merge): higiene da
--- #1396 nas funções security definer.
+-- Migration 0111: higiene da #1396 nas funções security definer.
 --
 -- Sobravam 8 com EXECUTE pra quem não fez login. Só as 2 DE GATILHO são
 -- fechadas aqui: ninguém as chama pela mão, e o gatilho não confere EXECUTE
