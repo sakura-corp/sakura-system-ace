@@ -9,6 +9,11 @@
 // `xmllint --schema` (opção --xsd-dps=ARQUIVO / --xsd-nfce=ARQUIVO).
 //
 // Só leitura de texto: não manda nada pra lugar nenhum.
+//
+// Na DPS, grupo, ordem e obrigatoriedade vêm do leiaute derivado do XSD
+// oficial (leiaute-dps-1.02.json); o que fica aqui é regra de valor.
+
+import { conferirLeiaute } from "./conferir-leiaute-dps.mjs";
 
 // ---------------------------------------------------------------------------
 // Mini-leitor de XML (sem dependência). Devolve a árvore ou lança erro.
@@ -95,15 +100,6 @@ function conferirOrdem(no, ordem, obrigatorios, rotulo) {
 // DPS (NFS-e Nacional) 1.02 — Produção Restrita, NT 009.
 // ---------------------------------------------------------------------------
 
-export const ORDEM_INF_DPS = [
-  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit", "finNFSe",
-  "cLocEmi", "prest", "toma", "indDest", "serv", "valores", "IBSCBS",
-];
-const OBRIGATORIOS_INF_DPS = [
-  "tpAmb", "dhEmi", "verAplic", "serie", "nDPS", "dCompet", "tpEmit",
-  "cLocEmi", "prest", "indDest", "serv", "valores", "IBSCBS",
-];
-
 /**
  * Valida a DPS. `opcoes.permitirProducao` só existe pro teste do próprio
  * validador: o dry-run NUNCA passa isso (tpAmb 1 é reprovado).
@@ -124,9 +120,13 @@ export function validarDps(xml, opcoes = {}) {
   const inf = filho(dps, "infDPS");
   if (!inf) return [...problemas, "falta <infDPS>"];
 
-  problemas.push(...conferirOrdem(inf, ORDEM_INF_DPS, OBRIGATORIOS_INF_DPS, "infDPS"));
-
   const tpAmb = txt(inf, "tpAmb");
+  // Vale nos dois ambientes: o XSD de produção também exige finNFSe (o
+  // montador ainda o omite em produção, trava FIN_NFSE_EM_PRODUCAO_PADRAO).
+  problemas.push(...conferirLeiaute(inf));
+  // O XSD aceita sem IBSCBS; a DPS regular (finNFSe 0, NT 009) não.
+  if (!filho(inf, "IBSCBS")) problemas.push("infDPS: falta <IBSCBS>");
+
   if (tpAmb !== "2" && !(opcoes.permitirProducao && tpAmb === "1")) {
     problemas.push(`tpAmb=${tpAmb}: o dry-run e a homologação só aceitam 2 (Produção Restrita)`);
   }
@@ -153,7 +153,6 @@ export function validarDps(xml, opcoes = {}) {
   if (!reg) {
     problemas.push("prest sem regTrib");
   } else {
-    problemas.push(...conferirOrdem(reg, ["opSimpNac", "regApTribSN", "regEspTrib", "regApIBSCBSSN"], ["opSimpNac", "regEspTrib"], "regTrib"));
     opSimpNac = txt(reg, "opSimpNac");
     if (!/^[123]$/.test(opSimpNac)) problemas.push("opSimpNac fora de 1..3");
     if (opSimpNac === "3" && !txt(reg, "regApTribSN")) problemas.push("opSimpNac=3 pede regApTribSN");
@@ -176,7 +175,6 @@ export function validarDps(xml, opcoes = {}) {
     const cServ = filho(serv, "cServ");
     if (!cServ) problemas.push("serv sem cServ");
     else {
-      problemas.push(...conferirOrdem(cServ, ["cTribNac", "cTribMun", "cNBS", "xDescServ", "cAtvSN"], ["cTribNac", "xDescServ"], "cServ"));
       if (!/^\d{6}$/.test(txt(cServ, "cTribNac"))) problemas.push("cTribNac com 6 dígitos");
       if (filho(cServ, "cNBS") && !/^\d{9}$/.test(txt(cServ, "cNBS"))) problemas.push("cNBS com 9 dígitos");
     }
@@ -189,7 +187,6 @@ export function validarDps(xml, opcoes = {}) {
     const mun = filho(trib, "tribMun");
     if (!mun) problemas.push("valores/trib sem tribMun");
     else {
-      problemas.push(...conferirOrdem(mun, ["tribISSQN", "tpImunidade", "tpRetISSQN", "pAliq"], ["tribISSQN", "tpRetISSQN"], "tribMun"));
       if (filho(mun, "pAliq") && (opSimpNac === "2" || opSimpNac === "3") && txt(mun, "tpRetISSQN") === "1") {
         problemas.push("pAliq com optante do Simples sem retenção (recusa E0625)");
       }
@@ -199,7 +196,6 @@ export function validarDps(xml, opcoes = {}) {
 
   const ibs = filho(inf, "IBSCBS");
   if (ibs) {
-    problemas.push(...conferirOrdem(ibs, ["cIndOp", "valores"], ["valores"], "IBSCBS"));
     const t = filho(filho(ibs, "valores"), "trib");
     const cst = txt(t, "CST");
     const cls = txt(t, "cClassTrib");
@@ -234,6 +230,45 @@ export function dvChaveNfe(base43) {
 
 const GRUPO_POR_CSOSN = { 102: "ICMSSN102", 500: "ICMSSN500" };
 
+// Ordem do leiaute NFe 4.00 (conferida contra o XSD PL_010), só com o que o
+// emissor próprio escreve.
+const ORDEM_DEST = ["CNPJ", "CPF", "xNome", "enderDest", "indIEDest", "IE", "email"];
+const ORDEM_PROD = ["cProd", "cEAN", "xProd", "NCM", "CEST", "CFOP", "uCom", "qCom", "vUnCom", "vProd",
+  "cEANTrib", "uTrib", "qTrib", "vUnTrib", "vFrete", "vSeg", "vDesc", "vOutro", "indTot"];
+const ORDEM_ICMSTOT = ["vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet", "vProd",
+  "vFrete", "vSeg", "vDesc", "vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro", "vNF", "vTotTrib"];
+const DESCRICAO_ITEM_1 = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const NOME_DESTINATARIO = "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const soma = (lista) => lista.reduce((s, v) => s + Number(v || 0), 0);
+const difere = (a, b, folga = 0.005) => !(Math.abs(a - b) <= folga);
+
+// IBSCBSTot: soma dos itens. O H1 (autorizado) mandou o grupo nos itens, tudo
+// zerado, sem o total; por isso só se cobra quando algum item tem valor.
+function conferirTotaisIbsCbs(total, dets) {
+  if (!total) return [];
+  const problemas = conferirOrdem(total, ["ICMSTot", "ISSQNtot", "retTrib", "ISTot", "IBSCBSTot", "vNFTot"], ["ICMSTot"], "total");
+  const grupos = dets.map((d) => filho(filho(filho(d, "imposto"), "IBSCBS"), "gIBSCBS")).filter(Boolean);
+  const somaDe = (...caminho) => soma(grupos.map((g) => txt(caminho.slice(0, -1).reduce(filho, g), caminho.at(-1))));
+  const tot = filho(total, "IBSCBSTot");
+  if (!tot) {
+    const temValor = somaDe("gIBSUF", "vIBSUF") + somaDe("gIBSMun", "vIBSMun") + somaDe("gCBS", "vCBS") > 0;
+    if (temValor) problemas.push("total: falta <IBSCBSTot> com itens de IBS/CBS (rejeição 1119)");
+    return problemas;
+  }
+  const ibs = filho(tot, "gIBS");
+  const pares = [
+    ["vBCIBSCBS", txt(tot, "vBCIBSCBS"), somaDe("vBC")],
+    ["vIBSUF", txt(filho(ibs, "gIBSUF"), "vIBSUF"), somaDe("gIBSUF", "vIBSUF")],
+    ["vIBSMun", txt(filho(ibs, "gIBSMun"), "vIBSMun"), somaDe("gIBSMun", "vIBSMun")],
+    ["vIBS", txt(ibs, "vIBS"), somaDe("vIBS")],
+    ["vCBS", txt(filho(tot, "gCBS"), "vCBS"), somaDe("gCBS", "vCBS")],
+  ];
+  for (const [nome, escrito, esperado] of pares) {
+    if (difere(Number(escrito), esperado)) problemas.push(`IBSCBSTot: ${nome} não é a soma dos itens`);
+  }
+  return problemas;
+}
+
 /** @returns {string[]} problemas */
 export function validarNfce(xml) {
   const problemas = [];
@@ -255,6 +290,8 @@ export function validarNfce(xml) {
 
   const ide = filho(inf, "ide");
   const emit = filho(inf, "emit");
+  // Tag vazia ou com espaço na ponta não passa no esquema (rejeição 225).
+  for (const [tag] of xml.matchAll(/<(\w+)>(?:\s[^<]*|[^<]*\s)?<\/\1>/g)) problemas.push(`texto vazio ou com espaço na ponta: ${tag}`);
   if (ide) {
     problemas.push(...conferirOrdem(ide, ORDEM_IDE, ORDEM_IDE, "ide"));
     if (txt(ide, "mod") !== "65") problemas.push("mod diferente de 65");
@@ -277,7 +314,16 @@ export function validarNfce(xml) {
   }
   if (emit) {
     problemas.push(...conferirOrdem(emit, ["CNPJ", "xNome", "xFant", "enderEmit", "IE", "IEST", "IM", "CNAE", "CRT"], ["CNPJ", "xNome", "enderEmit", "IE", "CRT"], "emit"));
-    if (!/^[13]$/.test(txt(emit, "CRT"))) problemas.push("CRT fora do que o emissor conhece (1 ou 3)");
+    if (txt(emit, "CRT") !== "1") problemas.push("CRT diferente de 1: o emissor só escreve os grupos do Simples");
+  }
+
+  const dest = filho(inf, "dest");
+  if (dest) {
+    problemas.push(...conferirOrdem(dest, ORDEM_DEST, ["indIEDest"], "dest"));
+    if (!txt(dest, "CPF") && !txt(dest, "CNPJ")) problemas.push("dest sem CPF/CNPJ");
+    if (filho(dest, "xNome") && txt(dest, "xNome") !== NOME_DESTINATARIO) {
+      problemas.push("dest/xNome em homologação precisa do texto fixo da SEFAZ (rejeição 598)");
+    }
   }
 
   const dets = inf.filhos.filter((f) => f.nome === "det");
@@ -290,6 +336,14 @@ export function validarNfce(xml) {
     if (!/^\d{8}$/.test(txt(prod, "NCM"))) problemas.push(`det ${idx + 1}: NCM com 8 dígitos`);
     if (!/^\d{4}$/.test(txt(prod, "CFOP"))) problemas.push(`det ${idx + 1}: CFOP com 4 dígitos (sem ponto)`);
     somaProd += Number(txt(prod, "vProd"));
+    problemas.push(...conferirOrdem(prod, ORDEM_PROD, ["cProd", "xProd", "NCM", "CFOP", "vProd", "indTot"], `det ${idx + 1} prod`));
+    if (idx === 0 && txt(prod, "xProd") !== DESCRICAO_ITEM_1) {
+      problemas.push("det 1: xProd em homologação precisa do texto fixo da SEFAZ (rejeição 373)");
+    }
+    // vProd = quantidade × unitário (rejeição 629).
+    if (difere(Number(txt(prod, "qCom")) * Number(txt(prod, "vUnCom")), Number(txt(prod, "vProd")), 0.01)) {
+      problemas.push(`det ${idx + 1}: vProd não é quantidade × valor unitário`);
+    }
     const icms = filho(imp, "ICMS");
     const grupo = icms?.filhos[0];
     const csosn = txt(grupo, "CSOSN");
@@ -299,11 +353,40 @@ export function validarNfce(xml) {
       const cst = txt(ibs, "CST");
       const cls = txt(ibs, "cClassTrib");
       if (!/^\d{3}$/.test(cst) || !/^\d{6}$/.test(cls) || !cls.startsWith(cst)) problemas.push(`det ${idx + 1}: IBSCBS CST/cClassTrib incoerentes`);
+      // Os valores têm que bater com base × alíquota (rejeições 1026/1036).
+      const g = filho(ibs, "gIBSCBS");
+      if (g) {
+        const base = Number(txt(g, "vBC"));
+        const uf = filho(g, "gIBSUF");
+        const mun = filho(g, "gIBSMun");
+        const cbs = filho(g, "gCBS");
+        for (const [no, p, v] of [[uf, "pIBSUF", "vIBSUF"], [mun, "pIBSMun", "vIBSMun"], [cbs, "pCBS", "vCBS"]]) {
+          if (difere((base * Number(txt(no, p))) / 100, Number(txt(no, v)), 0.01)) problemas.push(`det ${idx + 1}: ${v} não bate com a base × alíquota`);
+        }
+        if (difere(Number(txt(uf, "vIBSUF")) + Number(txt(mun, "vIBSMun")), Number(txt(g, "vIBS")))) problemas.push(`det ${idx + 1}: vIBS não é a soma UF + município`);
+      }
     }
   });
   if (dets.length === 0) problemas.push("NFC-e sem item");
 
   const tot = filho(filho(inf, "total"), "ICMSTot");
+  if (tot) problemas.push(...conferirOrdem(tot, ORDEM_ICMSTOT, ORDEM_ICMSTOT.filter((n) => n !== "vTotTrib"), "ICMSTot"));
+  const icmsDosItens = soma(dets.map((d) => txt(filho(filho(d, "imposto"), "ICMS")?.filhos[0], "vICMS")));
+  if (difere(icmsDosItens, Number(txt(tot, "vICMS")))) problemas.push("total vICMS não é a soma dos itens (rejeição 532)");
+  if (difere(soma(dets.map((d) => txt(filho(d, "prod"), "vDesc"))), Number(txt(tot, "vDesc")))) {
+    problemas.push("total vDesc não é a soma dos descontos dos itens");
+  }
+  if (difere(soma(dets.map((d) => txt(filho(d, "imposto"), "vTotTrib"))), Number(txt(tot, "vTotTrib")))) {
+    problemas.push("total vTotTrib não é a soma dos itens (rejeição 685)");
+  }
+  problemas.push(...conferirTotaisIbsCbs(filho(inf, "total"), dets));
+  for (const p of filho(inf, "pag")?.filhos ?? []) {
+    problemas.push(...conferirOrdem(p, ["indPag", "tPag", "xPag", "vPag", "card"], ["tPag", "vPag"], "detPag"));
+    if (/^(03|04|17)$/.test(txt(p, "tPag")) && !/^[12]$/.test(txt(filho(p, "card"), "tpIntegra"))) {
+      problemas.push("detPag de cartão ou pix sem o grupo card (rejeição 391)");
+    }
+    if (txt(p, "tPag") === "99" && !txt(p, "xPag")) problemas.push("detPag com tPag 99 precisa de xPag (rejeição 441)");
+  }
   const vProd = Number(txt(tot, "vProd"));
   const vDesc = Number(txt(tot, "vDesc") || 0);
   const vNF = Number(txt(tot, "vNF"));
