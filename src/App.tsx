@@ -103,14 +103,14 @@ function AppSemFaixa() {
   // Conta ao banco que este computador está aberto, em que versão e em que
   // loja (migration 0063) — é o que deixa o admin ver quem ficou pra trás e
   // o botão de atualizar os bancos saber quem esperar. Roda quando o login
-  // termina de carregar, ao trocar de loja e a cada renovação da sessão (o
+  // termina de carregar, ao trocar de loja e a cada aviso de sessão (o
   // Supabase renova de tempos em tempos), o que mantém o "visto em" de um
   // computador que fica aberto o dia inteiro. Nunca trava nada: ver
   // lib/computadores.ts.
   useEffect(() => {
     if (carregando || !operador?.id) return;
     void registrarEsteComputador(lojaAtual?.id ?? null);
-  }, [carregando, operador?.id, lojaAtual?.id]);
+  }, [carregando, session, operador?.id, lojaAtual?.id]);
 
   if (configurandoConexao) {
     return (

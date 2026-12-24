@@ -14,6 +14,11 @@ const CHAVE_LOJA_ATIVA = "sakura_loja_ativa_id";
 // De quanto em quanto tempo conferir se este aparelho foi derrubado (#1400).
 const INTERVALO_DE_CONFERIR_MS = 60_000;
 
+/** Conteúdo igual mantém o MESMO objeto: quem depende dele não recarrega à toa. */
+function manter<T>(atual: T, novo: T): T {
+  return JSON.stringify(atual) === JSON.stringify(novo) ? atual : novo;
+}
+
 interface AuthContextValue {
   carregando: boolean;
   session: Session | null;
@@ -50,6 +55,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // renovação do token outra: só a mais recente escreve, senão uma antiga
   // que falha depois apaga o perfil que a nova já carregou.
   const ultimaBusca = useRef(0);
+  // De quem é o perfil já carregado. Outro aviso do mesmo usuário (voltar de
+  // minimizada, crachá renovado) só atualiza por trás (#1417).
+  const idCarregado = useRef<string | null>(null);
   const [sessaoEncerrada, setSessaoEncerrada] = useState(false);
   // Este aparelho está saindo de todos por vontade própria: não é "derrubado".
   const saindoDeTodos = useRef(false);
@@ -65,11 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let ativo = true;
 
     // Cobre tanto a sessão inicial (ao abrir o app) quanto qualquer mudança
-    // depois (login, logout, token renovado) com o mesmo fluxo, sempre
-    // mantendo "carregando" até o perfil do operador (e as lojas dele)
-    // estarem prontos — evita um instante em que a sessão já existe mas o
-    // perfil ainda não, o que faria as telas piscarem "sem permissão" por um
-    // instante.
+    // depois (login, logout, token renovado) com o mesmo fluxo. Enquanto o
+    // perfil do operador (e as lojas dele) não estiver pronto, vale o
+    // "carregando" — evita um instante em que a sessão já existe mas o perfil
+    // ainda não, o que faria as telas piscarem "sem permissão". Com o perfil
+    // deste usuário já na tela, não: "carregando" desmonta o programa e apaga
+    // o que estava digitado (#1417).
     async function processarSessao(novaSessao: Session | null) {
       const minha = ++ultimaBusca.current;
       const valendo = () => ativo && minha === ultimaBusca.current;
@@ -77,28 +86,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (novaSessao) setSessaoEncerrada(false);
       setPerfilFalhou(false);
       if (!novaSessao) {
+        idCarregado.current = null;
         setOperador(null);
         setLojasDisponiveis([]);
         setLojaAtual(null);
         setCarregando(false);
         return;
       }
-      setCarregando(true);
+      const porTras = idCarregado.current === novaSessao.user.id;
+      if (!porTras) {
+        idCarregado.current = null;
+        setCarregando(true);
+      }
       try {
         const perfil = await buscarOperadorAtual(novaSessao.user.id);
         if (!valendo()) return;
-        setOperador(perfil);
+        setOperador((atual) => manter(atual, perfil));
 
         const lojas = perfil ? await listarLojasDoOperador(perfil.id) : [];
         if (!valendo()) return;
-        setLojasDisponiveis(lojas);
+        setLojasDisponiveis((atual) => manter(atual, lojas));
 
         const idSalvo = window.localStorage.getItem(CHAVE_LOJA_ATIVA);
         const lojaSalva = lojas.find((loja) => loja.id === idSalvo);
-        setLojaAtual(lojaSalva ?? lojas[0] ?? null);
+        setLojaAtual((atual) => {
+          // Por trás, a loja da tela só sai se deixou de ser do operador.
+          const emUso = porTras ? lojas.find((loja) => loja.id === atual?.id) : undefined;
+          return manter(atual, emUso ?? lojaSalva ?? lojas[0] ?? null);
+        });
+        idCarregado.current = novaSessao.user.id;
       } catch (err) {
         console.error("Erro ao carregar perfil do operador:", err);
-        if (valendo()) {
+        // Por trás, sem rede não se apaga o que já estava carregado.
+        if (valendo() && !porTras) {
           setPerfilFalhou(true);
           setOperador(null);
           setLojasDisponiveis([]);
@@ -199,9 +219,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // troca de senha obrigatória, pra `deve_trocar_senha` sair de `true` sem
   // precisar deslogar e logar de novo.
   async function recarregarOperador() {
-    if (!session) return;
+    // Durante uma carga inteira não há o que recarregar: ela já traz o perfil.
+    if (!session || idCarregado.current !== session.user.id) return;
+    // Descarta a atualização por trás que começou antes e traria o perfil velho.
+    const minha = ++ultimaBusca.current;
     const perfil = await buscarOperadorAtual(session.user.id);
-    setOperador(perfil);
+    if (minha === ultimaBusca.current) setOperador(perfil);
   }
 
   return (
