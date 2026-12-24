@@ -845,6 +845,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
   comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
 - `0111`: **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
+- `0111` (número provisório): **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
   de `anon` e `authenticated` das duas funções **de gatilho** que sobravam
   (`sincroniza_funcionario_operador` e `registrar_auditoria`); os gatilhos seguem disparando. As 6
   que as policies `to public` chamam **ficam abertas de propósito**: sem login respondem `false`, e
@@ -853,6 +854,12 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   local passou a dar `EXECUTE` direto em função nova, como o Supabase. Lembrete: no Supabase,
   `revoke ... from public` **não fecha** nada; revogar sempre de `public, anon` (e de
   `authenticated` quando for o caso). Nenhuma policy muda, sem ordem especial pra subir.
+- `0112`: **quem tira o vínculo de quem em `operador_lojas`**
+  (tarefa #1395, parte 2). Vínculo de administrador só o dono apaga; o admin só sai da própria loja
+  se ela ficar com outro admin ativo; o admin continua tirando da loja dele quem não é admin, mesmo
+  que a pessoa esteja em outra também. A policy de `UPDATE` sai (o programa só insere e apaga); o
+  `INSERT` não muda. Sem `versao-minima-do-programa`: a versão antiga confere quantas linhas apagou
+  e dá erro. Teste em `supabase/scripts/testar-vinculo-de-loja.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
