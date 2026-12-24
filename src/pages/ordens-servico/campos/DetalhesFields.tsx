@@ -29,6 +29,7 @@ export function DetalhesFields({
   ordemAtualId,
   onCadastrarCliente,
   onCadastrarVeiculo,
+  travarClienteEVeiculo = false,
 }: {
   register: UseFormRegister<OrdemServicoFormValues>;
   watch: UseFormWatch<OrdemServicoFormValues>;
@@ -42,6 +43,8 @@ export function DetalhesFields({
   ordemAtualId?: string;
   onCadastrarCliente: () => void;
   onCadastrarVeiculo: () => void;
+  /** OS faturada: o banco não muda mais cliente nem veículo (0115, #1325). */
+  travarClienteEVeiculo?: boolean;
 }) {
   const clienteId = watch("cliente_id");
   const veiculoId = watch("veiculo_id");
@@ -93,6 +96,7 @@ export function DetalhesFields({
           opcoes={clientes.map((cliente) => ({ valor: cliente.id, rotulo: cliente.nome }))}
           valor={clienteId}
           onMudar={escolherCliente}
+          desabilitado={travarClienteEVeiculo}
           opcaoVazia="Selecione o cliente"
           placeholder="Selecione o cliente"
           acaoExtra={{ rotulo: "+ Cadastrar cliente novo", onAcionar: onCadastrarCliente }}
@@ -108,7 +112,7 @@ export function DetalhesFields({
           }))}
           valor={veiculoId}
           onMudar={(v) => setValue("veiculo_id", v, { shouldDirty: true })}
-          desabilitado={!clienteId}
+          desabilitado={!clienteId || travarClienteEVeiculo}
           opcaoVazia="Sem veículo vinculado"
           placeholder="Sem veículo vinculado"
           acaoExtra={
@@ -118,6 +122,12 @@ export function DetalhesFields({
           }
         />
       </Campo>
+
+      {travarClienteEVeiculo && (
+        <p className="col-span-2 text-rotulo text-texto-2">
+          Depois de faturada, cliente e veículo não mudam mais.
+        </p>
+      )}
 
       <Campo label="Vendedor / atendente">
         <Combobox

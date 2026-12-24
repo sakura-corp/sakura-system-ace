@@ -629,3 +629,36 @@ describe("OrdemServicoForm — nada fica atrás da barra fixa (#781)", () => {
     expect(busca).toHaveFocus();
   });
 });
+
+// #1325: o banco (0115) não muda mais cliente nem veículo de OS faturada, e não
+// aceita item em OS com nota. A tela não oferece o que ia voltar com erro.
+describe("OrdemServicoForm — o que o banco não deixa mais mudar (#1325)", () => {
+  it("faturada: cliente e veículo travados, com a frase; observação continua e salva", async () => {
+    const { user, onSalvarEdicao } = montar({ ordemExistente: ordemFaturada() });
+
+    expect(screen.getByDisplayValue("Maria da Silva")).toBeDisabled();
+    expect(screen.getByDisplayValue(/ABC1D23/)).toBeDisabled();
+    expect(screen.getByText(/cliente e veículo não mudam mais/)).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: /Observação/ }), "voltou pra revisar");
+    await salvar(user);
+    expect(onSalvarEdicao).toHaveBeenCalledWith(
+      "os-1",
+      expect.objectContaining({ cliente_id: "cliente-1", veiculo_id: "veiculo-1", descricao_problema: "voltou pra revisar" }),
+      [],
+    );
+  });
+
+  it("ainda não faturada: cliente e veículo livres, sem a frase", () => {
+    montar({ ordemExistente: { ...ordemFaturada(), status: "concluida" } });
+    expect(screen.getByDisplayValue("Maria da Silva")).toBeEnabled();
+    expect(screen.getByDisplayValue(/ABC1D23/)).toBeEnabled();
+    expect(screen.queryByText(/não mudam mais/)).not.toBeInTheDocument();
+  });
+
+  it("concluída com nota emitida: sem busca de item, e diz por quê", () => {
+    montar({ ordemExistente: { ...ordemFaturada(), status: "concluida" }, temNotaEmitida: true });
+    expect(screen.queryByRole("combobox", { name: "Buscar peça ou serviço" })).not.toBeInTheDocument();
+    expect(screen.getByText(/nota fiscal emitida.*acrescentar ou corrigir/)).toBeInTheDocument();
+  });
+});
