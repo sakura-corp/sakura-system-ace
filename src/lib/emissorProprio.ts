@@ -796,13 +796,10 @@ export function montarNfceXml(
 }
 
 // ---------------------------------------------------------------------------
-// ASSINATURA — NÃO PRONTO.
+// ASSINATURA — NÃO PRONTA NO APP (é feita na Edge Function).
 //
-// Assinar o XML com o certificado A1 da loja (XMLDSig, enveloped, RSA-SHA256
-// sobre o infDPS/infNFe, com o certificado em <KeyInfo>) é o maior trabalho
-// que falta. O lugar é aqui: a Edge Function lê o certificado do cofre
-// (segredos_emissor_proprio_loja, ver desenho, seção 2.2) e assina antes de
-// enviar — o app NUNCA vê o certificado. Este esboço recusa de propósito:
+// O app não assina o XML (XMLDSig, enveloped, sobre o infDPS/infNFe). Quem assina é a Edge Function, com o certificado do cofre
+// (segredos_emissor_proprio_loja, ver desenho, seção 2.2). Este esboço recusa de propósito:
 // é melhor falhar dizendo "não implementado" do que mandar XML sem assinar
 // para a SEFAZ.
 // ---------------------------------------------------------------------------

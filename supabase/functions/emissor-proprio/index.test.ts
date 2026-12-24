@@ -13,7 +13,6 @@ import {
   chaveDaNfce,
   chaveValida,
   clienteMtlsDeno,
-  cnpjDoDps,
   dataHoraBrasilia,
   enderecoSefaz,
   CAMINHOS_SEFAZ_HOMOLOGACAO,
@@ -21,7 +20,6 @@ import {
   envelopeAutorizacaoNfce,
   envelopeConsultaProtocoloNfce,
   envelopeRecepcaoEventoNfce,
-  modeloDoNfce,
   montarEventoCancelamentoNfce,
   montarInfNFeSupl,
   montarPacoteDeCancelamento,
@@ -29,16 +27,15 @@ import {
   montarPacoteDeEnvio,
   montarPedRegEventoCancelamento,
   parseXml,
-  temIndDest,
   validarPedido,
-  versaoDoDps,
-  versaoDoNfce,
   type Ambiente,
   type CredenciaisAssinatura,
   type CscHomologacao,
   type PacoteDeEnvio,
   type PacoteMtls,
 } from "./index";
+import CASOS from "../../../scripts/casos-homologacao-emissor-proprio.json";
+import { prepararXml } from "../../../scripts/rodar-homologacao-emissor-proprio.mjs";
 
 const LOJA_ID = "00000000-0000-0000-0000-000000000000";
 // CNPJ FICTÍCIO, só para o teste.
@@ -52,11 +49,11 @@ const NFCE_DE_TESTE =
   `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe1" versao="4.00">` +
   `<ide><mod>65</mod><tpAmb>2</tpAmb></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
 // Chave de acesso FICTÍCIA da NFS-e Nacional, 50 dígitos.
-const CHAVE_NFSE_TESTE = "1".repeat(50);
+const CHAVE_NFSE_TESTE = `352000012${CNPJ_LOJA}${"1".repeat(27)}`;
 // Chave de acesso FICTÍCIA com o código aleatório alfanumérico (posições
 // 46–49 com letras), como a chave real devolvida pela SEFIN no H2 em
 // 10/12/2026 — é válida e o porteiro não pode recusá-la.
-const CHAVE_NFSE_LETRAS_TESTE = "1".repeat(45) + "AB12" + "3";
+const CHAVE_NFSE_LETRAS_TESTE = `352000012${CNPJ_LOJA}${"1".repeat(22)}AB123`;
 // Chave de acesso FICTÍCIA, 44 dígitos (CNPJ fictício de teste): a NFC-e
 // que vai ao envio SOAP precisa do Id com a chave, para o QR Code.
 const CHAVE_NFCE_TESTE = "35261212345678000195650010000000011000000011";
@@ -301,28 +298,6 @@ describe("validarPedido — a ref própria", () => {
         xml: NFCE_DE_TESTE,
       }),
     ).toBe("A nota chegou sem o DPS.");
-  });
-});
-
-describe("DPS/NFC-e — leitura do XML no servidor", () => {
-  it("lê o CNPJ do prestador", () => {
-    expect(cnpjDoDps(DPS_DE_TESTE)).toBe(CNPJ_LOJA);
-    expect(cnpjDoDps(NFCE_DE_TESTE)).toBe(CNPJ_LOJA);
-  });
-
-  it("lê a versão 1.02 e detecta a 1.00", () => {
-    expect(versaoDoDps(DPS_DE_TESTE)).toBe("1.02");
-    expect(versaoDoDps(DPS_DE_TESTE.replace('versao="1.02"', 'versao="1.00"'))).toBe("1.00");
-  });
-
-  it("confere que o indDest está presente", () => {
-    expect(temIndDest(DPS_DE_TESTE)).toBe(true);
-    expect(temIndDest(DPS_DE_TESTE.replace("<indDest>0</indDest>", ""))).toBe(false);
-  });
-
-  it("lê a versão 4.00 e o modelo 65 da NFC-e", () => {
-    expect(versaoDoNfce(NFCE_DE_TESTE)).toBe("4.00");
-    expect(modeloDoNfce(NFCE_DE_TESTE)).toBe("65");
   });
 });
 
@@ -777,7 +752,7 @@ describe("evento de cancelamento da NFS-e (e101101, Anexo II)", () => {
       xMotivo: "Erro na emissão, nota de teste.",
       agora: new Date("2026-12-09T10:00:00-03:00"),
     });
-    const assinado = await assinarXml(xml, SEGREDO_TESTE);
+    const assinado = await assinarXml(xml, SEGREDO_TESTE, "infPedReg");
     expect(assinado).toContain("<Signature");
     expect(assinado).toContain(`URI="#PRE${CHAVE_NFSE_TESTE}101101"`);
     // A assinatura é irmã do infPedReg, não filha dele.
@@ -861,7 +836,7 @@ describe("consulta e cancelamento da NFC-e (SOAP 4.00)", () => {
       justificativa: "Nota de teste, cancelada na homologação.",
       agora: new Date("2026-12-09T10:00:00-03:00"),
     });
-    const assinado = await assinarXml(xml, SEGREDO_TESTE);
+    const assinado = await assinarXml(xml, SEGREDO_TESTE, "infEvento");
     expect(assinado).toContain("<Signature");
     expect(assinado).toContain(`URI="#ID110111${CHAVE_NFCE_TESTE}01"`);
     expect(assinado).toContain("</infEvento><Signature");
@@ -892,7 +867,7 @@ describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
   }
 
   it("assina o DPS: Signature irmã do infDPS (filha da raiz), digest e RSA verificam", async () => {
-    const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE);
+    const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE, "infDPS");
     expect(assinado).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
     expect(assinado.indexOf("<Signature")).toBeGreaterThan(assinado.indexOf("</infDPS>"));
     expect(assinado).toContain(`<X509Certificate>${CERT_TESTE_DER_B64}</X509Certificate>`);
@@ -937,7 +912,7 @@ describe("assinarXml — XMLDSig enveloped com a chave de teste", () => {
   });
 
   it("assina a NFC-e (infNFe) com RSA-SHA1, como o esquema PL_009 exige", async () => {
-    const assinado = await assinarXml(NFCE_DE_TESTE, SEGREDO_TESTE);
+    const assinado = await assinarXml(NFCE_DE_TESTE, SEGREDO_TESTE, "infNFe");
     expect(assinado).toContain('<Signature xmlns="http://www.w3.org/2000/09/xmldsig#">');
     expect(assinado.indexOf("<Signature")).toBeGreaterThan(assinado.indexOf("</infNFe>"));
     // SHA-256 aqui é rejeição 225 na SEFAZ (provado em 11/12/2026).
@@ -1091,8 +1066,10 @@ describe("o ambiente escrito dentro da nota (tpAmb) também tem que ser homologa
           amb,
         );
         const texto = await r.text();
-        expect(r.status).toBe(403);
-        expect(JSON.parse(texto).motivo).toBe("ambiente_do_xml");
+        // Comentário ou prefixo caem antes, na conferência do formato.
+        const formato = tpAmb.includes("<!--");
+        expect(r.status).toBe(formato ? 400 : 403);
+        expect(JSON.parse(texto).motivo).toBe(formato ? "pedido" : "ambiente_do_xml");
         expect(texto).not.toContain("PRIVATE KEY");
         expect(lidas.join()).not.toContain("segredos_emissor_proprio_loja");
         expect(chamadasSefaz()).toBe(0);
@@ -1172,7 +1149,7 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
   });
 
   it("montarPacoteDeEnvio: o corpo da NFS-e é o DPS assinado em gzip+base64", async () => {
-    const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE);
+    const assinado = await assinarXml(DPS_DE_TESTE, SEGREDO_TESTE, "infDPS");
     const pacote = (await montarPacoteDeEnvio(
       { loja_id: LOJA_ID, acao: "preparar", tipo: "nfsen", ref: "os18-nfsen-proprio-1" },
       assinado,
@@ -1316,7 +1293,7 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
   });
 
   it("monta o infNFeSupl com o hash SHA-1 dos parâmetros + CSC, antes da assinatura", async () => {
-    const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE);
+    const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE, "infNFe");
     const comQr = await montarInfNFeSupl(assinado, CSC_TESTE);
     expect(comQr).not.toBeNull();
     const xml = comQr as string;
@@ -1343,7 +1320,7 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
   });
 
   it("o envelope SOAP leva o XML com QR Code ao NFeAutorizacao4, síncrono", async () => {
-    const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE);
+    const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE, "infNFe");
     const comQr = (await montarInfNFeSupl(assinado, CSC_TESTE)) as string;
     const envelope = envelopeAutorizacaoNfce(comQr);
     expect(envelope).toContain('xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4"');
@@ -1563,4 +1540,184 @@ describe("o corpo do pedido não abre produção nem liga a liberação", () => 
       }
     }
   });
+});
+
+// ---------------------------------------------------------------------------
+// Conferências do caminho do arquivo, do formato do XML e da chave.
+// ---------------------------------------------------------------------------
+
+async function pedirAoPorteiro(
+  corpo: Record<string, unknown>,
+  opcoes: Parameters<typeof ambienteDeMentira>[0] = {},
+) {
+  const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc: CSC_TESTE, ...opcoes });
+  const resposta = await atender(
+    new Request("https://funcao.exemplo/", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
+      body: JSON.stringify({ loja_id: LOJA_ID, ...corpo }),
+    }),
+    amb,
+  );
+  const texto = await resposta.text();
+  const urls = vi.mocked(amb.fetch).mock.calls.map((c) => String(c[0]));
+  return {
+    status: resposta.status,
+    corpo: JSON.parse(texto) as { motivo?: string; erro?: string },
+    texto,
+    leuOCofre: urls.some((u) => u.includes("segredos_emissor_proprio_loja")),
+    storage: urls.filter((u) => u.includes("/storage/")),
+  };
+}
+
+describe("baixar: o formato do caminho do arquivo", () => {
+  const baixar = (storagePath: string) =>
+    pedirAoPorteiro(
+      { acao: "baixar", tipo: "nfsen", ref: "os18-nfsen-proprio-1", arquivo: "xml" },
+      { notaRegistrada: true, storagePath },
+    );
+
+  it.each([
+    "../x.xml",
+    "nfse/2026-12/../x.xml",
+    "nfse/2026-12/..",
+    "nfse/./x.xml",
+    "nfse//x.xml",
+    "nfse/2026-12/",
+    "/nfse/2026-12/x.xml",
+    "nfse/2026-12/..%2Fx.xml",
+    "nfse/2026-12/a%2e.xml",
+    "nfse/2026-12/a\\b.xml",
+    "nfse/2026-12/x.xml?download=1",
+    "nfse/2026-12/x#.xml",
+    "nfse/2026-12/x\n.xml",
+    "nfse/2026-12/sub/x.xml",
+    "nfse/x.xml",
+    "nfe/2026-12/x.xml",
+    "outro/2026-12/x.xml",
+  ])("recusa %j sem ir ao Storage", async (caminho) => {
+    const r = await baixar(caminho);
+    expect(r.status).toBe(404);
+    expect(r.corpo.motivo).toBe("sem_arquivo");
+    expect(r.storage).toStrictEqual([]);
+  });
+
+  it("aceita nome com espaço, acento e parênteses, codificado por pedaço", async () => {
+    const r = await baixar("nfse/2026-12/uuid-Nota (cópia) nº 1.xml");
+    expect(r.status).toBe(200);
+    expect(r.storage).toStrictEqual([
+      "https://exemplo.supabase.co/storage/v1/object/notas-fiscais/nfse/2026-12/" +
+        encodeURIComponent("uuid-Nota (cópia) nº 1.xml"),
+    ]);
+  });
+});
+
+describe("o que é conferido é o que é assinado", () => {
+  const NS = "http://www.sped.fazenda.gov.br/nfse";
+  const OUTRO = "99888777000166";
+  const dps = (dentro: string, raiz = `<DPS xmlns="${NS}" versao="1.02">`) =>
+    `${raiz}<infDPS Id="DPS1">${dentro}</infDPS></DPS>`;
+  const PREST = `<prest><CNPJ>${CNPJ_LOJA}</CNPJ></prest>`;
+  const OK = `<tpAmb>2</tpAmb>${PREST}<indDest>0</indDest>`;
+  const preparar = (xml: string, tipo = "nfsen") =>
+    pedirAoPorteiro({ acao: "preparar", tipo, ref: `os18-${tipo}-proprio-1`, xml });
+
+  const casos: [string, string, string?][] = [
+    [
+      "CNPJ da loja só num comentário",
+      `<DPS xmlns="${NS}" versao="1.02"><!--${PREST}--><infDPS Id="DPS1"><tpAmb>2</tpAmb><prest><CNPJ>${OUTRO}</CNPJ></prest><indDest>0</indDest></infDPS></DPS>`,
+    ],
+    [
+      "evento de cancelamento no lugar da DPS",
+      `<pedRegEvento versao="1.02" xmlns="${NS}"><!--<DPS versao="1.02">${PREST}<indDest>0</indDest>--><infPedReg Id="PRE1"><tpAmb>2</tpAmb></infPedReg></pedRegEvento>`,
+    ],
+    ["tpAmb só num comentário", dps(`<!--<tpAmb>2</tpAmb>-->${PREST}<indDest>0</indDest>`)],
+    ["CDATA", dps(`${OK}<x><![CDATA[a]]></x>`)],
+    ["instrução de processamento", dps(`${OK}<?x y?>`)],
+    ["duas declarações", `<?xml version="1.0"?><?xml version="1.0"?>${dps(OK)}`],
+    ["atributo repetido", dps(OK, `<DPS xmlns="${NS}" versao="1.00" versao="1.02">`)],
+    ["namespace com prefixo", dps(OK, `<DPS xmlns="${NS}" xmlns:x="urn:x" versao="1.02">`)],
+    ["atributo sem aspas", dps(OK, `<DPS xmlns="${NS}" versao="1.02" a=1>`)],
+    ["namespace errado", dps(OK, `<DPS xmlns="urn:outro" versao="1.02">`)],
+    ["namespace trocado num filho", dps(`${OK}<serv xmlns="urn:outro"/>`)],
+    ["elemento com prefixo", dps(`${OK}<a:b/>`)],
+    ["entidade desconhecida", dps(`${OK}<x>&nada;</x>`)],
+    ["texto depois da raiz", `${dps(OK)}texto`],
+    ["duas raízes", `${dps(OK)}<outra/>`],
+    ["dois infDPS", `<DPS xmlns="${NS}" versao="1.02"><infDPS Id="DPS1">${OK}</infDPS><infDPS Id="DPS2"/></DPS>`],
+    ["infDPS que não é filho da raiz", `<DPS xmlns="${NS}" versao="1.02"><a><infDPS Id="DPS1">${OK}</infDPS></a></DPS>`],
+    ["infPedReg junto", dps(`${OK}<infPedReg Id="PRE1"/>`)],
+    ["Signature pronta", dps(`${OK}<Signature/>`)],
+    ["dois prest", dps(`${OK}<prest><CNPJ>${OUTRO}</CNPJ></prest>`)],
+    ["dois CNPJ no prest", dps(`<tpAmb>2</tpAmb><prest><CNPJ>${CNPJ_LOJA}</CNPJ><CNPJ>${OUTRO}</CNPJ></prest><indDest>0</indDest>`)],
+    ["tpAmb fora do lugar", dps(`${PREST}<indDest>0</indDest><serv><tpAmb>2</tpAmb></serv>`)],
+    ["indDest fora do lugar", dps(`<tpAmb>2</tpAmb>${PREST}<serv><indDest>0</indDest></serv>`)],
+    ["NFC-e com infNFeSupl pronto", NFCE_DE_TESTE_COM_CHAVE.replace("</NFe>", "<infNFeSupl/></NFe>"), "nfce"],
+    ["NFC-e com dois mod", NFCE_DE_TESTE_COM_CHAVE.replace("<mod>65</mod>", "<mod>65</mod><mod>55</mod>"), "nfce"],
+    ["NFC-e com o CNPJ da loja só no destinatário", NFCE_DE_TESTE_COM_CHAVE.replace(`<emit><CNPJ>${CNPJ_LOJA}`, `<dest><CNPJ>${CNPJ_LOJA}</CNPJ></dest><emit><CNPJ>${OUTRO}`), "nfce"],
+  ];
+
+  it.each(casos)("recusa antes do cofre: %s", async (_nome, xml, tipo) => {
+    const r = await preparar(xml, tipo);
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r.status).toBeLessThan(500);
+    expect(r.texto).not.toContain("PRIVATE KEY");
+    expect(r.leuOCofre).toBe(false);
+  });
+
+  it("assina os casos do roteiro de homologação (H e P)", async () => {
+    const emissoes = CASOS.casos.filter((c) => c.acao === "emitir" && c.xml);
+    expect(emissoes.map((c) => c.id)).toStrictEqual(["H1", "H2", "H3", "H6", "P1", "P2", "P3", "P4"]);
+    for (const caso of emissoes) {
+      const xml = prepararXml(caso.xml as string, { cnpj: CNPJ_LOJA, ie: "123456789012" });
+      const r = await preparar(xml, caso.tipo);
+      expect(r.status, `${caso.id}: ${r.corpo.erro}`).toBe(200);
+    }
+  });
+});
+
+describe("consultar e cancelar: a chave tem que ser da loja", () => {
+  const OUTRO = "99888777000166";
+  const nfse = (cnpj: string) => `352000012${cnpj}${"1".repeat(27)}`;
+  const nfce = (cnpj: string, mod = "65") => `352612${cnpj}${mod}${"1".repeat(22)}`;
+  const pedir = (acao: string, tipo: string, chave: string | undefined, registrada?: string) =>
+    pedirAoPorteiro(
+      {
+        acao,
+        tipo,
+        ref: `os18-${tipo}-proprio-1`,
+        ...(chave ? { chave } : {}),
+        justificativa: "Nota de teste cancelada no teste.",
+        protocolo: "135260000000001",
+      },
+      registrada ? { notaRegistrada: true, chaveRegistrada: registrada } : {},
+    );
+
+  for (const acao of ["consultar", "cancelar"]) {
+    it.each([
+      ["nfsen", nfse(OUTRO)],
+      ["nfce", nfce(OUTRO)],
+    ])(`${acao} %s: chave de outro CNPJ, no pedido ou no registro, é recusada`, async (tipo, chave) => {
+      for (const r of [await pedir(acao, tipo, chave), await pedir(acao, tipo, undefined, chave)]) {
+        expect(r.status).toBe(403);
+        expect(r.corpo.motivo).toBe("outra_empresa");
+        expect(r.leuOCofre).toBe(false);
+      }
+    });
+
+    it(`${acao} nfce: chave de outro modelo é recusada`, async () => {
+      const r = await pedir(acao, "nfce", nfce(CNPJ_LOJA, "55"));
+      expect(r.status).toBe(400);
+      expect(r.corpo.motivo).toBe("modelo_nfce");
+      expect(r.leuOCofre).toBe(false);
+    });
+
+    it.each([
+      ["nfsen", nfse(CNPJ_LOJA)],
+      ["nfsen", `NFS${nfse(CNPJ_LOJA)}`],
+      ["nfce", nfce(CNPJ_LOJA)],
+    ])(`${acao} %s: chave da loja sem registro segue valendo (%s)`, async (tipo, chave) => {
+      expect((await pedir(acao, tipo, chave)).status).toBe(200);
+    });
+  }
 });
