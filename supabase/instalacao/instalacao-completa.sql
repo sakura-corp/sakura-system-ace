@@ -15639,6 +15639,44 @@ create trigger trigger_ordens_servico_exigir_os_faturar
   for each row
   execute function ordens_servico_exigir_os_faturar();
 
+-- ----------------------------------------------------------------------------
+-- BLOCO À PARTE: faturada não sai (#1325, item 0.10, passo 3, adiantado)
+-- ----------------------------------------------------------------------------
+-- Nenhuma conta de API tira a OS de 'faturada', nem a do admin: nada estorna o
+-- Caixa nem a conta a receber, então refaturar lançaria em dobro. Nenhuma tela
+-- desfatura, mas o "Encerrar OS" de um computador aberto antes de o outro
+-- faturar gravava 'concluida' por cima. Corrigir valor é `corrigir_os_faturada`,
+-- que não troca o status; SQL direto e chave de serviço seguem livres.
+create or replace function ordens_servico_faturada_nao_sai()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated'
+     and old.status = 'faturada'
+     and new.status is distinct from 'faturada' then
+    raise exception 'Esta OS já foi faturada e não pode voltar atrás. Atualize a lista.'
+      using errcode = 'check_violation',
+            hint = 'os_faturada';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_faturada_nao_sai() is
+  '#1325 (0109). Gatilho: OS faturada não muda de status por nenhuma conta de API.';
+
+revoke all on function ordens_servico_faturada_nao_sai() from public, anon, authenticated;
+
+drop trigger if exists trigger_ordens_servico_faturada_nao_sai on ordens_servico;
+create trigger trigger_ordens_servico_faturada_nao_sai
+  before update of status on ordens_servico
+  for each row
+  execute function ordens_servico_faturada_nao_sai();
+-- ---- fim do bloco ----------------------------------------------------------
+
 -- As portas da OS no Caixa e em Contas a Receber (a 0075, com 'os_faturar' junto do módulo OS)
 drop policy if exists "caixa_movimentos_insercao" on caixa_movimentos;
 create policy "caixa_movimentos_insercao" on caixa_movimentos

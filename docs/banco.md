@@ -831,7 +831,9 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   até o merge). Um gatilho em `ordens_servico` recusa (`42501`, com a frase pronta) virar `faturada`
   sem `os_faturar`: vale pra `faturar_ordem`, pra `marcar_ordem_faturada` e pro `update` direto. A
   **venda de balcão** também só nasce com ela (aprovar o orçamento de balcão ou gravar a venda direto),
-  porque baixa o estoque e só termina cobrando. As portas da OS em `caixa_movimentos`,
+  porque baixa o estoque e só termina cobrando. Num segundo gatilho, à parte (passo 3 do item 0.10,
+  #1325, adiantado): **faturada não sai** por nenhuma conta de API, nem a do admin (`23514`), porque
+  nada estorna o Caixa; SQL direto e chave de serviço seguem livres. As portas da OS em `caixa_movimentos`,
   `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
   de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
   orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com OS, Caixa ou Contas a

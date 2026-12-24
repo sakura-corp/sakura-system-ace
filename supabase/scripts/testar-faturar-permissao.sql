@@ -15,6 +15,8 @@
 --     (concluída) e edita; operador inativo, mesmo com a chave, não fatura;
 --   • a venda de balcão (aprovar o orçamento ou gravar direto) também exige a
 --     chave: ela baixa o estoque e só termina cobrando;
+--   • OS faturada não volta por nenhuma conta de API (nem admin): refaturar
+--     lançaria o Caixa em dobro;
 --   • SQL direto (sem ser conta de API) não é barrado;
 --   • rodar a migration de novo não muda nada, e ela não mexe em operador.
 --
@@ -296,7 +298,56 @@ begin
   get diagnostics qtd = row_count;
   if qtd <> 1 then raise exception 'FALHOU (E1): o SQL direto foi barrado'; end if;
 
-  -- ---- 6. a migration não deu nem tirou permissão de ninguém ------------------------------
+  -- ---- 6. faturada não volta pela API (senão refatura e o Caixa entra em dobro) -----------
+  -- Nem a chave nem o admin estornam o Caixa; e o "Encerrar OS" de uma tela
+  -- aberta antes do faturamento grava status = 'concluida' sem olhar o atual.
+  declare
+    quem    uuid;
+    destino text;
+    entradas int;
+  begin
+    insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os;
+    insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+      values (os, 'servico', 'Serviço', 1, 100);
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', atend::text, true);
+    perform faturar_ordem(os, linhas_pix, null, 100, '2026-12-16', 'Pix', atend);
+    reset role;
+    select count(*) into entradas from caixa_movimentos where ordem_servico_id = os;
+
+    foreach quem in array array[mec, atend, adm] loop
+      foreach destino in array array['concluida', 'em_andamento', 'orcamento', 'recusado'] loop
+        set local role authenticated;
+        perform set_config('request.jwt.claim.sub', quem::text, true);
+        begin
+          update ordens_servico set status = destino where id = os;
+          raise exception 'FALHOU (J1): % tirou a OS de faturada para %', (select nome from operadores where id = quem), destino;
+        exception when others then
+          if sqlerrm not like '%já foi faturada%' then raise; end if;
+        end;
+        reset role;
+      end loop;
+    end loop;
+
+    -- o vizinho: editar outro campo, e gravar 'faturada' por cima de faturada, seguem passando
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', mec::text, true);
+    update ordens_servico set descricao_problema = 'anotação depois' where id = os;
+    get diagnostics qtd = row_count;
+    if qtd <> 1 then raise exception 'FALHOU (J2): não deu pra editar outro campo da OS faturada'; end if;
+    update ordens_servico set status = 'faturada', descricao_problema = 'de novo' where id = os;
+    reset role;
+    perform set_config('request.jwt.claim.sub', '', true);
+
+    if (select status from ordens_servico where id = os) <> 'faturada'
+       or (select count(*) from caixa_movimentos where ordem_servico_id = os) <> entradas then
+      raise exception 'FALHOU (J3): a OS saiu de faturada ou o Caixa mudou';
+    end if;
+    -- SQL direto continua livre pra desfazer um faturamento errado
+    update ordens_servico set status = 'concluida' where id = os;
+  end;
+
+  -- ---- 7. a migration não deu nem tirou permissão de ninguém ------------------------------
   if exists (select 1 from operadores where id = mec and permissoes_finas <> '{}') then
     raise exception 'FALHOU (H1): o mecânico ganhou permissão fina';
   end if;
