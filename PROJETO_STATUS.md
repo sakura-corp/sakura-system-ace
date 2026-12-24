@@ -128,10 +128,9 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 24/12/2026: Leva 9, fila das migrations pronta
+### 24/12/2026: Leva 9, fila das migrations andando
 - **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
 - **Na `main` hoje**: #1407, #1412 (CNPJ com letras) e #1416 (sair de todos os aparelhos). #1383 fechado.
-- **Fila, nesta ordem**: #1411 (0109), #1382, #1396, #1395 e #1322. As quatro últimas estão revisadas, em branch.
-- **Pegar primeiro**: #1418 (segurança, excluir loja), depois #1417. Não esperam o #1411.
-- **Trava a fila**: o #1411 aproveitar o #1414 e fechar o CI.
-- **Depende dela**: conferir quem está sem "Faturar e receber" antes de a 0109 chegar nas lojas.
+- **Fila, nesta ordem**: #1418, #1382, #1396, #1395 (0109 a 0112), depois #1411 e #1322. A #1417 entra a qualquer hora.
+- **Espera outra pessoa**: o #1411 aproveitar o #1414 e fechar o CI.
+- **Depende dela**: conferir quem está sem "Faturar e receber" antes de a migration do #1411 chegar nas lojas.
