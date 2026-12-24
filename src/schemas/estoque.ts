@@ -2373,7 +2373,8 @@ export interface CadastroAArrumar {
  * errada em mais de uma coisa.
  */
 export function contarCadastroAArrumar(dados: {
-  pecas: readonly { id: string; descricao: string; ativo: boolean; preco_custo: number | null }[];
+  /** Custo ausente (`undefined`) = quem olha não pode vê-lo (#1328): não conta como "sem custo". */
+  pecas: readonly { id: string; descricao: string; ativo: boolean; preco_custo?: number | null }[];
   saldos: ReadonlyMap<string, number>;
   cotacoes: readonly { peca_id: string; fornecedor_ativo?: boolean }[];
 }): CadastroAArrumar {
@@ -2393,7 +2394,7 @@ export function contarCadastroAArrumar(dados: {
     const item = { peca_id: peca.id, descricao: peca.descricao };
     const listas = [
       [saldoNegativo, (dados.saldos.get(peca.id) ?? 0) < 0],
-      [semCusto, peca.preco_custo == null || peca.preco_custo <= 0],
+      [semCusto, peca.preco_custo !== undefined && (peca.preco_custo === null || peca.preco_custo <= 0)],
       [semCotacao, !comCotacao.has(peca.id)],
     ] as const;
     for (const [lista, entra] of listas) {

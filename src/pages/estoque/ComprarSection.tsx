@@ -236,17 +236,13 @@ export function ComprarSection({
         : null,
     [dados, pecasComCusto, ultimaSaida, hoje],
   );
-  const aArrumar = useMemo(
-    () =>
-      dados && pecasComCusto
-        ? contarCadastroAArrumar({
-            pecas: pecasComCusto,
-            saldos: dados.saldos,
-            cotacoes: dados.cotacoes,
-          })
-        : null,
-    [dados, pecasComCusto],
-  );
+  const aArrumar = useMemo(() => {
+    // Sem ver o custo, o saldo negativo e a falta de cotação continuam valendo.
+    const pecas = verCusto ? pecasComCusto : dados?.pecas.map((p) => ({ ...p, preco_custo: undefined }));
+    return dados && pecas
+      ? contarCadastroAArrumar({ pecas, saldos: dados.saldos, cotacoes: dados.cotacoes })
+      : null;
+  }, [dados, pecasComCusto, verCusto]);
 
   // null = o que foi digitado não dá pra pedir (a tela marca e trava o gerar).
   function quantidadeDa(l: LinhaSugestaoCompra): number | null {
