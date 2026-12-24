@@ -96,8 +96,14 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
 ## 2b. Quando a Release 4 sair: rodar o H6 e o H7 (campos novos do Simples)
 
 A Release 4 da NT 009 é a que passa a aceitar `regApIBSCBSSN` e `cAtvSN`. **Em 24/12/2026 ela
-ainda não tinha saído** (o H6 foi recusado com `E1235` só nesses dois campos). A obrigação é só
-de 01/01/2027 e **nada muda em produção**: a loja segue na Focus e a trava do código fica desligada.
+ainda não tinha saído** (o H6 foi recusado com `E1235` só nesses dois campos). **Nada muda em
+produção**: a loja segue na Focus e a trava do código fica desligada.
+
+**Primeira coisa a testar quando ela entrar:** o servidor pode passar a **exigir** os dois campos. No
+Anexo VI v1.04.02, "a partir de 2027" é do grupo `IBSCBS` dos optantes do Simples; as regras 319 e
+455, que obrigam `regApIBSCBSSN` e `cAtvSN`, não trazem data. A rodada do passo 3 responde: ela
+manda o **H2 sem** os campos e o **H6 com** eles. H2 recusado pedindo um deles = a exigência já vale
+(anotar a mensagem e avisar a dona: a DPS sem os campos deixou de servir).
 
 Precisa de rede até o gov.br e até a homologação, do `.env` do **banco de teste** e das três
 variáveis do passo 0.
@@ -142,7 +148,7 @@ A opção liga os campos **só nesta execução** (recusa sem `--perfil=` e se o
 nenhuma trava é ligada no código. O perfil entrega `regApIBSCBSSN` 1 e `cAtvSN` 7.
 
 **Deve aparecer:** H6 `Passou`, com `XML enviado com regApIBSCBSSN, cAtvSN e cIndOp` na linha, e
-H7 `Passou` (cancela só a nota do H6). H2 a H5 passam como antes; o H1 é a NFC-e, outro assunto
+H7 `Passou` (cancela só a nota do H6). H2 a H5 passam como antes (se o H2 falhar, ver o quadro do começo desta seção); o H1 é a NFC-e, outro assunto
 (se ele falhar, o relatório fica vermelho mesmo com H6 e H7 certos).
 
 | O que aparece no H6 | O que fazer |
@@ -190,7 +196,10 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
 1. `prest/regTrib/regApIBSCBSSN` = **1**, e o regime (`opSimpNac` 3, `regApTribSN` 1, `regEspTrib` 0) é o da loja.
 2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R). O Anexo VI escreve `07`; quem decide o formato é o XSD da Release 4.
 3. `IBSCBS/cIndOp`: **050101** quando o serviço é prestado no município do prestador e **050102**
-   quando é fora (os dois arquivos mostram cada caso).
+   quando é fora (os dois arquivos mostram cada caso). **Perguntar a ele:** o Anexo VII v1.03.00
+   define `050101` = estabelecimento do fornecedor e `050102` = local **diverso do estabelecimento**,
+   não "dentro/fora do município". Serviço fora da oficina, na mesma cidade, é qual dos dois? (Hoje o
+   código manda `050101` e só vale com a trava.)
 4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
 5. **Ordem dos grupos**: `regApIBSCBSSN` entre `regApTribSN` e `regEspTrib`, e `cAtvSN` logo depois
    de `cNBS`. É a ordem oficial (Anexo VI v1.04.02); não precisa de conferência do contador.

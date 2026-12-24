@@ -109,10 +109,14 @@ repositório, mas a ordem e os obrigatórios dele estão em `scripts/leiaute-dps
 | NT-6 | `indFinal` e demais campos "da reforma" (consumidor final, tipo de operação etc.) | **não implementado, de propósito**: a Focus e a contabilidade disseram que só são obrigatórios em 2027, e **sem o XSD não dá pra saber o lugar certo do elemento** — escrever de memória repetiria o erro do #1299. Entra atrás de trava assim que o XSD de produção estiver à mão | `DPS_PENDENCIAS_XSD` (EP:76) |
 
 | NT-7 | `regApIBSCBSSN`, dentro de `prest/regTrib` | **não existia; implementado atrás de trava** `campos_nt009_simples` (`CAMPOS_NT009_SIMPLES_PADRAO = false`). Só pra ME/EPP (`opSimpNac` 3): MEI e não optante são **proibidos** de mandar (Anexo VI v1.04.02, regras 320 e 456). Valor vem do **perfil** `PERFIS_SIMPLES` (EP:88): "Simples Nacional · Anexo III · sem Fator R" = `1` (resposta do contador da loja piloto, 16/12). **Não há perfil padrão**: ligada a trava, a loja precisa ter o perfil escolhido de propósito (`perfil_simples` no corpo, sem migration); sem escolha, a nota é recusada — o perfil não vale pra "qualquer loja do Simples" **Ordem oficial** (Anexo VI v1.04.02, linhas 156 a 159): depois de `regApTribSN` e **antes** de `regEspTrib`. O H6 de 24/12 ainda mandava no fim do grupo | testes "NT 009 (liberação de 24/12…)" em `emissorProprio.test.ts` (reprovaram antes); caso H6 do dry-run |
-| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. **Ordem oficial** (linhas 228 a 233): depois de `cNBS`, antes de `cIntContrib` e `xDescServ`. **A confirmar no XSD da Release 4:** a NT 009 v1.02 escreve o código como `7` e o Anexo VI como `07` | idem |
-| NT-9 | `cIndOp` variável pelo local da prestação | **só com a trava ligada**: `cIndOpPorLocalDaPrestacao` (EP:102) → município da prestação = do prestador: `050101`; fora: `050102`. Com a trava desligada o XML é **idêntico ao de hoje** (`cIndOp` `050101` da tabela, como na homologação autorizada). Posição no grupo `IBSCBS` já é a do XML autorizado | testes: regra pura (2 casos), igualdade com a trava desligada, 050102 fora do município |
+| NT-8 | `cAtvSN`, dentro de `serv/cServ` | idem NT-7; perfil Anexo III sem Fator R = `7`. **Ordem oficial** (linhas 232 a 237 da planilha): depois de `cNBS`, antes de `cIntContrib` e `xDescServ`. **A confirmar no XSD da Release 4:** a NT 009 v1.02 escreve o código como `7` e o Anexo VI como `07` | idem |
+| NT-9 | `cIndOp` variável pelo local da prestação | **só com a trava ligada**: `cIndOpPorLocalDaPrestacao` (EP:102) → município da prestação = do prestador: `050101`; fora: `050102`. Com a trava desligada o XML é **idêntico ao de hoje** (`cIndOp` `050101` da tabela, como na homologação autorizada). **Pergunta aberta ao contador (C22):** o Anexo VII v1.03.00 não fala em município. Posição no grupo `IBSCBS` já é a do XML autorizado | testes: regra pura (2 casos), igualdade com a trava desligada, 050102 fora do município |
 
-> **Datas:** a obrigação desses campos é só de **01/01/2027**. **24/12/2026** é a **liberação**: a
+> **Datas:** no Anexo VI v1.04.02, a frase "só serão obrigatórios a partir de 2027" está no grupo
+> **`IBSCBS`** dos optantes do Simples. As regras **319** e **455**, que obrigam `regApIBSCBSSN` e
+> `cAtvSN`, **não trazem data**: o servidor pode passar a exigir os dois quando a Release 4 entrar.
+> É a primeira coisa a testar em homologação (H2 sem os campos e H6 com eles, na mesma rodada).
+> **24/12/2026** era a data da **liberação** (ainda não saiu): a
 > Release da NFS-e Nacional (a "Release 4") passa a aceitá-los, e entra em produção e em teste no
 > mesmo dia, sem janela prévia. Na virada do ano a loja segue na Focus.
 >
@@ -155,7 +159,7 @@ Preencher a coluna **Resposta**. Em cada linha: onde muda e o teste que segura.
 
 | C19 | Valor de `regApIBSCBSSN` | **1** — Simples Nacional · Anexo III · sem Fator R (o contador da loja piloto respondeu em 16/12) | constante `PERFIS_SIMPLES.anexo3_sem_fator_r` (EP:88); perfil, nunca ligado a loja/CNPJ | `emissorProprio.test.ts` "NT 009 (liberação de 24/12…)" |
 | C20 | Valor de `cAtvSN` | **7** — mesmo perfil (resposta de 16/12) | idem | idem |
-| C22 | `cIndOp` pelo local da prestação | **050101** dentro do município do prestador, **050102** fora (resposta de 16/12) | `cIndOpPorLocalDaPrestacao` (EP:102), só com a trava ligada | testes da regra pura e da igualdade com a trava desligada |
+| C22 | `cIndOp` pelo local da prestação | **050101** dentro do município do prestador, **050102** fora (resposta de 16/12). **Em aberto:** o Anexo VII v1.03.00 define `050101` = estabelecimento do fornecedor como local da prestação e `050102` = local **diverso do estabelecimento do fornecedor**. Serviço fora da oficina, na mesma cidade, sai hoje como `050101`; qual vale? | `cIndOpPorLocalDaPrestacao` (EP:102), só com a trava ligada | testes da regra pura e da igualdade com a trava desligada |
 | C21 | A parametrização do 14.01 (C4/C5) vale pro dia 24/12 ou o contador manda outra pro regime do Simples com a NT 009? | | EP:266-274 | `emissorProprio.test.ts` `parametrizacaoIbsCbs` |
 
 ### Perguntas que o código precisa respondidas (resumo pra mandar ao contador)

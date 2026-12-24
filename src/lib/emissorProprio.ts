@@ -86,8 +86,9 @@ export const CAMPOS_NT009_SIMPLES_PADRAO = false;
  * perfil (`perfil_simples` no corpo) recebe os dois campos; sem escolha, a
  * trava recusa (não há perfil padrão). Resposta do contador da loja piloto, 16/12/2026:
  * "Simples Nacional · Anexo III · sem Fator R" → regApIBSCBSSN = 1 e
- * cAtvSN = 7. A obrigação dos campos é só de 01/01/2027; 24/12/2026 é a
- * liberação (a Release da NFS-e Nacional passa a aceitá-los).
+ * cAtvSN = 7. No Anexo VI v1.04.02, "a partir de 2027" é do grupo IBSCBS dos
+ * optantes do Simples; as regras 319 e 455, que obrigam regApIBSCBSSN e
+ * cAtvSN, não trazem data: o servidor pode exigir os dois quando a Release 4 entrar.
  */
 export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBSSN: number; cAtvSN: string }>> = {
   anexo3_sem_fator_r: {
@@ -101,6 +102,8 @@ export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBS
  * cIndOp pelo local da prestação (resposta do contador, 16/12/2026):
  * serviço prestado dentro do município do prestador → 050101; fora → 050102.
  * Só vale com a trava `campos_nt009_simples` ligada.
+ * PERGUNTA ABERTA: o Anexo VII v1.03.00 fala em estabelecimento do fornecedor
+ * (050101) x local diverso dele (050102), não em município (parametros, C22).
  */
 export function cIndOpPorLocalDaPrestacao(
   municipioPrestador: number | string,
@@ -418,7 +421,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // trazer os dois quando a parametrização existir.
   const tpAmb = corpoComVersao.tp_ambiente ?? 2;
   const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
-  // NT 009, finNFSe: o esquema da Produção Restrita pede o campo. Em
+  // NT 009, finNFSe: o esquema pede o campo (o de produção também). Em
   // produção (tpAmb 1) ele só vai com a trava ligada, e a trava nasce
   // DESLIGADA (decisão: depende da confirmação do leiaute de produção e do
   // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
