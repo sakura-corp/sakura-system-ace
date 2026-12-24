@@ -523,7 +523,12 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_admin_a::text, true);
   -- 18a. com os passos lá, a loja não sai: a chave não tem cascade, e por
-  --      isso a tabela está em TABELAS_CONFIG_POR_LOJA (src/lib/lojas.ts)
+  --      isso a tabela está na função excluir_loja (0109). Desde a 0109 só o
+  --      dono exclui loja: o admin da A passa a ser o dono neste trecho.
+  reset role;
+  update operadores set dono = false where dono;
+  update operadores set dono = true where id = o_admin_a;
+  set local role authenticated;
   begin
     delete from lojas where id = loja_a;
     get diagnostics n = row_count;
