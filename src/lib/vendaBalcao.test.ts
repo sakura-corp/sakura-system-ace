@@ -4,14 +4,10 @@ import type { NovoItemOS } from "@/types/os";
 // A gravação da venda de balcão (item FN-09). O que se testa aqui é a falha
 // pela metade, que é onde uma venda de balcão custaria caro: o cliente está
 // no balcão e o reflexo de quem vê erro é clicar de novo.
-//   • falhou antes do pagamento → a venda some inteira (tentar de novo é
-//     seguro, e o estoque não foi mexido);
+//   • falhou ao gravar → o banco não gravou nada (`criar_ordem`, #1326; a
+//     prova é supabase/scripts/testar-criar-ordem.sql);
 //   • falhou no pagamento → a venda FICA, e o erro diz pra faturar a que já
 //     existe — registrar outra baixaria o estoque duas vezes.
-
-type Chamada = { tabela: string; passos: string[]; dados?: unknown };
-const chamadas: Chamada[] = [];
-const falharEm = new Set<string>();
 
 const vendaGravada = {
   id: "venda-1",
@@ -22,75 +18,26 @@ const vendaGravada = {
   status: "concluida",
 };
 
-function construtor(tabela: string) {
-  const chamada: Chamada = { tabela, passos: [] };
-  chamadas.push(chamada);
-  const resposta = () => {
-    const chave = `${tabela}:${chamada.passos[0]}`;
-    if (falharEm.has(chave)) return { data: null, error: { message: `falhou ${chave}` } };
-    if (tabela === "ordens_servico" && chamada.passos.includes("single")) {
-      return { data: vendaGravada, error: null };
-    }
-    return { data: null, error: null };
-  };
-  const q = {
-    insert(dados: unknown) {
-      chamada.passos.push("insert");
-      chamada.dados = dados;
-      return q;
-    },
-    update(dados: unknown) {
-      chamada.passos.push("update");
-      chamada.dados = dados;
-      return q;
-    },
-    delete() {
-      chamada.passos.push("delete");
-      return q;
-    },
-    select() {
-      chamada.passos.push("select");
-      return q;
-    },
-    single() {
-      chamada.passos.push("single");
-      return q;
-    },
-    eq() {
-      chamada.passos.push("eq");
-      return q;
-    },
-    then(ok: (v: unknown) => unknown, erro?: (e: unknown) => unknown) {
-      return Promise.resolve(resposta()).then(ok, erro);
-    },
-  };
-  return q;
-}
-
-// Faturar é uma função do banco (#803): o fake só guarda o que a lib mandou.
+// Gravar e faturar são funções do banco: o fake só guarda o que a lib mandou.
+// `from` explode: a lib não grava nem apaga tabela por conta própria.
 const rpcs: { nome: string; args: Record<string, unknown> }[] = [];
+const falhar = { criar: false, faturar: false };
 vi.mock("./supabase", () => ({
   supabase: {
-    from: (t: string) => construtor(t),
+    from: () => {
+      throw new Error("a venda não grava tabela direto");
+    },
     rpc: async (nome: string, args: Record<string, unknown>) => {
       rpcs.push({ nome, args });
-      if (caixa.falhar) return { data: null, error: new Error("sem rede") };
+      if (nome === "criar_ordem") {
+        if (falhar.criar) return { data: null, error: { message: "falhou criar_ordem" } };
+        return { data: vendaGravada, error: null };
+      }
+      if (falhar.faturar) return { data: null, error: new Error("sem rede") };
       return { data: null, error: null };
     },
   },
 }));
-vi.mock("./depositos", () => ({ buscarDepositoPadraoId: async () => "deposito-1" }));
-
-// Desde a 0106 o Caixa é lançado DENTRO de `faturar_ordem`: o fake só diz se a
-// chamada ao banco falha. `lancamentos` fica vazio sempre: o programa não grava
-// no Caixa por conta própria.
-const caixa = vi.hoisted(() => ({ lancamentos: [] as unknown[], falhar: false }));
-vi.mock("./caixa", () => ({
-  criarMovimentoCaixa: async (mov: unknown) => {
-    caixa.lancamentos.push(mov);
-  },
-}));
-vi.mock("./contasReceber", () => ({ criarContaReceber: async () => undefined }));
 
 const { registrarVendaBalcao, VendaSemFaturamentoError } = await import("./ordensServico");
 
@@ -123,74 +70,59 @@ function registrar() {
 }
 
 beforeEach(() => {
-  chamadas.length = 0;
   rpcs.length = 0;
-  falharEm.clear();
-  caixa.lancamentos.length = 0;
-  caixa.falhar = false;
+  falhar.criar = false;
+  falhar.faturar = false;
 });
 
 describe("registrarVendaBalcao", () => {
   it("grava a venda marcada como venda de balcão, já concluída e sem veículo", async () => {
     await registrar();
-    const insert = chamadas.find((c) => c.tabela === "ordens_servico" && c.passos[0] === "insert");
-    expect(insert?.dados).toMatchObject({
-      tipo: "venda_balcao",
-      status: "concluida",
-      veiculo_id: null,
-      cliente_id: "consumidor",
-      vendedor_id: "func-1",
-      loja_id: "loja-1",
+    expect(rpcs[0]).toMatchObject({
+      nome: "criar_ordem",
+      args: {
+        p_ordem: {
+          tipo: "venda_balcao",
+          status: "concluida",
+          veiculo_id: null,
+          cliente_id: "consumidor",
+          vendedor_id: "func-1",
+          loja_id: "loja-1",
+        },
+        p_itens: itens,
+      },
     });
   });
 
-  it("baixa o estoque com a referência da venda, não de uma OS", async () => {
+  it("fatura na hora, depois de gravar, numa chamada só ao banco", async () => {
     await registrar();
-    const estoque = chamadas.find((c) => c.tabela === "estoque_movimentos");
-    expect(estoque?.dados).toEqual([expect.objectContaining({ referencia: "Venda 17", quantidade: 2 })]);
-  });
-
-  it("fatura na hora numa chamada só ao banco: nenhuma entrada de Caixa sai do programa", async () => {
-    await registrar();
-    expect(rpcs.map((r) => r.nome)).toEqual(["faturar_ordem"]);
-    expect(rpcs[0].args).toMatchObject({
+    expect(rpcs.map((r) => r.nome)).toEqual(["criar_ordem", "faturar_ordem"]);
+    expect(rpcs[1].args).toMatchObject({
       p_ordem: "venda-1",
       p_total_da_tela: 70,
       p_operador: "op-1",
       p_receber_em: null,
     });
-    expect(caixa.lancamentos).toHaveLength(0);
   });
 
-  it("se os itens não gravam, a venda é desfeita inteira", async () => {
-    falharEm.add("ordens_servico_itens:insert");
-    await expect(registrar()).rejects.toMatchObject({ message: "falhou ordens_servico_itens:insert" });
-    const apagou = chamadas.find((c) => c.tabela === "ordens_servico" && c.passos[0] === "delete");
-    expect(apagou).toBeDefined();
-    expect(chamadas.some((c) => c.tabela === "estoque_movimentos")).toBe(false);
-    expect(caixa.lancamentos).toHaveLength(0);
-  });
-
-  it("se a baixa de estoque falha, a venda também é desfeita (e não fatura)", async () => {
-    falharEm.add("estoque_movimentos:insert");
-    await expect(registrar()).rejects.toBeTruthy();
-    expect(chamadas.some((c) => c.tabela === "ordens_servico" && c.passos[0] === "delete")).toBe(true);
-    expect(caixa.lancamentos).toHaveLength(0);
+  it("se a venda não grava, não fatura (e não há o que desfazer)", async () => {
+    falhar.criar = true;
+    await expect(registrar()).rejects.toMatchObject({ message: "falhou criar_ordem" });
+    expect(rpcs.map((r) => r.nome)).toEqual(["criar_ordem"]);
   });
 
   it("se o pagamento falha, a venda FICA e o erro manda faturar a que existe", async () => {
-    caixa.falhar = true;
+    falhar.faturar = true;
     const erro = await registrar().catch((e: unknown) => e);
     expect(erro).toBeInstanceOf(VendaSemFaturamentoError);
     expect((erro as Error).message).toMatch(/Venda 17 foi registrada/);
     expect((erro as Error).message).toMatch(/não registre a venda de novo/);
-    expect(chamadas.some((c) => c.tabela === "ordens_servico" && c.passos[0] === "delete")).toBe(false);
   });
 
   it("recusa venda sem peça antes de gravar qualquer coisa", async () => {
     await expect(
       registrarVendaBalcao({ cliente_id: "c", vendedor_id: null }, [], pagamento, "op", "loja"),
     ).rejects.toThrow(/nenhuma peça/);
-    expect(chamadas).toHaveLength(0);
+    expect(rpcs).toHaveLength(0);
   });
 });
