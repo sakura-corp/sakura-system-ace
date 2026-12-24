@@ -22,10 +22,12 @@ import { AvisoDeErro } from "@/components/Aviso";
 interface LojasSectionProps {
   lojas: Loja[];
   operadorCriadorId: string;
+  /** Só o dono da empresa exclui loja (0109, #1418). */
+  ehDono: boolean;
   onSalvo: () => Promise<void>;
 }
 
-export function LojasSection({ lojas, operadorCriadorId, onSalvo }: LojasSectionProps) {
+export function LojasSection({ lojas, operadorCriadorId, ehDono, onSalvo }: LojasSectionProps) {
   const [erro, setErro] = useState<string | null>(null);
   const { confirmar, janela } = useConfirmar();
   const [editandoId, setEditandoId] = useState<string | null>(null);
@@ -169,18 +171,25 @@ export function LojasSection({ lojas, operadorCriadorId, onSalvo }: LojasSection
                       icone={loja.ativo ? Power : RotateCcw}
                       aoClicar={() => handleAlternarStatus(loja)}
                     />
-                    <BotaoDeLista
-                      rotulo={`Excluir a loja ${loja.nome}`}
-                      icone={Trash2}
-                      perigoso
-                      aoClicar={() => handleExcluir(loja)}
-                    />
+                    {ehDono && (
+                      <BotaoDeLista
+                        rotulo={`Excluir a loja ${loja.nome}`}
+                        icone={Trash2}
+                        perigoso
+                        aoClicar={() => handleExcluir(loja)}
+                      />
+                    )}
                   </span>
                 </>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {!ehDono && lojas.length > 0 && (
+        <p className="mt-3 text-corpo text-texto-2">
+          Só o dono da empresa exclui uma loja. Se ela não vai mais ser usada, deixe-a inativa.
+        </p>
       )}
       {janela}
     </>
