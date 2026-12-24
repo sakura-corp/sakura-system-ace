@@ -81,6 +81,22 @@ export function xmlDoPrograma(id: keyof typeof CENARIOS_DE_PECA): string {
   return montarNfceXml(corpo, loja, { serie: 1, numero: 123 });
 }
 
+// Grupo do Simples (NT 2026.005): valor 100,00 pra o imposto ser o próprio número
+// da alíquota. S2 é a mesma venda sem o grupo IBSCBS, que só é cobrado de CRT 3.
+export function xmlDoSimples(id: "S1" | "S2", aliquotas = { ibs: 1.2345, cbs: 2.5 }): string {
+  const cenario = {
+    itens: [item("PEC-TESTE-102", "102", 1, 100)],
+    cliente: null,
+    pagamentos: [{ formaPagamento: "dinheiro", valor: 100 }],
+  };
+  const corpo = montarCorpoNFCe({ ...cenario, configuracaoFiscal: loja, ordem: {} as DadosEmissaoNFCe["ordem"] });
+  const opcoes = { serie: 1, numero: 123 };
+  if (id === "S1") return montarNfceXml(corpo, loja, { ...opcoes, grupoSimples: true, aliquotasSimples: aliquotas });
+  return montarNfceXml(corpo, loja, opcoes)
+    .replace(/<IBSCBS>.*<\/IBSCBS>/, "")
+    .replace(/<IBSCBSTot>.*<\/IBSCBSTot>/, "");
+}
+
 /** Troca o que muda a cada rodada pelos marcadores do arquivo de casos. */
 export function comMarcadores(xml: string): string {
   return xml

@@ -40,6 +40,7 @@ import {
   travarSeBancoDeLoja,
   travarSeProducao,
   validarChaveNfse,
+  cnfProibido,
 } from "./rodar-homologacao-emissor-proprio.mjs";
 
 const CASOS = [
@@ -646,5 +647,15 @@ describe("casos de homologação: nenhum é de produção", () => {
     expect(() =>
       lerOpcaoNt009(["--com-campos-nt009", "--perfil=anexo3_sem_fator_r"], emProducao),
     ).toThrow(/recusa produção/);
+  });
+});
+
+describe("cNF proibido (B03-10, rejeição 897)", () => {
+  it("recusa os vinte da regra e o próprio nNF, e aceita o resto", () => {
+    const iguais = Array.from({ length: 10 }, (_, d) => String(d).repeat(8));
+    const sequencias = ["12345678", "23456789", "34567890", "45678901", "56789012", "67890123", "78901234", "89012345", "90123456", "01234567"];
+    for (const cnf of [...iguais, ...sequencias]) expect(cnfProibido(cnf, 1), cnf).toBe(true);
+    expect(cnfProibido("00000123", 123)).toBe(true);
+    expect(cnfProibido("12345679", 123)).toBe(false);
   });
 });
