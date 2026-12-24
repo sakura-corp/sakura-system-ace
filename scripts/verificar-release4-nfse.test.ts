@@ -31,7 +31,7 @@ type Grupo = { tipo: string; particulas: Particula[] };
 function esquema({
   campos = false,
   codigos = ["7", "8"],
-  mexer = (_g: Record<string, Grupo>) => {},
+  mexer = (() => {}) as (g: Record<string, Grupo>) => void,
   versao = "1.02",
 } = {}) {
   const grupos: Record<string, Grupo> = structuredClone(LEIAUTE_DPS.grupos);
