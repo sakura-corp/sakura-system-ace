@@ -1061,6 +1061,8 @@ export const FUNCOES = {
   cadastrar_peca_rapida: "00000000-0000-0000-0000-0000000d3366",
   loja_tem_token_focus_nfe: true,
   definir_token_focus_nfe: null,
+  // #1400: na demonstração não há outro aparelho; o botão só volta pra entrada.
+  sair_de_todos_os_aparelhos: null,
   registrar_computador: null,
   definir_apelido_computador: null,
 };
