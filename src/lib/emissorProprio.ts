@@ -622,6 +622,21 @@ export function chaveNfce(
   return base + digitoVerificadorChave(base);
 }
 
+/**
+ * O cNF é aleatório (o esquema pede "número aleatório"). Tirado do mesmo
+ * relógio do nNF, os dois saíam iguais sempre que o 9º dígito era zero. Fora
+ * também as repetições e sequências óbvias.
+ */
+function codigoNumericoAleatorio(numeroNota: number): number {
+  const sorteio = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(sorteio);
+    const codigo = sorteio[0] % 100_000_000;
+    const texto = String(codigo).padStart(8, "0");
+    if (codigo !== numeroNota && !/^(\d)\1{7}$/.test(texto) && texto !== "12345678") return codigo;
+  }
+}
+
 // CSOSN que o montador sabe escrever no grupo ICMS da NFC-e. Outro CSOSN
 // para a emissão com erro claro, em vez de sair com o grupo errado — o
 // código certo do produto é com a contabilidade da loja, e o protótipo não
@@ -672,7 +687,7 @@ export function montarNfceXml(
     );
   }
   const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
-  const codigoNumerico = Number(String(Date.now()).slice(-8));
+  const codigoNumerico = codigoNumericoAleatorio(opcoes.numero);
   // O corpo (que é o da Focus) traz a data em UTC com milésimos
   // ("...T15:30:00.123Z"); o XML da SEFAZ pede o horário local com fuso, sem
   // milésimos ("...T12:30:00-03:00"), e o AAMM da chave é o do mesmo relógio.

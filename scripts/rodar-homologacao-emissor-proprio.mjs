@@ -43,6 +43,7 @@
 // nenhum envio direto à equipe, nenhum e-mail. NUNCA ensaio automático em
 // produção.
 
+import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
@@ -205,7 +206,10 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   // o número vem do relógio e pode começar com 0 — rejeição 225 provada
   // em 11/12/2026. A chave preenche com zeros de qualquer jeito.
   const nNf = String(agora).slice(-9).replace(/^0+/, "") || "1";
-  const cNf = String(agora).slice(-8);
+  // cNF aleatório e diferente do nNF (mesma regra do montador do programa).
+  let cNf;
+  do cNf = String(randomInt(0, 100_000_000)).padStart(8, "0");
+  while (Number(cNf) === Number(nNf) || /^(\d)\1{7}$/.test(cNf) || cNf === "12345678");
   const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
   const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
   const { data, hora } = partesDataSP(agora);
