@@ -860,7 +860,7 @@ describe("envelopes SOAP da NFC-e — um XML só, sem declaração no meio", () 
     });
 
   it("cancelamento: a declaração do evento assinado não vai para dentro do Body", async () => {
-    const envelope = envelopeRecepcaoEventoNfce(await assinarXml(evento(), SEGREDO_TESTE));
+    const envelope = envelopeRecepcaoEventoNfce(await assinarXml(evento(), SEGREDO_TESTE, "infEvento"));
     expect(envelope.match(/<\?xml/g)).toHaveLength(1);
     expect(envelope).toContain('NFeRecepcaoEvento4"><envEvento versao="1.00"');
   });
