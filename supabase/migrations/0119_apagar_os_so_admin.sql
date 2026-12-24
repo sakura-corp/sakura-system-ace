@@ -1,0 +1,92 @@
+-- Sakura System — AutoCenter Edition
+-- Migration 0119: apagar OS deixa de ser de qualquer um com o módulo (#1326,
+-- item 0.11 da Leva 9, parte 2).
+--
+-- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge, depois da
+-- 0118.
+--
+-- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
+-- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
+-- ficava solta (a ligação vira nula); OS com peça baixada saía e o estoque
+-- ficava sem explicação. Nenhuma tela tem botão de apagar OS.
+--
+-- A regra:
+--   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
+--     Caixa, conta a receber ou nota fiscal ligados;
+--   • o administrador da loja apaga o resto;
+--   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
+--     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
+--     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
+--     operador não escreve), e sem nenhuma baixa de estoque da ordem.
+-- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
+-- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
+-- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0118), a
+-- terceira linha pode sair.
+--
+-- A conferência mora numa função `security definer`: dentro da policy, quem não
+-- tem o módulo Caixa não enxergaria o lançamento e a trava abriria.
+--
+-- SQL direto (suporte, scripts de limpeza) não passa por RLS: segue apagando.
+--
+-- Idempotente: seguro rodar de novo.
+
+drop policy if exists "ordens_servico_exclusao" on ordens_servico;
+drop function if exists ordem_servico_pode_apagar(uuid);
+
+create function ordem_servico_pode_apagar(p_ordem uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+      from ordens_servico o
+     where o.id = p_ordem
+       and o.status <> 'faturada'
+       and not exists (select 1 from caixa_movimentos c where c.ordem_servico_id = o.id)
+       and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
+       and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
+       and (
+         operador_e_admin_da_loja(o.loja_id)
+         -- O desfazer do programa até a 0.9.69.
+         or (
+           operador_tem_acesso_loja(o.loja_id)
+           and (o.status = 'orcamento' or (o.tipo = 'venda_balcao' and o.status = 'concluida'))
+           and exists (
+             select 1 from auditoria a
+              where a.tabela = 'ordens_servico'
+                and a.registro_id = o.id
+                and a.acao = 'criar'
+                and a.operador_id = auth.uid()
+                and a.criado_em > now() - interval '10 minutes'
+                and not exists (
+                  select 1 from estoque_movimentos m
+                   where m.loja_id = o.loja_id
+                     and m.criado_em >= a.criado_em
+                     and m.referencia = nome_documento_ordem(o.status, o.numero, o.numero_orcamento, o.tipo)
+                )
+           )
+         )
+       )
+  );
+$$;
+
+comment on function ordem_servico_pode_apagar(uuid) is
+  '#1326 (0119). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
+  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
+  'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
+
+revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
+grant execute on function ordem_servico_pode_apagar(uuid) to authenticated;
+
+create policy "ordens_servico_exclusao" on ordens_servico
+  for delete to authenticated
+  using (
+    operador_tem_acesso_loja(loja_id)
+    and (select operador_tem_permissao('ordens_servico'))
+    and ordem_servico_pode_apagar(id)
+  );
+
+insert into schema_versao (versao) values (119) on conflict do nothing;

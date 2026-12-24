@@ -25,7 +25,6 @@
 #
 # FUROS ESCRITOS COMO ESTÃO HOJE (cada issue seguinte muda o número e o diff
 # do PR dela é a revisão):
-#   ordens_servico,delete      mecanico_a e atendimento_a apagam OS (0.11)
 #   inativo_a (0.2, migration 0102): zerou em toda tabela, menos a PRÓPRIA linha de
 #                              operadores e operador_lojas (o programa a lê pra explicar
 #                              o bloqueio). Catálogos (categorias*, servicos), lojas,
@@ -159,7 +158,7 @@ cotacoes_pecas,delete,2,2,0,0,0,0,0,2,0,0,0,
 ordens_servico,select,2,1,0,0,0,1,1,0,1,0,0,só com o módulo OS, ou Relações (só leitura)
 ordens_servico,insert,1,1,0,0,0,1,1,0,1,0,0,só com o módulo OS
 ordens_servico,update,2,1,0,0,0,1,1,0,1,0,0,
-ordens_servico,delete,2,1,0,0,0,1,1,0,1,0,0,furo de hoje (0.11): quem tem o módulo OS apaga; só o admin deveria
+ordens_servico,delete,0,0,0,0,0,0,0,0,0,0,0,0119 (#1326): a OS do cenário é faturada e faturada não sai pela API; o admin apagar as outras e o desfazer do programa velho estão em testar-apagar-ordem.sql
 ordens_servico_itens,select,2,1,0,0,0,1,1,0,1,0,0,não tem loja_id próprio: herda pela OS; só com OS ou Relações
 ordens_servico_itens,insert,1,1,0,0,0,1,1,0,1,0,0,só com o módulo OS
 ordens_servico_itens,update,2,1,0,0,0,1,1,0,1,0,0,

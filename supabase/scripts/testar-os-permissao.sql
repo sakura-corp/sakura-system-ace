@@ -650,9 +650,10 @@ begin
   if numero_2 is distinct from 5 then
     raise exception 'FALHOU (F3): o orçamento aprovado ganhou o número %, esperado 5', numero_2;
   end if;
+  -- desde a 0119 (#1326), ter o módulo não basta pra apagar OS
   delete from ordens_servico where id = novo_item;
   get diagnostics quantas = row_count;
-  if quantas <> 1 then raise exception 'FALHOU (F4): quem tem OS não apagou o orçamento aprovado'; end if;
+  if quantas <> 0 then raise exception 'FALHOU (F4): quem só tem o módulo apagou o orçamento aprovado'; end if;
   -- itens: acrescentar, editar, apagar
   insert into ordens_servico_itens (ordem_servico_id, tipo, servico_id, descricao, quantidade, preco_unitario)
     values (nova_os, 'servico', s1, 'Montagem', 1, 80.00)
@@ -668,7 +669,7 @@ begin
   if quantas <> 1 then raise exception 'FALHOU (F7): quem tem OS não apagou o item'; end if;
   delete from ordens_servico where id = nova_os;
   get diagnostics quantas = row_count;
-  if quantas <> 1 then raise exception 'FALHOU (F8): quem tem OS não apagou a OS'; end if;
+  if quantas <> 0 then raise exception 'FALHOU (F8): quem só tem o módulo apagou a OS'; end if;
   -- ...mas só na loja dele
   begin
     insert into ordens_servico (loja_id, cliente_id) values (loja_b, cliente_b);
