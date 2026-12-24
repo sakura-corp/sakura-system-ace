@@ -3,7 +3,7 @@
 - **Tarefa**: #1321, faturar e receber só com a permissão (L9 · onda 0 · 0.6)
 - **Chefe**: segurança
 - **Data**: 2026-12-23
-- **PR**: LINK_DO_PR
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1411
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
