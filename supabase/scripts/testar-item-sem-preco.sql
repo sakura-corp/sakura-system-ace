@@ -99,6 +99,7 @@ declare
   os4 uuid := '13224444-0000-0000-0000-000000000004';  -- mais quantidade / outra coisa
   os5 uuid := '13224444-0000-0000-0000-000000000005';  -- desconto de 100%
   os6 uuid := '13224444-0000-0000-0000-000000000006';  -- faturada
+  os7 uuid := '13224444-0000-0000-0000-000000000007';  -- fichas juntadas
   os9 uuid := '13224444-0000-0000-0000-000000000009';
   recusa constant text := 'trava_conferencia:item_zerado';
   a uuid; b uuid; venda uuid; n int; l record;
@@ -177,6 +178,20 @@ begin
     returning id into venda;
   perform pg_temp.t1322_item(venda, 'Brinde no balcão', 0);
   perform pg_temp.t1322_espera('7 balcão', pg_temp.t1322_faturar(venda), 'passou');
+
+  -- Juntar fichas repetidas não é trocar a peça; trocar por outra que existe é.
+  insert into pecas (id, descricao) values
+    ('13225555-0000-0000-0000-000000000001', 'Ficha repetida'),
+    ('13225555-0000-0000-0000-000000000002', 'Ficha que fica'),
+    ('13225555-0000-0000-0000-000000000003', 'Outra peça');
+  insert into ordens_servico_itens (ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario)
+    values (os7, 'peca', '13225555-0000-0000-0000-000000000001', 'Brinde', 1, 0);
+  perform pg_temp.t1322_liberar(os7, 'cortesia');
+  perform juntar_pecas('13225555-0000-0000-0000-000000000002', '13225555-0000-0000-0000-000000000001');
+  update ordens_servico_itens set peca_id = '13225555-0000-0000-0000-000000000003' where ordem_servico_id = os7;
+  perform pg_temp.t1322_espera('7b outra peça', pg_temp.t1322_faturar(os7), recusa);
+  update ordens_servico_itens set peca_id = '13225555-0000-0000-0000-000000000002' where ordem_servico_id = os7;
+  perform pg_temp.t1322_espera('7c depois de juntar', pg_temp.t1322_faturar(os7), 'passou');
 end $$;
 
 -- A leitura, como o programa: a vencida some (e o "Liberar" volta), a válida aparece.
