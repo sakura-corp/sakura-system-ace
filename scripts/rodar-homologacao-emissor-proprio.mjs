@@ -1,6 +1,7 @@
 // Teste de homologação do emissor próprio, rodando sozinho (frente C).
 //
-// O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json)
+// O que faz: emite os casos H1–H5 (ver scripts/casos-homologacao-emissor-proprio.json;
+// H6/H7 só com --com-campos-nt009 e os de peça, P1…, só com --com-casos-de-pecas)
 // contra o porteiro `emissor-proprio` em homologação e diz o que passou e o
 // que falhou. Só isso.
 //
@@ -37,14 +38,16 @@
 // Saída: 0 se nada "falhou" (bloqueado por credencial/assinatura e "não rodou"
 // não são falha), 1 se algum caso falhou ou alguma trava disparou.
 //
-// O relatório é em texto, no formato que a Bibi mostra (ver o exemplo em
-// 03-checagem-alerta/rascunho/relatorio-exemplo.md). Alerta só para a Bibi:
+// O relatório é em texto, no formato de quem acompanha os testes (ver o exemplo em
+// 03-checagem-alerta/rascunho/relatorio-exemplo.md). Alerta só para quem acompanha os testes:
 // nenhum envio direto à equipe, nenhum e-mail. NUNCA ensaio automático em
 // produção.
 
+import { randomInt } from "node:crypto";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import tls from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
@@ -203,10 +206,14 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
   // o número vem do relógio e pode começar com 0 — rejeição 225 provada
   // em 11/12/2026. A chave preenche com zeros de qualquer jeito.
   const nNf = String(agora).slice(-9).replace(/^0+/, "") || "1";
-  const cNf = String(agora).slice(-8);
-  const anoMes = new Date(agora).toISOString().slice(2, 7).replace("-", "");
-  const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
+  // cNF aleatório e diferente do nNF (mesma regra do montador do programa).
+  let cNf;
+  do cNf = String(randomInt(0, 100_000_000)).padStart(8, "0");
+  while (Number(cNf) === Number(nNf) || /^(\d)\1{7}$/.test(cNf) || cNf === "12345678");
+  // AAMM do mesmo relógio do dhEmi (Brasília), não do UTC.
   const { data, hora } = partesDataSP(agora);
+  const anoMes = data.slice(2, 4) + data.slice(5, 7);
+  const chaveNfce = montarChaveNfce({ cnpj, serie: 1, numero: nNf, cNF: cNf, anoMes });
   return xml
     .replaceAll("{{CNPJ_LOJA}}", cnpj)
     .replaceAll("{{IE_LOJA}}", ie)
@@ -239,7 +246,9 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
 export function classificarRecusa(caso, resposta) {
   const base = { casoId: caso.id };
   if (resposta.ok) {
-    return { ...base, status: "passou", detalhe: `Esperado "${caso.esperado}" — voltou autorizado.` };
+    // O H6 só é enviado se os 3 campos estão no XML (conferirCamposNt009).
+    const campos = caso.so_nt009 && caso.id === "H6" ? " XML enviado com regApIBSCBSSN, cAtvSN e cIndOp." : "";
+    return { ...base, status: "passou", detalhe: `Esperado "${caso.esperado}" — voltou autorizado.${campos}` };
   }
   const erro = resposta.erro ?? resposta.motivo ?? "sem mensagem de erro";
   if (resposta.motivo === "sem_assinatura" || /assinatura/i.test(erro)) {
@@ -289,7 +298,7 @@ export const MAX_TENTATIVAS_AUTOCORRECAO = 3;
 export const VERSAO_DPS_CORRETA = "1.02";
 export const DECLARACAO_XML_UTF8 = '<?xml version="1.0" encoding="UTF-8"?>';
 
-/** Ordem canônica dos filhos diretos do infDPS (leiaute 1.02 restrita). */
+/** Ordem canônica dos filhos diretos do infDPS (XSD 1.02 restrita, conferida por teste contra leiaute-dps-1.02.json). */
 export const ORDEM_INF_DPS = [
   "tpAmb",
   "dhEmi",
@@ -298,11 +307,16 @@ export const ORDEM_INF_DPS = [
   "nDPS",
   "dCompet",
   "tpEmit",
+  "cMotivoEmisTI",
   "finNFSe",
+  "chNFSeRej",
   "cLocEmi",
+  "subst",
   "prest",
   "toma",
   "indDest",
+  "dest",
+  "interm",
   "serv",
   "valores",
   "IBSCBS",
@@ -799,8 +813,27 @@ async function chamar(url, { metodo = "GET", corpo = null, token = null, anonKey
 // relatório ou arquivo — só vivem na memória desta execução.
 // ---------------------------------------------------------------------------
 
+// A SEFAZ-SP usa certificado de servidor da ICP-Brasil, e a lista de
+// autoridades que vem no Node (a da Mozilla) não tem NENHUMA raiz da
+// ICP-Brasil: sem ela a conexão cai antes de enviar a nota (H1, 24/12/2026).
+// A raiz v10 oficial entra SÓ pros hosts da lista abaixo, somada às de
+// sempre; a conferência do certificado continua ligada. Mesmo arquivo e
+// mesma regra em electron/main.ts.
+export const HOSTS_ICP_BRASIL = ["homologacao.nfce.fazenda.sp.gov.br"];
+export const RAIZ_ICP_BRASIL = JSON.parse(
+  fs.readFileSync(path.join(RAIZ, "electron", "icp-brasil-raiz-v10.json"), "utf8"),
+);
+
+/** As autoridades aceitas pro host; undefined = o padrão do Node, sem mudança. */
+export function autoridadesDoHost(host, raizPem = RAIZ_ICP_BRASIL.pem, hostsIcp = HOSTS_ICP_BRASIL) {
+  if (!hostsIcp.includes(host)) return undefined;
+  // getCACertificates (Node 22.15+) respeita o NODE_EXTRA_CA_CERTS de quem roda.
+  const padrao = tls.getCACertificates?.("default") ?? tls.rootCertificates;
+  return [...padrao, raizPem];
+}
+
 /** mTLS com certificado de cliente. Só chama host de homologação. GET só na consulta da NFS-e; sem `metodo`, POST. */
-export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos, metodo = "POST" }) {
+export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, hostsPermitidos, metodo = "POST", autoridades }) {
   return new Promise((resolve, reject) => {
     let alvo;
     try {
@@ -819,6 +852,7 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
         method: metodo,
         cert: certificadoPem,
         key: chavePem,
+        ca: autoridades ?? autoridadesDoHost(alvo.hostname),
         headers:
           metodo === "GET"
             ? {}
@@ -838,7 +872,7 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
       req.destroy(new Error("A SEFAZ não respondeu em 30 segundos."));
     });
     req.on("error", (erro) => {
-      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}`));
+      reject(new Error(`Não consegui falar com a SEFAZ: ${erro.message}${erro.code ? ` (${erro.code})` : ""}`));
     });
     req.end(metodo === "GET" ? undefined : corpo);
   });
@@ -1009,13 +1043,13 @@ export function interpretarRespostaConsultaNfse(status, corpoTexto, chave) {
 export function interpretarRespostaConsultaNfce(corpoTexto, statusHttp) {
   const cStat = textoEntreXml(corpoTexto, "cStat");
   const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "100" || cStat === "101") {
+  if (["100", "150", "101", "151"].includes(cStat)) {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       return { ok: false, erro: "A SEFAZ respondeu à consulta sem a chave da nota." };
     }
-    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo, cancelado: cStat === "101" };
+    return { ok: true, chave: chNFe, protocolo: nProt, cStat, xMotivo, cancelado: cStat === "101" || cStat === "151" };
   }
   if (cStat) {
     return {
@@ -1060,9 +1094,12 @@ export function interpretarRespostaEventoNfse(status, corpoTexto, chave) {
  * (retEnvEvento, SOAP). cStat 135 → evento registrado e vinculado.
  */
 export function interpretarRespostaEventoNfce(corpoTexto, statusHttp) {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "135") {
+  // O 1º cStat do retEnvEvento é o do LOTE (128); o do cancelamento está
+  // dentro do retEvento.
+  const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(evento, "cStat");
+  const xMotivo = textoEntreXml(evento, "xMotivo");
+  if (cStat === "135" || cStat === "155") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       return { ok: false, erro: "A SEFAZ registrou o cancelamento, mas a resposta veio sem a chave da nota." };
@@ -1180,6 +1217,27 @@ export function lerOpcaoNt009(argv, casosArquivo) {
   return { ligado: true, perfil: PERFIS_NT009[nome] };
 }
 
+/** Por que o caso não vai ao servidor nesta rodada; `null` = vai. */
+export function motivoDePular(caso, { nt009, pecas }, emitidas) {
+  if (caso.so_nt009 && !nt009) return "Só roda com --com-campos-nt009 (trava da NT 009 desligada).";
+  if (caso.so_pecas && !pecas) return "Só roda com --com-casos-de-pecas.";
+  const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
+  if (pai && !emitidas[pai]?.autorizou) return `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`;
+  return null;
+}
+
+/** O pedido ao porteiro (sem o XML). Consulta e cancelamento usam a ref, a
+ *  chave e o protocolo da nota de origem: ref nova daria nota_desconhecida. */
+export function montarPedido(caso, { lojaId, ref, emitidas }) {
+  const origem = caso.acao === "emitir" ? null : emitidas[caso.depende_de ?? "H2"];
+  const pedido = { loja_id: lojaId, acao: caso.acao, tipo: caso.tipo, ref: origem?.ref ?? ref };
+  if (caso.acao === "cancelar") pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
+  if (origem?.chave) pedido.chave = origem.chave;
+  // O cancelamento da NFC-e precisa do protocolo de autorização.
+  if (caso.acao === "cancelar" && caso.tipo === "nfce" && origem?.protocolo) pedido.protocolo = origem.protocolo;
+  return pedido;
+}
+
 /** Os 3 campos que o H6 promete: devolve os que NÃO estão no XML. */
 export function conferirCamposNt009(xml) {
   const faltando = [];
@@ -1189,10 +1247,39 @@ export function conferirCamposNt009(xml) {
   return faltando;
 }
 
+/** Lê --com-casos-de-pecas (P1…). Sem a opção, esses casos não vão ao
+ *  servidor; com ela, todos têm que estar em tpAmb 2. Não envia nada. */
+export function lerOpcaoPecas(argv, casosArquivo) {
+  if (!argv.includes("--com-casos-de-pecas")) return { ligado: false };
+  for (const c of casosArquivo.casos.filter((x) => x.so_pecas && x.acao === "emitir")) {
+    if (!/<tpAmb>2<\/tpAmb>/.test(c.xml)) {
+      throw new Error(`TRAVADO: o caso ${c.id} não está em tpAmb 2 (homologação); --com-casos-de-pecas recusa produção.`);
+    }
+  }
+  return { ligado: true };
+}
+
 // CNPJ e município INVENTADOS só pro dry-run (nenhum dado de loja).
 const DRY_RUN_CNPJ = "12345678000195";
 const DRY_RUN_MUNICIPIO = "3503208";
 const DRY_RUN_IE = "123456789012";
+
+/** O XSD da NFe exige a <Signature>, que só entra no envio (porteiro). Pra
+ *  conferir o corpo contra o XSD oficial, põe uma assinatura de mentira. */
+export function comAssinaturaDeMentira(xml) {
+  const id = xml.match(/<infNFe[^>]*\sId="([^"]+)"/)?.[1] ?? "";
+  const ds = "http://www.w3.org/2000/09/xmldsig#";
+  const c14n = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
+  const zeros = "AAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  const assinatura =
+    `<Signature xmlns="${ds}"><SignedInfo><CanonicalizationMethod Algorithm="${c14n}"/>` +
+    `<SignatureMethod Algorithm="${ds}rsa-sha1"/><Reference URI="#${id}"><Transforms>` +
+    `<Transform Algorithm="${ds}enveloped-signature"/><Transform Algorithm="${c14n}"/></Transforms>` +
+    `<DigestMethod Algorithm="${ds}sha1"/><DigestValue>${zeros}</DigestValue></Reference></SignedInfo>` +
+    `<SignatureValue>AAAA</SignatureValue><KeyInfo><X509Data><X509Certificate>AAAA</X509Certificate>` +
+    `</X509Data></KeyInfo></Signature>`;
+  return xml.replace("</NFe>", `${assinatura}</NFe>`);
+}
 
 function xmllintContra(xsd, xml) {
   const r = spawnSync("xmllint", ["--noout", "--schema", xsd, "-"], { input: xml, encoding: "utf8" });
@@ -1222,7 +1309,7 @@ export function rodarDryRun(casosArquivo, argv = []) {
       perfil: caso.so_nt009 ? PERFIS_NT009[arg("perfil") ?? PERFIL_DRY_RUN] : undefined,
     });
     const problemas = caso.tipo === "nfsen" ? validarDps(xml) : validarNfce(xml);
-    if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], xml));
+    if (xsd[caso.tipo]) problemas.push(...xmllintContra(xsd[caso.tipo], caso.tipo === "nfce" ? comAssinaturaDeMentira(xml) : xml));
     return problemas.length
       ? { casoId: caso.id, status: "falhou", detalhe: problemas.join("; ") }
       : { casoId: caso.id, status: "validado", detalhe: `estrutura ${caso.tipo === "nfsen" ? "DPS 1.02" : "NFC-e 4.00"} ok${xsd[caso.tipo] ? " + XSD" : ""}` };
@@ -1270,6 +1357,8 @@ async function main() {
   const casosArquivo = JSON.parse(fs.readFileSync(caminhoCasos, "utf8"));
   const casos = casosArquivo.casos;
   const nt009 = lerOpcaoNt009(process.argv, casosArquivo);
+
+  const comPecas = lerOpcaoPecas(process.argv, casosArquivo).ligado;
 
   if (args.has("--so-gerar")) {
     const perfilNome = process.argv.find((a) => a.startsWith("--perfil="))?.slice("--perfil=".length);
@@ -1358,29 +1447,18 @@ async function main() {
   // Emite os casos em ordem. H4/H5 usam a ref do H2 (e a chave que o H2
   // devolveu); se o H2 não autorizar, viram "não rodou (depende do H2)".
   const resultados = [];
-  const emitidas = {}; // casoId → { ref, chave, autorizou }
+  const emitidas = {}; // casoId → { ref, chave, protocolo, autorizou }
+
   for (const caso of casos) {
     const pai = caso.acao === "emitir" ? null : (caso.depende_de ?? "H2");
-    // Casos da NT 009 (H6 e o cancelamento dele) só rodam com --com-campos-nt009.
-    if (caso.so_nt009 && !nt009.ligado) {
-      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: "Só roda com --com-campos-nt009 (trava da NT 009 desligada)." });
-      continue;
-    }
-    if (pai && !emitidas[pai]?.autorizou) {
-      resultados.push({
-        casoId: caso.id,
-        status: "nao-rodou",
-        detalhe: `Depende do ${pai} — a nota do ${pai} não autorizou nesta rodada.`,
-      });
+    const pular = motivoDePular(caso, { nt009: nt009.ligado, pecas: comPecas }, emitidas);
+    if (pular) {
+      resultados.push({ casoId: caso.id, status: "nao-rodou", detalhe: pular });
       continue;
     }
     const agora = Date.now();
     const tipo = caso.tipo;
-    // H4/H5 consultam/cancelam A NOTA DO H2: a ref é a dele, não uma nova
-    // (ref nova nunca estaria registrada nem teria chave — o porteiro
-    // recusaria com nota_desconhecida).
-    const ref = pai ? emitidas[pai].ref : `os${osExemplo}-${tipo}-proprio-${agora}`;
-    const pedido = { loja_id: lojaId, acao: caso.acao, tipo, ref };
+    const pedido = montarPedido(caso, { lojaId, ref: `os${osExemplo}-${tipo}-proprio-${agora}`, emitidas });
     if (caso.acao === "emitir") {
       pedido.xml = prepararXml(caso.xml, {
         cnpj: cnpjLoja, agora, cLocEmi, ie: ieLoja, perfil: caso.so_nt009 ? nt009.perfil : undefined,
@@ -1393,12 +1471,6 @@ async function main() {
           continue;
         }
       }
-    }
-    if (caso.acao === "cancelar") {
-      pedido.justificativa = caso.justificativa ?? "Nota de teste, cancelada na homologação.";
-    }
-    if ((caso.acao === "cancelar" || caso.acao === "consultar") && emitidas[pai]?.chave) {
-      pedido.chave = emitidas[pai].chave;
     }
     // `emitir` em duas partes: o porteiro prepara (valida + assina) e
     // este script faz o POST mTLS — o Edge Runtime não oferece mTLS que
@@ -1528,7 +1600,9 @@ async function main() {
     if (caso.acao === "emitir") {
       emitidas[caso.id] = {
         ref,
-        chave: dadosSefaz?.chaveAcesso ?? null,
+        // NFS-e devolve chaveAcesso; NFC-e devolve chave + protocolo.
+        chave: dadosSefaz?.chaveAcesso ?? dadosSefaz?.chave ?? null,
+        protocolo: dadosSefaz?.protocolo ?? null,
         autorizou: classificado.status === "passou",
       };
     }

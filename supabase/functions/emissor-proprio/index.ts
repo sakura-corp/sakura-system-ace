@@ -9,12 +9,13 @@
 //      mesmas regras da `pode_usar_focus_nfe()`);
 //   2. emitir: o CNPJ do DPS é o CNPJ da loja (lido do DPS/XML, antes de
 //      assinar — não há mais corpo JSON da Focus);
-//   3. cancelar: a nota está registrada como emitida PELO EMISSOR PRÓPRIO
-//      por esta loja (o marcador é o infixo "-proprio-" da `ref`, conferido
-//      em validarPedido — a coluna `emissor` em notas_fiscais_arquivos ainda
-//      não existe; quando existir, somar `&emissor=eq.proprio` à consulta);
+//   3. consultar/cancelar: a chave vem do registro da nota (o marcador de
+//      emissor é o infixo "-proprio-" da `ref`, conferido em validarPedido —
+//      a coluna `emissor` em notas_fiscais_arquivos ainda não existe) OU do
+//      próprio pedido (roteiro de homologação, que não registra a nota).
+//      Nos dois casos o CNPJ dentro da chave tem que ser o da loja;
 //   4. baixar: o arquivo é o que o emissor próprio guardou/gerou para aquela
-//      `ref` — nunca um endereço mandado por quem pede;
+//      `ref`; o caminho do registro só vale no formato que o app grava;
 //   5. o ambiente vem do cadastro da loja, E a liberação do teste vem do
 //      banco. E só existe endereço de HOMOLOGAÇÃO no código: não há
 //      endereço de produção para onde enviar, mesmo que as travas falhem.
@@ -176,6 +177,33 @@ export const CAMINHOS_SEFAZ_HOMOLOGACAO: Record<string, Record<string, string>> 
 
 const HOSTS_PERMITIDOS = new Set(Object.values(HOSTS_SEFAZ_HOMOLOGACAO));
 
+const PREFIXO_DOS_ARQUIVOS = "/storage/v1/object/notas-fiscais/";
+
+/**
+ * O endereço do arquivo no Storage, só se o caminho estiver no formato que o
+ * app grava (`<nfe|nfse>/<AAAA-MM>/<nome>`, ver src/lib/notasFiscais.ts) e
+ * for do tipo pedido. Null = fora do formato. O caminho não traz a loja.
+ */
+export function enderecoDoArquivo(supabaseUrl: string, caminho: string, tipo: TipoNotaPropria): string | null {
+  const partes = caminho.split("/");
+  if (
+    partes.length !== 3 ||
+    partes[0] !== (tipo === "nfce" ? "nfe" : "nfse") ||
+    !/^\d{4}-\d{2}$/.test(partes[1]) ||
+    partes.some((p) => p === "" || p === "." || p === "..") ||
+    // eslint-disable-next-line no-control-regex
+    /[\\?#%\u0000-\u001f\u007f-\u009f]/.test(caminho)
+  ) {
+    return null;
+  }
+  try {
+    const url = `${supabaseUrl}${PREFIXO_DOS_ARQUIVOS}${partes.map(encodeURIComponent).join("/")}`;
+    return new URL(url).pathname.startsWith(PREFIXO_DOS_ARQUIVOS) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /** O endereço de homologação de um serviço, ou null se não for permitido. */
 export function enderecoSefaz(tipo: TipoNotaPropria, servico: string): string | null {
   const host = HOSTS_SEFAZ_HOMOLOGACAO[tipo];
@@ -252,6 +280,15 @@ export function chaveValida(chave: string, tipo: TipoNotaPropria): boolean {
     : /^\d{44}$/.test(nucleo);
 }
 
+/**
+ * O CNPJ que está dentro da chave: na NFC-e (44) as posições 7 a 20; na
+ * NFS-e (50) as posições 10 a 23 (município 7 + ambiente gerador 1 + tipo de
+ * inscrição 1 + inscrição 14, esquema 1.02). A chave da NFS-e não diz modelo.
+ */
+export function cnpjDaChave(chave: string, tipo: TipoNotaPropria): string {
+  return tipo === "nfsen" ? chave.replace(/^NFS/, "").slice(9, 23) : chave.slice(6, 20);
+}
+
 /** Confere o formato do pedido. Devolve o pedido limpo ou a frase do erro. */
 export function validarPedido(bruto: unknown): Pedido | string {
   if (typeof bruto !== "object" || bruto === null) return "Pedido vazio ou mal formado.";
@@ -292,7 +329,8 @@ export function validarPedido(bruto: unknown): Pedido | string {
     pedido.xml = p.xml;
   }
   if (p.acao === "cancelar") {
-    const justificativa = typeof p.justificativa === "string" ? p.justificativa.trim() : "";
+    const bruta = typeof p.justificativa === "string" ? p.justificativa : "";
+    const justificativa = textoNfe(bruta);
     if (justificativa.length < 15 || justificativa.length > 255) {
       return "A justificativa do cancelamento precisa ter de 15 a 255 caracteres.";
     }
@@ -310,7 +348,11 @@ export function validarPedido(bruto: unknown): Pedido | string {
     // A tabela ainda não guarda o protocolo — quem cancela passa o que
     // recebeu na emissão; sem ele, o porteiro recusa em vez de inventar.
     if (p.tipo === "nfce" && typeof p.protocolo === "string" && p.protocolo.trim() !== "") {
-      pedido.protocolo = p.protocolo.trim();
+      const protocolo = p.protocolo.trim();
+      if (!/^\d{15}$/.test(protocolo)) {
+        return "O protocolo da NFC-e precisa ter exatamente 15 dígitos.";
+      }
+      pedido.protocolo = protocolo;
     }
   }
   if (p.acao === "consultar" || p.acao === "cancelar") {
@@ -329,32 +371,123 @@ export function validarPedido(bruto: unknown): Pedido | string {
   return pedido;
 }
 
-/** O CNPJ do emitente/prestador dentro do DPS/XML. */
-export function cnpjDoDps(dpsXml: string): string {
-  // O DPS da NFS-e Nacional traz o prestador como <prest><CNPJ>...</CNPJ>.
-  // A NFC-e (modelo 65) traz <emit><CNPJ>...</CNPJ>. Vale o primeiro que aparecer.
-  const achado = dpsXml.match(/<(?:prest|emit)>\s*<CNPJ>(\d{14})<\/CNPJ>/);
-  return achado ? achado[1] : "";
+// Mesma limpeza de texto do montador (src/lib/emissorProprio.ts): o TString da
+// NF-e e o TSString da NFS-e só aceitam Latin-1 imprimível, sem quebra de linha
+// nem ponta. O que já cabe no tipo sai como está.
+function textoNfe(valor: string): string {
+  if (/^[!-\u00ff](?:[ -\u00ff]*[!-\u00ff])?$/.test(valor)) return valor;
+  return valor
+    .normalize("NFC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\s+/g, " ")
+    .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "")
+    .replace(/ {2,}/g, " ")
+    .trim();
 }
 
-/** A versão do leiaute dentro do DPS/XML. Tem que ser "1.00" (#1300). */
-export function versaoDoDps(dpsXml: string): string {
-  return dpsXml.match(/<DPS[^>]*versao="([^"]+)"/)?.[1] ?? "";
+/** A declaração `<?xml …?>` só vale no começo do documento: sai antes de embutir. */
+const semDeclaracao = (xml: string) => xml.replace(/^\s*<\?xml[^?]*\?>\s*/, "");
+
+const NAMESPACE_DA_NOTA: Record<TipoNotaPropria, string> = {
+  nfsen: "http://www.sped.fazenda.gov.br/nfse",
+  nfce: "http://www.portalfiscal.inf.br/nfe",
+};
+// Nenhum destes pode vir no XML da emissão.
+const ELEMENTOS_QUE_NAO_VEM_NA_EMISSAO = ["infPedReg", "infEvento", "Signature", "infNFeSupl"];
+
+function elementosDe(no: ElementoXml, nome?: string): ElementoXml[] {
+  return no.filhos.filter(
+    (f): f is ElementoXml => f.tipo === "elemento" && (nome === undefined || f.nome === nome),
+  );
 }
 
-/** O indDest tem que estar presente no DPS (#1299). */
-export function temIndDest(dpsXml: string): boolean {
-  return /<indDest>[01]<\/indDest>/.test(dpsXml);
+/** O elemento e todos os de dentro dele. */
+function arvore(no: ElementoXml): ElementoXml[] {
+  return [no, ...elementosDe(no).flatMap(arvore)];
 }
 
-/** A versão do leiaute dentro do XML da NFC-e. Tem que ser "4.00". */
-export function versaoDoNfce(nfceXml: string): string {
-  return nfceXml.match(/<infNFe[^>]*versao="([^"]+)"/)?.[1] ?? "";
+/** O único filho direto com esse nome; null se faltar ou se repetir. */
+function unico(no: ElementoXml | null, nome: string): ElementoXml | null {
+  const achados = no ? elementosDe(no, nome) : [];
+  return achados.length === 1 ? achados[0] : null;
 }
 
-/** O modelo dentro do XML da NFC-e. Tem que ser "65". */
-export function modeloDoNfce(nfceXml: string): string {
-  return nfceXml.match(/<mod>(\d+)<\/mod>/)?.[1] ?? "";
+/** O texto de um elemento que só tem texto; "" se não existir. */
+function textoDe(no: ElementoXml | null): string {
+  if (!no || elementosDe(no).length > 0) return "";
+  return no.filhos.map((f) => (f.tipo === "texto" ? f.texto : "")).join("");
+}
+
+function atributoDe(no: ElementoXml, nome: string): string {
+  return no.atributos.find((a) => a.nome === nome)?.valor ?? "";
+}
+
+/**
+ * Confere a nota na árvore do mesmo leitor que o assinador usa: o que é
+ * conferido é o que é assinado. Devolve a recusa, ou null se estiver certa.
+ */
+export function conferirNota(xml: string, tipo: TipoNotaPropria, cnpjLoja: string): Response | null {
+  const foraDoFormato = () =>
+    recusar(400, "pedido", "O XML da nota não está no formato esperado. Nada foi assinado.");
+
+  // Só a declaração inicial: nada de comentário, "<!" ou outra instrução.
+  const semDeclaracao = xml.replace(/^<\?xml\s[^<>?]*\?>/, "");
+  if (semDeclaracao.includes("<!") || semDeclaracao.includes("<?")) return foraDoFormato();
+  let raiz: ElementoXml;
+  try {
+    raiz = parseXml(xml);
+  } catch {
+    return foraDoFormato();
+  }
+
+  const nomeAssinado = tipo === "nfsen" ? "infDPS" : "infNFe";
+  const todos = arvore(raiz);
+  const inf = unico(raiz, nomeAssinado);
+  if (
+    raiz.nome !== (tipo === "nfsen" ? "DPS" : "NFe") ||
+    !inf ||
+    todos.some(
+      (e) =>
+        e.nsPadrao !== NAMESPACE_DA_NOTA[tipo] ||
+        e.nome.includes(":") ||
+        ELEMENTOS_QUE_NAO_VEM_NA_EMISSAO.includes(e.nome) ||
+        ((e.nome === "infDPS" || e.nome === "infNFe") && e !== inf),
+    )
+  ) {
+    return foraDoFormato();
+  }
+
+  const emitente = unico(inf, tipo === "nfsen" ? "prest" : "emit");
+  if (textoDe(unico(emitente, "CNPJ")) !== cnpjLoja) {
+    return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ não bate com o cadastro.");
+  }
+
+  const ide = tipo === "nfsen" ? inf : unico(inf, "ide");
+  if (textoDe(unico(ide, "tpAmb")) !== "2" || todos.filter((e) => e.nome === "tpAmb").length !== 1) {
+    return recusar(403, "ambiente_do_xml", "Essa nota não está marcada como homologação (tpAmb 2). Nada foi assinado.");
+  }
+
+  if (tipo === "nfsen") {
+    // Lição do #1300: desde 07/12/2026 a Produção Restrita só aceita 1.02.
+    if (atributoDe(raiz, "versao") !== VERSAO_DPS_ACEITA) {
+      return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.02 do leiaute.");
+    }
+    // Lição do #1299.
+    if (!/^[01]$/.test(textoDe(unico(inf, "indDest"))) || todos.filter((e) => e.nome === "indDest").length !== 1) {
+      return recusar(400, "sem_inddest", "A DPS precisa do indDest (destinatário).");
+    }
+  } else {
+    if (atributoDe(inf, "versao") !== "4.00") {
+      return recusar(400, "versao_nfce", "A NFC-e precisa estar na versão 4.00 do leiaute.");
+    }
+    if (textoDe(unico(ide, "mod")) !== "65") {
+      return recusar(400, "modelo_nfce", "O emissor próprio só emite NFC-e (modelo 65).");
+    }
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -362,7 +495,7 @@ export function modeloDoNfce(nfceXml: string): string {
 //
 // O porteiro lê o certificado A1 e a chave do cofre
 // (segredos_emissor_proprio_loja, só o service_role lê) e assina o XML
-// antes de enviar — o app NUNCA vê o certificado. O cofre guarda o
+// antes de enviar. O envio mTLS é feito por quem chama. O cofre guarda o
 // certificado em DER e a chave em PKCS#8 DER (extraídos do .pfx uma vez,
 // fora daqui): a função não sabe abrir PKCS#12, e o WebCrypto não tem
 // 3DES — então o .pfx + senha ficam no cofre só como origem, e o que a
@@ -448,6 +581,12 @@ function decodificarEntidades(texto: string): string {
   });
 }
 
+function exigirEntidadesConhecidas(texto: string): void {
+  if (/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(texto)) {
+    throw new Error("XML mal formado: entidade desconhecida.");
+  }
+}
+
 /** Parser mínimo de XML. Devolve o elemento raiz. */
 export function parseXml(xml: string): ElementoXml {
   let pos = 0;
@@ -457,6 +596,10 @@ export function parseXml(xml: string): ElementoXml {
 
   const empilharTexto = (texto: string) => {
     if (texto === "") return;
+    if (!pilha.length && texto.trim() !== "") {
+      throw new Error("XML mal formado: texto fora do elemento raiz.");
+    }
+    exigirEntidadesConhecidas(texto);
     const alvo = pilha.length ? pilha[pilha.length - 1].no.filhos : raiz;
     alvo.push({ tipo: "texto", texto: decodificarEntidades(texto) });
   };
@@ -498,7 +641,7 @@ export function parseXml(xml: string): ElementoXml {
     }
     const autoFechada = dentro.endsWith("/");
     const corpo = autoFechada ? dentro.slice(0, -1) : dentro;
-    const mNome = corpo.match(/^\s*([^\s/>]+)/);
+    const mNome = corpo.match(/^([A-Za-z_][\w.:-]*)(?=\s|$)/);
     if (!mNome) throw new Error("XML mal formado: tag sem nome.");
     const nome = mNome[1];
     const atributos: Array<{ nome: string; valor: string }> = [];
@@ -506,16 +649,25 @@ export function parseXml(xml: string): ElementoXml {
     const resto = corpo.slice(mNome[0].length);
     const reAttr = /([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/g;
     let mAttr: RegExpExecArray | null;
+    const vistos = new Set<string>();
+    // Nada pode sobrar na tag além de atributos bem formados.
+    if (resto.replace(reAttr, "").trim() !== "") throw new Error("XML mal formado: atributo.");
+    reAttr.lastIndex = 0;
     while ((mAttr = reAttr.exec(resto)) !== null) {
       const nomeAttr = mAttr[1];
+      // Atributo repetido ou que o leitor descartaria: recusa.
+      if (vistos.has(nomeAttr) || nomeAttr.includes(":") || mAttr[2].includes("<")) {
+        throw new Error(`XML com atributo não aceito: ${nomeAttr}.`);
+      }
+      vistos.add(nomeAttr);
+      exigirEntidadesConhecidas(mAttr[2]);
       const valorBruto = mAttr[2].slice(1, -1);
       if (nomeAttr === "xmlns") {
         // Declaração de namespace: vira o ns em vigor, não atributo comum.
         nsDoElemento = decodificarEntidades(valorBruto);
-      } else if (!nomeAttr.includes(":")) {
+      } else {
         atributos.push({ nome: nomeAttr, valor: decodificarEntidades(valorBruto) });
       }
-      // xmlns:prefixo não existe no XML do montador; ignora.
     }
     const elemento: ElementoXml = {
       tipo: "elemento",
@@ -524,6 +676,9 @@ export function parseXml(xml: string): ElementoXml {
       filhos: [],
       nsPadrao: nsDoElemento,
     };
+    if (!pilha.length && raiz.some((n) => n.tipo === "elemento")) {
+      throw new Error("XML mal formado: mais de um elemento raiz.");
+    }
     const alvo = pilha.length ? pilha[pilha.length - 1].no.filhos : raiz;
     alvo.push(elemento);
     if (!autoFechada) {
@@ -580,17 +735,6 @@ export function canonicalizar(no: NoXml, nsRenderizados: Set<string>): string {
   return saida;
 }
 
-function encontrarElemento(no: NoXml, nome: string): ElementoXml | null {
-  if (no.tipo === "elemento") {
-    if (no.nome === nome) return no;
-    for (const filho of no.filhos) {
-      const achado = encontrarElemento(filho, nome);
-      if (achado) return achado;
-    }
-  }
-  return null;
-}
-
 export interface CredenciaisAssinatura {
   /** Certificado X.509 em DER, base64 (vai para o KeyInfo). */
   certificadoDerB64: string;
@@ -615,24 +759,19 @@ const ALG_ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature";
  * enveloped-signature a removeria de qualquer jeito), e a assinatura é
  * sobre o SignedInfo canonicalizado.
  */
-export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Promise<string> {
-  // O elemento assinado: infDPS (emissão da NFS-e), infPedReg (evento de
-  // cancelamento da NFS-e, Anexo II) ou infEvento (evento da NFC-e) — ou
-  // infNFe (emissão da NFC-e). A Signature é irmã dele, filha da raiz.
-  const nomeElemento = xml.includes("<infDPS")
-    ? "infDPS"
-    : xml.includes("<infPedReg")
-      ? "infPedReg"
-      : xml.includes("<infEvento")
-        ? "infEvento"
-        : "infNFe";
-  const idMatch = xml.match(new RegExp(`<${nomeElemento}[^>]*\\sId="([^"]+)"`));
-  if (!idMatch) throw new Error(`Não achei o Id do ${nomeElemento} no XML.`);
-  const id = idMatch[1];
-
-  const raiz = parseXml(xml);
-  const alvo = encontrarElemento(raiz, nomeElemento);
-  if (!alvo) throw new Error(`Não achei o elemento ${nomeElemento} no XML.`);
+export async function assinarXml(
+  xml: string,
+  cred: CredenciaisAssinatura,
+  nomeElemento: "infDPS" | "infNFe" | "infPedReg" | "infEvento",
+): Promise<string> {
+  // Quem chama diz o que assinar: infDPS/infNFe (emissão), infPedReg (evento
+  // de cancelamento da NFS-e) ou infEvento (evento da NFC-e). A Signature é
+  // irmã dele.
+  const achados = arvore(parseXml(xml)).filter((e) => e.nome === nomeElemento);
+  if (achados.length !== 1) throw new Error(`O XML precisa ter um único ${nomeElemento}.`);
+  const alvo = achados[0];
+  const id = atributoDe(alvo, "Id");
+  if (!id) throw new Error(`Não achei o Id do ${nomeElemento} no XML.`);
 
   const nfce = nomeElemento === "infNFe" || nomeElemento === "infEvento";
   const hashNome = nfce ? "SHA-1" : "SHA-256";
@@ -648,7 +787,7 @@ export async function assinarXml(xml: string, cred: CredenciaisAssinatura): Prom
     `<SignedInfo xmlns="${NS_XMLDSIG}">` +
     `<CanonicalizationMethod Algorithm="${ALG_C14N}"></CanonicalizationMethod>` +
     `<SignatureMethod Algorithm="${nfce ? ALG_RSA_SHA1 : ALG_RSA_SHA256}"></SignatureMethod>` +
-    `<Reference URI="#${id}">` +
+    `<Reference URI="#${escaparAtributoC14n(id)}">` +
     `<Transforms>` +
     `<Transform Algorithm="${ALG_ENVELOPED}"></Transform>` +
     `<Transform Algorithm="${ALG_C14N}"></Transform>` +
@@ -890,7 +1029,7 @@ export function envelopeAutorizacaoNfce(xmlComQr: string): string {
     `xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
     `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeAutorizacao4">` +
     `<enviNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">` +
-    `<idLote>1</idLote><indSinc>1</indSinc>${xmlComQr}</enviNFe>` +
+    `<idLote>1</idLote><indSinc>1</indSinc>${semDeclaracao(xmlComQr)}</enviNFe>` +
     `</nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
@@ -1026,29 +1165,10 @@ async function prepararEmissao(
   fetchFn: typeof fetch,
 ): Promise<{ xmlAssinado: string; segredo: CredenciaisAssinatura } | Response> {
   const xml = pedido.xml as string;
-  if (cnpjDoDps(xml) !== cnpjLoja) {
-    return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ não bate com o cadastro.");
-  }
-  if (pedido.tipo === "nfsen") {
-    // Lição do #1300, conferida também no servidor: o porteiro não confia
-    // no app. Versão diferente de "1.02" não vai para a SEFAZ
-    // — desde 07/12/2026 a Produção Restrita só aceita 1.02 (1.00/1.01 = E1235
-    // no padrão TVerNFSe; homologação direta de 09/12/2026).
-    if (versaoDoDps(xml) !== VERSAO_DPS_ACEITA) {
-      return recusar(400, "versao_dps", "A DPS precisa estar na versão 1.02 do leiaute.");
-    }
-    // Lição do #1299, conferida também no servidor.
-    if (!temIndDest(xml)) {
-      return recusar(400, "sem_inddest", "A DPS precisa do indDest (destinatário).");
-    }
-  } else {
-    if (versaoDoNfce(xml) !== "4.00") {
-      return recusar(400, "versao_nfce", "A NFC-e precisa estar na versão 4.00 do leiaute.");
-    }
-    if (modeloDoNfce(xml) !== "65") {
-      return recusar(400, "modelo_nfce", "O emissor próprio só emite NFC-e (modelo 65).");
-    }
-  }
+  // Tudo conferido antes de ler o certificado: o porteiro não confia no XML
+  // que recebe.
+  const recusaDaNota = conferirNota(xml, pedido.tipo, cnpjLoja);
+  if (recusaDaNota) return recusaDaNota;
   // Assinatura com o A1 da loja (do cofre, só o service_role lê). Sem
   // certificado no cofre não há assinatura — e o porteiro recusa em vez
   // de mandar XML sem assinar para a SEFAZ.
@@ -1062,7 +1182,7 @@ async function prepararEmissao(
   }
   let xmlAssinado: string;
   try {
-    xmlAssinado = await assinarXml(xml, segredo);
+    xmlAssinado = await assinarXml(xml, segredo, pedido.tipo === "nfsen" ? "infDPS" : "infNFe");
   } catch {
     return recusar(
       501,
@@ -1079,7 +1199,7 @@ async function prepararEmissao(
       return recusar(
         501,
         "sem_csc",
-        "Sem CSC/ID Token de homologação da NFC-e — a SEFAZ-SP ainda não forneceu. Nenhuma nota foi enviada.",
+        "Sem CSC/ID Token de homologação da NFC-e — ele precisa estar no cofre. Nenhuma nota foi enviada.",
       );
     }
     const xmlComQr = await montarInfNFeSupl(xmlAssinado, csc);
@@ -1230,7 +1350,7 @@ export function montarPedRegEventoCancelamento(dados: {
     `<chNFSe>${dados.chave}</chNFSe>` +
     `<e101101><xDesc>Cancelamento de NFS-e</xDesc>` +
     `<cMotivo>${dados.cMotivo}</cMotivo>` +
-    `<xMotivo>${escaparXml(dados.xMotivo)}</xMotivo>` +
+    `<xMotivo>${escaparXml(textoNfe(dados.xMotivo))}</xMotivo>` +
     `</e101101></infPedReg></pedRegEvento>`
   );
 }
@@ -1243,9 +1363,10 @@ export function envelopeConsultaProtocoloNfce(chave: string): string {
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
-    `<soap12:Body><consSitNFe versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
+    `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeConsultaProtocolo4">` +
+    `<consSitNFe versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">` +
     `<tpAmb>2</tpAmb><xServ>CONSULTAR</xServ><chNFe>${chave}</chNFe>` +
-    `</consSitNFe></soap12:Body></soap12:Envelope>`
+    `</consSitNFe></nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
 
@@ -1273,8 +1394,8 @@ export function montarEventoCancelamentoNfce(dados: {
     `<dhEvento>${dataHoraBrasilia(dados.agora)}</dhEvento>` +
     `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
     `<detEvento versao="1.00"><descEvento>Cancelamento</descEvento>` +
-    `<nProt>${dados.protocolo}</nProt>` +
-    `<xJust>${escaparXml(dados.justificativa)}</xJust>` +
+    `<nProt>${escaparXml(dados.protocolo)}</nProt>` +
+    `<xJust>${escaparXml(textoNfe(dados.justificativa))}</xJust>` +
     `</detEvento></infEvento></evento></envEvento>`
   );
 }
@@ -1288,7 +1409,7 @@ export function envelopeRecepcaoEventoNfce(eventoXmlAssinado: string): string {
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<soap12:Envelope xmlns:soap12="http://www.w3.org/2003/05/soap-envelope">` +
     `<soap12:Body><nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeRecepcaoEvento4">` +
-    eventoXmlAssinado +
+    semDeclaracao(eventoXmlAssinado) +
     `</nfeDadosMsg></soap12:Body></soap12:Envelope>`
   );
 }
@@ -1359,7 +1480,7 @@ export async function montarPacoteDeCancelamento(
       xMotivo: pedido.justificativa as string,
       agora,
     });
-    const eventoAssinado = await assinarXml(evento, segredo);
+    const eventoAssinado = await assinarXml(evento, segredo, "infPedReg");
     return {
       metodo: "POST",
       certificadoPem,
@@ -1380,7 +1501,7 @@ export async function montarPacoteDeCancelamento(
     justificativa: pedido.justificativa as string,
     agora,
   });
-  const eventoAssinado = await assinarXml(evento, segredo);
+  const eventoAssinado = await assinarXml(evento, segredo, "infEvento");
   return {
     metodo: "POST",
     certificadoPem,
@@ -1594,6 +1715,13 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
       }
       chave = chaveRegistrada;
     }
+    // A chave, venha de onde vier, tem que ser de nota desta loja.
+    if (cnpjDaChave(chave, pedido.tipo) !== cnpjLoja) {
+      return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ da chave não bate com o cadastro.");
+    }
+    if (pedido.tipo === "nfce" && chave.slice(20, 22) !== "65") {
+      return recusar(400, "modelo_nfce", "Essa chave não é de NFC-e (modelo 65).");
+    }
     // Sem certificado no cofre não há chamada mTLS — e o porteiro recusa
     // em vez de devolver um pacote sem certificado.
     const segredo = await lerSegredo(pedido.loja_id, supabaseUrl, serviceKey, amb.fetch);
@@ -1629,8 +1757,8 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
   }
 
   // ---- 4. baixar: o XML guardado no Storage para aquela `ref` ------------
-  // O endereço nunca vem de quem pede: é o storage_path do registro da
-  // nota. O DANFE o emissor próprio ainda não guarda — a prévia do DANFE
+  // O caminho é o storage_path do registro da nota, conferido no formato
+  // antes de ir ao Storage. O DANFE o emissor próprio ainda não guarda — a prévia do DANFE
   // de nota própria ainda não existe (só o XML).
   if (pedido.acao === "baixar") {
     const tipoNaTabela = pedido.tipo === "nfce" ? "nfe" : "nfse";
@@ -1662,10 +1790,15 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
     if (!caminho) {
       return recusar(404, "sem_arquivo", "O registro da nota não tem o XML guardado.");
     }
-    const arquivo = await amb.fetch(
-      `${supabaseUrl}/storage/v1/object/notas-fiscais/${encodeURI(caminho)}`,
-      { headers: comoServidor },
-    );
+    const endereco = enderecoDoArquivo(supabaseUrl, caminho, pedido.tipo);
+    if (!endereco) {
+      return recusar(
+        404,
+        "sem_arquivo",
+        "O endereço do XML guardado nesta nota não está no formato esperado — nada foi baixado.",
+      );
+    }
+    const arquivo = await amb.fetch(endereco, { headers: comoServidor });
     if (!arquivo.ok) {
       return recusar(502, "banco", "Não consegui baixar o XML guardado agora. Tente de novo em instantes.");
     }

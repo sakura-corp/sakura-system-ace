@@ -30,7 +30,8 @@ node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
 ```
 
 **Deve aparecer:** `Tudo certo` e, nas linhas H1, H2 e H3, `XML validado (dry-run)`; H4 e H5
-como `Não rodou` (só existem contra o servidor). Código de saída `0`. Se aparecer `Urgente`,
+como `Não rodou` (só existem contra o servidor). Os casos de peça (P1 a P6) estão na seção 2d.
+Código de saída `0`. Se aparecer `Urgente`,
 leia a frase do caso: ela diz o campo (por exemplo `infDPS: falta <indDest>`). Este passo roda
 sozinho em cada PR (teste `scripts/validar-xml-emissor-proprio.test.ts`).
 
@@ -43,6 +44,16 @@ node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run --xsd-dps=CAMINHO/D
 roda também `xmllint --schema` em cada caso. Sem os arquivos, vale só a conferência de
 estrutura (ordem, obrigatórios, formato, Id e chave coerentes), explicada no cabeçalho de
 `scripts/validar-xml-emissor-proprio.mjs`.
+
+## 1b. A conexão com a SEFAZ-SP (antes do H1)
+
+```
+node scripts/diagnosticar-cadeia-sefaz.mjs
+```
+
+Só abre e fecha a conexão segura: não usa certificado da loja, não faz login, não manda nota.
+**Deve aparecer:** `Sem a raiz da ICP-Brasil: NÃO fecha` e `Com a raiz da ICP-Brasil: fecha`. Se a
+segunda linha não fechar, **não rode o H1**: copie o texto inteiro e mande de volta.
 
 ## 2. Rodada de verdade (homologação)
 
@@ -82,34 +93,73 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
   de cancelar no programa pro emissor próprio.
 - Nunca cancele nem consulte nota de loja de verdade por este script.
 
-## 2b. Dia 24/12 — liberação dos campos novos (a obrigação é só de 01/01/2027)
+## 2b. Quando a Release 4 sair: rodar o H6 e o H7 (campos novos do Simples)
 
-**O que é o dia 24/12:** a Release da NFS-e Nacional da NT 009 passa a **aceitar** `regApIBSCBSSN`,
-`cAtvSN` e o `cIndOp` variável, em produção e em teste no mesmo dia, sem janela prévia. **Nada muda
-em produção**: a loja segue na Focus, inclusive na virada do ano. O dia é de **conferir em
-homologação que a Release aceita os campos**.
+A Release 4 da NT 009 é a que passa a aceitar `regApIBSCBSSN` e `cAtvSN`. **Em 24/12/2026 ela
+ainda não tinha saído** (o H6 foi recusado com `E1235` só nesses dois campos). **Nada muda em
+produção**: a loja segue na Focus e a trava do código fica desligada.
 
-1. **Antes de tudo**: `node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run` (passo 1) →
-   tudo `XML validado`, inclusive o H6 (campos novos, perfil Anexo III sem Fator R). Se tiver o XSD
-   oficial, `--xsd-dps=`: é ele que confirma a **ordem** dos campos dentro dos grupos (hoje "a confirmar").
-2. **Rodada com os campos novos, só em teste.** A trava do código continua desligada; esta
-   opção a liga **só nesta execução**, só em homologação (recusa se algum caso não for `tpAmb` 2) e
-   só com perfil escolhido de propósito (sem `--perfil=` ela recusa):
+**Primeira coisa a testar quando ela entrar:** o servidor pode passar a **exigir** os dois campos. No
+Anexo VI v1.04.02, "a partir de 2027" é do grupo `IBSCBS` dos optantes do Simples; as regras 319 e
+455, que obrigam `regApIBSCBSSN` e `cAtvSN`, não trazem data. A rodada do passo 3 responde: ela
+manda o **H2 sem** os campos e o **H6 com** eles. H2 recusado pedindo um deles = a exigência já vale
+(anotar a mensagem e avisar a dona: a DPS sem os campos deixou de servir).
 
-   ```
-   node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-campos-nt009 --perfil=anexo3_sem_fator_r
-   ```
+Precisa de rede até o gov.br e até a homologação, do `.env` do **banco de teste** e das três
+variáveis do passo 0.
 
-   O perfil `anexo3_sem_fator_r` ("Simples Nacional · Anexo III · sem Fator R") entrega
-   `regApIBSCBSSN` 1 e `cAtvSN` 7.
-3. **Deve aparecer:** H1–H5 como no passo 2 e, **além deles**, **H6 `Passou`** (a nota de teste
-   com os campos novos autoriza) e **H7 `Passou`** (o cancelamento dela). Antes de enviar o H6, o
-   script confere no XML que vai ser enviado que `regApIBSCBSSN`, `cAtvSN` e `cIndOp` estão lá;
-   se faltar algum, o H6 **falha sem enviar**. Recusa citando `regApIBSCBSSN`, `cAtvSN` ou `cIndOp`:
-   copiar a mensagem e parar (a ordem presumida pode estar errada).
-4. **Conferir**: só dê o teste por feito se o H6 e o H7 passaram **e** a nota do H6 tem os campos
-   no XML enviado (o relatório diz isso na linha do H6). A consulta (H5) devolve a chave do H2.
-5. Produção **não é tocada neste dia**. Sem `--com-campos-nt009`, H6 e H7 não rodam (só o dry-run).
+### Passo 1: a Release saiu? (só lê páginas públicas)
+
+```
+node scripts/verificar-release4-nfse.mjs
+```
+
+Vale a linha **`Resultado (homologação)`**; a de produção é só informação.
+
+| O que diz | Código de saída | O que fazer |
+|---|---|---|
+| `A Release 4 ainda não saiu` | 2 | parar; rodar de novo outro dia. O H6 seria recusado com certeza |
+| `SAIU e bate com o nosso: pode rodar o H6` | 0 | ir pro passo 2 |
+| `NÃO rode o H6` + a lista do que mudou | 3 | **não rodar**. Cada linha diz o que mudar; mudar com teste primeiro e repetir o passo 1 |
+| `Não deu pra saber` | 1 | rede, portal ou formato de esquema novo: ler a mensagem; não rodar |
+
+Se a linha for `cAtvSN não aceita "7"`: o valor muda em `PERFIS_SIMPLES`
+(`src/lib/emissorProprio.ts`). O espelho do script (`PERFIS_NT009`) muda junto; o teste
+`scripts/validar-xml-emissor-proprio.test.ts` reprova enquanto os dois não forem iguais, e os
+testes que esperam `<cAtvSN>7</cAtvSN>` mudam na mesma hora. O Anexo VI v1.04.02 escreve o código
+com dois dígitos (`07`), então isso é bem possível.
+
+### Passo 2: ensaio seco (sem rede)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+```
+
+**Deve aparecer:** `Tudo certo`, com o H6 em `XML validado`. Tendo o XSD novo numa pasta (baixado
+do portal, **fora do repositório**), somar `--xsd-dps=CAMINHO/DPS_v1.02.xsd`.
+
+### Passo 3: rodada de verdade, só em homologação
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-campos-nt009 --perfil=anexo3_sem_fator_r
+```
+
+A opção liga os campos **só nesta execução** (recusa sem `--perfil=` e se o caso não for `tpAmb` 2);
+nenhuma trava é ligada no código. O perfil entrega `regApIBSCBSSN` 1 e `cAtvSN` 7.
+
+**Deve aparecer:** H6 `Passou`, com `XML enviado com regApIBSCBSSN, cAtvSN e cIndOp` na linha, e
+H7 `Passou` (cancela só a nota do H6). H2 a H5 passam como antes (se o H2 falhar, ver o quadro do começo desta seção); o H1 é a NFC-e, outro assunto
+(se ele falhar, o relatório fica vermelho mesmo com H6 e H7 certos).
+
+| O que aparece no H6 | O que fazer |
+|---|---|
+| `E1235` citando `regApIBSCBSSN` ou `cAtvSN` (ex.: "era esperado `regEspTrib`") | o XSD saiu mas o **servidor ainda não foi atualizado**: não mexer no XML; copiar a mensagem inteira e repetir o passo 3 outro dia |
+| a mesma recusa dias depois, com o cronograma do portal dizendo que a Release 4 foi implantada | abrir chamado no portal da NFS-e com a mensagem; não ligar a trava |
+| outra recusa (outro código ou outro campo) | copiar a mensagem inteira e parar; não trocar código fiscal por conta própria |
+| `XML sem ...: não enviado` | defeito nosso: nada foi enviado; consertar com teste |
+| H6 `Passou` e H7 falhou | a nota do H6 fica em homologação, sem valor fiscal; copiar a recusa do H7 |
+
+**Só dê por feito** com H6 e H7 `Passou`. Produção não é tocada.
 
 ## 2c. Antes da 1ª emissão real — XML de homologação pro contador
 
@@ -144,19 +194,98 @@ da prestação, `tpAmb` 2) antes de ser gravado; se algo reprovar, nada é grava
 ### O que pedir ao contador pra conferir no XML
 
 1. `prest/regTrib/regApIBSCBSSN` = **1**, e o regime (`opSimpNac` 3, `regApTribSN` 1, `regEspTrib` 0) é o da loja.
-2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R).
+2. `serv/cServ/cAtvSN` = **7** (Anexo III, sem Fator R). O Anexo VI escreve `07`; quem decide o formato é o XSD da Release 4.
 3. `IBSCBS/cIndOp`: **050101** quando o serviço é prestado no município do prestador e **050102**
-   quando é fora (os dois arquivos mostram cada caso).
+   quando é fora (os dois arquivos mostram cada caso). **Perguntar a ele:** o Anexo VII v1.03.00
+   define `050101` = estabelecimento do fornecedor e `050102` = local **diverso do estabelecimento**,
+   não "dentro/fora do município". Serviço fora da oficina, na mesma cidade, é qual dos dois? (Hoje o
+   código manda `050101` e só vale com a trava.)
 4. `cTribNac` (140101), `cNBS` (120013110), `CST` 000 e `cClassTrib` 000001 servem pra loja.
-5. **Ordem dos grupos**: `regApIBSCBSSN` no fim de `regTrib` e `cAtvSN` no fim de `cServ` é a
-   ordem que **nós supusemos**; se o esquema do governo pedir outra, é o ponto mais provável de
-   ajuste (a ordem está "a confirmar contra o XSD").
+5. **Ordem dos grupos**: `regApIBSCBSSN` entre `regApTribSN` e `regEspTrib`, e `cAtvSN` logo depois
+   de `cNBS`. É a ordem oficial (Anexo VI v1.04.02); não precisa de conferência do contador.
 6. `indDest` 0 e `finNFSe` 0 estão lá e fazem sentido.
 
 ### Depois
 
 1. Esperar a conferência dele. Ajuste que ele pedir vira mudança de código + teste, não edição do XML.
 2. **Só depois disso, e com o sim da dona e do contador**, ligar em produção. Até lá, a Focus.
+
+## 2d. Peças (NFC-e) — casos P1 a P6
+
+Os casos de peça ficam depois do H7 no arquivo de casos, com dados **inventados**. Na rodada
+normal eles **não vão ao servidor** (aparecem como `Não rodou`). Os valores fiscais (CSOSN, CFOP,
+PIS/COFINS, IBS/CBS, natureza da operação) são **os que o sistema usa hoje** e **esperam a
+confirmação da contabilidade**.
+
+| Caso | O que é | Total e pagamento |
+|---|---|---|
+| **P1** | 2 peças: uma com CSOSN 102 (CFOP 5102) e uma com 500 (CFOP 5405), sem documento | 100,00 em dinheiro |
+| **P2** | desconto na linha (2 x 50,00 menos 10,00) | 90,00 em dinheiro |
+| **P3** | dois pagamentos | 100,00 = 40,00 dinheiro + 60,00 pix |
+| **P4** | consumidor com CPF (inventado) | 25,00 em dinheiro |
+| **P5** | consulta da nota do P1 | — |
+| **P6** | cancelamento da nota do P1 | — |
+
+### Passo 1: ensaio seco (sem rede)
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
+```
+
+**Deve aparecer:** `Tudo certo`; H1, H2, H3, H6 e P1 a P4 com `XML validado (dry-run)`; o resto
+`Não rodou`. Com o XSD oficial numa pasta, somar `--xsd-nfce=CAMINHO/nfe_v4.00.xsd` (o script põe
+uma assinatura de mentira só pra essa conferência, porque a verdadeira entra no envio).
+
+**Se falhar:** copiar a frase do caso (ela diz o campo) e parar. Não rodar o passo 2.
+
+### Passo 2: rodada de verdade (só homologação)
+
+Antes: o passo 0 deste documento, mais **(a)** o porteiro `emissor-proprio` publicado no banco de
+teste com a correção da consulta da NFC-e e do cancelamento (sem isso o P5 e o P6 falham; publicar
+é com a dona) e **(b)** a conexão com a SEFAZ-SP fechando (passo 1b). O **H1 é o controle**: ele
+foi **autorizado em 11/12/2026** (cStat 100) e o XML dele não muda. H1 passando e P caindo, a causa
+está na diferença entre os dois.
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-casos-de-pecas
+```
+
+**Deve aparecer:** H1 a H5 como sempre e, além deles, P1 a P6 `Passou`. São 4 NFC-e a mais (P1 a
+P4); só a do P1 é cancelada. As outras ficam em homologação, sem valor fiscal.
+
+**Se falhar:**
+
+| O que aparece | O que fazer |
+|---|---|
+| `Não consegui falar com a SEFAZ` | é a conexão, não a nota. Copiar e parar |
+| `Bloqueado por credencial` ou `sem_csc` | falta o CSC/ID Token de homologação no cofre: avisar a dona |
+| P5 ou P6 `Não rodou (depende do P1)` | o P1 não autorizou: resolver o P1 primeiro |
+| `recusou a NFC-e (NÚMERO)` | copiar a frase inteira, com o número, e parar. **Não** trocar código fiscal por conta própria |
+| P6 recusado por prazo | o cancelamento da NFC-e tem prazo curto (30 minutos em SP): rodar de novo |
+
+### O que o ensaio seco NÃO prova (só a SEFAZ responde)
+
+- se ela aceita o IBS/CBS **com valor** (0,10% e 0,90%) numa loja do Simples: o H1 autorizado foi
+  com tudo zerado e sem o total (`IBSCBSTot`), que as notas do programa agora levam;
+- se o grupo `card` de cartão e pix, mandado como maquininha não integrada, basta;
+- se ela exige o **CEST** da peça com CSOSN 500 (o H1 passou sem, com outro NCM que o pneu do P1)
+  ou o **responsável técnico**, que hoje não vão;
+- se o CSOSN, o CFOP e os demais códigos são os certos pra loja.
+
+### Perguntas pra contabilidade (pode mandar assim)
+
+1. As peças que a loja vende saem com qual código de tributação do Simples: 102, 500, os dois ou
+   outro? Como saber qual é o de cada peça?
+2. Na venda dentro do estado, o código da operação (CFOP) é 5102 pra peça com 102 e 5405 pra peça
+   com 500?
+3. Pra peça com 500, a nota precisa do código CEST? Qual é o de cada tipo de peça?
+4. A origem de todas as peças é "nacional" (0), ou tem peça importada?
+5. PIS e COFINS vão zerados, com o código 99. Está certo pra loja?
+6. IBS e CBS: usamos o código 000 / 000001, com 0,10% de IBS estadual, 0% municipal e 0,90% de
+   CBS. Isso vale em 2026? O que muda em 2027?
+7. A loja é Simples Nacional normal, ou passou do limite do estado (sublimite), ou é MEI?
+8. O texto "VENDA AO CONSUMIDOR" como natureza da operação serve?
+9. Existe venda com entrega na casa do cliente ou por telefone, ou é sempre no balcão?
 
 ## 3. O que mandar de volta
 

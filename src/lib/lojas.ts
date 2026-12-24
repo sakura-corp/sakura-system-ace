@@ -55,63 +55,16 @@ export async function atualizarStatusLoja(id: string, ativo: boolean): Promise<v
   if (error) throw error;
 }
 
-// Exclusão de verdade (diferente do inativar acima). Só funciona se a loja
-// estiver "vazia" — sem nenhum dado vinculado (estoque, caixa, OS, contas,
-// funcionários...) — porque nenhuma dessas tabelas tem "on delete cascade"
-// pra loja_id de propósito: perder dado de negócio de verdade sem querer
-// seria muito pior que deixar uma loja "presa" como inativa. O próprio
-// Postgres barra o delete nesse caso (violação de chave estrangeira);
-// aqui só traduzimos isso pra uma mensagem que faça sentido pra usuária.
+// Exclusão de verdade (diferente do inativar acima): só o dono da empresa, e só
+// de loja "vazia". Nenhum dado de negócio (estoque, caixa, OS, contas,
+// funcionários...) tem "on delete cascade" pra loja_id, de propósito. A função
+// `excluir_loja` (0109, #1418) apaga a configuração e a loja numa transação só:
+// recusou, nada se perde.
 const ERRO_LOJA_COM_DADOS =
   "Não é possível excluir: essa loja ainda tem dados vinculados (estoque, caixa, ordens de serviço, funcionários...). Deixe-a inativa em vez de excluir.";
 
-// As tabelas de configuração da loja: as 4 que viraram "1 linha por loja"
-// na fundação multi-loja (migration 0033), mais depósitos e as que vieram
-// depois (Pix, link de avaliação, textos de WhatsApp, que só têm linha se a
-// loja personalizou). Nenhuma tem ON DELETE CASCADE pra loja_id. Diferente de estoque/caixa/OS (dado de negócio, que a gente
-// quer que bloqueie a exclusão de propósito), essas são só configuração —
-// sempre seguro apagar junto ao excluir a loja, nunca fica "presa" por
-// causa delas.
-export const TABELAS_CONFIG_POR_LOJA = [
-  "depositos",
-  "configuracoes_garantia",
-  "configuracoes_fiscais_loja",
-  "configuracoes_painel_inicio",
-  "configuracoes_juros_parcelas",
-  // 0081 (#456): o Pix da loja também é só configuração.
-  "configuracoes_pix",
-  // 0082 (#459): o link de avaliação no Google também é só configuração.
-  "configuracoes_avaliacao",
-  // 0052 (#951): os textos de WhatsApp personalizados também são só
-  // configuração. O histórico de mensagens (`whatsapp_mensagens`) fica de
-  // fora de propósito: é dado de negócio e trava a exclusão.
-  "configuracoes_whatsapp",
-  // 0085 (#383): o contato da contabilidade também é só configuração.
-  "configuracoes_contabilidade",
-  // 0089 (#387): as taxas da maquininha também são só configuração.
-  "configuracoes_taxas_maquininha",
-  // 0094 (#1033): o atendimento e a garantia dos serviços também são só configuração.
-  "configuracoes_atendimento",
-  // 0097 (#1177): o "quanto tenho hoje" é um número que o dono digita, não
-  // dado de negócio: apagar junto com a loja não perde nada que não se refaça.
-  "saldos_informados",
-  // 0098 (#376): a situação de cada passo da ativação fiscal também é só
-  // configuração (acompanhamento de instalação).
-  "ativacao_fiscal_passos",
-  // Tabela nova com loja_id sem cascade: o teste lojas.tabelasDaLoja.test.ts
-  // reprova até ela entrar aqui ou na lista das que travam de propósito.
-] as const;
-
 export async function excluirLoja(id: string): Promise<void> {
-  for (const tabela of TABELAS_CONFIG_POR_LOJA) {
-    const { error } = await supabase.from(tabela).delete().eq("loja_id", id);
-    if (error) {
-      if (error.code === "23503") throw new Error(ERRO_LOJA_COM_DADOS);
-      throw error;
-    }
-  }
-
-  const { error } = await supabase.from("lojas").delete().eq("id", id);
+  const { error } = await supabase.rpc("excluir_loja", { p_loja_id: id });
   if (error) {
     if (error.code === "23503") throw new Error(ERRO_LOJA_COM_DADOS);
     throw error;

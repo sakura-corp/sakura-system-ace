@@ -1,53 +1,37 @@
 /**
- * Excluir loja (#459, revisão da dona): o link de avaliação é só
- * configuração, como o texto de garantia. Sem cascade no `loja_id`, uma loja
- * com o link salvo ficava "presa" — o delete da loja falhava com 23503 e a
- * tela dizia "essa loja ainda tem dados vinculados".
+ * Excluir loja (#1418): o programa pede UMA função do banco (`excluir_loja`,
+ * 0109), que apaga a configuração e a loja numa transação só. Antes eram pedidos
+ * soltos, e a recusa no fim deixava a loja sem a configuração.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const apagadas: string[] = [];
+const rpc = vi.fn();
+const from = vi.fn();
 
-vi.mock("./supabase", () => ({
-  supabase: {
-    from: (tabela: string) => ({
-      delete: () => ({
-        eq: async () => {
-          apagadas.push(tabela);
-          return { error: null };
-        },
-      }),
-    }),
-  },
-}));
+vi.mock("./supabase", () => ({ supabase: { rpc, from } }));
 
 const { excluirLoja } = await import("./lojas");
 
 beforeEach(() => {
-  apagadas.length = 0;
+  rpc.mockReset().mockResolvedValue({ error: null });
+  from.mockReset();
 });
 
 describe("excluirLoja", () => {
-  it("apaga o link de avaliação da loja antes de apagar a loja", async () => {
+  it("faz um pedido só, e não apaga tabela nenhuma por fora", async () => {
     await excluirLoja("loja-1");
-    expect(apagadas).toContain("configuracoes_avaliacao");
-    expect(apagadas.indexOf("configuracoes_avaliacao")).toBeLessThan(apagadas.indexOf("lojas"));
+    expect(rpc).toHaveBeenCalledExactlyOnceWith("excluir_loja", { p_loja_id: "loja-1" });
+    expect(from).not.toHaveBeenCalled();
   });
 
-  it("apaga os textos de WhatsApp da loja antes de apagar a loja (#951)", async () => {
-    await excluirLoja("loja-1");
-    expect(apagadas).toContain("configuracoes_whatsapp");
-    expect(apagadas.indexOf("configuracoes_whatsapp")).toBeLessThan(apagadas.indexOf("lojas"));
+  it("loja com dados: diz para deixar inativa", async () => {
+    rpc.mockResolvedValue({ error: { code: "23503", message: "violates foreign key constraint" } });
+    await expect(excluirLoja("loja-1")).rejects.toThrow("Deixe-a inativa");
   });
 
-  it("apaga o contato da contabilidade da loja antes de apagar a loja (#383)", async () => {
-    await excluirLoja("loja-1");
-    expect(apagadas).toContain("configuracoes_contabilidade");
-    expect(apagadas.indexOf("configuracoes_contabilidade")).toBeLessThan(apagadas.indexOf("lojas"));
-  });
-
-  it("a loja é a última a sair", async () => {
-    await excluirLoja("loja-1");
-    expect(apagadas.at(-1)).toBe("lojas");
+  it("a recusa do banco chega como veio, em português", async () => {
+    const recusa = { code: "42501", message: "Só o dono da empresa exclui uma loja." };
+    rpc.mockResolvedValue({ error: recusa });
+    await expect(excluirLoja("loja-1")).rejects.toBe(recusa);
   });
 });

@@ -100,7 +100,7 @@ segue ao vender. Não reescrever aqui; o essencial pra uma sessão entender:
      da `0007`, com o "User UID" gerado, **e o vínculo em `operador_lojas`** (item 37 da seção 6: é
      o erro mais fácil de cometer).
      **E marcar esse admin como dono** (desde a 0102): `update operadores set dono = true where id =
-     '<User UID>';`. Sem dono, nenhum admin rebaixa, desativa nem troca a senha de outro admin, e
+     '<User UID>';`. Sem dono, nenhum admin rebaixa, desativa nem troca a senha de outro admin, ninguém exclui loja, e
      o campo `dono` não muda pelo programa, só por SQL.
 - **Edge Functions**: `redefinir-senha-operador` e `focus-nfe` (abaixo). A `ler-notas-fiscais`
   **não** vai nas lojas novas (decisão de 27/09).
