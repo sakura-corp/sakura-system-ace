@@ -407,6 +407,53 @@ export function ehBloqueioDoBanco(regra: string): regra is IdBloqueio {
   return (BLOQUEIOS_DO_BANCO as readonly string[]).includes(regra);
 }
 
+/** A foto de um item a R$ 0,00 quando foi liberado (`liberacoes.cobre`, migration 0113): o banco grava. */
+export interface ItemCoberto {
+  q: number;
+  /** Quantidade × preço, antes do desconto. */
+  b: number;
+  t: "peca" | "servico";
+  d: string;
+  p: string | null;
+}
+export type CoberturaDaLiberacao = Record<string, ItemCoberto>;
+
+/**
+ * A liberação de "item por R$ 0,00" ainda vale pra este item? A mesma conta de
+ * `liberacao_vale()` (0113, #1322): item novo ou zerado depois, mais
+ * quantidade, desconto de 100% sobre valor maior ou outra coisa no lugar pedem
+ * liberação de novo. Sem a cobertura (banco sem a 0113), vale pra OS toda.
+ */
+export function liberacaoCobreItem(
+  cobre: CoberturaDaLiberacao | null | undefined,
+  item: Pick<ItemParaConferir, "id" | "tipo" | "descricao" | "peca_id" | "quantidade" | "preco_unitario">,
+): boolean {
+  if (!cobre) return true;
+  const antes = cobre[item.id];
+  if (!antes) return false;
+  // Quantidade e preço têm 2 casas: o produto tem 4.
+  const bruto = (valor: number) => Math.round(valor * 10_000);
+  return (
+    item.quantidade <= antes.q &&
+    bruto(item.quantidade * item.preco_unitario) <= bruto(antes.b) &&
+    item.tipo === antes.t &&
+    item.descricao === antes.d &&
+    (antes.p == null || antes.p === item.peca_id)
+  );
+}
+
+/** Esta pendência já foi liberada? Km e veículo valem pra OS; item a zero, só o que a liberação cobre. */
+export function ocorrenciaLiberada(
+  ocorrencia: Pick<Ocorrencia, "regra" | "itemId">,
+  liberacoes: readonly Pick<LiberacaoDaOrdem, "regra" | "cobre">[],
+  itens: readonly Parameters<typeof liberacaoCobreItem>[1][] = [],
+): boolean {
+  const liberacao = liberacoes.find((l) => l.regra === ocorrencia.regra);
+  if (!liberacao) return false;
+  const item = itens.find((i) => i.id === ocorrencia.itemId);
+  return !item || liberacaoCobreItem(liberacao.cobre, item);
+}
+
 /**
  * Os motivos prontos do "Liberar mesmo assim" (#1108), pra clicar em vez de
  * digitar. O motivo é obrigatório: pode ser um destes ou outro escrito.

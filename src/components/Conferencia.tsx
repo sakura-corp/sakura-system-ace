@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { mensagemDeErro } from "@/lib/errors";
 import {
   ehBloqueioDoBanco,
+  ocorrenciaLiberada,
   type IdBloqueio,
   type IdRegra,
   type Ocorrencia,
@@ -66,6 +67,8 @@ function resumoDaConferencia(precisa: number, resultado: ResultadoConferencia, l
 export interface LiberacaoDaConferencia {
   /** O que já foi liberado nesta OS. */
   liberadas: readonly LiberacaoDaOrdem[];
+  /** Os itens da OS, pra saber o que a liberação de "item por R$ 0,00" cobre (#1322). */
+  itens?: Parameters<typeof ocorrenciaLiberada>[2];
   /** Quem está logado tem `liberar_conferencia`: vê o link; senão, o "Pedir liberação". */
   podeLiberar: boolean;
   /** Grava a liberação (com o motivo) e recarrega o que já foi liberado. Lança com a frase do erro. */
@@ -136,10 +139,11 @@ export function Conferencia({
     }
   }
 
-  // O que já foi liberado sai de "Precisa" (a regra é da OS inteira: liberar
-  // "item por R$ 0,00" vale pra todos os itens zerados dela).
+  // O que já foi liberado sai de "Precisa". "Item por R$ 0,00" vale só pros
+  // itens que a liberação cobriu (#1322); km e veículo, pra OS.
   const liberadaPorRegra = new Map(liberacao?.liberadas.map((l) => [l.regra as string, l]));
-  const estaLiberada = (oc: Ocorrencia) => ehBloqueioDoBanco(oc.regra) && liberadaPorRegra.has(oc.regra);
+  const estaLiberada = (oc: Ocorrencia) =>
+    ocorrenciaLiberada(oc, liberacao?.liberadas ?? [], liberacao?.itens);
   const precisaAberta = liberacao ? resultado.precisa.filter((oc) => !estaLiberada(oc)) : resultado.precisa;
   const regrasLiberadas = [
     ...new Set(resultado.precisa.filter(estaLiberada).map((oc) => oc.regra as IdBloqueio)),

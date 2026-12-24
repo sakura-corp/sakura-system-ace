@@ -1,3 +1,4 @@
+import type { CoberturaDaLiberacao } from "@/schemas/conferencia";
 import type { TipoVeiculo } from "@/types/cliente";
 import type { MotivoRecusa } from "@/schemas/orcamento";
 import type { OrigemCliente } from "@/schemas/origemCliente";
@@ -188,6 +189,8 @@ export interface LiberacaoDaOrdem {
   /** Nome de quem liberou (da tabela de operadores); null se não deu pra ler. */
   operador_nome: string | null;
   criado_em: string;
+  /** Só em item_zerado: o que foi liberado (0113, #1322). Ausente = banco sem a coluna. */
+  cobre?: CoberturaDaLiberacao | null;
 }
 
 /** Guarda de tipo: a ordem já tem número de OS (não é orçamento). */

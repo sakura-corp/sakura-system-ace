@@ -20,6 +20,7 @@ const banco = vi.hoisted(() => ({
 }));
 const pedirLiberacao = vi.fn();
 const concluirOrdem = vi.fn();
+const liberarConferencia = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({
   listarOrdens: async () => [{ ...banco.ordem }],
   listarLiberacoes: async (ids: string[]) => {
@@ -32,7 +33,7 @@ vi.mock("@/lib/ordensServico", () => ({
   },
   pedirLiberacao: (...a: unknown[]) => pedirLiberacao(...a),
   concluirOrdem: (...a: unknown[]) => concluirOrdem(...a),
-  liberarConferencia: vi.fn(),
+  liberarConferencia: (...a: unknown[]) => liberarConferencia(...a),
   adicionarItensOrdem: vi.fn(),
   atualizarOrdem: vi.fn(),
   criarOrdem: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock("@/lib/modelosWhatsapp", () => ({
   textoDoModelo: () => "",
   registrarMensagemAberta: vi.fn(),
 }));
+<<<<<<< HEAD
 const avisar = vi.fn();
 vi.mock("@/lib/avisoQueSome", () => ({ avisar: (texto: string) => avisar(texto) }));
 // Quem opera: "ordens_servico" e, quase sempre, "Faturar e receber"; não é admin.
@@ -81,6 +83,13 @@ let finas: string[] = ["os_faturar"];
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     operador: { id: "op", admin: false, permissoes: ["ordens_servico"], permissoes_finas: finas },
+=======
+// Quem opera: só com "ordens_servico", e não é admin (um teste troca).
+const quem = vi.hoisted(() => ({ admin: false }));
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({
+    operador: { id: "op", admin: quem.admin, permissoes: ["ordens_servico"] },
+>>>>>>> local/1322-item-sem-preco
     lojaAtual: { id: "loja-a", nome: "Loja Centro" },
   }),
 }));
@@ -89,8 +98,13 @@ const { OrdensServicoPage } = await import("./OrdensServicoPage");
 
 beforeEach(() => {
   localStorage.clear();
+<<<<<<< HEAD
   finas = ["os_faturar"];
   avisar.mockReset();
+=======
+  quem.admin = false;
+  liberarConferencia.mockReset();
+>>>>>>> local/1322-item-sem-preco
   pedirLiberacao.mockReset().mockImplementation(async () => {
     banco.ordem.liberacao_pedida_em = "2026-12-01T10:00:00.000Z";
     return "gravada";
@@ -193,5 +207,58 @@ describe("OrdensServicoPage — pedir e receber a liberação, ponta a ponta (#1
     );
     expect(screen.queryByRole("dialog", { name: "Faturar OS 77" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Receber R\$/ })).toBeNull();
+  });
+});
+
+describe("OS concluída que ganhou item sem preço (#1322): dá pra liberar no passo Receber", () => {
+  it("o passo oferece 'Conferir e liberar', e liberada ela segue pro recebimento sem concluir de novo", async () => {
+    quem.admin = true;
+    const cortesia = { id: "i2", tipo: "servico", descricao: "Calibragem", quantidade: 1, preco_unitario: 0, desconto: 0 };
+    const antigo = { id: "i3", tipo: "servico", descricao: "Rodízio", quantidade: 1, preco_unitario: 0, desconto: 0 };
+    Object.assign(banco.ordem, {
+      status: "concluida",
+      km_entrada: 100,
+      itens: [...(banco.ordem.itens as unknown[]), antigo, cortesia],
+    });
+    // A liberação de antes só cobre o "Rodízio": a "Calibragem" entrou depois.
+    banco.liberacoes = [
+      {
+        id: "l1", ordem_id: "os1", regra: "item_zerado", motivo: "cortesia", operador_id: "op",
+        operador_nome: null, criado_em: "2026-12-01T09:00:00.000Z",
+        cobre: { i3: { q: 1, b: 0, t: "servico", d: "Rodízio", p: null } },
+      },
+    ];
+    liberarConferencia.mockImplementation(async () => {
+      (banco.liberacoes[0] as { cobre: Record<string, unknown> }).cobre.i2 = {
+        q: 1, b: 0, t: "servico", d: "Calibragem", p: null,
+      };
+      return "gravada";
+    });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <OrdensServicoPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(await screen.findByText("Maria"));
+    await user.click(await screen.findByRole("button", { name: "Conferir e liberar" }));
+    const janela = await screen.findByRole("dialog", { name: "Conferir antes de receber" });
+    // Só a que ficou de fora precisa de liberação.
+    expect(await within(janela).findByText(/"Calibragem" está por/)).toBeInTheDocument();
+    expect(within(janela).queryByText(/"Rodízio" está por/)).toBeNull();
+    expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+
+    await user.click(within(janela).getByText("Liberar mesmo assim"));
+    await user.click(within(janela).getByRole("button", { name: "cortesia" }));
+    await user.click(within(janela).getByRole("button", { name: /^Liberar$/ }));
+    await waitFor(() =>
+      expect(within(janela).getByRole("button", { name: "Salvar e continuar" })).toBeEnabled(),
+    );
+    await user.click(within(janela).getByRole("button", { name: "Salvar e continuar" }));
+
+    expect(concluirOrdem).not.toHaveBeenCalled();
+    // A janela de receber abre.
+    expect(await screen.findByRole("dialog", { name: /Faturar|Receber|Pagamento/ })).toBeInTheDocument();
   });
 });

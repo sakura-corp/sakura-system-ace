@@ -4,6 +4,7 @@ import {
   MOTIVOS_PRONTOS_DA_LIBERACAO,
   REGRAS,
   conferir,
+  liberacaoCobreItem,
   ehBloqueioDoBanco,
   lerKm,
   ocorrenciasDaRegra,
@@ -482,5 +483,30 @@ describe("seloDaLiberacao (#1108)", () => {
 
   it("sem pedido e sem liberação (ou banco antes da 0101, sem a coluna): nada", () => {
     expect(seloDaLiberacao({ status: "em_andamento" }, [])).toBeNull();
+  });
+});
+
+describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migration 0113)", () => {
+  const item = { id: "a", tipo: "servico" as const, descricao: "Calibragem", peca_id: null, quantidade: 1, preco_unitario: 0 };
+  const cobre = { a: { q: 1, b: 0, t: "servico" as const, d: "Calibragem", p: null } };
+
+  it("o mesmo item continua coberto, mesmo depois de ligado à peça do cadastro", () => {
+    expect(liberacaoCobreItem(cobre, item)).toBe(true);
+    expect(liberacaoCobreItem(cobre, { ...item, peca_id: "peca-1" })).toBe(true);
+  });
+
+  it.each([
+    ["item novo", { id: "b" }],
+    ["mais quantidade", { quantidade: 4 }],
+    ["desconto de 100% sobre valor maior", { preco_unitario: 80 }],
+    ["virou outra coisa", { descricao: "Pneu" }],
+    ["mudou o tipo", { tipo: "peca" as const }],
+  ])("não cobre: %s", (_nome, mudanca) => {
+    expect(liberacaoCobreItem(cobre, { ...item, ...mudanca })).toBe(false);
+  });
+
+  it("banco sem a 0113 (sem a coluna): vale pra OS toda, como antes", () => {
+    expect(liberacaoCobreItem(undefined, { ...item, id: "b" })).toBe(true);
+    expect(liberacaoCobreItem(null, { ...item, id: "b" })).toBe(true);
   });
 });
