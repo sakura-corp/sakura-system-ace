@@ -45,12 +45,12 @@ const LOJA_ID = "00000000-0000-0000-0000-000000000000";
 const CNPJ_LOJA = "12345678000195";
 const DPS_DE_TESTE =
   `<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.02"><infDPS Id="DPS350000021234567800019500001000000000000001">` +
-  `<prest><CNPJ>${CNPJ_LOJA}</CNPJ></prest>` +
+  `<tpAmb>2</tpAmb><prest><CNPJ>${CNPJ_LOJA}</CNPJ></prest>` +
   `<toma><CNPJ>${CNPJ_LOJA}</CNPJ><xNome>Cliente Exemplo</xNome></toma>` +
   `<indDest>0</indDest></infDPS></DPS>`;
 const NFCE_DE_TESTE =
   `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe1" versao="4.00">` +
-  `<ide><mod>65</mod></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
+  `<ide><mod>65</mod><tpAmb>2</tpAmb></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
 // Chave de acesso FICTÍCIA da NFS-e Nacional, 50 dígitos.
 const CHAVE_NFSE_TESTE = "1".repeat(50);
 // Chave de acesso FICTÍCIA com o código aleatório alfanumérico (posições
@@ -62,7 +62,7 @@ const CHAVE_NFSE_LETRAS_TESTE = "1".repeat(45) + "AB12" + "3";
 const CHAVE_NFCE_TESTE = "35261212345678000195650010000000011000000011";
 const NFCE_DE_TESTE_COM_CHAVE =
   `<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe Id="NFe${CHAVE_NFCE_TESTE}" versao="4.00">` +
-  `<ide><mod>65</mod></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
+  `<ide><mod>65</mod><tpAmb>2</tpAmb></ide><emit><CNPJ>${CNPJ_LOJA}</CNPJ></emit></infNFe></NFe>`;
 // CSC/ID Token FICTÍCIOS, só para o teste do QR Code.
 const CSC_TESTE: CscHomologacao = { codigo: "0123456789ABCDEF0123456789ABCDEF", id: "1" };
 
@@ -1049,6 +1049,66 @@ describe("atender — emitir com certificado no cofre", () => {
     expect(corpo.motivo).toBe("sem_csc");
     expect(corpo.erro).toMatch(/CSC/);
     expect(chamadasSefaz()).toBe(0);
+  });
+});
+
+describe("o ambiente escrito dentro da nota (tpAmb) também tem que ser homologação", () => {
+  const TP = "<tpAmb>2</tpAmb>";
+  const casos: [string, string][] = [
+    ["produção", "<tpAmb>1</tpAmb>"],
+    ["ausente", ""],
+    ["repetido", `${TP}<tpAmb>1</tpAmb>`],
+    ["o 2 num comentário e o 1 de verdade", `<!--${TP}--><tpAmb >1</tpAmb>`],
+    ["com prefixo", `<!--${TP}--><n:tpAmb xmlns:n="x">1</n:tpAmb>`],
+  ];
+  const notas = [
+    { tipo: "nfsen", xml: DPS_DE_TESTE },
+    { tipo: "nfce", xml: NFCE_DE_TESTE_COM_CHAVE },
+  ] as const;
+
+  for (const { tipo, xml } of notas) {
+    for (const acao of ["emitir", "preparar"] as const) {
+      it.each(casos)(`${tipo}/${acao}: %s é recusado antes de ler o certificado`, async (_nome, tpAmb) => {
+        const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc: CSC_TESTE });
+        const lidas: string[] = [];
+        const original = amb.fetch;
+        amb.fetch = ((u: string, i?: RequestInit) => {
+          lidas.push(String(u));
+          return original(u, i);
+        }) as typeof fetch;
+        const r = await atender(
+          new Request("https://funcao.exemplo/", {
+            method: "POST",
+            headers: { Authorization: "Bearer token-de-mentira", "Content-Type": "application/json" },
+            body: JSON.stringify({
+              loja_id: LOJA_ID, acao, tipo, ref: `os18-${tipo}-proprio-1700000000000`, xml: xml.replace(TP, tpAmb),
+            }),
+          }),
+          amb,
+        );
+        const texto = await r.text();
+        expect(r.status).toBe(403);
+        expect(JSON.parse(texto).motivo).toBe("ambiente_do_xml");
+        expect(texto).not.toContain("PRIVATE KEY");
+        expect(lidas.join()).not.toContain("segredos_emissor_proprio_loja");
+        expect(chamadasSefaz()).toBe(0);
+      });
+    }
+  }
+});
+
+describe("protocolo do cancelamento da NFC-e: só os 15 dígitos da SEFAZ", () => {
+  const cancelar = (protocolo: string) =>
+    validarPedido({
+      loja_id: LOJA_ID, acao: "cancelar", tipo: "nfce", ref: "os18-nfce-proprio-1", chave: CHAVE_NFCE_TESTE,
+      justificativa: "Nota de teste, cancelada na homologação.", protocolo,
+    });
+
+  it("aceita 15 dígitos; recusa outro tamanho, letra e marcação XML", () => {
+    expect(cancelar("135260000000001")).toMatchObject({ protocolo: "135260000000001" });
+    for (const ruim of ["13526000000000", "1352600000000012", "13526000000000A", "x</nProt><nProt>"]) {
+      expect(cancelar(ruim)).toMatch(/protocolo/i);
+    }
   });
 });
 

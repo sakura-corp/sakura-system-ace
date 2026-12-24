@@ -310,7 +310,11 @@ export function validarPedido(bruto: unknown): Pedido | string {
     // A tabela ainda não guarda o protocolo — quem cancela passa o que
     // recebeu na emissão; sem ele, o porteiro recusa em vez de inventar.
     if (p.tipo === "nfce" && typeof p.protocolo === "string" && p.protocolo.trim() !== "") {
-      pedido.protocolo = p.protocolo.trim();
+      const protocolo = p.protocolo.trim();
+      if (!/^\d{15}$/.test(protocolo)) {
+        return "O protocolo da NFC-e precisa ter exatamente 15 dígitos.";
+      }
+      pedido.protocolo = protocolo;
     }
   }
   if (p.acao === "consultar" || p.acao === "cancelar") {
@@ -335,6 +339,14 @@ export function cnpjDoDps(dpsXml: string): string {
   // A NFC-e (modelo 65) traz <emit><CNPJ>...</CNPJ>. Vale o primeiro que aparecer.
   const achado = dpsXml.match(/<(?:prest|emit)>\s*<CNPJ>(\d{14})<\/CNPJ>/);
   return achado ? achado[1] : "";
+}
+
+/**
+ * A nota diz homologação? Só vale um único <tpAmb>2</tpAmb> no texto inteiro:
+ * qualquer outra menção (repetida, com prefixo, em comentário) é recusada.
+ */
+export function xmlDeHomologacao(xml: string): boolean {
+  return xml.includes("<tpAmb>2</tpAmb>") && xml.split("tpAmb").length === 3;
 }
 
 /** A versão do leiaute dentro do DPS/XML. Tem que ser "1.00" (#1300). */
@@ -1029,6 +1041,11 @@ async function prepararEmissao(
   if (cnpjDoDps(xml) !== cnpjLoja) {
     return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ não bate com o cadastro.");
   }
+  // O ambiente escrito dentro da nota é conferido aqui também, antes de ler o
+  // certificado: o porteiro não confia no XML que recebe.
+  if (!xmlDeHomologacao(xml)) {
+    return recusar(403, "ambiente_do_xml", "Essa nota não está marcada como homologação (tpAmb 2). Nada foi assinado.");
+  }
   if (pedido.tipo === "nfsen") {
     // Lição do #1300, conferida também no servidor: o porteiro não confia
     // no app. Versão diferente de "1.02" não vai para a SEFAZ
@@ -1273,7 +1290,7 @@ export function montarEventoCancelamentoNfce(dados: {
     `<dhEvento>${dataHoraBrasilia(dados.agora)}</dhEvento>` +
     `<tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento>` +
     `<detEvento versao="1.00"><descEvento>Cancelamento</descEvento>` +
-    `<nProt>${dados.protocolo}</nProt>` +
+    `<nProt>${escaparXml(dados.protocolo)}</nProt>` +
     `<xJust>${escaparXml(dados.justificativa)}</xJust>` +
     `</detEvento></infEvento></evento></envEvento>`
   );
