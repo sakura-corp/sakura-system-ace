@@ -107,10 +107,10 @@ describe("o custo do cadastro (#1328)", () => {
 
   it("a lista de colunas tem todo campo que o cadastro grava, menos o custo", () => {
     const colunas = (texto: string) => texto.split(", ").sort();
-    const { preco_custo: _p, ...peca } = paraNovaPeca(pecaFormVazio);
-    const { custo: _c, ...servico } = paraNovoServico(paraValoresFormulario(), true);
-    expect(colunas(COLUNAS_DE_PECAS)).toEqual([...Object.keys(peca), "id", "criado_em"].sort());
-    expect(colunas(COLUNAS_DE_SERVICOS)).toEqual([...Object.keys(servico), "id", "criado_em"].sort());
+    const semCusto = (dados: object, custo: string) =>
+      [...Object.keys(dados).filter((campo) => campo !== custo), "id", "criado_em"].sort();
+    expect(colunas(COLUNAS_DE_PECAS)).toEqual(semCusto(paraNovaPeca(pecaFormVazio), "preco_custo"));
+    expect(colunas(COLUNAS_DE_SERVICOS)).toEqual(semCusto(paraNovoServico(paraValoresFormulario(), true), "custo"));
   });
 });
 
