@@ -38,10 +38,12 @@ begin
   insert into lojas (id, nome, cidade, uf) values (loja_a, 'Loja A de Teste (0.3)', 'Araraquara', 'SP')
     on conflict (id) do nothing;
   insert into auth.users (id) values (o_admin), (o_alvo), (o_vizinho) on conflict do nothing;
+  -- notas_fiscais: o teste usa o arquivo de nota como amostra do acesso à loja, e
+  -- desde a 0110 (#1364) a tabela exige o módulo
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_admin,   't103_admin',   'Admin',   true,  array['painel'], true),
-    (o_alvo,    't103_alvo',    'Alvo',    false, array['painel','clientes'], true),
-    (o_vizinho, 't103_vizinho', 'Vizinho', false, array['painel','clientes'], true)
+    (o_alvo,    't103_alvo',    'Alvo',    false, array['painel','clientes','notas_fiscais'], true),
+    (o_vizinho, 't103_vizinho', 'Vizinho', false, array['painel','clientes','notas_fiscais'], true)
     on conflict (id) do nothing;
   insert into operador_lojas (operador_id, loja_id) values
     (o_admin, loja_a), (o_alvo, loja_a), (o_vizinho, loja_a) on conflict do nothing;
