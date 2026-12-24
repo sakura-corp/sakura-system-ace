@@ -1,4 +1,4 @@
-# Handoff da Leva 9 (24/12/2026, 17h45)
+# Handoff da Leva 9 (24/12/2026, 18h15)
 
 Pra quem abrir a próxima sessão da Leva 9. Ler inteiro antes de mexer na fila.
 
@@ -21,28 +21,35 @@ Fechados sem mesclar, com o conteúdo aproveitado: #1383 (no #1411) e #1382 (no 
 - Push, PR, comentário e merge liberados pra fila da Leva 9: um de cada vez, com CI verde, revisão colada com a marca do painel e leitura de volta da `main`.
 - **Parar e avisar, com prova**, se uma mudança de quem pode o quê quebrar loja em programa velho.
 - **Só com o sim dela, pelo nome:** produção fora do fluxo do merge, publicar função ou versão, trava, dinheiro, cliente e apagar dado.
-- O merge entrega: a rodada das 9h e das 18h leva a migration sozinha pras lojas.
+- O merge entrega: a rodada automática leva a migration sozinha pras lojas. Ela é marcada pras 9h e 18h, mas o GitHub tem atrasado de 1 a 6 horas.
+
+## Onde estão as lojas agora
+Na rodada das 15h23 de hoje, a loja estava na **0107**. A 0108 espera **2 computadores que ainda estão abaixo da 0.9.69**, e as 0109 a 0112 ficam atrás dela. Nada do que entrou hoje no banco chega antes de esses 2 computadores atualizarem. Não forçar: a 0108 recusaria todo desconto dado neles.
 
 ## A fila que sobra
+
+**Ordem recomendada, provada num ensaio com tudo junto:** #1411, #1326, #1325, #1322, #1327. Dar o número na hora do merge.
 
 ### 1. #1411, faturar só com a permissão: espera quem o fez
 O número 0109 foi usado. O **#1414**, apontado pra branch dele, já traz a `main` de hoje, a migration renumerada pra **0113** e os três ajustes pedidos na revisão. Falta:
 - mesclar o #1414 na branch do #1411, CI 7/7, trocar 0109 por 0113 no título e na descrição;
 - **a dona conferir em Configurações quem tem Ordens de Serviço e está sem "Faturar e receber"**, antes do merge. Essa pessoa para de faturar.
 
-### 2. #1322, item sem preço: PR #1427, migration 0114
-Pronto, apontado pra branch do #1414. **Só depois do #1411:** ela espera a versão 0.9.70, e uma migration que espera versão segura todas as que vêm atrás. Quando o #1411 entrar, trocar a base pra `main` e juntar a `main`.
+### 2. Preparos prontos, esperando o sim da dona pelo nome
+Decisões e provas estão nos comentários de cada tarefa.
 
-### 3. Preparos prontos, sem PR, esperando o sim da dona
-Decisões e provas estão no último comentário de cada tarefa.
+| Ordem | Tarefa | Branch | Nº na branch | Por que espera |
+|---|---|---|---|---|
+| 1 | #1326, criar e apagar OS | `claude/1326-criar-e-apagar-os` | 0118 e 0119 | mexe em estoque; decidir "dono" ou "administrador" |
+| 2 | #1325, trava de status da OS | `claude/1325-trava-de-status` | 0115 | trava em toda gravação de OS |
+| 4 | #1327, ver custo e lucro | `claude/1327-ver-custo` | 0116 e 0117 | muda de lugar o custo das peças avulsas |
 
-| Tarefa | Branch | Nº provisório | Por que espera |
-|---|---|---|---|
-| #1325, trava de status da OS | `claude/1325-trava-de-status` | 0115 | trava em toda gravação de OS; vem depois do #1411 |
-| #1327, ver custo e lucro | `claude/1327-ver-custo` | 0116 e 0117 | muda de lugar o custo das peças avulsas |
-| #1326, criar e apagar OS | `claude/1326-criar-e-apagar-os` | 0118 e 0119 | mexe em estoque; decidir "dono" ou "administrador" |
+### 3. #1322, item sem preço: PR #1427 (0114 na branch), a terceira a entrar
+Pronta, apontada pra branch do #1414. **Só depois do #1411 e da #1326.**
 
-Os números mudam conforme a ordem em que ela liberar. Nenhum dos três foi ensaiado junto com os outros dois.
+**Por que a #1326 vem antes da #1322 e da #1327:** as duas esperam a versão 0.9.70, e o atualizador de bancos para na primeira que espera. Se `criar_ordem` ficar atrás delas, o programa novo não cria OS até a loja inteira atualizar. Se a dona não quiser a #1326 agora, a #1322 pode entrar, mas aí a #1326 só sai numa versão depois da 0.9.70.
+
+**Ensaio dos quatro com o #1411:** 63 de 63 testes de banco, 2728 células, 3938 testes da área. Achou 2 choques, já consertados nas branches. Está em `claude/ensaio-preparos-leva-9` (só consulta), com o teste do conjunto, `testar-conjunto-da-os.sql`, que deve ir com a última a entrar.
 
 ### 4. Depois
 - #1328 (custo de peças e serviços) depende da #1327. #1329 (só consulta) depende da #1325 e da #1326.
@@ -53,8 +60,8 @@ O conflito esperado é em `src/schemas/versaoEsquema.ts`, `docs/banco.md` e na i
 
 ## Versão 0.9.70: cuidados antes de publicar
 - O programa da `main` usa funções das migrations 0109 e 0110: publicar só com todos os bancos nelas.
-- Se a #1326 entrar, a versão também precisa da 0118 em todos os bancos: sem ela não se cria OS.
-- A 0114 e a 0117 declaram 0.9.70. Se a versão sair com outro número, trocar nas duas e em `versaoEsquema.ts`.
+- Se a #1326 entrar, a versão também precisa da migration de `criar_ordem` em todos os bancos: sem ela não se cria OS.
+- As migrations da #1322 e da tranca da #1327 declaram 0.9.70. Se a versão sair com outro número, trocar nas duas e em `versaoEsquema.ts`.
 
 ## Testes à mão devidos (banco de teste ou PC)
 Os passos estão em cada PR.
@@ -66,6 +73,7 @@ Os passos estão em cada PR.
 - #1426: tirar o dono da loja recusa; tirar balconista funciona.
 
 ## O que mais espera a dona
+- **Atualizar os 2 computadores que estão abaixo da 0.9.69.** Eles seguram a 0108 e tudo que entrou hoje.
 - #1322: confirmar que serviço grátis pede liberação com o motivo "cortesia". Já é assim desde a 0101.
 - **Até a próxima versão, não usar "Excluir" em loja com movimento:** o programa atual apaga as configurações antes de recusar. Defeito antigo, já resolvido na `main`.
 
