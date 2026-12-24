@@ -407,7 +407,7 @@ export function ehBloqueioDoBanco(regra: string): regra is IdBloqueio {
   return (BLOQUEIOS_DO_BANCO as readonly string[]).includes(regra);
 }
 
-/** A foto de um item a R$ 0,00 quando foi liberado (`liberacoes.cobre`, migration 0114): o banco grava. */
+/** A foto de um item a R$ 0,00 quando foi liberado (`liberacoes.cobre`, migration 0117): o banco grava. */
 export interface ItemCoberto {
   q: number;
   /** Quantidade × preço, antes do desconto. */
@@ -420,9 +420,9 @@ export type CoberturaDaLiberacao = Record<string, ItemCoberto>;
 
 /**
  * A liberação de "item por R$ 0,00" ainda vale pra este item? A mesma conta de
- * `liberacao_vale()` (0114, #1322): item novo ou zerado depois, mais
+ * `liberacao_vale()` (0117, #1322): item novo ou zerado depois, mais
  * quantidade, desconto de 100% sobre valor maior ou outra coisa no lugar pedem
- * liberação de novo. Sem a cobertura (banco sem a 0114), vale pra OS toda.
+ * liberação de novo. Sem a cobertura (banco sem a 0117), vale pra OS toda.
  */
 export function liberacaoCobreItem(
   cobre: CoberturaDaLiberacao | null | undefined,

@@ -162,7 +162,7 @@ export const TEXTO_SO_QUEM_VE_CUSTO = 'só com "Ver custo e lucro"';
 /**
  * Custo, ganho e sobra: a chave "Ver custo e lucro", ou Relações e
  * Funcionários (os números deles são feitos de custo), ou admin. A mesma
- * regra de `operador_ve_custo()` no banco (0116), que é quem decide.
+ * regra de `operador_ve_custo()` no banco (0118), que é quem decide.
  */
 export function podeVerCusto(operador: Operador | null): boolean {
   return (["ver_custo", "relatorios", "funcionarios"] as const).some((chave) =>

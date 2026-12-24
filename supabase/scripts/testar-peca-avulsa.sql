@@ -86,7 +86,7 @@ begin
   -- ===================================================================
   insert into ordens_servico_itens (id, ordem_servico_id, tipo, peca_id, descricao, quantidade, preco_unitario, custo_unitario)
     values (item_com_custo, orc, 'peca', null, 'Abraçadeira (sem cadastro)', 4, 20, 12.50);
-  -- Desde a 0117 (#1327) o que chega na coluna vai pra tabela à parte.
+  -- Desde a 0119 (#1327) o que chega na coluna vai pra tabela à parte.
   if (select c.custo_unitario from ordens_servico_itens_custos c where c.item_id = item_com_custo) is distinct from 12.50 then
     raise exception 'FALHOU: o custo da peça avulsa devia ser 12,50';
   end if;

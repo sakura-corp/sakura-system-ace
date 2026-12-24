@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0118 (número provisório; #1326): `criar_ordem` grava a
+-- TESTE da migration 0114 (número provisório; #1326): `criar_ordem` grava a
 -- ordem, os itens e a baixa de estoque numa transação só. NÃO é migration, e
 -- NUNCA deve ser rodado no Supabase de verdade (grava dado de teste e abre
 -- ligações de volta pro próprio banco, via dblink).
@@ -180,7 +180,7 @@ begin
     if not exists (select 1 from auditoria where registro_id = novo and acao = 'criar' and operador_id = o_os::uuid)
        or (select count(*) from auditoria au join ordens_servico_itens i on i.id = au.registro_id
             where i.ordem_servico_id = novo and au.acao = 'criar'
-              -- o custo à parte (0117) audita com o mesmo id do item
+              -- o custo à parte (0119) audita com o mesmo id do item
               and au.tabela = 'ordens_servico_itens') <> 4 then
       raise exception 'FALHOU (P6) %: auditoria incompleta', status;
     end if;

@@ -127,7 +127,7 @@ function construtor(tabela: string) {
 }
 
 // As funções do banco que o orçamento e a venda de balcão usam, do jeito que a
-// lib enxerga: `criar_ordem` (0118) grava a ordem e os itens numa transação
+// lib enxerga: `criar_ordem` (0114) grava a ordem e os itens numa transação
 // (falhou, não grava nada), sem baixa em orçamento; `aprovar_orcamento` (0071) só pega a linha se
 // ela ainda for orçamento (senão devolve null e nada muda) e baixa as peças;
 // `faturar_ordem` (0106) marca faturada e lança o Caixa na mesma transação (o

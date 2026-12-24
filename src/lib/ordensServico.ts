@@ -185,9 +185,9 @@ async function completarOrdens(ordens: OrdemServico[]): Promise<OrdemServico[]> 
   return nomearFuncionarios(comCusto, nomes);
 }
 
-// Desde a 0117 (#1327) o custo da peça avulsa não vem na linha do item: vem de
+// Desde a 0119 (#1327) o custo da peça avulsa não vem na linha do item: vem de
 // `custo_dos_itens`, que só responde a quem tem "Ver custo e lucro". Sem a
-// função (banco antes da 0116) vale o da linha; sem a permissão o custo fica
+// função (banco antes da 0118) vale o da linha; sem a permissão o custo fica
 // vazio, que a conta lê como "não informado", nunca como zero.
 async function completarCustos(ordens: OrdemServico[]): Promise<OrdemServico[]> {
   const falta = (item: ItemOS) =>
@@ -251,7 +251,7 @@ export class OrdemJaGravadaError extends Error {
   }
 }
 
-// A criação é UMA chamada (`criar_ordem`, migration 0118, #1326): cabeçalho,
+// A criação é UMA chamada (`criar_ordem`, migration 0114, #1326): cabeçalho,
 // itens e baixa das peças na mesma transação. Ou entra tudo ou nada, então não
 // há o que desfazer. `chave` vira o id da ordem: a tela manda a mesma enquanto
 // a janela está aberta, e repetir depois de resposta perdida não duplica.
@@ -598,7 +598,7 @@ export async function editarItemOrdem(
     p_operador: operadorId,
   });
   if (error) throw error;
-  // Depois da 0117 custo vazio quer dizer "não mexa": apagar o que se via é um
+  // Depois da 0119 custo vazio quer dizer "não mexa": apagar o que se via é um
   // pedido à parte. Sem a função (banco antigo), o vazio acima já apagou.
   if (patch.custo_unitario === null && itemOriginal.custo_unitario != null) {
     const limpeza = await supabase.rpc("limpar_custo_do_item", { p_item: itemOriginal.id });
@@ -1258,7 +1258,7 @@ export async function listarLiberacoes(
     linhas = await buscarPorIdsEmBlocos(ordemIds, (bloco, de, ate) =>
       supabase
         .from("liberacoes")
-        // `*`: a coluna `cobre` (0114) entra quando existir, sem quebrar o banco que não a tem.
+        // `*`: a coluna `cobre` (0117) entra quando existir, sem quebrar o banco que não a tem.
         .select("*, operador:operadores(nome)")
         .in("ordem_id", bloco)
         .order("id")

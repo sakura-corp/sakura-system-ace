@@ -1,9 +1,9 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0116: o custo dos itens da OS por função, pra quem tem "Ver custo e
+-- Migration 0118: o custo dos itens da OS por função, pra quem tem "Ver custo e
 -- lucro" (Leva 9 · onda 0 · 0.12, #1327). Parte 1 de 2: SÓ ACRESCENTA.
 --
--- NUMERAÇÃO. Provisória (0109 a 0115 estão reservadas): pega o próximo número
--- livre na hora do merge (decisão da dona, 11/12/2026). A 0117 (a tranca) anda
+-- NUMERAÇÃO. Provisória (0109 a 0116 estão reservadas): pega o próximo número
+-- livre na hora do merge (decisão da dona, 11/12/2026). A 0119 (a tranca) anda
 -- sempre depois desta.
 --
 -- O QUE FAZ. Nada muda pra quem usa a versão 0.9.69 com a permissão: nenhuma
@@ -12,7 +12,7 @@
 --      (os relatórios e a comissão são feitos de custo), OU administrador.
 --   2. `custo_dos_itens(ordens)`: o custo de cada item, só pra quem vê custo.
 --   3. `limpar_custo_do_item(item)`: apagar o custo de propósito. Depois da
---      0117, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
+--      0119, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
 --      então apagar precisa de um pedido próprio.
 --   4. Quem NÃO vê o custo e cadastra a peça avulsa como peça nova não tem como
 --      copiar o custo pro cadastro (a tela não mostra). O banco copia, senão o
@@ -109,4 +109,4 @@ create trigger trigger_custo_no_cadastro
   for each row when (old.peca_id is null and new.peca_id is not null)
   execute function ordens_servico_itens_custo_no_cadastro();
 
-insert into schema_versao (versao) values (116) on conflict do nothing;
+insert into schema_versao (versao) values (118) on conflict do nothing;

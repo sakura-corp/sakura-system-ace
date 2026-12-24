@@ -246,7 +246,7 @@ function gravar(
   return devolver(alvo, 200);
 }
 
-// `criar_ordem` (0118, #1326): a ordem nasce na memória já com os itens, como
+// `criar_ordem` (0114, #1326): a ordem nasce na memória já com os itens, como
 // o banco devolve. Sem isto, criar OS na demonstração responderia nada.
 function criarOrdemNaMemoria({ p_ordem, p_itens }: { p_ordem: Linha; p_itens: Linha[] }) {
   const lista = (tabelas.ordens_servico ??= []);

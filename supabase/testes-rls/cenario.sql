@@ -211,7 +211,7 @@ insert into ordens_servico_itens (id, ordem_servico_id, tipo, descricao, quantid
   ('44444444-1111-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', 'peca', 'Item da OS da loja A', 1, 100.00),
   ('44444444-1111-0000-0000-0000000000bb', '44444444-0000-0000-0000-0000000000bb', 'peca', 'Item da OS da loja B', 1, 100.00);
 
--- Um custo guardado em cada loja (0117, #1327): sem linha, o "lê zero" da
+-- Um custo guardado em cada loja (0119, #1327): sem linha, o "lê zero" da
 -- matriz não provaria nada.
 insert into ordens_servico_itens_custos (item_id, custo_unitario) values
   ('44444444-1111-0000-0000-0000000000aa', 10.00),

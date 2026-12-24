@@ -630,7 +630,7 @@ describe("OrdemServicoForm — nada fica atrás da barra fixa (#781)", () => {
   });
 });
 
-// #1325: o banco (0115) não muda mais cliente nem veículo de OS faturada, e não
+// #1325: o banco (0116) não muda mais cliente nem veículo de OS faturada, e não
 // aceita item em OS com nota. A tela não oferece o que ia voltar com erro.
 describe("OrdemServicoForm — o que o banco não deixa mais mudar (#1325)", () => {
   it("faturada: cliente e veículo travados, com a frase; observação continua e salva", async () => {

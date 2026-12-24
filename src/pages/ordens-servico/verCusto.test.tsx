@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * #1327: a OS de quem não tem "Ver custo e lucro". O item pode ainda trazer o
- * custo na linha (banco antes da 0117): a tela não mostra, e salvar não apaga.
+ * custo na linha (banco antes da 0119): a tela não mostra, e salvar não apaga.
  */
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";

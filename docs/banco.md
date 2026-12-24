@@ -839,7 +839,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
   sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
   0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
-- `0115`: **transições de status e cabeçalho da OS** (#1325, item 0.10 da Leva 9; número provisório).
+- `0116`: **transições de status e cabeçalho da OS** (#1325, item 0.10 da Leva 9; número provisório).
   Só pra conta de API: OS não volta a orçamento; só vira faturada por `faturar_ordem` ou
   `marcar_ordem_faturada` (conferido pela pilha do PL/pgSQL, então renomear uma delas exige mudar o
   gatilho); faturada não muda cliente, veículo, número, datas nem pagamento; recusada fica como está;
@@ -879,20 +879,20 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `INSERT` não muda. Sem `versao-minima-do-programa`: a versão antiga confere quantas linhas apagou
   e dá erro. Teste em `supabase/scripts/testar-vinculo-de-loja.sql`.
 
-- `0114` (número provisório): **a liberação de "item por R$ 0,00" vale só pros itens daquela hora** (#1322).
+- `0117` (número provisório): **a liberação de "item por R$ 0,00" vale só pros itens daquela hora** (#1322).
   `liberacoes.cobre` guarda, pelo banco, a foto dos itens zerados; item zerado novo, com mais quantidade ou
   trocado faz a liberação deixar de valer (`liberacao_vale()`), e pôr o preço faz voltar. A liberação que não
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
   "Conferir e liberar" na OS já concluída. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
-- `0118` (número provisório): **criar a ordem numa transação só** (#1326, parte 1). Função nova
+- `0114` (número provisório): **criar a ordem numa transação só** (#1326, parte 1). Função nova
   `criar_ordem(ordem, itens)` (`security invoker`): grava o cabeçalho e chama `adicionar_itens_ordem`
   pros itens e a baixa, então a OS, o orçamento e a venda de balcão entram inteiros ou não entram (o
   "desfazer pela metade" do programa saiu). O `id` vem do programa, um por janela: repetir depois de
   resposta perdida recusa com `SKJAG` em vez de duplicar. Só acrescenta, sem versão mínima; mas o
-  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0118.
+  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0114.
   Teste em `supabase/scripts/testar-criar-ordem.sql`.
-- `0119` (número provisório): **apagar OS só o administrador da loja** (#1326, parte 2). A policy
+- `0115` (número provisório): **apagar OS só o administrador da loja** (#1326, parte 2). A policy
   `ordens_servico_exclusao` passa a perguntar à `ordem_servico_pode_apagar(id)`: pela API ninguém
   apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; o admin apaga o resto.
   Exceção pro programa até a 0.9.69, que desfaz com `delete` o orçamento e a venda que falharam no
@@ -903,10 +903,10 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
-- `0116` e `0117`: **custo, ganho e sobra só com "Ver custo e lucro"** (#1327, item 0.12 da Leva 9;
+- `0118` e `0119`: **custo, ganho e sobra só com "Ver custo e lucro"** (#1327, item 0.12 da Leva 9;
   números provisórios até o merge). Vê custo quem tem a chave, Relações, Funcionários ou é admin
-  (`operador_ve_custo()`). A **`0116`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
-  A **`0117`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
+  (`operador_ve_custo()`). A **`0118`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
+  A **`0119`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
   como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
   funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e

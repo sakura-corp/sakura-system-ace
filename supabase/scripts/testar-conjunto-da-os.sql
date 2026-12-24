@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE do CONJUNTO das travas da OS (0101, 0107, 0108, 0113 a 0119): cada uma
+-- TESTE do CONJUNTO das travas da OS (0101, 0107, 0108, 0113 a 0115): cada uma
 -- passa sozinha; aqui é o que acontece com todas ligadas, pelos caminhos do
 -- programa, como conta de API. NÃO é migration e nunca roda no Supabase de
 -- verdade: grava dado de teste numa transação desfeita no fim.
@@ -128,7 +128,7 @@ begin
 end $$;
 
 -- ===================================================================
--- 1. criar_ordem (0118) + custo à parte (0117)
+-- 1. criar_ordem (0114) + custo à parte (0119)
 -- ===================================================================
 do $$
 declare
@@ -149,7 +149,7 @@ begin
   -- pela API dá pra digitar o custo sem poder ler (é só entrada)
   perform pg_temp.espera('1h', pg_temp.criar('comum', 'orcamento', 'os', jsonb_build_array(pg_temp.avulsa('C', 20, 7)), o3));
   perform pg_temp.espera('1i', pg_temp.custo(pg_temp.item(o3, 'C'))::text, '7.00');
-  -- 0119: o desfazer do programa 0.9.69 leva o custo junto, sem erro
+  -- 0115: o desfazer do programa 0.9.69 leva o custo junto, sem erro
   perform pg_temp.espera('1j desfazer orçamento com custo',
     pg_temp.tenta(pg_temp.quem('comum'), format('delete from ordens_servico where id = %L', o3)));
   perform pg_temp.espera('1k sem custo solto', pg_temp.custos_soltos()::text, '0');
@@ -211,7 +211,7 @@ begin
 end $$;
 
 -- ===================================================================
--- 3. Item a R$ 0 e liberação (0101, 0108, 0114) + faturar (0113, 0115)
+-- 3. Item a R$ 0 e liberação (0101, 0108, 0117) + faturar (0113, 0116)
 -- ===================================================================
 do $$
 declare
@@ -246,7 +246,7 @@ begin
 end $$;
 
 -- ===================================================================
--- 4. OS faturada: corrigir e trocar mantêm o custo (0117) e passam na 0115
+-- 4. OS faturada: corrigir e trocar mantêm o custo (0119) e passam na 0116
 -- ===================================================================
 create function pg_temp.lista(p_os uuid, p_extra jsonb default '[]') returns jsonb language sql as $$
   select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'peca_id', peca_id, 'servico_id', servico_id,
@@ -283,7 +283,7 @@ begin
 end $$;
 
 -- ===================================================================
--- 5. Orçamento: aprovar, recusar, reabrir (0115 x 0117)
+-- 5. Orçamento: aprovar, recusar, reabrir (0116 x 0119)
 -- ===================================================================
 do $$
 declare
@@ -340,7 +340,7 @@ begin
   update ordens_servico_itens set peca_id = nova where ordem_servico_id = o3;
   perform pg_temp.espera('6x outra peça vence',
     pg_temp.status_set('comum', o3, 'concluida'), 'recusa: trava_conferencia:item_zerado');
-  -- já faturada: juntar passa pela 0115
+  -- já faturada: juntar passa pela 0116
   insert into pecas (descricao) values ('Terceira') returning id into nova;
   perform pg_temp.espera('6h juntar com item faturado',
     pg_temp.tenta(pg_temp.quem('adm'), format('select juntar_pecas(%L, %L)', nova, b)));

@@ -486,7 +486,7 @@ describe("seloDaLiberacao (#1108)", () => {
   });
 });
 
-describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migration 0114)", () => {
+describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migration 0117)", () => {
   const item = { id: "a", tipo: "servico" as const, descricao: "Calibragem", peca_id: null, quantidade: 1, preco_unitario: 0 };
   const cobre = { a: { q: 1, b: 0, t: "servico" as const, d: "Calibragem", p: null } };
 
@@ -505,7 +505,7 @@ describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migra
     expect(liberacaoCobreItem(cobre, { ...item, ...mudanca })).toBe(false);
   });
 
-  it("banco sem a 0114 (sem a coluna): vale pra OS toda, como antes", () => {
+  it("banco sem a 0117 (sem a coluna): vale pra OS toda, como antes", () => {
     expect(liberacaoCobreItem(undefined, { ...item, id: "b" })).toBe(true);
     expect(liberacaoCobreItem(null, { ...item, id: "b" })).toBe(true);
   });

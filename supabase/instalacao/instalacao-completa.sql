@@ -16339,11 +16339,409 @@ insert into schema_versao (versao) values (113) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0114_liberacao_cobre_os_itens.sql
+-- 0114_criar_ordem.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0114: a liberação de "item por R$ 0,00" vale só pros itens que
+-- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
+-- transação só (#1326, item 0.11 da Leva 9, parte 1).
+--
+-- NUMERAÇÃO PROVISÓRIA (0112 a 0119 reservadas): renumerar no merge.
+--
+-- O problema. O programa gravava a OS, depois os itens, depois a baixa das
+-- peças, cada um num pedido. Se o segundo ou o terceiro falhava, sobrava OS sem
+-- item (ou item sem baixa), e o "desfazer" do programa apagava a OS (só no
+-- orçamento e na venda de balcão). Agora é uma chamada: tudo ou nada.
+--
+-- A regra de item e estoque NÃO é reescrita: quem grava os itens e baixa é a
+-- `adicionar_itens_ordem` (0071/0107), a mesma de acrescentar item depois.
+-- Os gatilhos de sempre valem (número, desconto, conferência, origem,
+-- auditoria). Ela grava o `atualizado_por` de novo, então a auditoria da ordem
+-- ganha uma linha "atualizar" sem mudança logo depois do "criar".
+--
+-- O cabeçalho vem como jsonb com as MESMAS chaves que o programa mandava no
+-- insert: só elas são gravadas (o resto fica com o padrão da tabela), e chave
+-- que o banco não conhece dá erro, nunca some calada.
+--
+-- REPETIR NÃO DUPLICA. O programa manda o `id` da ordem (uma chave por janela
+-- aberta). Se a resposta se perdeu e a pessoa repete, a função vê que o id já
+-- existe e recusa (SKJAG), dizendo qual foi a ordem gravada.
+--
+-- Roda como quem chama (`security invoker`): RLS vale igual à de hoje.
+--
+-- ORDEM DE SUBIR: migration ANTES da versão (o normal). Só acrescenta uma
+-- função, então não espera computador. O programa que a chama NÃO cria OS num
+-- banco sem ela: publicar só depois de todos os bancos estarem com ela (como a
+-- 0106).
+--
+-- Idempotente: seguro rodar de novo.
+
+drop function if exists criar_ordem(jsonb, jsonb);
+
+create function criar_ordem(p_ordem jsonb, p_itens jsonb)
+returns jsonb
+language plpgsql
+volatile
+security invoker
+set search_path = public
+as $$
+declare
+  v_id uuid := (p_ordem->>'id')::uuid;
+  v_colunas text;
+  v_ordem ordens_servico%rowtype;
+  v_nome text;
+begin
+  if v_id is null then
+    raise exception 'A ordem veio sem identificação. Atualize o programa e tente de novo.';
+  end if;
+
+  -- Duas chamadas com a mesma chave ao mesmo tempo: a segunda espera aqui.
+  perform pg_advisory_xact_lock(hashtextextended('criar_ordem:' || v_id::text, 0));
+
+  select * into v_ordem from ordens_servico where id = v_id;
+  if found then
+    v_nome := nome_documento_ordem(v_ordem.status, v_ordem.numero, v_ordem.numero_orcamento, v_ordem.tipo);
+    raise exception using
+      errcode = 'SKJAG',
+      message = case
+        when v_ordem.tipo = 'venda_balcao' and v_ordem.status not in ('orcamento', 'recusado') then
+          format('A %s já tinha sido gravada (a resposta anterior se perdeu). Nada foi gravado de novo: '
+                 'ela está em "Vendas de balcão"; se ainda não foi faturada, fature por lá.', v_nome)
+        else
+          format('A %s já tinha sido gravada (a resposta anterior se perdeu). Nada foi gravado de novo: '
+                 'confira na lista.', v_nome)
+      end;
+  end if;
+
+  select string_agg(format('%I', chave), ', ') into v_colunas
+    from jsonb_object_keys(p_ordem) as chave;
+
+  execute format(
+    'insert into ordens_servico (%1$s) '
+    'select %1$s from jsonb_populate_record(null::ordens_servico, $1) returning *',
+    v_colunas)
+    into v_ordem
+    using p_ordem;
+
+  if jsonb_array_length(coalesce(p_itens, '[]'::jsonb)) > 0 then
+    perform adicionar_itens_ordem(v_id, p_itens, v_ordem.atualizado_por_id);
+  end if;
+
+  select * into v_ordem from ordens_servico where id = v_id;
+  return to_jsonb(v_ordem);
+end;
+$$;
+
+comment on function criar_ordem(jsonb, jsonb) is
+  '#1326 (0114). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
+  'estoque pela adicionar_itens_ordem). O id vem do programa e não se repete (SKJAG). '
+  'Pela RLS de quem chama.';
+
+revoke all on function criar_ordem(jsonb, jsonb) from public, anon;
+grant execute on function criar_ordem(jsonb, jsonb) to authenticated;
+
+insert into schema_versao (versao) values (114) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0115_apagar_os_so_admin.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
+-- item 0.11 da Leva 9, parte 2).
+--
+-- NUMERAÇÃO PROVISÓRIA (0112 a 0119 reservadas): renumerar no merge, depois da
+-- 0114.
+--
+-- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
+-- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
+-- ficava solta (a ligação vira nula); OS com peça baixada saía e o estoque
+-- ficava sem explicação. Nenhuma tela tem botão de apagar OS.
+--
+-- A regra:
+--   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
+--     Caixa, conta a receber ou nota fiscal ligados;
+--   • o administrador da loja apaga o resto;
+--   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
+--     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
+--     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
+--     operador não escreve), e sem nenhuma baixa de estoque da ordem.
+-- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
+-- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
+-- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
+-- terceira linha pode sair.
+--
+-- A conferência mora numa função `security definer`: dentro da policy, quem não
+-- tem o módulo Caixa não enxergaria o lançamento e a trava abriria.
+--
+-- SQL direto (suporte, scripts de limpeza) não passa por RLS: segue apagando.
+--
+-- Idempotente: seguro rodar de novo.
+
+drop policy if exists "ordens_servico_exclusao" on ordens_servico;
+drop function if exists ordem_servico_pode_apagar(uuid);
+
+create function ordem_servico_pode_apagar(p_ordem uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+      from ordens_servico o
+     where o.id = p_ordem
+       and o.status <> 'faturada'
+       and not exists (select 1 from caixa_movimentos c where c.ordem_servico_id = o.id)
+       and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
+       and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
+       and (
+         operador_e_admin_da_loja(o.loja_id)
+         -- O desfazer do programa até a 0.9.69.
+         or (
+           operador_tem_acesso_loja(o.loja_id)
+           and (o.status = 'orcamento' or (o.tipo = 'venda_balcao' and o.status = 'concluida'))
+           and exists (
+             select 1 from auditoria a
+              where a.tabela = 'ordens_servico'
+                and a.registro_id = o.id
+                and a.acao = 'criar'
+                and a.operador_id = auth.uid()
+                and a.criado_em > now() - interval '10 minutes'
+                and not exists (
+                  select 1 from estoque_movimentos m
+                   where m.loja_id = o.loja_id
+                     and m.criado_em >= a.criado_em
+                     and m.referencia = nome_documento_ordem(o.status, o.numero, o.numero_orcamento, o.tipo)
+                )
+           )
+         )
+       )
+  );
+$$;
+
+comment on function ordem_servico_pode_apagar(uuid) is
+  '#1326 (0115). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
+  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
+  'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
+
+revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
+grant execute on function ordem_servico_pode_apagar(uuid) to authenticated;
+
+create policy "ordens_servico_exclusao" on ordens_servico
+  for delete to authenticated
+  using (
+    operador_tem_acesso_loja(loja_id)
+    and (select operador_tem_permissao('ordens_servico'))
+    and ordem_servico_pode_apagar(id)
+  );
+
+insert into schema_versao (versao) values (115) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0116_transicoes_e_cabecalho_da_os.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0116: a OS só muda de estado pelos caminhos certos, e OS faturada
+-- ou recusada não muda por baixo (Leva 9 · onda 0 · 0.10, #1325)
+--
+-- versao-minima-do-programa: 0.9.69
+--
+-- NUMERAÇÃO. Provisória (0110 a 0117 reservadas): pega o próximo número livre na
+-- hora do merge. Depende da 0113 (a permissão de faturar e "faturada não sai").
+--
+-- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
+-- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
+-- O 0.9.69 já fatura por `faturar_ordem` e mostra as frases daqui como estão.
+--
+-- O QUE JÁ ERA TRAVADO (não se repete aqui): orçamento só vira OS ou recusado, e
+-- recusado só volta pelo "Reabrir" (0091); faturada não sai, e faturar exige a
+-- permissão (0113); a conferência ao encerrar (0101).
+--
+-- O QUE ENTRA, só pra conta de API (`authenticated`; SQL direto e chave de
+-- serviço ficam livres):
+--   1. OS em andamento ou concluída não vira orçamento nem recusado (o estoque já
+--      saiu da prateleira);
+--   2. virar faturada (ou nascer faturada) só de dentro de `faturar_ordem` ou
+--      `marcar_ordem_faturada`: o `update` direto deixava OS faturada sem Caixa;
+--   3. faturada: cliente, veículo, loja, tipo, números, pagamento, datas e quem
+--      abriu/aprovou não mudam. Ficam livres observação, km, "de onde veio" e
+--      vendedor (o "Salvar alterações" é o único jeito de corrigir um vendedor
+--      errado). Veículo apagado do cadastro continua soltando o vínculo;
+--   4. recusada: o cabeçalho inteiro fica como está (o "Reabrir" muda o status);
+--   5. itens: nada entra, sai ou muda em orçamento recusado e em OS com nota
+--      emitida; em OS faturada, só pelas duas funções de correção. Ligar o item
+--      a uma peça do cadastro (`peca_id`) continua: não muda dinheiro.
+--
+-- COMO SE SABE QUEM CHAMOU. Pela pilha do PL/pgSQL (`pg_context`), e não por uma
+-- marca `set_config` como a da 0091: a marca obrigaria a reescrever aqui as
+-- quatro funções (centenas de linhas), e a próxima mudança numa delas que
+-- esquecesse a linha quebraria o faturamento. Pela API não dá pra forjar a
+-- pilha: ninguém cria função. Só vale a linha do quadro ("PL/pgSQL ... nome("),
+-- nunca o texto de um comando, e sem depender do idioma do servidor.
+--
+-- Idempotente: seguro rodar de novo.
+
+create or replace function ordens_servico_transicao_e_cabecalho()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_pilha text;
+  -- o que a faturada e a recusada ainda deixam mudar; todo o resto fica
+  v_livres text[] := array['atualizado_por_id'];
+  v_antes jsonb;
+  v_depois jsonb;
+begin
+  if current_setting('role', true) is distinct from 'authenticated' then
+    return new;
+  end if;
+
+  if new.status = 'faturada' and (tg_op = 'INSERT' or old.status <> 'faturada') then
+    get diagnostics v_pilha = pg_context;
+    if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(faturar_ordem|marcar_ordem_faturada)\(' then
+      raise exception 'A OS só vira faturada pelo "Faturar e receber", que lança o pagamento junto. Atualize o programa e tente de novo.'
+        using errcode = 'check_violation', hint = 'faturar_pela_funcao';
+    end if;
+  end if;
+
+  if tg_op = 'INSERT' then
+    return new;
+  end if;
+
+  if old.status in ('em_andamento', 'concluida') and new.status in ('orcamento', 'recusado') then
+    raise exception 'Uma OS não volta a ser orçamento: as peças já saíram do estoque. Atualize a lista.'
+      using errcode = 'check_violation', hint = 'os_nao_vira_orcamento';
+  end if;
+
+  if old.status not in ('faturada', 'recusado') or new.status <> old.status then
+    return new;
+  end if;
+
+  if old.status = 'faturada' then
+    v_livres := v_livres || array['descricao_problema', 'km_entrada', 'origem', 'origem_detalhe',
+                                  'vendedor_id', 'liberacao_pedida_em', 'liberacao_pedida_por'];
+  end if;
+  v_antes := to_jsonb(old) - v_livres;
+  v_depois := to_jsonb(new) - v_livres;
+  -- o `on delete set null` do veículo passa (o veículo já não existe)
+  if new.veiculo_id is null and old.veiculo_id is not null
+     and not exists (select 1 from veiculos where id = old.veiculo_id) then
+    v_antes := v_antes - 'veiculo_id';
+    v_depois := v_depois - 'veiculo_id';
+  end if;
+
+  if v_antes is distinct from v_depois then
+    if old.status = 'faturada' then
+      raise exception 'Esta OS já foi faturada: cliente, veículo, número, datas e pagamento não mudam mais. Atualize a lista.'
+        using errcode = 'check_violation', hint = 'os_faturada';
+    end if;
+    raise exception 'Este orçamento foi recusado e fica só como histórico. Pra mexer, use "Reabrir orçamento".'
+      using errcode = 'check_violation', hint = 'orcamento_recusado';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_transicao_e_cabecalho() is
+  '#1325 (0116). Gatilho, só pra conta de API: OS não volta a orçamento; só vira faturada pelas '
+  'funções de faturar; cabeçalho de faturada e recusada travado.';
+
+revoke all on function ordens_servico_transicao_e_cabecalho() from public, anon, authenticated;
+
+-- "z" no nome: os gatilhos rodam em ordem alfabética, e a conferência (0101), o
+-- desconto e a permissão dizem o motivo deles antes deste.
+drop trigger if exists trigger_z_ordens_servico_transicao on ordens_servico;
+create trigger trigger_z_ordens_servico_transicao
+  before insert or update on ordens_servico
+  for each row
+  execute function ordens_servico_transicao_e_cabecalho();
+
+-- ---------------------------------------------------------------------------
+-- Itens
+-- ---------------------------------------------------------------------------
+create or replace function ordens_servico_itens_so_em_os_aberta()
+returns trigger
+language plpgsql
+-- invoker: a RLS de quem grava vale na leitura. Como definer, o erro contaria a
+-- situação de uma OS de outra loja antes de a policy recusar.
+security invoker
+set search_path = public
+as $$
+declare
+  v_ids uuid[];
+  v_status text;
+  v_id uuid;
+  v_pilha text;
+begin
+  if current_setting('role', true) is distinct from 'authenticated' then
+    return coalesce(new, old);
+  end if;
+
+  -- o item que muda de OS é conferido nas duas
+  v_ids := case tg_op
+    when 'INSERT' then array[new.ordem_servico_id]
+    when 'DELETE' then array[old.ordem_servico_id]
+    else array[old.ordem_servico_id, new.ordem_servico_id]
+  end;
+
+  foreach v_id in array v_ids loop
+    select status into v_status from ordens_servico where id = v_id;
+    -- OS já apagada: é a cascata levando os itens junto
+    continue when not found;
+
+    if v_status = 'recusado' then
+      raise exception 'Este orçamento foi recusado: os itens ficam como estão. Pra mexer, use "Reabrir orçamento".'
+        using errcode = 'check_violation', hint = 'orcamento_recusado';
+    end if;
+    if exists (select 1 from notas_fiscais_arquivos
+                where ordem_servico_id = v_id and coalesce(status, '') <> 'cancelado') then
+      raise exception 'Esta OS já tem nota fiscal emitida: não dá pra mexer nos itens, porque a nota ficaria diferente da OS. Cancele a nota antes.'
+        using errcode = 'check_violation', hint = 'os_com_nota';
+    end if;
+    if v_status = 'faturada' then
+      get diagnostics v_pilha = pg_context;
+      if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(corrigir_os_faturada|trocar_itens_os_faturada)\(' then
+        raise exception 'Esta OS já foi faturada: peça, serviço e valor só mudam pelo "Corrigir a OS". Atualize a lista.'
+          using errcode = 'check_violation', hint = 'os_faturada';
+      end if;
+    end if;
+  end loop;
+  return coalesce(new, old);
+end;
+$$;
+
+comment on function ordens_servico_itens_so_em_os_aberta() is
+  '#1325 (0116). Gatilho dos itens, só pra conta de API: nada muda em orçamento recusado nem em OS '
+  'com nota não cancelada; em faturada, só pelas funções de correção.';
+
+revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon, authenticated;
+
+-- "z" no nome: os gatilhos do desconto (motivo obrigatório) falam antes.
+-- Sem `peca_id` e `desconto_por` na lista (ligar cadastro, operador apagado).
+drop trigger if exists trigger_z_itens_so_em_os_aberta on ordens_servico_itens;
+create trigger trigger_z_itens_so_em_os_aberta
+  before insert or delete or update of ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
+                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario
+  on ordens_servico_itens
+  for each row
+  execute function ordens_servico_itens_so_em_os_aberta();
+
+insert into schema_versao (versao) values (116) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0117_liberacao_cobre_os_itens.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0117: a liberação de "item por R$ 0,00" vale só pros itens que
 -- existiam quando ela foi dada (#1322, Leva 9 · onda 0 · 0.7)
 --
 -- NUMERAÇÃO. Provisória (depois da 0113, do #1411): pega o próximo número livre
@@ -16449,7 +16847,7 @@ as $$
 $$;
 
 comment on function liberacao_vale(text, uuid, jsonb) is
-  '#1322 (0114). A liberação ainda vale? Só item_zerado vence: quando há item a R$ 0,00 que '
+  '#1322 (0117). A liberação ainda vale? Só item_zerado vence: quando há item a R$ 0,00 que '
   'ela não cobre, em OS não faturada.';
 
 revoke all on function liberacao_vale(text, uuid, jsonb) from public, anon;
@@ -16619,14 +17017,14 @@ end;
 $$;
 
 comment on function trava_conferencia_ao_encerrar() is
-  '#1108 (0101), #1322 (0114). Gatilho de ordens_servico: quando a OS passa pra concluída ou '
+  '#1108 (0101), #1322 (0117). Gatilho de ordens_servico: quando a OS passa pra concluída ou '
   'faturada, confere km_faltando, os_sem_veiculo e item_zerado e recusa com '
   '"trava_conferencia:<ids>" (SK108) as que não têm liberação que ainda valha (liberacao_vale). '
   'OS já encerrada que não muda de status não é tocada.';
 
 revoke all on function trava_conferencia_ao_encerrar() from public, anon, authenticated;
 
-insert into schema_versao (versao) values (114) on conflict do nothing;
+insert into schema_versao (versao) values (117) on conflict do nothing;
 
 -- O que aparece no SQL Editor depois do Run: quantos itens a R$ 0,00 há em OS e
 -- orçamentos não faturados (só contagem; nada foi mudado).
@@ -16641,210 +17039,15 @@ select o.status as situacao_da_os, count(*) as itens_a_zero, count(distinct o.id
 
 
 -- -------------------------------------------------------------------
--- 0115_transicoes_e_cabecalho_da_os.sql
+-- 0118_ver_custo_leitura.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0115: a OS só muda de estado pelos caminhos certos, e OS faturada
--- ou recusada não muda por baixo (Leva 9 · onda 0 · 0.10, #1325)
---
--- versao-minima-do-programa: 0.9.69
---
--- NUMERAÇÃO. Provisória (0110 a 0114 reservadas): pega o próximo número livre na
--- hora do merge. Depende da 0113 (a permissão de faturar e "faturada não sai").
---
--- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
--- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
--- O 0.9.69 já fatura por `faturar_ordem` e mostra as frases daqui como estão.
---
--- O QUE JÁ ERA TRAVADO (não se repete aqui): orçamento só vira OS ou recusado, e
--- recusado só volta pelo "Reabrir" (0091); faturada não sai, e faturar exige a
--- permissão (0113); a conferência ao encerrar (0101).
---
--- O QUE ENTRA, só pra conta de API (`authenticated`; SQL direto e chave de
--- serviço ficam livres):
---   1. OS em andamento ou concluída não vira orçamento nem recusado (o estoque já
---      saiu da prateleira);
---   2. virar faturada (ou nascer faturada) só de dentro de `faturar_ordem` ou
---      `marcar_ordem_faturada`: o `update` direto deixava OS faturada sem Caixa;
---   3. faturada: cliente, veículo, loja, tipo, números, pagamento, datas e quem
---      abriu/aprovou não mudam. Ficam livres observação, km, "de onde veio" e
---      vendedor (o "Salvar alterações" é o único jeito de corrigir um vendedor
---      errado). Veículo apagado do cadastro continua soltando o vínculo;
---   4. recusada: o cabeçalho inteiro fica como está (o "Reabrir" muda o status);
---   5. itens: nada entra, sai ou muda em orçamento recusado e em OS com nota
---      emitida; em OS faturada, só pelas duas funções de correção. Ligar o item
---      a uma peça do cadastro (`peca_id`) continua: não muda dinheiro.
---
--- COMO SE SABE QUEM CHAMOU. Pela pilha do PL/pgSQL (`pg_context`), e não por uma
--- marca `set_config` como a da 0091: a marca obrigaria a reescrever aqui as
--- quatro funções (centenas de linhas), e a próxima mudança numa delas que
--- esquecesse a linha quebraria o faturamento. Pela API não dá pra forjar a
--- pilha: ninguém cria função. Só vale a linha do quadro ("PL/pgSQL ... nome("),
--- nunca o texto de um comando, e sem depender do idioma do servidor.
---
--- Idempotente: seguro rodar de novo.
-
-create or replace function ordens_servico_transicao_e_cabecalho()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_pilha text;
-  -- o que a faturada e a recusada ainda deixam mudar; todo o resto fica
-  v_livres text[] := array['atualizado_por_id'];
-  v_antes jsonb;
-  v_depois jsonb;
-begin
-  if current_setting('role', true) is distinct from 'authenticated' then
-    return new;
-  end if;
-
-  if new.status = 'faturada' and (tg_op = 'INSERT' or old.status <> 'faturada') then
-    get diagnostics v_pilha = pg_context;
-    if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(faturar_ordem|marcar_ordem_faturada)\(' then
-      raise exception 'A OS só vira faturada pelo "Faturar e receber", que lança o pagamento junto. Atualize o programa e tente de novo.'
-        using errcode = 'check_violation', hint = 'faturar_pela_funcao';
-    end if;
-  end if;
-
-  if tg_op = 'INSERT' then
-    return new;
-  end if;
-
-  if old.status in ('em_andamento', 'concluida') and new.status in ('orcamento', 'recusado') then
-    raise exception 'Uma OS não volta a ser orçamento: as peças já saíram do estoque. Atualize a lista.'
-      using errcode = 'check_violation', hint = 'os_nao_vira_orcamento';
-  end if;
-
-  if old.status not in ('faturada', 'recusado') or new.status <> old.status then
-    return new;
-  end if;
-
-  if old.status = 'faturada' then
-    v_livres := v_livres || array['descricao_problema', 'km_entrada', 'origem', 'origem_detalhe',
-                                  'vendedor_id', 'liberacao_pedida_em', 'liberacao_pedida_por'];
-  end if;
-  v_antes := to_jsonb(old) - v_livres;
-  v_depois := to_jsonb(new) - v_livres;
-  -- o `on delete set null` do veículo passa (o veículo já não existe)
-  if new.veiculo_id is null and old.veiculo_id is not null
-     and not exists (select 1 from veiculos where id = old.veiculo_id) then
-    v_antes := v_antes - 'veiculo_id';
-    v_depois := v_depois - 'veiculo_id';
-  end if;
-
-  if v_antes is distinct from v_depois then
-    if old.status = 'faturada' then
-      raise exception 'Esta OS já foi faturada: cliente, veículo, número, datas e pagamento não mudam mais. Atualize a lista.'
-        using errcode = 'check_violation', hint = 'os_faturada';
-    end if;
-    raise exception 'Este orçamento foi recusado e fica só como histórico. Pra mexer, use "Reabrir orçamento".'
-      using errcode = 'check_violation', hint = 'orcamento_recusado';
-  end if;
-  return new;
-end;
-$$;
-
-comment on function ordens_servico_transicao_e_cabecalho() is
-  '#1325 (0115). Gatilho, só pra conta de API: OS não volta a orçamento; só vira faturada pelas '
-  'funções de faturar; cabeçalho de faturada e recusada travado.';
-
-revoke all on function ordens_servico_transicao_e_cabecalho() from public, anon, authenticated;
-
--- "z" no nome: os gatilhos rodam em ordem alfabética, e a conferência (0101), o
--- desconto e a permissão dizem o motivo deles antes deste.
-drop trigger if exists trigger_z_ordens_servico_transicao on ordens_servico;
-create trigger trigger_z_ordens_servico_transicao
-  before insert or update on ordens_servico
-  for each row
-  execute function ordens_servico_transicao_e_cabecalho();
-
--- ---------------------------------------------------------------------------
--- Itens
--- ---------------------------------------------------------------------------
-create or replace function ordens_servico_itens_so_em_os_aberta()
-returns trigger
-language plpgsql
--- invoker: a RLS de quem grava vale na leitura. Como definer, o erro contaria a
--- situação de uma OS de outra loja antes de a policy recusar.
-security invoker
-set search_path = public
-as $$
-declare
-  v_ids uuid[];
-  v_status text;
-  v_id uuid;
-  v_pilha text;
-begin
-  if current_setting('role', true) is distinct from 'authenticated' then
-    return coalesce(new, old);
-  end if;
-
-  -- o item que muda de OS é conferido nas duas
-  v_ids := case tg_op
-    when 'INSERT' then array[new.ordem_servico_id]
-    when 'DELETE' then array[old.ordem_servico_id]
-    else array[old.ordem_servico_id, new.ordem_servico_id]
-  end;
-
-  foreach v_id in array v_ids loop
-    select status into v_status from ordens_servico where id = v_id;
-    -- OS já apagada: é a cascata levando os itens junto
-    continue when not found;
-
-    if v_status = 'recusado' then
-      raise exception 'Este orçamento foi recusado: os itens ficam como estão. Pra mexer, use "Reabrir orçamento".'
-        using errcode = 'check_violation', hint = 'orcamento_recusado';
-    end if;
-    if exists (select 1 from notas_fiscais_arquivos
-                where ordem_servico_id = v_id and coalesce(status, '') <> 'cancelado') then
-      raise exception 'Esta OS já tem nota fiscal emitida: não dá pra mexer nos itens, porque a nota ficaria diferente da OS. Cancele a nota antes.'
-        using errcode = 'check_violation', hint = 'os_com_nota';
-    end if;
-    if v_status = 'faturada' then
-      get diagnostics v_pilha = pg_context;
-      if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(corrigir_os_faturada|trocar_itens_os_faturada)\(' then
-        raise exception 'Esta OS já foi faturada: peça, serviço e valor só mudam pelo "Corrigir a OS". Atualize a lista.'
-          using errcode = 'check_violation', hint = 'os_faturada';
-      end if;
-    end if;
-  end loop;
-  return coalesce(new, old);
-end;
-$$;
-
-comment on function ordens_servico_itens_so_em_os_aberta() is
-  '#1325 (0115). Gatilho dos itens, só pra conta de API: nada muda em orçamento recusado nem em OS '
-  'com nota não cancelada; em faturada, só pelas funções de correção.';
-
-revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon, authenticated;
-
--- "z" no nome: os gatilhos do desconto (motivo obrigatório) falam antes.
--- Sem `peca_id` e `desconto_por` na lista (ligar cadastro, operador apagado).
-drop trigger if exists trigger_z_itens_so_em_os_aberta on ordens_servico_itens;
-create trigger trigger_z_itens_so_em_os_aberta
-  before insert or delete or update of ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
-                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario
-  on ordens_servico_itens
-  for each row
-  execute function ordens_servico_itens_so_em_os_aberta();
-
-insert into schema_versao (versao) values (115) on conflict do nothing;
-
-
--- -------------------------------------------------------------------
--- 0116_ver_custo_leitura.sql
--- -------------------------------------------------------------------
-
--- Sakura System — AutoCenter Edition
--- Migration 0116: o custo dos itens da OS por função, pra quem tem "Ver custo e
+-- Migration 0118: o custo dos itens da OS por função, pra quem tem "Ver custo e
 -- lucro" (Leva 9 · onda 0 · 0.12, #1327). Parte 1 de 2: SÓ ACRESCENTA.
 --
--- NUMERAÇÃO. Provisória (0109 a 0115 estão reservadas): pega o próximo número
--- livre na hora do merge (decisão da dona, 11/12/2026). A 0117 (a tranca) anda
+-- NUMERAÇÃO. Provisória (0109 a 0116 estão reservadas): pega o próximo número
+-- livre na hora do merge (decisão da dona, 11/12/2026). A 0119 (a tranca) anda
 -- sempre depois desta.
 --
 -- O QUE FAZ. Nada muda pra quem usa a versão 0.9.69 com a permissão: nenhuma
@@ -16853,7 +17056,7 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 --      (os relatórios e a comissão são feitos de custo), OU administrador.
 --   2. `custo_dos_itens(ordens)`: o custo de cada item, só pra quem vê custo.
 --   3. `limpar_custo_do_item(item)`: apagar o custo de propósito. Depois da
---      0117, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
+--      0119, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
 --      então apagar precisa de um pedido próprio.
 --   4. Quem NÃO vê o custo e cadastra a peça avulsa como peça nova não tem como
 --      copiar o custo pro cadastro (a tela não mostra). O banco copia, senão o
@@ -16950,15 +17153,15 @@ create trigger trigger_custo_no_cadastro
   for each row when (old.peca_id is null and new.peca_id is not null)
   execute function ordens_servico_itens_custo_no_cadastro();
 
-insert into schema_versao (versao) values (116) on conflict do nothing;
+insert into schema_versao (versao) values (118) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0117_ver_custo_tranca.sql
+-- 0119_ver_custo_tranca.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0117: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
+-- Migration 0119: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
 -- também pela API (Leva 9 · onda 0 · 0.12, #1327). Parte 2 de 2: a TRANCA.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -16967,7 +17170,7 @@ insert into schema_versao (versao) values (116) on conflict do nothing;
 -- função: com esta migration ela mostraria "custo não informado" na peça
 -- avulsa, e o Início e o Caixa dariam erro pra quem não tem a permissão.
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0116 (ver o cabeçalho de lá).
+-- NUMERAÇÃO. Provisória, sempre depois da 0118 (ver o cabeçalho de lá).
 --
 -- COMO. O custo sai da linha do item e vai pra uma tabela à parte, sem porta
 -- nenhuma pela API (só as funções leem). A coluna `custo_unitario` CONTINUA na
@@ -17006,7 +17209,7 @@ alter table ordens_servico_itens_custos add constraint ck_ordens_servico_itens_c
 alter table ordens_servico_itens_custos enable row level security;
 
 comment on table ordens_servico_itens_custos is
-  '#1327 (0117). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
+  '#1327 (0119). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
   'custo_dos_itens()/custo_das_ordens(), que exigem "Ver custo e lucro".';
 
 -- ---------------------------------------------------------------------------
@@ -17031,7 +17234,7 @@ create trigger trigger_auditoria
   for each row execute function registrar_auditoria('item_id');
 
 comment on column ordens_servico_itens.custo_unitario is
-  'Só entrada (#1327, 0117): o gatilho leva o valor pra ordens_servico_itens_custos '
+  'Só entrada (#1327, 0119): o gatilho leva o valor pra ordens_servico_itens_custos '
   'e deixa a coluna vazia.';
 
 create or replace function ordens_servico_itens_guardar_custo()
@@ -17207,207 +17410,4 @@ as
    where o.status = 'faturada'
      and operador_tem_acesso_loja(o.loja_id)
      and (select operador_tem_permissao('funcionarios'));
-insert into schema_versao (versao) values (117) on conflict do nothing;
-
-
--- -------------------------------------------------------------------
--- 0118_criar_ordem.sql
--- -------------------------------------------------------------------
-
--- Sakura System — AutoCenter Edition
--- Migration 0118: criar a ordem (cabeçalho + itens + baixa de estoque) numa
--- transação só (#1326, item 0.11 da Leva 9, parte 1).
---
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge.
---
--- O problema. O programa gravava a OS, depois os itens, depois a baixa das
--- peças, cada um num pedido. Se o segundo ou o terceiro falhava, sobrava OS sem
--- item (ou item sem baixa), e o "desfazer" do programa apagava a OS (só no
--- orçamento e na venda de balcão). Agora é uma chamada: tudo ou nada.
---
--- A regra de item e estoque NÃO é reescrita: quem grava os itens e baixa é a
--- `adicionar_itens_ordem` (0071/0107), a mesma de acrescentar item depois.
--- Os gatilhos de sempre valem (número, desconto, conferência, origem,
--- auditoria). Ela grava o `atualizado_por` de novo, então a auditoria da ordem
--- ganha uma linha "atualizar" sem mudança logo depois do "criar".
---
--- O cabeçalho vem como jsonb com as MESMAS chaves que o programa mandava no
--- insert: só elas são gravadas (o resto fica com o padrão da tabela), e chave
--- que o banco não conhece dá erro, nunca some calada.
---
--- REPETIR NÃO DUPLICA. O programa manda o `id` da ordem (uma chave por janela
--- aberta). Se a resposta se perdeu e a pessoa repete, a função vê que o id já
--- existe e recusa (SKJAG), dizendo qual foi a ordem gravada.
---
--- Roda como quem chama (`security invoker`): RLS vale igual à de hoje.
---
--- ORDEM DE SUBIR: migration ANTES da versão (o normal). Só acrescenta uma
--- função, então não espera computador. O programa que a chama NÃO cria OS num
--- banco sem ela: publicar só depois de todos os bancos estarem com ela (como a
--- 0106).
---
--- Idempotente: seguro rodar de novo.
-
-drop function if exists criar_ordem(jsonb, jsonb);
-
-create function criar_ordem(p_ordem jsonb, p_itens jsonb)
-returns jsonb
-language plpgsql
-volatile
-security invoker
-set search_path = public
-as $$
-declare
-  v_id uuid := (p_ordem->>'id')::uuid;
-  v_colunas text;
-  v_ordem ordens_servico%rowtype;
-  v_nome text;
-begin
-  if v_id is null then
-    raise exception 'A ordem veio sem identificação. Atualize o programa e tente de novo.';
-  end if;
-
-  -- Duas chamadas com a mesma chave ao mesmo tempo: a segunda espera aqui.
-  perform pg_advisory_xact_lock(hashtextextended('criar_ordem:' || v_id::text, 0));
-
-  select * into v_ordem from ordens_servico where id = v_id;
-  if found then
-    v_nome := nome_documento_ordem(v_ordem.status, v_ordem.numero, v_ordem.numero_orcamento, v_ordem.tipo);
-    raise exception using
-      errcode = 'SKJAG',
-      message = case
-        when v_ordem.tipo = 'venda_balcao' and v_ordem.status not in ('orcamento', 'recusado') then
-          format('A %s já tinha sido gravada (a resposta anterior se perdeu). Nada foi gravado de novo: '
-                 'ela está em "Vendas de balcão"; se ainda não foi faturada, fature por lá.', v_nome)
-        else
-          format('A %s já tinha sido gravada (a resposta anterior se perdeu). Nada foi gravado de novo: '
-                 'confira na lista.', v_nome)
-      end;
-  end if;
-
-  select string_agg(format('%I', chave), ', ') into v_colunas
-    from jsonb_object_keys(p_ordem) as chave;
-
-  execute format(
-    'insert into ordens_servico (%1$s) '
-    'select %1$s from jsonb_populate_record(null::ordens_servico, $1) returning *',
-    v_colunas)
-    into v_ordem
-    using p_ordem;
-
-  if jsonb_array_length(coalesce(p_itens, '[]'::jsonb)) > 0 then
-    perform adicionar_itens_ordem(v_id, p_itens, v_ordem.atualizado_por_id);
-  end if;
-
-  select * into v_ordem from ordens_servico where id = v_id;
-  return to_jsonb(v_ordem);
-end;
-$$;
-
-comment on function criar_ordem(jsonb, jsonb) is
-  '#1326 (0118). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
-  'estoque pela adicionar_itens_ordem). O id vem do programa e não se repete (SKJAG). '
-  'Pela RLS de quem chama.';
-
-revoke all on function criar_ordem(jsonb, jsonb) from public, anon;
-grant execute on function criar_ordem(jsonb, jsonb) to authenticated;
-
-insert into schema_versao (versao) values (118) on conflict do nothing;
-
-
--- -------------------------------------------------------------------
--- 0119_apagar_os_so_admin.sql
--- -------------------------------------------------------------------
-
--- Sakura System — AutoCenter Edition
--- Migration 0119: apagar OS deixa de ser de qualquer um com o módulo (#1326,
--- item 0.11 da Leva 9, parte 2).
---
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge, depois da
--- 0118.
---
--- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
--- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
--- ficava solta (a ligação vira nula); OS com peça baixada saía e o estoque
--- ficava sem explicação. Nenhuma tela tem botão de apagar OS.
---
--- A regra:
---   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
---     Caixa, conta a receber ou nota fiscal ligados;
---   • o administrador da loja apaga o resto;
---   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
---     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
---     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
---     operador não escreve), e sem nenhuma baixa de estoque da ordem.
--- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
--- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
--- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0118), a
--- terceira linha pode sair.
---
--- A conferência mora numa função `security definer`: dentro da policy, quem não
--- tem o módulo Caixa não enxergaria o lançamento e a trava abriria.
---
--- SQL direto (suporte, scripts de limpeza) não passa por RLS: segue apagando.
---
--- Idempotente: seguro rodar de novo.
-
-drop policy if exists "ordens_servico_exclusao" on ordens_servico;
-drop function if exists ordem_servico_pode_apagar(uuid);
-
-create function ordem_servico_pode_apagar(p_ordem uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1
-      from ordens_servico o
-     where o.id = p_ordem
-       and o.status <> 'faturada'
-       and not exists (select 1 from caixa_movimentos c where c.ordem_servico_id = o.id)
-       and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
-       and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
-       and (
-         operador_e_admin_da_loja(o.loja_id)
-         -- O desfazer do programa até a 0.9.69.
-         or (
-           operador_tem_acesso_loja(o.loja_id)
-           and (o.status = 'orcamento' or (o.tipo = 'venda_balcao' and o.status = 'concluida'))
-           and exists (
-             select 1 from auditoria a
-              where a.tabela = 'ordens_servico'
-                and a.registro_id = o.id
-                and a.acao = 'criar'
-                and a.operador_id = auth.uid()
-                and a.criado_em > now() - interval '10 minutes'
-                and not exists (
-                  select 1 from estoque_movimentos m
-                   where m.loja_id = o.loja_id
-                     and m.criado_em >= a.criado_em
-                     and m.referencia = nome_documento_ordem(o.status, o.numero, o.numero_orcamento, o.tipo)
-                )
-           )
-         )
-       )
-  );
-$$;
-
-comment on function ordem_servico_pode_apagar(uuid) is
-  '#1326 (0119). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
-  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
-  'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
-
-revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
-grant execute on function ordem_servico_pode_apagar(uuid) to authenticated;
-
-create policy "ordens_servico_exclusao" on ordens_servico
-  for delete to authenticated
-  using (
-    operador_tem_acesso_loja(loja_id)
-    and (select operador_tem_permissao('ordens_servico'))
-    and ordem_servico_pode_apagar(id)
-  );
-
 insert into schema_versao (versao) values (119) on conflict do nothing;

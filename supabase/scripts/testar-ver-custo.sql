@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE das migrations 0116 e 0117 (custo só com "Ver custo e lucro", #1327).
+-- TESTE das migrations 0118 e 0119 (custo só com "Ver custo e lucro", #1327).
 -- NÃO é migration, e NUNCA deve ser rodado no Supabase de verdade: grava e
 -- apaga dado de teste.
 --
@@ -328,9 +328,9 @@ create temp table t1327_antes as
   select (select count(*) from auditoria where tabela = 'ordens_servico_itens') as itens;
 
 -- a tranca sozinha, e depois as duas de novo, na ordem
-\ir ../migrations/0117_ver_custo_tranca.sql
-\ir ../migrations/0116_ver_custo_leitura.sql
-\ir ../migrations/0117_ver_custo_tranca.sql
+\ir ../migrations/0119_ver_custo_tranca.sql
+\ir ../migrations/0118_ver_custo_leitura.sql
+\ir ../migrations/0119_ver_custo_tranca.sql
 
 do $$
 declare
@@ -350,7 +350,7 @@ begin
        and tgname = 'trigger_auditoria') <> 'O' then
     raise exception 'FALHOU (7d): a auditoria do item ficou desligada';
   end if;
-  -- Rodadas de novo na ordem, quem vale é a definição da 0117.
+  -- Rodadas de novo na ordem, quem vale é a definição da 0119.
   if position('ordens_servico_itens_custos' in pg_get_functiondef('custo_dos_itens(uuid[])'::regprocedure)) = 0 then
     raise exception 'FALHOU (7e): custo_dos_itens voltou a ler da coluna';
   end if;

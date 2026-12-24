@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0114 (#1322, item sem preço não fatura). NÃO é migration e
+-- TESTE da migration 0117 (#1322, item sem preço não fatura). NÃO é migration e
 -- nunca roda no Supabase de verdade: grava dado de teste numa transação
 -- desfeita no fim.
 --
@@ -23,7 +23,7 @@ exception when others then
 end;
 $$;
 
--- Como o programa fatura (o update direto é recusado desde a 0115, #1325).
+-- Como o programa fatura (o update direto é recusado desde a 0116, #1325).
 create function pg_temp.t1322_faturar_pelo_programa(p_os uuid) returns text language plpgsql as $$
 declare v_total numeric;
 begin
@@ -87,7 +87,7 @@ begin
 end $$;
 
 -- A segunda rodada, com dado dentro: idempotente.
-\ir ../migrations/0114_liberacao_cobre_os_itens.sql
+\ir ../migrations/0117_liberacao_cobre_os_itens.sql
 
 do $$
 declare

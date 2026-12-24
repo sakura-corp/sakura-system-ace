@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0115 (Leva 9 · item 0.10, #1325): a OS só muda de estado
+-- TESTE da migration 0116 (Leva 9 · item 0.10, #1325): a OS só muda de estado
 -- pelos caminhos certos, e OS faturada ou recusada não muda por baixo. NÃO é
 -- migration, e NUNCA deve ser rodado no Supabase de verdade.
 --
@@ -10,7 +10,7 @@
 --
 -- Como rodar: `npm run test:sql -- testar-transicoes-os`.
 
-\ir ../migrations/0115_transicoes_e_cabecalho_da_os.sql
+\ir ../migrations/0116_transicoes_e_cabecalho_da_os.sql
 
 -- Roda UM comando como conta de API e DESFAZ: devolve 'ok' ou a recusa. Zero
 -- linha afetada vira 'nada' (RLS que esconde não pode parecer sucesso).
@@ -319,7 +319,7 @@ begin
   update ordens_servico_itens set peca_id = peca where id = it;
   perform pg_temp.espera('I juntar_pecas', pg_temp.tenta(adm, format(
     'select juntar_pecas(%L, %L)', peca2, peca)), 'ok');
-  -- apagar a OS leva os itens, mesmo recusada (quem apaga é o admin, 0119)
+  -- apagar a OS leva os itens, mesmo recusada (quem apaga é o admin, 0115)
   os := pg_temp.os('recusado');
   perform pg_temp.espera('I apagar recusada', pg_temp.tenta(adm, format(
     'delete from ordens_servico where id = %L', os)), 'ok');

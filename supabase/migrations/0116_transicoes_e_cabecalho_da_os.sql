@@ -1,10 +1,10 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0115: a OS só muda de estado pelos caminhos certos, e OS faturada
+-- Migration 0116: a OS só muda de estado pelos caminhos certos, e OS faturada
 -- ou recusada não muda por baixo (Leva 9 · onda 0 · 0.10, #1325)
 --
 -- versao-minima-do-programa: 0.9.69
 --
--- NUMERAÇÃO. Provisória (0110 a 0114 reservadas): pega o próximo número livre na
+-- NUMERAÇÃO. Provisória (0110 a 0117 reservadas): pega o próximo número livre na
 -- hora do merge. Depende da 0113 (a permissão de faturar e "faturada não sai").
 --
 -- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
@@ -103,7 +103,7 @@ end;
 $$;
 
 comment on function ordens_servico_transicao_e_cabecalho() is
-  '#1325 (0115). Gatilho, só pra conta de API: OS não volta a orçamento; só vira faturada pelas '
+  '#1325 (0116). Gatilho, só pra conta de API: OS não volta a orçamento; só vira faturada pelas '
   'funções de faturar; cabeçalho de faturada e recusada travado.';
 
 revoke all on function ordens_servico_transicao_e_cabecalho() from public, anon, authenticated;
@@ -171,7 +171,7 @@ end;
 $$;
 
 comment on function ordens_servico_itens_so_em_os_aberta() is
-  '#1325 (0115). Gatilho dos itens, só pra conta de API: nada muda em orçamento recusado nem em OS '
+  '#1325 (0116). Gatilho dos itens, só pra conta de API: nada muda em orçamento recusado nem em OS '
   'com nota não cancelada; em faturada, só pelas funções de correção.';
 
 revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon, authenticated;
@@ -186,4 +186,4 @@ create trigger trigger_z_itens_so_em_os_aberta
   for each row
   execute function ordens_servico_itens_so_em_os_aberta();
 
-insert into schema_versao (versao) values (115) on conflict do nothing;
+insert into schema_versao (versao) values (116) on conflict do nothing;

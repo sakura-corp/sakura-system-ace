@@ -43,7 +43,7 @@ export function DetalhesFields({
   ordemAtualId?: string;
   onCadastrarCliente: () => void;
   onCadastrarVeiculo: () => void;
-  /** OS faturada: o banco não muda mais cliente nem veículo (0115, #1325). */
+  /** OS faturada: o banco não muda mais cliente nem veículo (0116, #1325). */
   travarClienteEVeiculo?: boolean;
 }) {
   const clienteId = watch("cliente_id");

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// #1327: o custo da peça avulsa sai da linha do item (0117) e vem por
-// `custo_dos_itens`. O programa tem que ler certo nos três bancos: sem a 0116
-// (a função não existe e o custo está na linha), entre a 0116 e a 0117 (os
-// dois) e depois da 0117 (só a função).
+// #1327: o custo da peça avulsa sai da linha do item (0119) e vem por
+// `custo_dos_itens`. O programa tem que ler certo nos três bancos: sem a 0118
+// (a função não existe e o custo está na linha), entre a 0118 e a 0119 (os
+// dois) e depois da 0119 (só a função).
 const banco = vi.hoisted(() => ({
   ordens: [] as unknown[],
   rpcs: [] as [string, Record<string, unknown>][],
@@ -45,14 +45,14 @@ beforeEach(() => {
 });
 
 describe("o custo dos itens (#1327)", () => {
-  it("depois da 0117 o custo vem da função, não da linha", async () => {
+  it("depois da 0119 o custo vem da função, não da linha", async () => {
     banco.ordens = [ordem([avulsa(null)])];
     banco.resposta.custo_dos_itens = { data: [{ item_id: "i1", custo_unitario: "12.50" }] };
     expect(await custoLido()).toBe(12.5);
     expect(banco.rpcs).toEqual([["custo_dos_itens", { p_ordens: ["o1"] }]]);
   });
 
-  it("antes da 0116 (sem a função) vale o da linha, sem erro", async () => {
+  it("antes da 0118 (sem a função) vale o da linha, sem erro", async () => {
     banco.ordens = [ordem([avulsa(7), { ...avulsa(null), id: "i2" }])];
     banco.resposta.custo_dos_itens = { error: { code: "PGRST202", message: "not found" } };
     expect(await custoLido()).toBe(7);

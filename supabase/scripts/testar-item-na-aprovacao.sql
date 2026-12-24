@@ -208,7 +208,7 @@ begin
   select id into item_srv     from ordens_servico_itens where ordem_servico_id = orc and tipo = 'servico';
   select id into avulso_ok    from ordens_servico_itens where ordem_servico_id = orc and descricao = 'Válvula avulsa';
   select id into avulso_falha from ordens_servico_itens where ordem_servico_id = orc and descricao = 'Bico sem cadastro';
-  -- (desde a 0117 o custo mora em ordens_servico_itens_custos, #1327)
+  -- (desde a 0119 o custo mora em ordens_servico_itens_custos, #1327)
   if pg_temp.custo_1327(avulso_ok) is distinct from 5.00
      or pg_temp.custo_1327(item_p1) is not null then
     raise exception 'FALHOU (A2): o custo_unitario do item não foi gravado como veio';

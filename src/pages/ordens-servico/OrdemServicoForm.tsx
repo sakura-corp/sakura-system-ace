@@ -502,7 +502,7 @@ export function OrdemServicoForm({
   );
   const temNota = temNotaEmitida || !!notaVigenteDaTrilha;
   const notaDaFaixa = notaParaCancelar ?? notaVigenteDaTrilha;
-  // Com nota emitida o banco também não aceita item novo (0115, #1325).
+  // Com nota emitida o banco também não aceita item novo (0116, #1325).
   const podeAdicionarItem = !ehFaturada && !ehRecusado && !temNota;
   const podeEditarItem = !!ordemExistente && !ehFaturada && !ehRecusado && !temNota;
   const porQueNaoTroca =

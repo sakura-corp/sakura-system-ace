@@ -1,9 +1,9 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0119: apagar OS deixa de ser de qualquer um com o módulo (#1326,
+-- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge, depois da
--- 0118.
+-- NUMERAÇÃO PROVISÓRIA (0112 a 0119 reservadas): renumerar no merge, depois da
+-- 0114.
 --
 -- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
 -- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
@@ -20,7 +20,7 @@
 --     operador não escreve), e sem nenhuma baixa de estoque da ordem.
 -- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
 -- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
--- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0118), a
+-- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
 -- terceira linha pode sair.
 --
 -- A conferência mora numa função `security definer`: dentro da policy, quem não
@@ -74,7 +74,7 @@ as $$
 $$;
 
 comment on function ordem_servico_pode_apagar(uuid) is
-  '#1326 (0119). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
+  '#1326 (0115). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
   'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
   'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
 
@@ -89,4 +89,4 @@ create policy "ordens_servico_exclusao" on ordens_servico
     and ordem_servico_pode_apagar(id)
   );
 
-insert into schema_versao (versao) values (119) on conflict do nothing;
+insert into schema_versao (versao) values (115) on conflict do nothing;

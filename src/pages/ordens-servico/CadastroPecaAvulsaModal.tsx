@@ -46,7 +46,7 @@ export function CadastroPecaAvulsaModal({
     <Modal titulo="Cadastrar peça" largura="5xl" onFechar={onFechar}>
       <PecaForm
         // Sem "Ver custo e lucro" o campo nasce vazio; o banco copia o custo
-          // da peça avulsa pro cadastro na hora de ligar (0116).
+          // da peça avulsa pro cadastro na hora de ligar (0118).
           valoresIniciais={valoresIniciaisDaPecaAvulsa(verCusto ? item : { ...item, custo_unitario: null })}
         pecasDoCadastro={pecas}
         onAbrirExistente={onAbrirExistente}

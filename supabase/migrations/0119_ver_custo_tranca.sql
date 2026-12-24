@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0117: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
+-- Migration 0119: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
 -- também pela API (Leva 9 · onda 0 · 0.12, #1327). Parte 2 de 2: a TRANCA.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -8,7 +8,7 @@
 -- função: com esta migration ela mostraria "custo não informado" na peça
 -- avulsa, e o Início e o Caixa dariam erro pra quem não tem a permissão.
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0116 (ver o cabeçalho de lá).
+-- NUMERAÇÃO. Provisória, sempre depois da 0118 (ver o cabeçalho de lá).
 --
 -- COMO. O custo sai da linha do item e vai pra uma tabela à parte, sem porta
 -- nenhuma pela API (só as funções leem). A coluna `custo_unitario` CONTINUA na
@@ -47,7 +47,7 @@ alter table ordens_servico_itens_custos add constraint ck_ordens_servico_itens_c
 alter table ordens_servico_itens_custos enable row level security;
 
 comment on table ordens_servico_itens_custos is
-  '#1327 (0117). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
+  '#1327 (0119). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
   'custo_dos_itens()/custo_das_ordens(), que exigem "Ver custo e lucro".';
 
 -- ---------------------------------------------------------------------------
@@ -72,7 +72,7 @@ create trigger trigger_auditoria
   for each row execute function registrar_auditoria('item_id');
 
 comment on column ordens_servico_itens.custo_unitario is
-  'Só entrada (#1327, 0117): o gatilho leva o valor pra ordens_servico_itens_custos '
+  'Só entrada (#1327, 0119): o gatilho leva o valor pra ordens_servico_itens_custos '
   'e deixa a coluna vazia.';
 
 create or replace function ordens_servico_itens_guardar_custo()
@@ -248,4 +248,4 @@ as
    where o.status = 'faturada'
      and operador_tem_acesso_loja(o.loja_id)
      and (select operador_tem_permissao('funcionarios'));
-insert into schema_versao (versao) values (117) on conflict do nothing;
+insert into schema_versao (versao) values (119) on conflict do nothing;

@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0119 (número provisório; #1326): apagar OS é do
+-- TESTE da migration 0115 (número provisório; #1326): apagar OS é do
 -- administrador da loja, faturada não sai pela API, e o "desfazer" do programa
 -- até a 0.9.69 (orçamento e venda de balcão que falharam no meio) continua
 -- funcionando. NÃO é migration, e NUNCA deve ser rodado no Supabase de verdade.

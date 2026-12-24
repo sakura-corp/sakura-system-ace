@@ -506,7 +506,7 @@ begin
   -- ...mas o encerramento sobe a km. [tirar o security definer de km_do_veiculo_ao_encerrar]
   update ordens_servico set status = 'concluida' where id = os_alta;
   -- E uma OS com km menor não desce. [tirar o "km_atual < new.km_entrada"]
-  -- pela função: desde a 0115 (#1325) a API não fatura por update direto
+  -- pela função: desde a 0116 (#1325) a API não fatura por update direto
   perform marcar_ordem_faturada(os_baixa, 'Pix', 1, 100, o_os);
   reset role;
   if (select km_atual from veiculos where id = v1) <> 12000 then
