@@ -497,7 +497,8 @@ export function OrdemServicoForm({
   );
   const temNota = temNotaEmitida || !!notaVigenteDaTrilha;
   const notaDaFaixa = notaParaCancelar ?? notaVigenteDaTrilha;
-  const podeAdicionarItem = !ehFaturada && !ehRecusado;
+  // Com nota emitida o banco também não aceita item novo (0115, #1325).
+  const podeAdicionarItem = !ehFaturada && !ehRecusado && !temNota;
   const podeEditarItem = !!ordemExistente && !ehFaturada && !ehRecusado && !temNota;
   const porQueNaoTroca =
     ehFaturada && onTrocarItensFaturada
@@ -511,8 +512,8 @@ export function OrdemServicoForm({
       ? "Esta OS já foi faturada — o pagamento já foi lançado no Caixa com o total de então. " +
         "Dá pra corrigir peça, serviço ou valor (só gerente, sem nota fiscal)."
     : temNota
-      ? "Esta OS já tem nota fiscal emitida — corrigir um item aqui deixaria a nota diferente " +
-        "da OS. Cancele a nota em Notas Fiscais antes de mexer."
+      ? "Esta OS já tem nota fiscal emitida — acrescentar ou corrigir um item deixaria a nota " +
+        "diferente da OS. Cancele a nota em Notas Fiscais antes de mexer."
       : null;
 
   async function aoSubmeter(valores: OrdemServicoFormValues) {
@@ -1102,6 +1103,7 @@ export function OrdemServicoForm({
       {aba === "detalhes" && (
         <div className="space-y-6">
           <DetalhesFields
+            travarClienteEVeiculo={ehFaturada}
             register={register}
             watch={watch}
             setValue={setValue}
