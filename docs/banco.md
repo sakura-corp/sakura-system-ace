@@ -844,6 +844,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   administrador da loja grava. A exceção é o "confirmei a alíquota do mês", por
   `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
   comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
+- `0111`: **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
+  de `anon` e `authenticated` das duas funções **de gatilho** que sobravam
+  (`sincroniza_funcionario_operador` e `registrar_auditoria`); os gatilhos seguem disparando. As 6
+  que as policies `to public` chamam **ficam abertas de propósito**: sem login respondem `false`, e
+  revogar trocaria "zero linhas" por erro nas leituras anônimas. Função `security definer` nova que
+  nascer aberta pra `anon` reprova o teste `testar-funcoes-definer-fechadas.sql`; por isso o stub
+  local passou a dar `EXECUTE` direto em função nova, como o Supabase. Lembrete: no Supabase,
+  `revoke ... from public` **não fecha** nada; revogar sempre de `public, anon` (e de
+  `authenticated` quando for o caso). Nenhuma policy muda, sem ordem especial pra subir.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
