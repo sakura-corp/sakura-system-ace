@@ -322,39 +322,38 @@ export async function salvarConfiguracaoFiscal(
 // de toda NFS-e que a prefeitura autoriza no mês — se ela autorizou, a
 // alíquota está lá, e continuar avisando seria só barulho.
 //
-// É `upsert` e não `update` porque uma loja pode ainda não ter linha de
-// configuração fiscal nenhuma: um `update` que não encontra linha não dá
-// erro, só não faz nada (PROJETO_STATUS.md, seção 6, item 15), e o aviso
+// A função do banco faz "insere ou altera" porque uma loja pode ainda não ter
+// linha de configuração fiscal nenhuma: um `update` que não encontra linha não
+// dá erro, só não faz nada (PROJETO_STATUS.md, seção 6, item 15), e o aviso
 // voltaria na próxima abertura como se o clique não tivesse acontecido.
 export async function confirmarAliquotaCompetencia(
   lojaId: string,
   competencia: string,
 ): Promise<void> {
-  const { error } = await supabase.from("configuracoes_fiscais_loja").upsert(
-    {
-      loja_id: lojaId,
-      competencia_aliquota_confirmada: competencia,
-      atualizado_em: new Date().toISOString(),
-    },
-    { onConflict: "loja_id" },
-  );
+  await confirmarCompetenciaFiscal(lojaId, "competencia_aliquota_confirmada", competencia);
+}
+
+// A configuração fiscal da loja é só do admin da loja (migration 0110). O
+// "confirmei o mês" é a única gravação que o operador comum ainda faz nela, e
+// passa por esta função do banco, que grava só essa coluna.
+async function confirmarCompetenciaFiscal(
+  lojaId: string,
+  campo: "competencia_aliquota_confirmada" | "competencia_tributos_confirmada",
+  competencia: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("confirmar_competencia_fiscal", {
+    p_loja_id: lojaId,
+    p_campo: campo,
+    p_competencia: competencia,
+  });
 
   if (error) throw error;
 }
 
 // "Confirmei a alíquota deste mês" dos tributos aproximados (#1040): o mesmo
-// jeito do confirmarAliquotaCompetencia acima (upsert, fora do formulário),
+// jeito do confirmarAliquotaCompetencia acima (fora do formulário),
 // pra salvar os dados fiscais num computador não apagar a confirmação feita
-// no outro.
+// no outro. Grava pela função do banco (ver acima).
 export async function confirmarTributosDoMes(lojaId: string, competencia: string): Promise<void> {
-  const { error } = await supabase.from("configuracoes_fiscais_loja").upsert(
-    {
-      loja_id: lojaId,
-      competencia_tributos_confirmada: competencia,
-      atualizado_em: new Date().toISOString(),
-    },
-    { onConflict: "loja_id" },
-  );
-
-  if (error) throw error;
+  await confirmarCompetenciaFiscal(lojaId, "competencia_tributos_confirmada", competencia);
 }

@@ -840,6 +840,39 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
   0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
 
+- `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
+  `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
+  a 0.9.69 apaga a configuração em pedidos soltos **antes** da loja, um gatilho por comando em `depositos`
+  (o primeiro pedido) recusa com erro quem não é o dono, e nada se perde. O programa novo usa a função
+  `excluir_loja()` (tudo ou nada, respeitando a RLS); **tabela nova de configuração por loja entra nela**.
+  **Sem dono marcado ninguém exclui** (inativar resolve; marcar o dono: `docs/operacao.md`). O dono no
+  0.9.69 ainda perde a configuração se a loja tiver dados e a exclusão for recusada no fim. Teste em
+  `supabase/scripts/testar-excluir-loja.sql`.
+
+- `0110`: **arquivos de nota só com o módulo; configurações da loja só gravadas pelo administrador dela**
+  (#1364, #1365). O bucket `notas-fiscais` e a tabela `notas_fiscais_arquivos` pedem Notas Fiscais ou Ordens
+  de Serviço, e o arquivo ser de uma loja do operador (a loja vem da linha da tabela; arquivo sem linha fica
+  visível a quem tem o módulo). As 8 tabelas `configuracoes_*` por loja: todo mundo da loja lê, só o
+  administrador da loja grava. A exceção é o "confirmei a alíquota do mês", por
+  `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
+  comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
+- `0111`: **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
+- `0111` (número provisório): **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
+  de `anon` e `authenticated` das duas funções **de gatilho** que sobravam
+  (`sincroniza_funcionario_operador` e `registrar_auditoria`); os gatilhos seguem disparando. As 6
+  que as policies `to public` chamam **ficam abertas de propósito**: sem login respondem `false`, e
+  revogar trocaria "zero linhas" por erro nas leituras anônimas. Função `security definer` nova que
+  nascer aberta pra `anon` reprova o teste `testar-funcoes-definer-fechadas.sql`; por isso o stub
+  local passou a dar `EXECUTE` direto em função nova, como o Supabase. Lembrete: no Supabase,
+  `revoke ... from public` **não fecha** nada; revogar sempre de `public, anon` (e de
+  `authenticated` quando for o caso). Nenhuma policy muda, sem ordem especial pra subir.
+- `0112`: **quem tira o vínculo de quem em `operador_lojas`**
+  (tarefa #1395, parte 2). Vínculo de administrador só o dono apaga; o admin só sai da própria loja
+  se ela ficar com outro admin ativo; o admin continua tirando da loja dele quem não é admin, mesmo
+  que a pessoa esteja em outra também. A policy de `UPDATE` sai (o programa só insere e apaga); o
+  `INSERT` não muda. Sem `versao-minima-do-programa`: a versão antiga confere quantas linhas apagou
+  e dá erro. Teste em `supabase/scripts/testar-vinculo-de-loja.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):
@@ -869,8 +902,8 @@ outro projeto Supabase do zero (ver seção 9).
 
 - **`lojas`**: id (uuid), nome, cidade, uf, ativo, criado_em. A loja real da usuária virou a "Loja
   1", com um **UUID fixo** (`00000000-0000-0000-0000-000000000001`, não gerado na hora) — é assim
-  que o backfill das outras migrations sabe pra qual loja apontar os dados já existentes. Sem
-  exclusão pelo app, só `ativo = false` (mesmo padrão de `pecas`/`servicos`/`funcionarios`).
+  que o backfill das outras migrations sabe pra qual loja apontar os dados já existentes. O normal é
+  inativar (`ativo = false`); excluir de verdade, só loja sem dados e só o dono (`0109`).
 - **`operador_lojas`**: tabela de junção many-to-many (`operador_id`, `loja_id`, PK composta) —
   **não** existe coluna `loja_id` em `operadores`. Um operador comum tem 1 linha (acesso só à
   própria loja); o dono/gerente que administra 2+ lojas tem 2+ linhas. `operadores.admin` continua
@@ -1211,7 +1244,7 @@ outro projeto Supabase do zero (ver seção 9).
   `operador_e_admin_da_loja`). **Informa, nunca tranca**: nada do programa consulta esta tabela pra
   bloquear (teste `src/lib/ativacaoFiscal.naoTranca.test.ts`). Nenhum segredo: a observação é
   texto livre e a tela avisa pra não escrever senha, token nem CSC. Entra no "excluir loja"
-  (`TABELAS_CONFIG_POR_LOJA`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
+  (função `excluir_loja`, `0109`). Teste em `supabase/scripts/testar-ativacao-fiscal.sql`.
 - **`importacao_lotes`** (migration `0083`, #457): id, tipo (`clientes`; as partes 2 e 3 da
   importação somam tipos na trava `ck_importacao_lotes_tipo`), nome_arquivo, operador_id (quem
   importou, `default auth.uid()`), criado_em, total_linhas, clientes_criados, veiculos_criados,

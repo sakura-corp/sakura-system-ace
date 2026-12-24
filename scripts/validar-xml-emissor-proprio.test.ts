@@ -41,6 +41,16 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
     );
   });
 
+  it("sem o grupo IBSCBS reprova (o XSD aceita; a DPS regular não)", () => {
+    const sem = preparar("H2", (x) => x.replace(/<IBSCBS>.*<\/IBSCBS>/, ""));
+    expect(validarDps(sem)).toContain("infDPS: falta <IBSCBS>");
+  });
+
+  it("sem finNFSe reprova também em produção: o XSD de produção exige o campo", () => {
+    const prod = preparar("H2", (x) => x.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>").replace("<finNFSe>0</finNFSe>", ""));
+    expect(validarDps(prod, { permitirProducao: true })).toContain("infDPS: falta <finNFSe>");
+  });
+
   it("tpAmb 1 (produção) reprova: o dry-run nunca aceita produção", () => {
     expect(validarDps(preparar("H2", (x) => x.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>"))).join()).toMatch(/tpAmb=1/);
   });
@@ -56,8 +66,13 @@ describe("validador de DPS — o que a NT 009 e a homologação já provaram", (
 
   it("campos novos do Simples: H6 passa; fora de ordem reprova", () => {
     expect(validarDps(preparar("H6"))).toEqual([]);
-    const p = validarDps(preparar("H6", (x) => x.replace("<regApIBSCBSSN>{{REG_AP_IBSCBS_SN}}</regApIBSCBSSN>", "").replace("<regEspTrib>", "<regApIBSCBSSN>1</regApIBSCBSSN><regEspTrib>")));
-    expect(p.join()).toMatch(/regTrib: <regEspTrib> fora de ordem/);
+    // A ordem antiga (fim do grupo), que o H6 mandou em 24/12/2026, tem que reprovar.
+    const reg = "<regApIBSCBSSN>{{REG_AP_IBSCBS_SN}}</regApIBSCBSSN>";
+    const regNoFim = validarDps(preparar("H6", (x) => x.replace(reg, "").replace("</regTrib>", `${reg}</regTrib>`)));
+    expect(regNoFim.join()).toMatch(/regTrib: <\w+> fora de ordem/);
+    const atv = "<cAtvSN>{{C_ATV_SN}}</cAtvSN>";
+    const atvNoFim = validarDps(preparar("H6", (x) => x.replace(atv, "").replace("</cServ>", `${atv}</cServ>`)));
+    expect(atvNoFim.join()).toMatch(/cServ: <\w+> fora de ordem/);
   });
 
   it("XML malformado reprova com a razão", () => {
@@ -72,7 +87,9 @@ describe("validador de NFC-e", () => {
   });
 
   it("chave/DV adulterados, nNF com zero à esquerda, grupo de ICMS trocado e pagamento que não fecha reprovam", () => {
-    expect(validarNfce(preparar("H1", (x) => x.replace("<cDV>{{CDV}}</cDV>", "<cDV>9</cDV>"))).join()).toMatch(/cDV/);
+    // A chave é sorteada: um dígito fixo seria o certo em 1 de cada 10 rodadas.
+    const dvErrado = preparar("H1").replace(/<cDV>(\d)<\/cDV>/, (_, dv) => `<cDV>${(Number(dv) + 1) % 10}</cDV>`);
+    expect(validarNfce(dvErrado).join()).toMatch(/cDV/);
     expect(validarNfce(preparar("H1", (x) => x.replace("<nNF>{{NNF}}</nNF>", "<nNF>0123</nNF>"))).join()).toMatch(/nNF/);
     expect(validarNfce(preparar("H1", (x) => x.replaceAll("ICMSSN500", "ICMSSN102"))).join()).toMatch(/grupo de ICMS/);
     expect(validarNfce(preparar("H1", (x) => x.replace("<vPag>10.00</vPag>", "<vPag>9.00</vPag>"))).join()).toMatch(/pagamentos/);
@@ -80,10 +97,11 @@ describe("validador de NFC-e", () => {
 });
 
 describe("--dry-run", () => {
-  it("valida H1–H3 e não roda H4/H5; passa sem variável de ambiente", () => {
+  it("valida as emissões (H e P) e não roda consulta/cancelamento; passa sem variável de ambiente", () => {
     const r = rodarDryRun(CASOS, []);
     expect(r.map((x: { casoId: string; status: string }) => `${x.casoId}:${x.status}`)).toEqual([
       "H1:validado", "H2:validado", "H3:validado", "H4:nao-rodou", "H5:nao-rodou", "H6:validado", "H7:nao-rodou",
+      "P1:validado", "P2:validado", "P3:validado", "P4:validado", "P5:nao-rodou", "P6:nao-rodou",
     ]);
   });
 

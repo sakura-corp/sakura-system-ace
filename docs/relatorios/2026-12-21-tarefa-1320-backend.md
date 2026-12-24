@@ -18,6 +18,11 @@
 4. **OS de total zero**: o PR dizia "como hoje", mas tinha deixado de gravar a linha de R$ 0,00 no Caixa. É por ela que o custo da OS sai do lucro do dia. Voltou a gravar.
 5. **Juros mudados com a janela aberta**: o Caixa gravava outro valor sem avisar. Agora aparece um aviso com os dois valores (o da tela não vai pro banco).
 
+## Ajuste depois da revisão de 21/12 (feito em 22/12)
+1. **OS de R$ 0,00 com pagamento dividido** faturava sem linha no Caixa. Agora a tela manda uma forma de valor zero, e o banco recusa faturar sem forma nenhuma, também no total zero.
+2. **A 0106 não espera mais a 0.9.67.** A espera só existia por causa da 0105, que foi redesenhada na main e não espera computador nenhum. Com isso a faixa amarela volta a avisar quando falta a 0106. **O item 1 da lista acima ficou velho nessa parte.**
+3. Conflito com a main em `versaoEsquema.ts` resolvido.
+
 ## Modelos usados
 - Planejar, conduzir e consertar: forte (Opus 5.6), esforço da sessão.
 - Revisão final: forte (`ajudante-forte`), esforço alto.
@@ -52,6 +57,7 @@ No CI, em Postgres de verdade, numa branch descartável:
 | rodar como dono do banco (sem RLS) | R5 |
 
 - **Truncar os juros passava calado na primeira rodada**: nenhum caso caía em fração de centavo. Entrou um caso novo e a segunda rodada pegou.
+- **22/12, a OS zero dividida**: o teste da conta e o da tela reprovaram no código anterior (lista vazia). No banco, a função anterior, que aceitava lista vazia, reprovou na Z1 ([rodada](https://github.com/sakura-corp/sakura-system-ace/actions/runs/51126252921)).
 - No PC: perder o código do erro do banco reprova `ordensServico.rpc.test.ts`; o aviso de juros e o `cobradoNaTela` foram escritos com o teste antes, visto reprovar.
 
 ## O que passou sem eu ter visto reprovar
@@ -64,16 +70,17 @@ No CI, em Postgres de verdade, numa branch descartável:
 - **Teste na tela com o programa aberto**: pelo mesmo motivo.
 - Três comentários em `OrdensServicoPage.tsx` e `OrcamentosPage.tsx` ainda falam em "taxa não guardada" (fora da lista de arquivos).
 - A tela, em poucos valores (128,03 com 128,02), diz que fecha com 1 centavo de diferença, por ponto flutuante. O banco recusa com frase clara. Defeito antigo da tela.
-- No PC, `gruposDre.test.ts` reprova só no Windows (quebra de linha CRLF); passa com LF e no CI.
+- No PC, `gruposDre.test.ts` e `liberar-versao.test.ts` reprovam só no Windows (quebra de linha CRLF); passam no CI.
+- O ajuste de 22/12 não passou por ajudante revisor: são poucas linhas, e a revisão do PR cobre.
 
 ## O que depende de alguém
-- **A dona, nesta ordem**: (1) todos os computadores na 0.9.67; (2) aplicar a 0105 e a **0106**; (3) só depois publicar e liberar a versão que traz este código. **Invertido, ninguém fatura**, a faixa amarela não acende e o "Liberar versão" não confere o banco. Por isso, depois do merge, nenhuma versão nova sai antes da 0106.
-- **A dona**: confirmar o item 4 acima (linha de R$ 0,00), porque a versão revisada em 17/12 não lançava nada.
-- **A dona**: teste na loja-teste antes de liberar (dinheiro, risco alto).
-- O PR #1383 (0.6) está empilhado neste e o #1382 também usa a 0106: os dois renumeram.
+- **A dona, nesta ordem (as três partes feitas em 22/12)**: (1) mesclar; (2) a rodada dos bancos aplicar a **0106** (roda sozinha às 9h e às 18h, ou na mão) e conferir que todas as empresas receberam; (3) só depois publicar e liberar a versão que traz este código. **Invertido, ninguém fatura**, e o "Liberar versão" não confere o banco.
+- A linha de R$ 0,00 no Caixa (item 4) foi **confirmada pela dona** em 21/12.
+- O ensaio automatizado passou no `ssace-teste` antes de a 0.9.68 ser liberada pra todas as lojas (22/12, anotado na #1320).
+- O #1383 (0.6) foi substituído pelo #1411, que usa a 0109; o #1382 vem depois dele e renumera.
 
 ## Onde parou
-Terminei a parte do PR. Falta o que depende da dona.
+PR mesclado em 22/12, com o CI 7/7 verde; 0106 nos bancos das lojas, 0.9.68 liberada e #1320 fechada no mesmo dia. Este relatório foi corrigido depois do merge.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a revisão do zero por ajudante e o "teste não visto reprovar não vale" acharam 4 problemas num PR que já tinha 3 aprovações.

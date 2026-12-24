@@ -468,6 +468,7 @@ export function ConfiguracoesPage() {
             <LojasSection
               lojas={lojas}
               operadorCriadorId={operadorLogado.id}
+              ehDono={operadorLogado.dono === true}
               onSalvo={recarregar}
             />
           </SecaoDeConfiguracao>
