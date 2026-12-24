@@ -13,8 +13,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginPage } from "./LoginPage";
 
 const login = vi.fn();
+let sessaoEncerrada = false;
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ login }),
+  useAuth: () => ({ login, sessaoEncerrada }),
 }));
 
 function OndeEstou() {
@@ -65,5 +66,22 @@ describe("LoginPage — depois de entrar vai pro Início (#1191)", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByTestId("rota")).toHaveTextContent("/caixa");
+  });
+});
+
+describe("LoginPage — sessão encerrada noutro aparelho (#1400)", () => {
+  const FRASE =
+    "Sua sessão foi encerrada (senha trocada ou saída de todos os aparelhos). Entre de novo.";
+
+  it("mostra a frase só quando o aparelho foi derrubado", () => {
+    sessaoEncerrada = true;
+    montar("/login");
+    expect(screen.getByRole("status")).toHaveTextContent(FRASE);
+  });
+
+  it("abertura normal: sem a frase", () => {
+    sessaoEncerrada = false;
+    montar("/login");
+    expect(screen.queryByText(FRASE)).not.toBeInTheDocument();
   });
 });
