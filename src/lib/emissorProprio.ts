@@ -133,7 +133,7 @@ export const DPS_PENDENCIAS_XSD: readonly string[] = [
 export const NFCE_PENDENCIAS_XSD: readonly string[] = [
   "grupo IBSCBS da NFC-e (gIBSCBS/gCBS/gIBSUF/gIBSMun) contra a NT 2025.002",
   "grupos PIS/COFINS da NFC-e no Simples (o protótipo manda PISOutr/COFINSOutr CST 99 zerados)",
-  "QR Code da NFC-e — precisa do CSC + ID Token de homologação (hoje não existem: H1 bloqueado por credencial)",
+  "H1 autorizada em homologação (11/12/2026); falta provar as notas do programa (P1–P4: IBS/CBS com valor, IBSCBSTot, card)",
 ];
 
 // ---------------------------------------------------------------------------
@@ -606,8 +606,8 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
 //
 // A chave de acesso (44 dígitos) segue a regra da SEFAZ: cUF + AAMM + CNPJ +
 // modelo + série + número + tipo de emissão + código numérico + DV (módulo 11).
-// Só SP no protótipo (cUF 35). O QR Code não sai aqui: ele precisa do CSC +
-// ID Token de homologação, que não existem (H1 bloqueado por credencial).
+// Só SP no protótipo (cUF 35). O QR Code não sai aqui: o porteiro monta no
+// envio, com o CSC/ID Token do cofre.
 // ---------------------------------------------------------------------------
 
 const CODIGO_UF_SP = "35";
@@ -871,9 +871,7 @@ export function montarNfceXml(
     `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
     `<pag>${pagamentos}</pag>` +
     (informacoes ? `<infAdic><infCpl>${escaparXml(informacoes)}</infCpl></infAdic>` : "") +
-    // Sem infNFeSupl (QR Code): ele precisa do CSC + ID Token de
-    // homologação, que não existem. Sem eles não há cupom válido — é o H1
-    // bloqueado por credencial, não um XML incompleto por descuido.
+    // Sem infNFeSupl (QR Code): o porteiro monta no envio, com o CSC do cofre.
     `</infNFe></NFe>`
   );
 }

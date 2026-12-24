@@ -58,13 +58,14 @@ segunda loja/regime.
 | `cUF` / `cMunFG` | código — EP:510 / cadastro | `35` (SP) ⚠ fixo: loja de outra UF recusa (EP:565) | não |
 | `serie` | código — EP:1289 | `1` ⚠ fixo | não |
 | `nNF` | relógio — EP:1288 | últimos 9 dígitos do instante (sem controle por loja) ⚠ | **sim** (numeração por loja) |
+| `cNF` | sorteado, nunca igual ao `nNF` | 8 dígitos aleatórios | não |
 | `dhEmi` | relógio — EP:591 | hora local com fuso, sem milésimos (corrigido neste PR) | não |
 | `natOp` | código — FN:482 | `VENDA AO CONSUMIDOR` | **sim** |
 | `tpImp`, `tpEmis`, `idDest`, `procEmi` | código — EP:662-667 | `4`, `1`, `1`, `0` | não |
 | `tpAmb` | código — EP:666 | `2` | não |
 | `finNFe`, `indFinal`, `indPres` | código — EP:666-667 | `1`, `1`, `1` (balcão, presencial) | **sim** (entrega a domicílio muda `indPres`) |
 | `emit` (xNome, ender, IE, CNPJ) | cadastro — EP:568-598 | recusa com frase se faltar razão social, IE ou município | não |
-| `emit/CRT` | cadastro (`regime_tributario`) — EP:680 | `1` Simples, senão `3` | **sim** |
+| `emit/CRT` | código | `1`; loja fora do Simples é recusada (o montador só escreve CSOSN) | **sim** (MEI, CRT `4`) |
 | `dest` | cliente da OS — EP:600-609 | CPF/CNPJ + `indIEDest` `9`; sem documento, sem `dest` | não |
 | `prod/CFOP` | peça — FN:342 | `cfop_padrao` só dígitos; sem valor, `5102` ⚠ | **sim** |
 | `prod/NCM` | peça — FN:335 | obrigatório (recusa se faltar, EP:1272) | não |
@@ -74,9 +75,10 @@ segunda loja/regime.
 | `PIS/COFINS` | código — EP:638-639 | `PISOutr`/`COFINSOutr` CST `99` zerado ⚠ fixo | **sim** |
 | `IBSCBS/CST`, `cClassTrib` | código — FN:367-368 | `000` / `000001` ⚠ fixo | **sim** |
 | alíquotas IBS-UF / IBS-Mun / CBS | código — FN:370-374 | `0,10%` / `0,00%` / `0,90%` (teste de 2026 da LC 214) ⚠ fixo; muda em 2027 | **sim** |
-| `total` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens | não |
+| `total/ICMSTot` (vProd, vDesc, vNF, vTotTrib) | OS — FN:498-500, 495 | soma dos itens; `vICMS` e `vBC` zerados | não |
+| `total/IBSCBSTot` | soma dos itens (`src/schemas/totaisIbsCbs.ts`) | diferimento, devolução e crédito presumido zerados; `vNFTot` não vai | **sim** |
 | `transp/modFrete` | código — FN:507 | `9` (sem frete) | não |
-| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ | não |
+| `pag/detPag/tPag` | forma de pagamento — FN:263, FN:514 | mapa forma → código SEFAZ; `99` leva `xPag`; `03`/`04`/`17` levam `card` com `tpIntegra` `2` | não |
 | `infNFeSupl` (QR Code) | **montado no envio** pelo porteiro, com CSC/ID Token do cofre | nunca no corpo | não |
 
 ### 1.3 O que está fixo no código e devia vir do cadastro (ao ligar a 2ª loja)

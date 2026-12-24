@@ -1197,7 +1197,7 @@ async function prepararEmissao(
       return recusar(
         501,
         "sem_csc",
-        "Sem CSC/ID Token de homologação da NFC-e — a SEFAZ-SP ainda não forneceu. Nenhuma nota foi enviada.",
+        "Sem CSC/ID Token de homologação da NFC-e — ele precisa estar no cofre. Nenhuma nota foi enviada.",
       );
     }
     const xmlComQr = await montarInfNFeSupl(xmlAssinado, csc);

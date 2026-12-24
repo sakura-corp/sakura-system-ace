@@ -241,8 +241,10 @@ uma assinatura de mentira só pra essa conferência, porque a verdadeira entra n
 ### Passo 2: rodada de verdade (só homologação)
 
 Antes: o passo 0 deste documento, mais **(a)** o porteiro `emissor-proprio` publicado no banco de
-teste com a correção da consulta da NFC-e (sem isso o P5 falha; publicar é com a dona) e **(b)** o
-H1 passando (enquanto a conexão com a SEFAZ-SP falhar, todo P falha do mesmo jeito).
+teste com a correção da consulta da NFC-e e do cancelamento (sem isso o P5 e o P6 falham; publicar
+é com a dona) e **(b)** a conexão com a SEFAZ-SP fechando (passo 1b). O **H1 é o controle**: ele
+foi **autorizado em 11/12/2026** (cStat 100) e o XML dele não muda. H1 passando e P caindo, a causa
+está na diferença entre os dois.
 
 ```
 node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-casos-de-pecas
@@ -263,9 +265,11 @@ P4); só a do P1 é cancelada. As outras ficam em homologação, sem valor fisca
 
 ### O que o ensaio seco NÃO prova (só a SEFAZ responde)
 
-- se ela aceita a nota **sem o total de IBS/CBS** (`IBSCBSTot`), que hoje não vai;
-- se ela exige os dados da maquininha em **cartão ou pix**, o **CEST** da peça com CSOSN 500 ou o
-  **responsável técnico**, que hoje não vão;
+- se ela aceita o IBS/CBS **com valor** (0,10% e 0,90%) numa loja do Simples: o H1 autorizado foi
+  com tudo zerado e sem o total (`IBSCBSTot`), que as notas do programa agora levam;
+- se o grupo `card` de cartão e pix, mandado como maquininha não integrada, basta;
+- se ela exige o **CEST** da peça com CSOSN 500 (o H1 passou sem, com outro NCM que o pneu do P1)
+  ou o **responsável técnico**, que hoje não vão;
 - se o CSOSN, o CFOP e os demais códigos são os certos pra loja.
 
 ### Perguntas pra contabilidade (pode mandar assim)
