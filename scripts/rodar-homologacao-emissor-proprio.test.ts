@@ -160,6 +160,12 @@ describe("classificarRecusa — o relatório distingue os motivos", () => {
     expect(classificarRecusa(casoH2, { ok: true }).status).toBe("passou");
   });
 
+  it("H6 que passou diz na linha que os campos foram no XML enviado", () => {
+    const h6 = { id: "H6", esperado: "autorizada", so_nt009: true };
+    expect(classificarRecusa(h6, { ok: true }).detalhe).toMatch(/XML enviado com regApIBSCBSSN, cAtvSN e cIndOp/);
+    expect(classificarRecusa(CASOS[1], { ok: true }).detalhe).not.toMatch(/regApIBSCBSSN/);
+  });
+
   it("501 sem_assinatura: bloqueado-assinatura, não falha", () => {
     const r = classificarRecusa(casoH2, { ok: false, motivo: "sem_assinatura", erro: "A assinatura com certificado A1 ainda não está pronta." });
     expect(r.status).toBe("bloqueado-assinatura");
@@ -599,6 +605,12 @@ describe("casos de homologação: nenhum é de produção", () => {
     for (const caso of emissoes) {
       expect(caso.xml?.match(/<tpAmb>[^<]*<\/tpAmb>/g), caso.id).toEqual(["<tpAmb>2</tpAmb>"]);
     }
+  });
+
+  it("H7 cancela só a nota do H6, e os dois só rodam com --com-campos-nt009", () => {
+    const h7 = arquivo.casos.find((c) => c.id === "H7");
+    expect(h7).toMatchObject({ acao: "cancelar", depende_de: "H6", so_nt009: true });
+    expect(arquivo.casos.find((c) => c.id === "H6")).toMatchObject({ so_nt009: true });
   });
 
   it("--com-campos-nt009 recusa caso em tpAmb 1", () => {

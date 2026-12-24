@@ -241,7 +241,9 @@ export function prepararXml(xml, { cnpj, agora = Date.now(), cLocEmi = "3500000"
 export function classificarRecusa(caso, resposta) {
   const base = { casoId: caso.id };
   if (resposta.ok) {
-    return { ...base, status: "passou", detalhe: `Esperado "${caso.esperado}" — voltou autorizado.` };
+    // O H6 só é enviado se os 3 campos estão no XML (conferirCamposNt009).
+    const campos = caso.so_nt009 && caso.id === "H6" ? " XML enviado com regApIBSCBSSN, cAtvSN e cIndOp." : "";
+    return { ...base, status: "passou", detalhe: `Esperado "${caso.esperado}" — voltou autorizado.${campos}` };
   }
   const erro = resposta.erro ?? resposta.motivo ?? "sem mensagem de erro";
   if (resposta.motivo === "sem_assinatura" || /assinatura/i.test(erro)) {
