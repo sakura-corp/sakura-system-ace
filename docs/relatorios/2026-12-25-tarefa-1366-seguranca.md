@@ -3,7 +3,7 @@
 - **Tarefa**: #1366, policies abertas a qualquer logado
 - **Chefe**: seguranca
 - **Data**: 2026-12-25
-- **PR**: LINK_DO_PR
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1444
 - **Jeito**: sessão direta
 
 ## O que mudou
