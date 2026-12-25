@@ -2,9 +2,10 @@
 -- Migration 0122: preço, desconto e resposta do orçamento só com a permissão
 -- "Preço, desconto e aprovar orçamento" (Leva 9 · onda 0 · 0.9, #1324)
 --
--- versao-minima-do-programa: 0.9.70
--- (a mesma da 0121, que já segura a fila: não atrasa nada, e sem a linha o
--- programa novo acenderia a faixa amarela nessa espera, #757.)
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: quem está sem a permissão vê os botões e recebe a recusa em português; ao recusar orçamento, a frase é a geral de falta de permissão. Quem tem a permissão não nota nada
+-- contrato-do-anterior: sem-permissao-comercial, orcamento-aprovado, os-nova, desconto-ao-editar
 --
 -- NUMERAÇÃO. Provisória: o próximo número livre na hora do merge (decisão da
 -- dona, 11/12/2026).

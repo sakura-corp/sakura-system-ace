@@ -11,16 +11,18 @@
 --     nem troca o que já está gravado;
 --   • quem vê continua lendo, gravando e apagando;
 --   • a tabela de serviços só muda com o módulo Serviços;
---   • coluna nova em `pecas` ou `servicos` não fica esquecida sem leitura.
+--   • o programa anterior (`select *`) continua lendo o cadastro, com o custo vazio;
+--   • juntar peças nunca perde custo, com o programa novo ou o anterior;
+--   • pagamento de comissão calculado sem o custo não é gravado.
 --
 -- Como rodar: `npm run test:sql -- testar-custo-pecas-servicos`. Terminou
 -- imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
 
 -- O custo guardado, lido com os direitos do dono.
 create function pg_temp.custo_peca(p_id uuid) returns numeric
-language sql security definer as $f$ select preco_custo from public.pecas where id = p_id $f$;
+language sql security definer as $f$ select preco_custo from public.pecas_custos where peca_id = p_id $f$;
 create function pg_temp.custo_servico(p_id uuid) returns numeric
-language sql security definer as $f$ select custo from public.servicos where id = p_id $f$;
+language sql security definer as $f$ select custo from public.servicos_custos where servico_id = p_id $f$;
 
 -- Roda o comando e devolve o SQLSTATE (null se passou).
 create function pg_temp.tentar(p_sql text) returns text
@@ -64,7 +66,6 @@ declare
   quem   uuid;
   n      int;
   v      numeric;
-  col    text;
 begin
   insert into lojas (id, nome, cidade, uf) values (loja, 'Loja (teste #1328)', 'Araraquara', 'SP');
   insert into depositos (loja_id, nome, ativo) values (loja, 'Principal', true);
@@ -97,14 +98,22 @@ begin
   foreach quem in array array[semc, com, adm, rel, func, mec, forn] loop
     perform pg_temp.entrar(quem);
     set role authenticated;
-    if pg_temp.tentar('select preco_custo from pecas') is distinct from '42501'
-       or pg_temp.tentar('select custo from servicos') is distinct from '42501' then
-      raise exception 'FALHOU (1a): % leu a coluna do custo', quem;
+    if pg_temp.tentar('select * from pecas') is not null
+       or (select count(preco_custo) from pecas) <> 0 or (select count(custo) from servicos) <> 0 then
+      raise exception 'FALHOU (1a): % não leu o cadastro, ou leu a coluna do custo', quem;
     end if;
-    -- filtrar e ordenar pelo custo também contaria o valor
-    if pg_temp.tentar('select id from pecas where preco_custo > 10') is distinct from '42501'
-       or pg_temp.tentar('select id from servicos order by custo') is distinct from '42501' then
-      raise exception 'FALHOU (1b): % descobriu o custo pelo filtro', quem;
+    -- as tabelas do custo não têm porta, nem de escrita
+    if (select count(*) from pecas_custos) <> 0 or (select count(*) from servicos_custos) <> 0
+       or pg_temp.tentar(format('insert into pecas_custos values (%L, 1)', gen_random_uuid())) is distinct from '42501'
+       or pg_temp.tentar(format('insert into servicos_custos values (%L, 1)', gen_random_uuid())) is distinct from '42501' then
+      raise exception 'FALHOU (1b): % achou uma porta na tabela do custo', quem;
+    end if;
+    update pecas_custos set preco_custo = 0;
+    delete from pecas_custos;
+    update servicos_custos set custo = 0;
+    delete from servicos_custos;
+    if pg_temp.custo_peca(p1) is distinct from 30 or pg_temp.custo_servico(s1) is distinct from 12 then
+      raise exception 'FALHOU (1c): % mexeu no custo direto na tabela', quem;
     end if;
     reset role;
   end loop;
@@ -138,8 +147,8 @@ begin
   if pg_temp.custo_peca(novo) is distinct from 44 then
     raise exception 'FALHOU (2d): o custo da nota de compra não foi gravado';
   end if;
-  if pg_temp.tentar($q$insert into pecas (descricao, preco_custo) values ('Volta', 1) returning preco_custo$q$)
-     is distinct from '42501' then
+  insert into pecas (descricao, preco_custo) values ('Volta', 1) returning preco_custo into v;
+  if v is not null then
     raise exception 'FALHOU (2e): o insert devolveu o custo';
   end if;
   -- edição cega não troca o custo gravado, nem por 1 centavo; o resto salva
@@ -232,12 +241,29 @@ begin
   reset role;
   perform pg_temp.entrar(com);
   set role authenticated;
+  -- vazio é "não mexa", até pra quem vê: a ficha do programa anterior volta vazia
   update pecas set preco_custo = null where id = p2;
   update servicos set custo = null where id = s2;
+  if pg_temp.custo_peca(p2) is distinct from 5 or pg_temp.custo_servico(s2) is distinct from 7 then
+    raise exception 'FALHOU (3d0): salvar a ficha com o custo vazio apagou o custo';
+  end if;
+  perform limpar_custo_da_peca(p2);
+  perform limpar_custo_do_servico(s2);
   if pg_temp.custo_peca(p2) is not null or pg_temp.custo_servico(s2) is not null then
     raise exception 'FALHOU (3d): quem vê o custo não conseguiu apagar';
   end if;
   reset role;
+
+  -- apagar é só de quem vê o custo e tem o módulo
+  foreach quem in array array[semc, rel, mecv, fora] loop
+    perform pg_temp.entrar(quem);
+    set role authenticated;
+    if pg_temp.tentar(format('select limpar_custo_da_peca(%L)', p1)) is distinct from '42501'
+       or pg_temp.tentar(format('select limpar_custo_do_servico(%L)', s1)) is distinct from '42501' then
+      raise exception 'FALHOU (3e): % apagou o custo', quem;
+    end if;
+    reset role;
+  end loop;
 
   -- ---- 4. a OS de quem não vê o custo ----------------------------------------
   perform pg_temp.entrar(mec);
@@ -274,38 +300,150 @@ begin
   end if;
   reset role;
 
-  -- ---- 6. quem não está logado, e as colunas de amanhã -----------------------
+  -- ---- 6. quem não está logado -----------------------------------------------
   if has_function_privilege('anon', 'custo_das_pecas(uuid[])', 'execute')
      or has_function_privilege('anon', 'custo_dos_servicos()', 'execute')
-     or has_column_privilege('anon', 'pecas', 'preco_custo', 'select')
-     or has_column_privilege('anon', 'servicos', 'custo', 'select') then
+     or has_function_privilege('anon', 'limpar_custo_da_peca(uuid)', 'execute')
+     or has_function_privilege('anon', 'limpar_custo_do_servico(uuid)', 'execute') then
     raise exception 'FALHOU (6a): quem não está logado alcança o custo';
-  end if;
-  -- Coluna nova não herda a leitura: quem criar uma precisa dar o grant dela.
-  select string_agg(c.table_name || '.' || c.column_name, ', ') into col
-    from information_schema.columns c
-   where c.table_schema = 'public' and c.table_name in ('pecas', 'servicos')
-     and (c.table_name, c.column_name) not in (('pecas', 'preco_custo'), ('servicos', 'custo'))
-     and not has_column_privilege('authenticated', format('public.%I', c.table_name), c.column_name, 'select');
-  if col is not null then
-    raise exception 'FALHOU (6b): coluna sem leitura pro programa: %. Falta "grant select (coluna) on tabela to authenticated" na migration que a criou.', col;
   end if;
   perform set_config('request.jwt.claim.sub', '', false);
 end $$;
 
--- ---- 7. rodar de novo, fora de ordem inclusive, não abre nem fecha nada -----
+-- ===================================================================
+-- 6. Juntar peças: o custo nunca se perde
+-- ===================================================================
+create function pg_temp.juntar(p_fica numeric, p_sai numeric, p_campos text[], p_programa text,
+                               out custo numeric, out guardado numeric, out erro text)
+language plpgsql as $f$
+declare
+  f uuid; s uuid; v_f jsonb; v_s jsonb;
+begin
+  insert into pecas (descricao, preco_custo) values ('Fica (teste #1328)', p_fica) returning id into f;
+  insert into pecas (descricao, preco_custo) values ('Sai (teste #1328)', p_sai) returning id into s;
+  perform pg_temp.entrar('13281111-0000-0000-0000-000000000003');
+  set local role authenticated;
+  -- a peça como a tela viu: o programa anterior lê a linha (custo vazio); o novo
+  -- junta o custo que leu pela função; "velha" é a prévia com um custo que mudou
+  select to_jsonb(p) into v_f from pecas p where id = f;
+  select to_jsonb(p) into v_s from pecas p where id = s;
+  if p_programa <> 'anterior' then
+    v_f := v_f || jsonb_build_object('preco_custo', (select c.custo from custo_das_pecas(array[f]) c));
+    v_s := v_s || jsonb_build_object('preco_custo', (select c.custo from custo_das_pecas(array[s]) c));
+  end if;
+  if p_programa = 'velha' then
+    v_s := v_s || '{"preco_custo": 1.23}';
+  end if;
+  begin
+    perform juntar_pecas(f, s, p_campos, jsonb_build_object(
+      'fica', resumo_peca_para_juntar(f) || jsonb_build_object('peca', v_f),
+      'sai',  resumo_peca_para_juntar(s) || jsonb_build_object('peca', v_s)));
+  exception when others then
+    erro := sqlerrm;
+  end;
+  reset role;
+  custo := pg_temp.custo_peca(f);
+  select (dados_antes -> 'peca_que_saiu' ->> 'preco_custo')::numeric into guardado
+    from auditoria where tabela = 'pecas' and registro_id = f and dados_antes ? 'juntada';
+end;
+$f$;
+
+do $$
+declare
+  c record;
+  r record;
+begin
+  for c in select * from (values
+    -- fica, sai, escolheu o custo da que sai, programa, esperado
+    ('A', 10::numeric, 20::numeric, false, 'anterior', 10::numeric),
+    ('B', null, 20, false, 'anterior', 20),
+    ('C', 0,    20, false, 'anterior', 20),
+    ('D', 10, null, false, 'anterior', 10),
+    ('E', 10,   20, true,  'novo', 20),
+    ('F', 10, null, true,  'novo', 10),
+    ('G', null, 20, false, 'novo', 20),
+    ('H', 10,   20, false, 'novo', 10),
+    ('I', null, null, false, 'anterior', null)
+  ) as t (caso, fica, sai, escolheu, programa, esperado) loop
+    r := pg_temp.juntar(c.fica, c.sai, case when c.escolheu then array['preco_custo'] else '{}'::text[] end, c.programa);
+    if r.erro is not null or r.custo is distinct from c.esperado or r.guardado is distinct from c.sai then
+      raise exception 'FALHOU (6%): custo % (esperado %), guardado % (esperado %), erro %',
+        c.caso, r.custo, c.esperado, r.guardado, c.sai, r.erro;
+    end if;
+  end loop;
+  r := pg_temp.juntar(10, 20, '{preco_custo}', 'velha');
+  if r.erro is null or r.erro not like 'Os dados das peças mudaram%' or r.custo is distinct from 10 then
+    raise exception 'FALHOU (6J): a prévia com o custo velho devia ser recusada (% / %)', r.erro, r.custo;
+  end if;
+end $$;
+
+-- ===================================================================
+-- 7. Comissão calculada sem o custo não é gravada
+-- ===================================================================
+do $$
+declare
+  loja uuid := '13280000-0000-0000-0000-00000000000a';
+  func uuid := '13281111-0000-0000-0000-000000000005';
+  os   uuid := '13284444-0000-0000-0000-000000000001';
+  semcusto uuid;
+  f    uuid;
+  base text;
+begin
+  insert into funcionarios (loja_id, nome) values (loja, 'Funcionário Exemplo') returning id into f;
+  insert into ordens_servico (loja_id, cliente_id, status, tipo)
+    values (loja, '13282222-0000-0000-0000-000000000001', 'em_andamento', 'os') returning id into semcusto;
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (semcusto, 'peca', 'Avulsa', 1, 10);
+  base := 'insert into comissoes_fechamentos (loja_id, funcionario_id, funcionario_nome, periodo_inicio, periodo_fim,
+             valor_calculado, valor_pago, data_pagamento, snapshot%s)
+           values (%L, %L, ''Funcionário Exemplo'', %L, %L, 10, 10, current_date,
+             jsonb_build_array(jsonb_build_object(''ordemId'', %L::text, ''papel'', ''vendedor'', ''comissao'', 10))%s)';
+  perform pg_temp.entrar(func);
+  set local role authenticated;
+  if pg_temp.tentar(format(base, '', loja, f, '2026-01-01', '2026-01-31', os, '')) is distinct from '23514' then
+    raise exception 'FALHOU (7a): o programa que não vê o custo gravou a comissão';
+  end if;
+  if pg_temp.tentar(format(base, ', custo_conferido', loja, f, '2026-01-01', '2026-01-31', os, ', true')) is not null then
+    raise exception 'FALHOU (7b): o programa novo não gravou a comissão';
+  end if;
+  -- OS sem custo no cadastro: a conta não muda, então o anterior grava
+  if pg_temp.tentar(format(base, '', loja, f, '2026-02-01', '2026-02-28', semcusto, '')) is not null then
+    raise exception 'FALHOU (7c): recusou uma comissão que não depende do custo do cadastro';
+  end if;
+  reset role;
+  perform pg_temp.entrar(null);
+end $$;
+
+-- ===================================================================
+-- 8. O banco de antes (custo na linha), a mudança de lugar e rodar de novo
+-- ===================================================================
+drop trigger trigger_guardar_custo on pecas;
+drop trigger trigger_guardar_custo on servicos;
+update pecas set preco_custo = 91 where id = '13285555-0000-0000-0000-000000000002';
+update servicos set custo = 92 where id = '13286666-0000-0000-0000-000000000002';
+create temp table t1328_antes as
+  select (select count(*) from auditoria where tabela in ('pecas', 'servicos')) as linhas;
 \ir ../migrations/0120_custo_do_cadastro_tranca.sql
 \ir ../migrations/0119_custo_do_cadastro_leitura.sql
 \ir ../migrations/0120_custo_do_cadastro_tranca.sql
 
 do $$
 begin
-  if has_column_privilege('authenticated', 'pecas', 'preco_custo', 'select')
-     or has_column_privilege('authenticated', 'servicos', 'custo', 'select')
-     or not has_column_privilege('authenticated', 'pecas', 'descricao', 'select')
-     or not has_column_privilege('authenticated', 'pecas', 'preco_custo', 'update')
-     or not has_table_privilege('service_role', 'pecas', 'select') then
-    raise exception 'FALHOU (7a): rodar de novo mudou quem lê o quê';
+  if pg_temp.custo_peca('13285555-0000-0000-0000-000000000002') is distinct from 91
+     or pg_temp.custo_servico('13286666-0000-0000-0000-000000000002') is distinct from 92
+     or pg_temp.custo_peca('13285555-0000-0000-0000-000000000001') is distinct from 31 then
+    raise exception 'FALHOU (8a): a mudança de lugar perdeu custo';
+  end if;
+  if exists (select 1 from pecas where preco_custo is not null) or exists (select 1 from servicos where custo is not null) then
+    raise exception 'FALHOU (8b): sobrou custo na linha';
+  end if;
+  if (select count(*) from auditoria where tabela in ('pecas', 'servicos')) <> (select linhas from t1328_antes)
+     or exists (select 1 from pg_trigger where tgname = 'trigger_auditoria' and tgenabled <> 'O'
+                 and tgrelid in ('pecas'::regclass, 'servicos'::regclass)) then
+    raise exception 'FALHOU (8c): a mudança de lugar mexeu na auditoria';
+  end if;
+  if position('pecas_custos' in pg_get_functiondef('custo_das_pecas(uuid[])'::regprocedure)) = 0 then
+    raise exception 'FALHOU (8d): custo_das_pecas voltou a ler da coluna';
   end if;
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end $$;

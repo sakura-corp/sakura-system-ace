@@ -484,7 +484,7 @@ describe("workflows", () => {
     // ela só entrega o que já foi mesclado. Qualquer outro cofre aqui é
     // rodar sem a trava combinada.
     expect(ler("atualizar-bancos.yml")).toMatch(
-      /^\s+environment: \$\{\{ github\.event_name == 'schedule' && 'lojas-automatico' \|\| 'lojas' \}\}$/m,
+      /^\s+environment: \$\{\{ github\.event_name == 'workflow_dispatch' && 'lojas' \|\| 'lojas-automatico' \}\}$/m,
     );
     expect(ler("backup-banco.yml")).toMatch(/^\s+environment: backup$/m);
   });

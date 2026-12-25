@@ -2,14 +2,18 @@
 -- Migration 0116: a OS só muda de estado pelos caminhos certos, e OS faturada
 -- ou recusada não muda por baixo (Leva 9 · onda 0 · 0.10, #1325)
 --
--- versao-minima-do-programa: 0.9.69
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: as telas já não oferecem o que passou a ser recusado; se um computador com a tela velha tentar, a frase diz qual campo está travado
+-- contrato-do-anterior: faturar-os, salvar-faturada, encerrar-os, cadastrar-peca-em-faturada
 --
 -- NUMERAÇÃO. Vem depois da 0115; confirmar o número na hora do merge. Depende da
 -- 0113 (a permissão de faturar e "faturada não sai").
 --
--- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
--- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
--- O 0.9.69 já fatura por `faturar_ordem` e mostra as frases daqui como estão.
+-- POR QUE SERVE PRO PROGRAMA ANTERIOR. O 0.9.68 e o 0.9.69 já faturam por
+-- `faturar_ordem`, e o "Salvar alterações" de uma faturada manda o cabeçalho
+-- inteiro com os mesmos valores, que passa. O que for recusado diz o nome do
+-- campo na frase, porque essas versões mostram a frase do banco como ela vem.
 --
 -- O QUE JÁ ERA TRAVADO (não se repete aqui): orçamento só vira OS ou recusado, e
 -- recusado só volta pelo "Reabrir" (0091); faturada não sai, e faturar exige a
@@ -54,6 +58,7 @@ declare
   v_livres text[] := array['atualizado_por_id'];
   v_antes jsonb;
   v_depois jsonb;
+  v_campos text;
 begin
   if current_setting('role', true) is distinct from 'authenticated' then
     return new;
@@ -107,11 +112,26 @@ begin
   end if;
 
   if v_antes is distinct from v_depois then
+    -- O nome de cada campo que veio diferente, como a tela o chama. Coluna sem
+    -- nome aqui aparece com o nome do banco: melhor que esconder o motivo.
+    select string_agg(distinct coalesce(r.rotulo, d.key), ', ' order by coalesce(r.rotulo, d.key)) into v_campos
+      from jsonb_each(v_depois) d
+      left join (values
+        ('cliente_id', 'cliente'), ('veiculo_id', 'veículo'), ('loja_id', 'loja'), ('tipo', 'tipo'),
+        ('numero', 'número'), ('numero_orcamento', 'número do orçamento'),
+        ('forma_pagamento', 'forma de pagamento'), ('parcelas', 'parcelas'),
+        ('data_abertura', 'data de abertura'), ('data_fechamento', 'data do faturamento'),
+        ('criado_por_id', 'quem abriu'), ('aprovado_por', 'quem aprovou'), ('aprovado_em', 'data da aprovação'),
+        ('orcado_em', 'data do orçamento'), ('validade', 'validade'), ('motivo_recusa', 'motivo da recusa'),
+        ('recusado_em', 'data da recusa'), ('descricao_problema', 'observação'), ('km_entrada', 'quilometragem'),
+        ('vendedor_id', 'vendedor'), ('origem', 'de onde veio'), ('origem_detalhe', 'de onde veio')
+      ) as r (coluna, rotulo) on r.coluna = d.key
+     where d.value is distinct from v_antes -> d.key;
     if old.status = 'faturada' then
-      raise exception 'Esta OS já foi faturada: cliente, veículo, número, datas e pagamento não mudam mais. Atualize a lista.'
+      raise exception 'Esta OS já foi faturada e não dá mais pra mudar: %. Atualize a lista.', v_campos
         using errcode = 'check_violation', hint = 'os_faturada';
     end if;
-    raise exception 'Este orçamento foi recusado e fica só como histórico. Pra mexer, use "Reabrir orçamento".'
+    raise exception 'Este orçamento foi recusado e não dá pra mudar: %. Pra mexer, use "Reabrir orçamento".', v_campos
       using errcode = 'check_violation', hint = 'orcamento_recusado';
   end if;
   return new;

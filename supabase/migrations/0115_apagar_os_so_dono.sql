@@ -2,6 +2,11 @@
 -- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
 --
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma tela apaga OS; o "desfazer" de quem acabou de criar continua
+-- contrato-do-anterior: desfazer-orcamento
+--
 -- NUMERAÇÃO. Vem depois da 0114; confirmar o número na hora do merge. Usa
 -- `operador_e_dono()`, da 0109.
 --

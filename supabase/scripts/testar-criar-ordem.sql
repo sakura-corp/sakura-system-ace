@@ -203,14 +203,15 @@ declare
   v_codigo text;
   v_msg text;
 begin
-  -- A ordem em que as coisas quebram: no item (preço negativo, desconto sem
-  -- motivo) e na baixa (sem depósito ativo).
+  -- A ordem em que as coisas quebram: no item (preço negativo, desconto com o
+  -- motivo em branco) e na baixa (sem depósito ativo).
   foreach caso in array array['preco', 'desconto', 'deposito'] loop
     itens := pg_temp.itens();
     if caso = 'preco' then
       itens := jsonb_set(itens, '{3,preco_unitario}', '-1');
     elsif caso = 'desconto' then
-      itens := jsonb_set(itens, '{1,desconto}', '5');
+      itens := jsonb_set(itens, '{1,desconto}', '5') #- '{1,desconto_motivo}';
+      itens := jsonb_set(itens, '{1,desconto_motivo}', '""');
     else
       update depositos set ativo = false where id = '13264444-0000-0000-0000-000000000001';
     end if;

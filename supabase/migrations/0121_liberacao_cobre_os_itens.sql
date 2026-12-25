@@ -4,9 +4,10 @@
 --
 -- NUMERAÇÃO. A última da fila, depois da 0120; confirmar o número na hora do merge.
 --
--- versao-minima-do-programa: 0.9.70
--- (a versão com o "Conferir e liberar" no passo Receber da OS concluída; se
--- sair com outro número, mudar aqui e em src/schemas/versaoEsquema.ts).
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: ao encerrar com peça sem cadastro a R$ 0,00 ele diz "falta conferir um item", sem o nome da regra; pôr o preço resolve
+-- contrato-do-anterior: encerrar-os, liberar-item-zerado
 --
 -- O PROBLEMA. A 0101 já recusa concluir e faturar com item a R$ 0,00, mas a
 -- liberação vale pra OS inteira: liberada uma cortesia, uma peça sem preço

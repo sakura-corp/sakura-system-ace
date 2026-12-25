@@ -52,14 +52,11 @@ colada à mão no SQL Editor. Pra saber a versão de um banco: a tabela `schema_
 Diagnóstico ou um ensaio do botão.
 
 **A ordem de sempre**: primeiro o banco, depois a versão do programa (a versão nova pode ler coluna
-que só existe depois da migration). A exceção é a migration que declara
-`-- versao-minima-do-programa: X` (seção 4): essa espera o programa chegar em X.
+que só existe depois da migration). Desde 25/12/2026 não há exceção: **nenhuma migration espera
+computador**. O banco se atualiza minutos depois do merge, e o programa anterior continua funcionando
+porque o CI provou isso antes (`docs/estrutura.md`, "Migration").
 
-**Versão que depende de uma migration que está esperando** (28/10/2026, a 0.9.56 da #367): quando o
-botão segura uma migration (⏸, abaixo), **todas as que vêm depois dela esperam junto**. Se a versão
-nova do programa lê o que uma dessas cria (a 0.9.56 lê as janelas da `0075`, que espera junto com a
-`0074`), **só liberar a versão depois que a migration rodou em todas as empresas**. O "Liberar
-versão" não confere isso sozinho; sem ela, as telas quebram naquela empresa.
+**Mesclar um PR com migration é aplicar nas lojas.** Quem mescla confere antes se há ordem pra isso.
 
 **Se um dia precisar colar algo à mão** (migration antiga num banco anterior à `0055`, ou uma Edge
 Function): mandar o link `raw.githubusercontent.com/...` e pedir pra ela conferir a **última
@@ -273,17 +270,10 @@ atrasados, sempre com a aprovação dela no cofre `lojas`:
   "Use workflow from".
 - **Empresa que não aparece** → falta o bloco dela no `BACKUP_EMPRESAS` do cofre `lojas`.
 
-**Se aparecer ⏸ "00NN espera N computador(es)"**: uma migration que falta exige uma versão
-mínima do programa, e um computador usado nos últimos 30 dias está abaixo. Desde 23/10/2026 (#760)
-o botão **aplica em partes**: as que vêm antes dela entram (✅), e dela em diante, todas esperam, na
-ordem, até uma próxima rodada (foi assim que a `0068` entrou antes da 0.9.54 e a `0069` ficou pra
-depois). Uma rodada com ⏸ não é erro. A tabela diz qual computador segura. Três saídas:
-- **esperar**: o computador se atualiza ao fechar e abrir o programa (e só recebe versão liberada,
-  se não for do canal de teste);
-- **o computador não existe mais**: Configurações → "Computadores desta empresa" → ⋯ → "Esquecer
-  este computador";
-- **ele não será afetado** (como em 26/09, quando ninguém na loja tinha o perfil que a `0062`
-  quebrava): `aplicar` com **"aplicar mesmo com computadores atrasados"** marcado.
+- **"Pré-voo da 0113: N operador(es)..."** → alguém que fatura está sem "Faturar e receber". Marcar a
+  permissão em Configurações → Operadores e rodar de novo.
+- **"o CI deste commit da main ainda não está verde"** → nada foi feito, e não precisa fazer nada: a
+  rodada acontece sozinha quando ele passar.
 
 ### Onde as versões moram (desde a `0.9.51`)
 
@@ -371,6 +361,9 @@ O instalador aparece em `github.com/sakura-corp/ssace-versoes/releases` (até a 
 outra empresa.
 
 ### Liberar uma versão pra todas as lojas (`TR-09.1`)
+
+**Depois de liberar**: num PR, trocar `supabase/contratos/janela.json` pras 2 últimas versões
+liberadas. É contra elas que o CI prova cada migration (o `npm test` reprova se a janela ficar pra trás).
 
 Toda versão nasce no **canal de teste**; as outras lojas ficam na anterior até ela **liberar**.
 Liberar não refaz nada: é a mesma versão, só muda quem recebe. **Nunca liberar sem ela pedir**:

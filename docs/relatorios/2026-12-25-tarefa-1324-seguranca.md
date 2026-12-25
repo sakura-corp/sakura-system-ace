@@ -61,10 +61,13 @@
 ## O que depende de alguém
 - **A dona decide**: a quantidade menor com o desconto de outra pessoa (achado médio).
 - **A dona aplica** a `0122` no banco de teste e nas lojas. Antes, conferir em Configurações quem está sem a permissão; a migration conta quantos são.
-- **O #1440 mexe na mesma fila.** Quem entrar por último ajusta: ver "Junto com o #1440" no PR.
+- **Mesclar aplica a `0122` nas lojas em minutos** (regra do #1440, que entrou na `main` antes desta). Conferir **antes de mesclar** quem está sem a permissão.
 
 ## Onde parou
 Terminei a parte do PR. Falta o ensaio no banco de teste.
+
+## Depois que o #1440 entrou
+A `main` foi trazida pra esta branch. A `0122` trocou a espera por computador pelo cabeçalho novo (classe `apertar`), o balcão e o mecânico dos contratos ganharam a permissão, e nasceu o contrato `sem-permissao-comercial`. No PC: 62 de 66 testes SQL (os 4 de sempre, do ambiente), matriz com 2860 células sem divergência. Os contratos não rodam neste PC: quem prova é o CI. Ensaiei no banco local as recusas que o contrato novo espera.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a revisão do zero achou o furo alto, que o meu teste não olhava. O teste só cobria o preço lançado, e não de onde vem o preço do cadastro.

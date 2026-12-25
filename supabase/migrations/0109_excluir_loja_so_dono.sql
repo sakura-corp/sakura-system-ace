@@ -1,6 +1,11 @@
 -- Migration 0109: só o dono da empresa exclui loja, e a recusa não apaga nada
 -- (Leva 9, #1418)
 --
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: o administrador que não é o dono recebe a recusa no primeiro passo do "excluir loja" e nada é apagado; o dono segue igual
+-- contrato-do-anterior: excluir-loja-recusa-antes-de-apagar
+--
 -- O PROBLEMA. Excluir loja só pedia ser administrador dela (0031), e os vínculos
 -- de todos (inclusive o do dono) saíam junto em cascata. Inativar não muda.
 --

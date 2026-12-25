@@ -3,6 +3,11 @@
 -- quem tem "Ver custo e lucro" (Leva 9 · onda 0 · 0.13, #1328). Parte 1 de 2:
 -- SÓ ACRESCENTA.
 --
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: funções novas
+-- contrato-do-anterior: estoque-le-e-grava
+--
 -- NUMERAÇÃO. Vem depois da 0118; confirmar o número na hora do merge. A 0120 (a tranca) anda sempre depois desta. As duas
 -- dependem de `operador_ve_custo()`, da 0117 (#1327).
 --

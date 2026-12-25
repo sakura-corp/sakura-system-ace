@@ -69,6 +69,9 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('ordens_servico',        $$insert into ordens_servico (numero, loja_id, cliente_id) values (900, '11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa')$$),
 ('ordens_servico_itens',  $$insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade) values ('44444444-0000-0000-0000-0000000000aa', 'servico', 'Item sonda', 1)$$),
 ('ordens_servico_itens_custos', $$insert into ordens_servico_itens_custos (item_id, custo_unitario) values ('44444444-0000-0000-0000-0000000000ff', 1)$$),
+('pecas_custos',          $$insert into pecas_custos (peca_id, preco_custo) values ('44444444-0000-0000-0000-0000000000ff', 1)$$),
+('servicos_custos',       $$insert into servicos_custos (servico_id, custo) values ('44444444-0000-0000-0000-0000000000ff', 1)$$),
+('descontos_sem_motivo',  $$insert into descontos_sem_motivo (item_id, ordem_servico_id, loja_id, desconto) values ('44444444-0000-0000-0000-0000000000ff', '44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 1)$$),
 ('ordens_servico_trocas', $$insert into ordens_servico_trocas (ordem_servico_id, loja_id, motivo, total) values ('44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 'Troca sonda', 100.00)$$),
 -- A loja vai escrita porque a sonda roda com os gatilhos desligados (o da
 -- 0101 que preenche a loja da OS não roda aqui); o operador é o padrão,

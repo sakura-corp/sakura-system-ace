@@ -22,14 +22,13 @@ import { compararVersoes } from "./computadores";
 export const VERSAO_ESQUEMA_ESPERADA = 122;
 
 /**
- * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
- * cada uma. Essas sobem DEPOIS da versão do programa, de propósito: o botão
- * "Atualizar o banco" espera todos os computadores chegarem em X (0062, 0065, 0069, 0070, 0074, 0076, 0077, 0101, 0108, 0113, 0116, 0118, 0120).
- * Então o programa novo passa dias num banco sem elas, e isso não é atraso:
- * a faixa amarela nessa espera viraria telefonema em toda loja (#757).
+ * As migrations que, até a 0101, declaravam `-- versao-minima-do-programa: X` e
+ * subiam DEPOIS da versão do programa. É só história: desde 25/12/2026 o banco
+ * recebe toda migration sem esperar computador, e **nenhuma nova entra aqui**
+ * (o CI reprova). A lista continua pra um banco muito antigo, no meio
+ * dela, não acender a faixa amarela à toa (#757).
  *
- * `versaoEsquema.test.ts` reprova se esta lista não bater com a pasta
- * `supabase/migrations/`.
+ * `versaoEsquema.test.ts` reprova se ela não bater com `supabase/migrations/`.
  */
 export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, string>> = {
   62: "0.9.43",
@@ -50,36 +49,6 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // dona (14/12/2026): a tela vai na próxima versão, a 0.9.66, que funciona
   // sem a 0101. Tem que bater com a linha da 0101 (teste em versaoEsquema.test.ts).
   101: "0.9.66",
-  // A 0105 (as 4 permissões finas, #1319) NÃO está aqui de propósito: ela foi
-  // redesenhada pra ser compatível — as finas moram na coluna nova
-  // `operadores.permissoes_finas`, que o programa velho não enxerga, então o
-  // formulário até a 0.9.66 não as apaga ao salvar um operador e a migration
-  // aplica em todas as lojas sem esperar computador nenhum. O programa novo
-  // lê a fina da coluna ou da lista antiga e, em banco ainda sem a coluna,
-  // grava na lista (o jeito da 0.9.67). Banco atrás da 0105 é atraso de
-  // verdade, e a faixa avisa como qualquer outra migration.
-  //
-  // Desconto só com motivo (#1323): a versão antiga não tem o campo, e com a
-  // 0108 todo desconto dado nela seria recusado. A 0107 (as colunas) NÃO espera:
-  // o programa novo precisa dela pra gravar o motivo.
-  108: "0.9.69",
-  // Faturar só com a permissão (#1321): vem depois da 0108 e o botão a segura junto,
-  // como a 0077. Nada no programa depende dela.
-  113: "0.9.69",
-  // A trava de status da OS (#1325): vem depois da 0113, que já segura a fila até lá.
-  116: "0.9.69",
-  // Custo só com "Ver custo e lucro" (#1327): a versão antiga não pede o custo
-  // pela função. A 0117 (as funções) NÃO espera; a 0118 tira o custo da linha
-  // do item e espera.
-  118: "0.9.70",
-  // Custo do cadastro só com "Ver custo e lucro" (#1328): a versão antiga pede
-  // `select *` de peças e serviços, que passa a falhar pra todo mundo. A 0119
-  // (as funções) NÃO espera; a 0120 tira o custo da leitura e espera.
-  120: "0.9.70",
-  121: "0.9.70",
-  // Preço e resposta do orçamento só com a permissão (#1324): vem depois da 0121, que já
-  // segura a fila até lá. Sem ela, o programa recusa orçamento do jeito antigo.
-  122: "0.9.70",
 };
 
 /**

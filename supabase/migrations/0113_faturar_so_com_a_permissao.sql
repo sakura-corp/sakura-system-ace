@@ -2,15 +2,20 @@
 -- Migration 0113: faturar e receber só com a permissão "Faturar e receber"
 -- (Leva 9 · onda 0 · 0.6, #1321)
 --
--- versao-minima-do-programa: 0.9.69
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: quem está sem "Faturar e receber" vê o botão e recebe a frase do banco; quem tem a permissão fatura igual
+-- contrato-do-anterior: faturar-os, venda-de-balcao, orcamento-aprovado
 --
 -- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
 -- da dona, 11/12/2026).
 --
--- POR QUE A VERSÃO MÍNIMA. É a mesma da 0108, que já segura a fila até lá: esta
--- não atrasa nada. Sem a linha, o programa novo acenderia a faixa amarela nas
--- lojas durante essa espera (#757, como a 0077). E é a 0.9.68 em diante que grava
--- a caixinha "Faturar e receber" no lugar que o banco lê (0105).
+-- PRÉ-VOO. Quem tem a permissão não sente nada, em versão nenhuma. O risco é
+-- alguém que fatura todo dia e está SEM ela: o balcão dele pararia. Por isso a
+-- migration confere antes de apertar: se algum operador ativo faturou, ou gravou
+-- venda de balcão, nos últimos 30 dias e está sem "Faturar e receber", ela PARA no
+-- ensaio, com quantos são (sem nome: o registro da rodada é público), e nada é
+-- aplicado. Só na primeira vez; depois de aplicada, rodar de novo não confere.
 --
 -- DEPENDE DO BACKFILL DA 0105, que deu `os_faturar` a quem já tinha Ordens de
 -- Serviço, Contas a Receber ou Caixa. Quem foi cadastrado DEPOIS dela só tem a
@@ -36,6 +41,46 @@
 --     módulo Caixa ou Contas a Receber continua igual.
 --
 -- Idempotente: seguro rodar de novo.
+
+do $$
+declare
+  v_parariam integer;
+begin
+  if exists (select 1 from pg_trigger
+              where tgrelid = 'ordens_servico'::regclass
+                and tgname = 'trigger_ordens_servico_exigir_os_faturar') then
+    return;
+  end if;
+  select count(*) into v_parariam
+    from operadores o
+   where o.ativo and not o.admin
+     and 'ordens_servico' = any (o.permissoes)
+     and not ('os_faturar' = any (o.permissoes_finas) or 'os_faturar' = any (o.permissoes))
+     and exists (
+       select 1 from auditoria a
+        where a.tabela = 'ordens_servico' and a.operador_id = o.id
+          and a.criado_em > now() - interval '30 days'
+          and (
+            (a.dados_depois->>'status' = 'faturada'
+              and a.dados_antes->>'status' is distinct from 'faturada')
+            or (a.dados_depois->>'tipo' = 'venda_balcao'
+              and a.dados_depois->>'status' in ('em_andamento', 'concluida')
+              and coalesce(a.dados_antes->>'status', 'orcamento') in ('orcamento', 'recusado'))
+          )
+          -- Alguém tirou a permissão dele DEPOIS: foi de propósito, não para nada.
+          and not exists (
+            select 1 from auditoria t
+             where t.tabela = 'operadores' and t.registro_id = o.id and t.criado_em > a.criado_em
+               and ((t.dados_antes->'permissoes_finas') ? 'os_faturar' or (t.dados_antes->'permissoes') ? 'os_faturar')
+               and not (coalesce((t.dados_depois->'permissoes_finas') ? 'os_faturar', false)
+                     or coalesce((t.dados_depois->'permissoes') ? 'os_faturar', false))
+          )
+     );
+  if v_parariam > 0 then
+    raise exception 'Pré-voo da 0113: % operador(es) faturaram nos últimos 30 dias e estão sem "Faturar e receber". Marque a permissão deles em Configurações → Operadores (ou confirme que não devem faturar, tirando o módulo Ordens de Serviço) e rode de novo. Nada foi mudado.', v_parariam;
+  end if;
+end;
+$$;
 
 create or replace function ordens_servico_exigir_os_faturar()
 returns trigger

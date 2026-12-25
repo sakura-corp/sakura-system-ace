@@ -5,6 +5,8 @@
 -- antigo que nunca a teve.
 --
 -- A promessa, em duas metades:
+--   • (0108) quem não tem o campo do motivo (manda nulo) entra e vira pendência
+--     com o autor do login; quem tem o campo e deixa em branco é recusado;
 --   • o que é recusado, pelas funções E direto na tabela (a API): desconto um
 --     centavo maior que o item, 9.999 numa OS de R$ 820, desconto sem motivo
 --     (ou com motivo de 1 letra), inventar quem deu; e o faturar de uma OS com
@@ -128,7 +130,7 @@ begin
     if t.codigo is distinct from '23514' then
       raise exception 'FALHOU (A3): 9.999 num item de 820 devia ser recusado pela API (veio %: %)', t.codigo, t.mensagem;
     end if;
-    t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10}', o_a));
+    t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10, "desconto_motivo": ""}', o_a));
     if t.codigo is distinct from 'SKDES' or t.mensagem not like 'Diga o motivo do desconto do item "Revisão"%' then
       raise exception 'FALHOU (A4): desconto sem motivo devia ser recusado pela função (veio %: %)', t.codigo, t.mensagem;
     end if;
@@ -140,7 +142,7 @@ begin
     if t.codigo is distinct from 'SKDES' then
       raise exception 'FALHOU (A5b): motivo só com quebras de linha devia ser recusado (veio %: %)', t.codigo, t.mensagem;
     end if;
-    t := pg_temp.t1323_tentar(format(direto, alvo, 10, null));
+    t := pg_temp.t1323_tentar(format(direto, alvo, 10, ''));
     if t.codigo is distinct from 'SKDES' then
       raise exception 'FALHOU (A6): desconto sem motivo devia ser recusado pela API (veio %: %)', t.codigo, t.mensagem;
     end if;
@@ -176,11 +178,11 @@ begin
   item := linha.id;
 
   -- C. Editar.
-  t := pg_temp.t1323_tentar(format('select editar_item_ordem(%L, ''{"desconto": 5}'', %L)', item, o_a));
+  t := pg_temp.t1323_tentar(format('select editar_item_ordem(%L, ''{"desconto": 5, "desconto_motivo": ""}'', %L)', item, o_a));
   if t.codigo is distinct from 'SKDES' then
     raise exception 'FALHOU (C1): editar pondo desconto sem motivo devia ser recusado (veio %: %)', t.codigo, t.mensagem;
   end if;
-  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set desconto = 5 where id = %L', item));
+  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set desconto = 5, desconto_motivo = '''' where id = %L', item));
   if t.codigo is distinct from 'SKDES' then
     raise exception 'FALHOU (C2): o update direto também (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -217,11 +219,11 @@ begin
 
   -- D. Venda de balcão e orçamento de balcão: a mesma regra da OS.
   foreach alvo in array array[venda, orc_balcao] loop
-    t := pg_temp.t1323_tentar(format(direto, alvo, 10, null));
+    t := pg_temp.t1323_tentar(format(direto, alvo, 10, ''));
     if t.codigo is distinct from 'SKDES' then
       raise exception 'FALHOU (D1): desconto sem motivo no balcão devia ser recusado pela API (veio %: %)', t.codigo, t.mensagem;
     end if;
-    t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10}', o_b));
+    t := pg_temp.t1323_tentar(format(modelo, alvo, '{"desconto": 10, "desconto_motivo": ""}', o_b));
     if t.codigo is distinct from 'SKDES' then
       raise exception 'FALHOU (D2): desconto sem motivo no balcão devia ser recusado pela função (veio %: %)', t.codigo, t.mensagem;
     end if;
@@ -246,7 +248,7 @@ begin
 
   -- A venda de antes do motivo: não passa o item pra uma OS sem motivo, mas
   -- fatura como estava, e o item fica intacto.
-  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set ordem_servico_id = %L where id = %L', os, item_velho));
+  t := pg_temp.t1323_tentar(format('update ordens_servico_itens set ordem_servico_id = %L, desconto_motivo = '''' where id = %L', os, item_velho));
   if t.codigo is distinct from 'SKDES' then
     raise exception 'FALHOU (D6): passar item com desconto sem motivo pra outra ordem devia pedir o motivo (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -441,7 +443,7 @@ begin
   -- Quem não é gerente não ganha a frase da correção escrevendo direto na tabela.
   t := pg_temp.t1323_tentar(format('insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
     values (%L, ''servico'', ''Por fora'', 1, 10, 5)', os));
-  if t.codigo is distinct from 'SKDES' then
+  if t.mensagem is null or t.mensagem not like 'Esta OS já foi faturada%' then
     raise exception 'FALHOU (F4): item direto na OS faturada, sem motivo e sem ser gerente, devia ser recusado (veio %: %)', t.codigo, t.mensagem;
   end if;
 
@@ -474,6 +476,100 @@ begin
     raise exception 'FALHOU (H1): apagado o operador, sobra só o nome (%)', linha;
   end if;
 
+end $$;
+
+-- ===================================================================
+-- P. A ponte da 0108: o programa que não tem o campo do motivo
+-- ===================================================================
+do $$
+declare
+  o_a     uuid := '13231111-0000-0000-0000-00000000000a';
+  gerente uuid := '13231111-0000-0000-0000-00000000000c';
+  os      uuid := '13234444-0000-0000-0000-000000000001';
+  item    uuid;
+  item2   uuid;
+  p       record;
+  linha   record;
+  t       record;
+  n       int;
+begin
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub', o_a::text, true);
+
+  -- P1. A chave nem vem: entra, sem motivo inventado, com o autor do login.
+  perform adicionar_itens_ordem(os, '[{"tipo": "servico", "descricao": "Do velho", "quantidade": 1,
+    "preco_unitario": 100, "desconto": 10}]'::jsonb, gerente);
+  select * into linha from ordens_servico_itens where ordem_servico_id = os and descricao = 'Do velho';
+  item := linha.id;
+  if linha.desconto <> 10 or linha.desconto_motivo is not null or linha.desconto_por is distinct from o_a then
+    raise exception 'FALHOU (P1): o desconto do programa antigo devia entrar como veio (%)', linha;
+  end if;
+  -- P2. O balconista não lê nem mexe na fila.
+  select count(*) into n from descontos_sem_motivo;
+  t := pg_temp.t1323_tentar(format('insert into descontos_sem_motivo (item_id, ordem_servico_id, loja_id, desconto)
+    select %L, id, loja_id, 1 from ordens_servico where id = %L', gen_random_uuid(), os));
+  update descontos_sem_motivo set operador_id = gerente;
+  delete from descontos_sem_motivo;
+  if n <> 0 or t.codigo is distinct from '42501' then
+    raise exception 'FALHOU (P2): a fila tem porta pra quem não administra (% linhas, %)', n, t.codigo;
+  end if;
+  t := pg_temp.t1323_tentar(format('select resolver_desconto_sem_motivo(%L, ''eu mesmo'')', item));
+  if t.codigo is distinct from '42501' then
+    raise exception 'FALHOU (P2b): quem deu o desconto resolveu a própria pendência (%)', t.codigo;
+  end if;
+
+  -- P3. A pendência, vista pelo gerente. O operador que o pedido citou não vale.
+  perform set_config('request.jwt.claim.sub', gerente::text, true);
+  select * into p from descontos_sem_motivo where item_id = item;
+  if p.operador_id is distinct from o_a or p.operador_nome is distinct from 'Operadora Exemplo'
+     or p.desconto <> 10 or p.resolvido_em is not null then
+    raise exception 'FALHOU (P3): a pendência devia nascer com o autor do login (%)', p;
+  end if;
+
+  -- P4. Mudar só o preço não troca quem deu; mudar o desconto, sim.
+  perform editar_item_ordem(item, '{"preco_unitario": 110}'::jsonb, gerente);
+  select * into p from descontos_sem_motivo where item_id = item;
+  if p.operador_id is distinct from o_a then
+    raise exception 'FALHOU (P4): mexer no preço trocou o autor da pendência (%)', p;
+  end if;
+  perform editar_item_ordem(item, '{"desconto": 12}'::jsonb, gerente);
+  select * into p from descontos_sem_motivo where item_id = item;
+  if p.operador_id is distinct from gerente or p.desconto <> 12 then
+    raise exception 'FALHOU (P4b): o desconto novo devia levar o autor novo (%)', p;
+  end if;
+
+  -- P5. O programa novo põe o motivo: a pendência fecha sozinha.
+  perform editar_item_ordem(item, '{"desconto": 12, "desconto_motivo": "cliente antigo"}'::jsonb, gerente);
+  select * into p from descontos_sem_motivo where item_id = item;
+  if p.resolvido_em is null or p.motivo is distinct from 'cliente antigo' then
+    raise exception 'FALHOU (P5): o motivo no item devia fechar a pendência (%)', p;
+  end if;
+  -- P6. O programa antigo edita um item que JÁ tem motivo: o motivo fica.
+  perform editar_item_ordem(item, '{"quantidade": 2, "descricao": "Do velho 2"}'::jsonb, gerente);
+  select * into linha from ordens_servico_itens where id = item;
+  if linha.desconto_motivo is distinct from 'cliente antigo' then
+    raise exception 'FALHOU (P6): o programa antigo apagou o motivo que não enxerga (%)', linha;
+  end if;
+
+  -- P7. Pela fila: o motivo é gravado nela, e o item e o autor não mudam.
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto)
+    values (os, 'servico', 'Pela tabela', 1, 50, 5) returning id into item2;
+  t := pg_temp.t1323_tentar(format('select resolver_desconto_sem_motivo(%L, '' x '')', item2));
+  if t.codigo is distinct from 'SKDES' then
+    raise exception 'FALHOU (P7): motivo de 1 letra na fila devia ser recusado (%)', t.codigo;
+  end if;
+  perform resolver_desconto_sem_motivo(item2, 'acerto de balcão');
+  select * into p from descontos_sem_motivo where item_id = item2;
+  select * into linha from ordens_servico_itens where id = item2;
+  if p.motivo is distinct from 'acerto de balcão' or p.resolvido_por is distinct from gerente
+     or linha.desconto_motivo is not null or linha.desconto_por is distinct from gerente then
+    raise exception 'FALHOU (P7b): resolver pela fila (% / %)', p, linha;
+  end if;
+  -- P8. Item apagado leva a pendência.
+  delete from ordens_servico_itens where id = item2;
+  if exists (select 1 from descontos_sem_motivo where item_id = item2) then
+    raise exception 'FALHOU (P8): sobrou pendência de item apagado';
+  end if;
 end $$;
 
 -- I. A 0107 num banco limpo que não tem a trava da 0060: ela é criada.
