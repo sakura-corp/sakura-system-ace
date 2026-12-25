@@ -1,19 +1,32 @@
 import { supabase } from "./supabase";
+import { COLUNAS_DE_PECAS, lerCustosDoCadastro } from "./custoDoCadastro";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import type { NovaPeca, Peca, PecaDadosFiscais, PecaJanela } from "@/types/peca";
 import { lerResumo, type CampoJuntavel, type PecaVista, type ResumoPecaJuntar } from "@/schemas/juntarPecas";
 
+// O custo vem à parte (#1328): quem não tem "Ver custo e lucro" recebe a peça
+// com `preco_custo` nulo, e a tela confere `podeVerCusto` antes de dizer "sem custo".
+function comCusto(pecas: unknown[], custos: Map<string, number>): Peca[] {
+  return (pecas as Omit<Peca, "preco_custo">[]).map((peca) => ({
+    ...peca,
+    preco_custo: custos.get(peca.id) ?? null,
+  }));
+}
+
 export async function listarPecas(): Promise<Peca[]> {
   // Por páginas: o Supabase corta em 1.000 linhas. `id` desempata a ordem.
-  const data = await buscarTudoEmPaginas((de, ate) =>
-    supabase
-      .from("pecas")
-      .select("*")
-      .order("descricao", { ascending: true })
-      .order("id", { ascending: true })
-      .range(de, ate),
-  );
-  return data as Peca[];
+  const [data, custos] = await Promise.all([
+    buscarTudoEmPaginas((de, ate) =>
+      supabase
+        .from("pecas")
+        .select(COLUNAS_DE_PECAS)
+        .order("descricao", { ascending: true })
+        .order("id", { ascending: true })
+        .range(de, ate),
+    ),
+    lerCustosDoCadastro("pecas"),
+  ]);
+  return comCusto(data, custos);
 }
 
 // Lista de peças pra quem vende, orça e emite nota: lê a janela
@@ -57,33 +70,38 @@ export async function cadastrarPecaRapida(peca: NovaPeca): Promise<string> {
 
 // Em blocos e por páginas (#498), pra quem chamar com uma lista grande.
 export async function buscarPecasPorIds(ids: string[]): Promise<Peca[]> {
-  const data = await buscarPorIdsEmBlocos(ids, (bloco, de, ate) =>
-    supabase.from("pecas").select("*").in("id", bloco).order("id").range(de, ate),
-  );
-  return data as Peca[];
+  const [data, custos] = await Promise.all([
+    buscarPorIdsEmBlocos(ids, (bloco, de, ate) =>
+      supabase.from("pecas").select(COLUNAS_DE_PECAS).in("id", bloco).order("id").range(de, ate),
+    ),
+    lerCustosDoCadastro("pecas", ids),
+  ]);
+  return comCusto(data, custos);
 }
 
-export async function criarPeca(peca: NovaPeca): Promise<Peca> {
+// Só o id volta: pedir a linha inteira de volta seria recusado (0120).
+export async function criarPeca(peca: NovaPeca): Promise<Pick<Peca, "id">> {
   const { data, error } = await supabase
     .from("pecas")
     .insert(peca)
-    .select()
+    .select("id")
     .single();
 
   if (error) throw error;
-  return data as Peca;
+  return data as Pick<Peca, "id">;
 }
 
-export async function atualizarPeca(id: string, peca: NovaPeca): Promise<Peca> {
-  const { data, error } = await supabase
+/** Campo que não vem em `peca` fica como está (é como o custo que não se vê não é apagado). */
+export async function atualizarPeca(id: string, peca: Partial<NovaPeca>): Promise<void> {
+  // O `single` acusa a peça que sumiu (ou que a permissão não alcança).
+  const { error } = await supabase
     .from("pecas")
     .update(peca)
     .eq("id", id)
-    .select()
+    .select("id")
     .single();
 
   if (error) throw error;
-  return data as Peca;
 }
 
 export async function excluirPeca(id: string): Promise<void> {

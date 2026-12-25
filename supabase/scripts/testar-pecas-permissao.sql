@@ -699,7 +699,8 @@ begin
   -- Sem esta parte, uma policy que barrasse todo mundo passaria no teste.
   foreach novo_id in array array[o_rel, o_func, o_est] loop
     perform set_config('request.jwt.claim.sub', novo_id::text, true);
-    select count(*) into quantas from pecas where id = any (todos) and preco_custo is not null;
+    -- desde a 0120 (#1328) o custo vem pela função, não pela coluna
+    select count(*) into quantas from custo_das_pecas(todos);
     if quantas <> 4 then
       raise exception 'FALHOU: % devia ler as 4 peças com custo e leu %', novo_id, quantas;
     end if;

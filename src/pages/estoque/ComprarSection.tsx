@@ -39,6 +39,7 @@ import {
   type PecaAArrumar,
   type PecaParaDinheiroParado,
 } from "@/schemas/estoque";
+import { TEXTO_SO_QUEM_VE_CUSTO } from "@/types/operador";
 import { ConfiguracaoDoComprar } from "./ConfiguracaoDoComprar";
 import { AbaDinheiroParado, LinkDaPeca } from "./DinheiroParadoAba";
 import { MiniGraficoDaPeca } from "./MiniGraficoDaPeca";
@@ -70,6 +71,11 @@ interface Props {
   abaInicial?: AbaDoComprar;
   /** Abre o cadastro da peça. */
   onAbrirPeca?: (pecaId: string) => void;
+  /**
+   * "Ver custo e lucro" (#1328). Sem ela o dinheiro parado não tem conta: a aba
+   * diz de quem ele é, em vez de parecer um erro de carga.
+   */
+  verCusto?: boolean;
 }
 
 export type AbaDoComprar = "sugestao" | "precos" | "parado";
@@ -129,6 +135,7 @@ export function ComprarSection({
   ultimaSaida,
   abaInicial = "sugestao",
   onAbrirPeca,
+  verCusto = true,
 }: Props) {
   const navigate = useNavigate();
   const [dados, setDados] = useState<DadosDaSugestao | null>(null);
@@ -207,13 +214,13 @@ export function ComprarSection({
   // As peças da carga com o custo que a página mandou (fora do mapa = sem custo).
   const pecasComCusto = useMemo<PecaParaDinheiroParado[] | null>(
     () =>
-      dados && custos
+      dados && custos && verCusto
         ? dados.pecas.map((p) => ({
             ...p,
             preco_custo: custos.get(p.id) ?? null,
           }))
         : null,
-    [dados, custos],
+    [dados, custos, verCusto],
   );
   const dinheiroParado = useMemo(
     () =>
@@ -229,17 +236,13 @@ export function ComprarSection({
         : null,
     [dados, pecasComCusto, ultimaSaida, hoje],
   );
-  const aArrumar = useMemo(
-    () =>
-      dados && pecasComCusto
-        ? contarCadastroAArrumar({
-            pecas: pecasComCusto,
-            saldos: dados.saldos,
-            cotacoes: dados.cotacoes,
-          })
-        : null,
-    [dados, pecasComCusto],
-  );
+  const aArrumar = useMemo(() => {
+    // Sem ver o custo, o saldo negativo e a falta de cotação continuam valendo.
+    const pecas = verCusto ? pecasComCusto : dados?.pecas.map((p) => ({ ...p, preco_custo: undefined }));
+    return dados && pecas
+      ? contarCadastroAArrumar({ pecas, saldos: dados.saldos, cotacoes: dados.cotacoes })
+      : null;
+  }, [dados, pecasComCusto, verCusto]);
 
   // null = o que foi digitado não dá pra pedir (a tela marca e trava o gerar).
   function quantidadeDa(l: LinhaSugestaoCompra): number | null {
@@ -507,6 +510,8 @@ export function ComprarSection({
         {aba === "parado" &&
           (dinheiroParado ? (
             <AbaDinheiroParado dinheiro={dinheiroParado} onAbrirPeca={onAbrirPeca} regras={dados.regras} />
+          ) : !verCusto ? (
+            <p className="text-corpo text-texto-2">O dinheiro parado aparece {TEXTO_SO_QUEM_VE_CUSTO}.</p>
           ) : (
             <AvisoDeErro>
               Não deu pra ler o custo e as vendas das peças, e sem eles o dinheiro parado sairia errado. Saia do Comprar

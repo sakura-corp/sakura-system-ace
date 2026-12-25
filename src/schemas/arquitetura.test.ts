@@ -261,3 +261,24 @@ describe("dia de calendário (coluna date) não passa por new Date na tela (#100
     ).toEqual([]);
   });
 });
+
+describe("custo do cadastro: ninguém pede a linha inteira de peças nem de serviços (#1328)", () => {
+  // Desde a 0120 o banco recusa `select("*")` (e `select()`) nessas duas
+  // tabelas, pra todo mundo. O `*` esquecido nos Retornos só apareceu na revisão.
+  const LINHA_INTEIRA =
+    /from\(\s*["'`](?:pecas|servicos)["'`]\s*\)(?:(?!from\()[^;])*?\.select\(\s*(?:["'`]\s*\*|\))/;
+
+  it("nenhum arquivo do programa faz isso", () => {
+    const culpados = arquivosDeTela("src").filter((relativo) =>
+      LINHA_INTEIRA.test(readFileSync(join("src", relativo), "utf8")),
+    );
+    expect(culpados).toEqual([]);
+  });
+
+  it("a regra pega o que tem que pegar", () => {
+    expect(LINHA_INTEIRA.test('supabase.from("servicos").select("*")')).toBe(true);
+    expect(LINHA_INTEIRA.test('supabase\n.from("pecas")\n.insert(p)\n.select()\n.single()')).toBe(true);
+    expect(LINHA_INTEIRA.test('supabase.from("pecas").select("id")')).toBe(false);
+    expect(LINHA_INTEIRA.test('supabase.from("pecas_janela").select("*")')).toBe(false);
+  });
+});

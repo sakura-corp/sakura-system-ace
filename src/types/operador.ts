@@ -170,8 +170,23 @@ export function podeVerCusto(operador: Operador | null): boolean {
   );
 }
 
-/** O que o campo do custo diz a quem edita sem ver o custo (#1327 e #1328). */
+/** O que o campo do custo diz a quem edita um cadastro sem ver o custo (#1328). */
 export const TEXTO_CUSTO_ESCONDIDO = 'O custo aparece e muda só com "Ver custo e lucro". Fica o que já está gravado.';
+
+/**
+ * O que gravar de um cadastro editado: sem ver o custo, ele nem vai pro banco.
+ * A 0120 garante o mesmo: custo já gravado só troca quem vê.
+ */
+export function semMexerNoCustoEscondido<T extends object>(
+  dados: T,
+  campo: keyof T,
+  verCusto: boolean,
+): Partial<T> {
+  if (verCusto) return dados;
+  const resto: Partial<T> = { ...dados };
+  delete resto[campo];
+  return resto;
+}
 
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na

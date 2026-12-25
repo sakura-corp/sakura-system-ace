@@ -14,6 +14,7 @@ import { formatarQuantidade } from "@/schemas/quantidade";
 import type { Categoria } from "@/types/categoria";
 import type { Deposito } from "@/types/deposito";
 import type { MovimentoEstoque } from "@/types/estoque";
+import { TEXTO_SO_QUEM_VE_CUSTO } from "@/types/operador";
 import type { Peca } from "@/types/peca";
 import { BarraDoEstoque } from "./BarraDoEstoque";
 import { lerBarraDoEstoque } from "./contaDaBarra";
@@ -52,6 +53,7 @@ export function PerfilDaPeca({
   onComprar,
   onRecarregar,
   lojaId,
+  verCusto = true,
 }: {
   peca: Peca;
   saldo: number;
@@ -70,6 +72,8 @@ export function PerfilDaPeca({
    * tem o módulo, e a RLS do banco confere de novo.
    */
   lojaId?: string;
+  /** "Ver custo e lucro" (#1328): sem ela, nem custo nem margem. */
+  verCusto?: boolean;
 }) {
   const [erro, setErro] = useState<string | null>(null);
   const { confirmar, janela } = useConfirmar();
@@ -134,7 +138,9 @@ export function PerfilDaPeca({
     rotulo: "Preço de venda",
     valor: peca.preco_venda === null ? "—" : <Valor valor={peca.preco_venda} />,
     detalhe:
-      peca.preco_custo === null ? (
+      !verCusto ? (
+        `custo e margem ${TEXTO_SO_QUEM_VE_CUSTO}`
+      ) : peca.preco_custo === null ? (
         "sem custo cadastrado"
       ) : (
         <>

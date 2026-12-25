@@ -92,12 +92,11 @@ const positivo = (n: number | null | undefined) => n != null && n > 0;
  * Os serviços que têm intervalo de retorno (em dias, em km ou nos dois).
  * Serviço desligado (`ativo === false`) não gera lembrete: sai daqui.
  *
- * `select("*")` de propósito: num banco que ainda não recebeu a 0084, pedir
- * `intervalo_dias` pelo nome daria erro de coluna; com `*` os campos só não
- * vêm, viram `null`, e nenhum serviço gera retorno.
+ * As colunas vão pelo nome: desde a 0120 (#1328) o banco recusa `select("*")`
+ * em `servicos`, por causa do custo.
  */
 export async function listarServicosComIntervalo(): Promise<ServicoComIntervalo[]> {
-  const { data, error } = await supabase.from("servicos").select("*");
+  const { data, error } = await supabase.from("servicos").select("id, descricao, ativo, intervalo_dias, intervalo_km");
   if (error) throw error;
   return ((data ?? []) as (Partial<ServicoComIntervalo> & { ativo?: boolean })[])
     .filter((servico) => servico.ativo !== false)

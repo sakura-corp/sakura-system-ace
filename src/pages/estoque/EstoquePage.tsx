@@ -5,7 +5,7 @@ import { AcoesDaLinha } from "@/components/AcoesDaLinha";
 import { Botao } from "@/components/Botao";
 import { BotaoVoltar } from "@/components/BotaoVoltar";
 import { useAuth } from "@/contexts/AuthContext";
-import { temPermissao } from "@/types/operador";
+import { podeVerCusto, temPermissao } from "@/types/operador";
 import { listarCategorias } from "@/lib/categorias";
 import { buscarConfiguracaoFiscal } from "@/lib/configuracoes";
 import { listarDepositos } from "@/lib/depositos";
@@ -62,6 +62,7 @@ export function EstoquePage() {
   // a quem tem Fornecedores: sem esse módulo, o botão não aparece (igual à
   // Central do dia) e a vista nem abre.
   const podeComprar = temPermissao(operador, "fornecedores");
+  const verCusto = podeVerCusto(operador ?? null);
   // Quem vem de Fornecedores (o link) ou da Central do dia pede a vista no state.
   const vistaPedida = (useLocation().state as { vista?: string } | null)?.vista;
   const [vista, setVista] = useState<Vista>(
@@ -253,6 +254,7 @@ export function EstoquePage() {
           onComprar={onComprar}
           onRecarregar={carregar}
           lojaId={lojaAtual.id}
+          verCusto={verCusto}
         />
       ) : vista.tipo === "movimentacoes" ? (
         <MovimentacoesSection
@@ -280,6 +282,7 @@ export function EstoquePage() {
           custos={dadosSaoDaLoja && !erro ? custos : undefined}
           ultimaSaida={dadosSaoDaLoja && !erro ? ultimaVenda : undefined}
           abaInicial={vista.aba ?? "sugestao"}
+          verCusto={verCusto}
           onAbrirPeca={(pecaId) => setVista({ tipo: "peca", pecaId })}
         />
       ) : vista.tipo === "relatorios" ? (
@@ -287,6 +290,7 @@ export function EstoquePage() {
           pecas={pecasNaTela}
           movimentos={movimentosNaTela}
           saldos={saldos}
+          verCusto={verCusto}
           onVerDinheiroParado={podeComprar ? () => setVista({ tipo: "comprar", aba: "parado" }) : undefined}
         />
       ) : (
@@ -305,6 +309,7 @@ export function EstoquePage() {
           onComprar={onComprar}
           editarAoAbrir={vista.tipo === "produtos" ? (vista.editar ?? null) : null}
           onEditarAoAbrirUsado={voltarALista}
+          verCusto={verCusto}
         />
       )}
     </div>

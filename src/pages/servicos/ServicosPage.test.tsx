@@ -10,10 +10,12 @@ import type { Servico } from "@/types/servico";
 
 const listarServicos = vi.fn();
 const excluirServico = vi.fn();
+const atualizarServico = vi.fn();
+const operadorDoTeste = vi.hoisted(() => ({ admin: false, permissoes: ["servicos"], permissoes_finas: ["ver_custo"] }));
 vi.mock("@/lib/servicos", () => ({
   listarServicos: () => listarServicos(),
   criarServico: vi.fn(),
-  atualizarServico: vi.fn(),
+  atualizarServico: (...a: unknown[]) => atualizarServico(...a),
   atualizarStatusServico: vi.fn(),
   excluirServico: (id: string) => excluirServico(id),
 }));
@@ -21,6 +23,7 @@ vi.mock("@/lib/categoriasServico", () => ({
   listarCategoriasServico: () => Promise.resolve([]),
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ operador: operadorDoTeste }) }));
 
 const { ServicosPage } = await import("./ServicosPage");
 
@@ -39,6 +42,8 @@ const ALINHAMENTO: Servico = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  operadorDoTeste.permissoes_finas = ["ver_custo"];
+  atualizarServico.mockResolvedValue(undefined);
   listarServicos.mockResolvedValue([ALINHAMENTO]);
   excluirServico.mockResolvedValue(undefined);
 });
@@ -154,5 +159,41 @@ describe("ServicosPage — excluir", () => {
     await user.click(screen.getByRole("button", { name: "Excluir serviço" }));
 
     expect(excluirServico).toHaveBeenCalledWith("s-1");
+  });
+});
+
+describe("ServicosPage — sem \"Ver custo e lucro\" (#1328)", () => {
+  beforeEach(() => {
+    operadorDoTeste.permissoes_finas = [];
+    // Banco ainda sem a tranca: o custo chega, e a tela não pode mostrar.
+    listarServicos.mockResolvedValue([{ ...ALINHAMENTO, custo: 25 }]);
+  });
+
+  it("o custo não aparece na lista nem no formulário, que diz por quê", async () => {
+    const { user } = renderizar(<ServicosPage />);
+    await user.click(await screen.findByText("Alinhamento"));
+    expect(screen.queryByText(/25,00/)).toBeNull();
+    expect((screen.getByLabelText(/Custo/) as HTMLInputElement).value).toBe("");
+    expect(screen.getByText(/Fica o que já está gravado/)).toBeTruthy();
+  });
+
+  it("salvar outro campo não manda o custo, e o campo não aceita digitar", async () => {
+    const { user } = renderizar(<ServicosPage />);
+    await user.click(await screen.findByText("Alinhamento"));
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect(atualizarServico).toHaveBeenCalledTimes(1);
+    expect(atualizarServico.mock.calls[0][1]).not.toHaveProperty("custo");
+
+    await user.click(await screen.findByText("Alinhamento"));
+    expect(screen.getByLabelText(/Custo/)).toBeDisabled();
+  });
+
+  it("com a permissão, apagar o custo grava vazio", async () => {
+    operadorDoTeste.permissoes_finas = ["ver_custo"];
+    const { user } = renderizar(<ServicosPage />);
+    await user.click(await screen.findByText("Alinhamento"));
+    await user.clear(screen.getByLabelText(/Custo/));
+    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
+    expect(atualizarServico.mock.calls[0][1]).toMatchObject({ custo: null });
   });
 });

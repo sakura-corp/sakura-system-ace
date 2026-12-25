@@ -159,6 +159,16 @@ describe("Comprar — cadastro a arrumar", () => {
     expect(onAbrirPeca).toHaveBeenCalledWith("pD");
   });
 
+  it('sem "Ver custo e lucro": segue o saldo negativo e a cotação, sem dizer "Sem custo" (#1328)', async () => {
+    const { user } = montar({ custos: undefined, verCusto: false });
+    await user.click(await screen.findByRole("button", { name: "2 peças com cadastro a arrumar" }));
+    expect(screen.getByText("Saldo negativo")).toBeInTheDocument();
+    expect(screen.getByText("Sem nenhuma cotação")).toBeInTheDocument();
+    expect(screen.queryByText("Sem custo")).toBeNull();
+    await user.click(await abaParado());
+    expect(screen.getByText(/O dinheiro parado aparece só com "Ver custo e lucro"/)).toBeInTheDocument();
+  });
+
   it("a faixa aparece também na aba Dinheiro parado", async () => {
     const { user } = montar();
     await user.click(await abaParado());
