@@ -356,6 +356,48 @@ begin
     raise exception 'FALHOU (H1): o mecânico ganhou permissão fina';
   end if;
 
+end;
+$$;
+
+-- ===================================================================
+-- O pré-voo: num banco que ainda não tem a trava, quem fatura todo dia e está
+-- sem a permissão PARA a migration, com o número e sem nome.
+-- ===================================================================
+drop trigger trigger_ordens_servico_exigir_os_faturar on ordens_servico;
+drop trigger trigger_z_ordens_servico_transicao on ordens_servico;
+insert into auditoria (tabela, registro_id, acao, operador_id, dados_antes, dados_depois)
+  select 'ordens_servico', gen_random_uuid(), 'atualizar', '10501111-0000-0000-0000-000000000001',
+         '{"status": "concluida"}', '{"status": "faturada"}';
+
+\set ON_ERROR_STOP off
+begin;
+\ir ../migrations/0113_faturar_so_com_a_permissao.sql
+rollback;
+\set ON_ERROR_STOP on
+create temp table t113_ficou as
+  select exists (select 1 from pg_trigger where tgname = 'trigger_ordens_servico_exigir_os_faturar') as trava;
+do $$
+begin
+  if (select trava from t113_ficou) then
+    raise exception 'FALHOU (V1): o pré-voo devia parar a 0113 com um operador que fatura sem a permissão';
+  end if;
+end;
+$$;
+
+-- Dada a permissão, passa. O faturamento de 40 dias atrás não conta.
+update operadores set permissoes_finas = array['os_faturar'] where id = '10501111-0000-0000-0000-000000000001';
+insert into auth.users (id) values ('10501111-0000-0000-0000-000000000009');
+insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
+  ('10501111-0000-0000-0000-000000000009', 't113_antigo', 'Antigo', false, array['painel','ordens_servico'], true);
+insert into auditoria (tabela, registro_id, acao, operador_id, dados_antes, dados_depois, criado_em) values
+  ('ordens_servico', gen_random_uuid(), 'atualizar', '10501111-0000-0000-0000-000000000009',
+   '{"status": "concluida"}', '{"status": "faturada"}', now() - interval '40 days');
+\ir ../migrations/0113_faturar_so_com_a_permissao.sql
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'trigger_ordens_servico_exigir_os_faturar') then
+    raise exception 'FALHOU (V2): com a permissão dada, a 0113 devia passar';
+  end if;
   raise notice 'TODAS AS CHECAGENS PASSARAM';
 end;
 $$;

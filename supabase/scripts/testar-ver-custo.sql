@@ -129,8 +129,10 @@ begin
      or pg_temp.tentar(format('insert into ordens_servico_itens_custos values (%L, 1)', a1)) is distinct from '42501' then
     raise exception 'FALHOU (1b): a tabela dos custos tem porta';
   end if;
-  if pg_temp.tentar(format('select * from custo_das_ordens(array[%L]::uuid[])', os)) is distinct from '42501' then
-    raise exception 'FALHOU (1c): sem a chave leu custo_das_ordens';
+  -- zero e incompleto pra cada OS, sem erro: o programa anterior chama pra todo mundo
+  select count(*) into n from custo_das_ordens(array[os, orc, fat]) c where c.custo = 0 and not c.custo_completo;
+  if n <> 3 or (select count(*) from custo_das_ordens(array[os, orc, fat])) <> 3 then
+    raise exception 'FALHOU (1c): sem a chave, custo_das_ordens devia dar zero incompleto nas 3 (%)', n;
   end if;
   if pg_temp.tentar(format('select * from custo_dos_itens(array[%L]::uuid[])', os)) is distinct from '42501' then
     raise exception 'FALHOU (1d): sem a chave leu custo_dos_itens';
@@ -195,11 +197,11 @@ begin
     raise exception 'FALHOU (2g): não cadastrou a peça do item';
   end if;
   reset role;
-  if (select preco_custo from pecas where id = nova) is distinct from 33
-     or (select preco_custo from pecas where id = nova2) is distinct from 22 then
+  if (select preco_custo from pecas_custos where peca_id = nova) is distinct from 33
+     or (select preco_custo from pecas_custos where peca_id = nova2) is distinct from 22 then
     raise exception 'FALHOU (2h): o custo da avulsa não foi pro cadastro novo';
   end if;
-  if (select preco_custo from pecas where id = velha) is not null then
+  if (select preco_custo from pecas_custos where peca_id = velha) is not null then
     raise exception 'FALHOU (2i): ligar a uma peça antiga mexeu no custo dela';
   end if;
   set role authenticated;

@@ -97,11 +97,15 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
   `supabase/scripts/testar-*.sql` (termina em `TODAS AS CHECAGENS PASSARAM`) e entra na matriz de
   RLS se mexer em policy. Nunca tirar/renomear coluna em uso na mesma versão que passa a usar a nova.
 - **Ordem de subir**: migration **antes** da versão. O workflow "Atualizar o banco de todas as
-  empresas" roda **sozinho todo dia às 9h e às 18h** (Brasília) e entrega o que já foi mesclado
-  na `main` — o merge é a decisão; a rodada é só a entrega, e nunca força computador atrasado
-  (loja segurando migration recebe na rodada seguinte à atualização). Na mão continua existindo
-  (ensaiar, aplicar na hora, forçar atrasados). Exceção: migration que declara
-  `-- versao-minima-do-programa: X`. Passo a passo em `docs/operacao.md`.
+  empresas" roda **sozinho quando o CI da `main` fica verde** (e, de reserva, às 9h e às 18h de
+  Brasília) — **mesclar migration é aplicar nas lojas**. Na mão continua existindo
+  (ensaiar, aplicar na hora). Passo a passo em `docs/operacao.md`.
+- **O banco não espera computador** (regra permanente da dona, 25/12/2026). Migration mesclada com o CI
+  verde vai pras lojas em minutos, com qualquer versão do programa em uso. Então toda migration nova
+  serve pro programa **anterior** (as 2 últimas versões liberadas, `supabase/contratos/janela.json`):
+  não quebra no balcão, não apaga dado que ele não enxerga e não mostra dado protegido. No cabeçalho:
+  `-- classe:` (`expandir`, `ponte` ou `apertar`), `-- compativel-com:`, `-- degradacao-no-anterior:` e
+  `-- contrato-do-anterior:`. O CI reprova sem isso, e com `versao-minima-do-programa`, que acabou.
 - **Publicar ≠ liberar**: versão nasce no canal de teste; só chega nas lojas pelo workflow
   "Liberar versão para todas as lojas". **Teste de fim de semana** (23/10;
   `docs/jeito-de-trabalhar.md`): no meio da semana, PR entra com CI verde e revisão do Claude. Não publicar nem liberar sem pedido dela. Desde 30/09 o

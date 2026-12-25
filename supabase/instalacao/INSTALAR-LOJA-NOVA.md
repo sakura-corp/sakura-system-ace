@@ -57,10 +57,9 @@ Confirme depois em Project Settings → **Database** → **Backups** que aparece
 
 ### 3. Criar as tabelas (o arquivo único)
 
-**Antes de colar**, confira que nenhuma migration do script pede programa mais novo que a versão
-liberada (a linha `-- versao-minima-do-programa:` das migrations em `supabase/migrations/`); se
-pedir, espere a liberação. Se não esperar, o programa liberado abre com o aviso "O banco desta
-empresa já recebeu uma atualização que este computador ainda não tem" (visto no ensaio de 04/11).
+Se a versão liberada do programa for mais antiga que a última migration, ele abre com o aviso "O banco
+desta empresa já recebeu uma atualização que este computador ainda não tem". Não é erro: as 2 últimas
+versões liberadas funcionam com o banco mais novo.
 
 SQL Editor → **New query** → abra `supabase/instalacao/instalacao-completa.sql`, copie **tudo** e
 cole → **Run**.

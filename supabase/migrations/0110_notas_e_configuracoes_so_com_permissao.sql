@@ -2,6 +2,11 @@
 -- Migration 0110: arquivos de nota só com o módulo, configurações da loja só
 -- gravadas pelo administrador dela.
 --
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: quem não é administrador recebe a recusa no botão "Já cadastrei" do Início; emitir a nota não depende disso
+-- contrato-do-anterior: nota-gravada-por-quem-tem-os, aliquota-recusa-com-erro
+--
 -- Achados da auditoria de segurança de dez/2026 (issues #1364 e #1365).
 --
 -- O QUE ESTA MIGRATION FAZ:
