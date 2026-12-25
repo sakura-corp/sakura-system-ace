@@ -3,7 +3,7 @@
 - **Tarefa**: #1329, "Só consulta" de verdade (Leva 9, item 0.14)
 - **Chefe**: seguranca
 - **Data**: 2026-12-25
-- **PR**: LINK_DO_PR
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1442
 - **Jeito**: com ajudantes
 
 ## O que mudou
