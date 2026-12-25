@@ -473,6 +473,7 @@ export function ComprarSection({
         )}
         {aba === "sugestao" && linhas.length > 0 && (
           <Botao
+            grava
             onClick={() => setConfirmando({ tipo: "todos" })}
             disabled={gerando || invalidasNoTodo > 0 || todosOsGrupos.length === 0}
           >
@@ -620,6 +621,7 @@ export function ComprarSection({
                             {formatarMoeda(grupo?.total ?? 0)}
                           </p>
                           <Botao
+                            grava
                             variante="principal"
                             onClick={() =>
                               setConfirmando({

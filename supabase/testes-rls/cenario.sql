@@ -97,9 +97,8 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-3333-3333-3333-333333333333', 'caixa_a',  'Balconista da loja A',false, array['painel','caixa'],  true),
   ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao',    'Operador sem loja',   false, array['painel','caixa'],  true),
   -- Os cinco papéis da oficina (Leva 9, onda 0, item 0.1). Todos da loja A.
-  -- `so_consulta` ainda não existe como regra: a chave mora na coluna
-  -- `permissoes_finas` (0105, update logo abaixo) de propósito, pra a matriz
-  -- mostrar que hoje ela não trava nada (item 0.14).
+  -- `so_consulta` mora na coluna `permissoes_finas` (0105, update logo abaixo)
+  -- e trava toda escrita (0122, item 0.14).
   ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a',     'Mecânico da loja A',     false, array['painel','ordens_servico'],                                 true),
   ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),

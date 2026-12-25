@@ -207,8 +207,8 @@ export function PerfilDoFuncionario({
   const editarDados = { rotulo: "Editar dados", aoClicar: () => setEditando(true) };
   const outrasAcoes: ItemDoMais[] = [
     ...(podePagar ? [editarDados] : []),
-    ...(podeRegistrar ? [{ rotulo: "Pagar outro valor", aoClicar: () => setPagandoOutroValor(true) }] : []),
-    { rotulo: funcionario.ativo ? "Inativar" : "Reativar", aoClicar: () => void alternarStatus() },
+    ...(podeRegistrar ? [{ rotulo: "Pagar outro valor", aoClicar: () => setPagandoOutroValor(true), grava: true }] : []),
+    { rotulo: funcionario.ativo ? "Inativar" : "Reativar", aoClicar: () => void alternarStatus(), grava: true },
   ];
 
   const telefone = funcionario.celular || funcionario.telefone;
@@ -280,7 +280,7 @@ export function PerfilDoFuncionario({
         acao={{ rotulo: "Recibo", aoClicar: () => setRecibo(p) }}
         mais={
           podeDesfazer
-            ? [{ rotulo: "Desfazer pagamento", perigosa: true, aoClicar: () => void desfazer.desfazer(p) }]
+            ? [{ rotulo: "Desfazer pagamento", grava: true, perigosa: true, aoClicar: () => void desfazer.desfazer(p) }]
             : []
         }
       />
@@ -311,7 +311,7 @@ export function PerfilDoFuncionario({
             Funcionários
           </div>
         }
-        acaoPrincipal={podePagar ? { rotulo: "Pagar comissão", aoClicar: () => void pagar() } : editarDados}
+        acaoPrincipal={podePagar ? { rotulo: "Pagar comissão", grava: true, aoClicar: () => void pagar() } : editarDados}
         outrasAcoes={outrasAcoes}
         numeroPrincipal={{
           rotulo: "Comissão a pagar",

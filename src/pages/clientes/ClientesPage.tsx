@@ -289,7 +289,7 @@ export function ClientesPage() {
             ? [{ rotulo: "Ver veículos", aoClicar: () => setVeiculosDe(cliente) }]
             : []),
           { rotulo: "Editar", aoClicar: () => setFormulario(cliente) },
-          { rotulo: "Excluir cliente", perigosa: true, aoClicar: () => void handleExcluir(cliente) },
+          { rotulo: "Excluir cliente", grava: true, perigosa: true, aoClicar: () => void handleExcluir(cliente) },
         ]}
       />
     );
@@ -375,8 +375,8 @@ export function ClientesPage() {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {operador?.admin && <Botao onClick={() => setImportando(true)}>Importar planilha</Botao>}
-          <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
+          {operador?.admin && <Botao grava onClick={() => setImportando(true)}>Importar planilha</Botao>}
+          <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
             Novo cliente
           </Botao>
         </div>
@@ -505,7 +505,7 @@ export function ClientesPage() {
             filtros={filtros}
             vazio={{
               frase: "Nenhum cliente cadastrado ainda.",
-              acao: { rotulo: "Novo cliente", aoClicar: () => setFormulario("novo") },
+              acao: { rotulo: "Novo cliente", grava: true, aoClicar: () => setFormulario("novo") },
             }}
           />
           {lista.total > 0 && (

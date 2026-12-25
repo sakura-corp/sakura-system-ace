@@ -102,6 +102,7 @@ export function FuncionariosSection({
           {
             rotulo: funcionario.ativo ? "Inativar" : "Reativar",
             aoClicar: () => void handleAlternarStatus(funcionario),
+            grava: true,
           },
         ]}
       />
@@ -112,7 +113,7 @@ export function FuncionariosSection({
     <div className="space-y-6">
       {funcionarios.length > 0 && (
         <div className="flex justify-end">
-          <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
+          <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
             Novo funcionário
           </Botao>
         </div>
@@ -139,7 +140,7 @@ export function FuncionariosSection({
         }
         vazio={{
           frase: "Nenhum funcionário cadastrado ainda.",
-          acao: { rotulo: "Novo funcionário", aoClicar: () => setFormulario("novo") },
+          acao: { rotulo: "Novo funcionário", grava: true, aoClicar: () => setFormulario("novo") },
         }}
       />
 

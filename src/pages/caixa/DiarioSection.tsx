@@ -276,6 +276,7 @@ export function DiarioSection({
                     <Botao onClick={abrirFechamentoDeHoje}>Ver o fechamento</Botao>
                   ) : (
                     <Botao
+                      grava
                       variante={categorizando ? "secundario" : "principal"}
                       tamanho="grande"
                       onClick={abrirFechamentoDeHoje}
@@ -325,7 +326,7 @@ export function DiarioSection({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
               <h2 className="font-titulo text-subtitulo font-semibold text-texto">Lançamentos do dia</h2>
               <Chips rotulo="Mostrar" opcoes={FILTROS} valor={filtro} aoEscolher={escolherFiltro} />
-              <Botao className="ml-auto" icone={<Plus />} onClick={pedirLancamento}>
+              <Botao grava className="ml-auto" icone={<Plus />} onClick={pedirLancamento}>
                 Novo lançamento
               </Botao>
             </div>
@@ -342,7 +343,7 @@ export function DiarioSection({
                     por categoria.
                   </span>
                 </p>
-                <Botao onClick={() => setCategorizando(true)} disabled={categoriasDoFiltro.length === 0}>
+                <Botao grava onClick={() => setCategorizando(true)} disabled={categoriasDoFiltro.length === 0}>
                   Categorizar agora
                 </Botao>
               </div>
@@ -351,7 +352,7 @@ export function DiarioSection({
             {lista.length === 0 ? (
               <div className="mt-6 flex flex-col items-center gap-4 py-8 text-center">
                 <p className="text-corpo text-texto-2">{textoVazio}</p>
-                <Botao onClick={pedirLancamento}>Lançar agora</Botao>
+                <Botao grava onClick={pedirLancamento}>Lançar agora</Botao>
               </div>
             ) : (
               <div className="mt-4 overflow-x-auto">

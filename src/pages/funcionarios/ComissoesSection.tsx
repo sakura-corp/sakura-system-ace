@@ -400,7 +400,7 @@ function LinhaFuncionario({
               </Botao>
             </span>
           ) : (
-            <Botao variante="secundario" tamanho="pequeno" onClick={onPagar}>
+            <Botao grava variante="secundario" tamanho="pequeno" onClick={onPagar}>
               Registrar pagamento
             </Botao>
           )}

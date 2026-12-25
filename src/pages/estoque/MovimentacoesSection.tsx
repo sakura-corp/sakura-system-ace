@@ -133,7 +133,7 @@ export function MovimentacoesSection({
       ) : (
         !mostrarFormulario && (
           <div className="flex justify-end">
-            <Botao variante="principal" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
+            <Botao grava variante="principal" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
               Registrar movimentação
             </Botao>
           </div>

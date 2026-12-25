@@ -403,9 +403,9 @@ export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionPr
     // "Cancelar nota" e "Excluir nota" ficam no fim do "⋯", em vermelho, longe
     // do botão da linha (o menu põe o perigoso por último).
     if (arquivo.origem === "automatica" && arquivo.status === "autorizado") {
-      acoes.push({ rotulo: "Cancelar nota", perigosa: true, aoClicar: () => setArquivoCancelando(arquivo) });
+      acoes.push({ rotulo: "Cancelar nota", grava: true, perigosa: true, aoClicar: () => setArquivoCancelando(arquivo) });
     }
-    acoes.push({ rotulo: "Excluir nota", perigosa: true, aoClicar: () => handleExcluir(arquivo) });
+    acoes.push({ rotulo: "Excluir nota", grava: true, perigosa: true, aoClicar: () => handleExcluir(arquivo) });
     return acoes;
   }
 
@@ -457,7 +457,7 @@ export function ArquivosSection({ tipo, notaPedidaId = null }: ArquivosSectionPr
       {!mostrarFormulario && (
         <div className="flex justify-end">
           <Dica texto="Pra guardar aqui uma nota feita fora do programa (pela contabilidade, por exemplo)">
-            <Botao icone={<Upload />} onClick={() => setMostrarFormulario(true)}>
+            <Botao grava icone={<Upload />} onClick={() => setMostrarFormulario(true)}>
               Enviar XML
             </Botao>
           </Dica>

@@ -923,6 +923,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
   "Conferir e liberar" na OS já concluída. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+- `0122` (número provisório; a do #1324 entra antes): **"Só consulta" vê e não grava** (#1329, item 0.14 da Leva 9). `operador_so_consulta()`
+  (tem a chave e não é admin) e `operador_pode_alterar(modulo)` (tem o módulo e não é só consulta).
+  **Policy de escrita nova pergunta `operador_pode_alterar`; a de leitura, `operador_tem_permissao`; nunca `for all`**.
+  **Tabela nova precisa do gatilho `trigger_so_consulta_nao_grava`** (por comando) na migration dela: é ele que pega as
+  funções `security definer` e dá a frase, em vez de zero linhas caladas (função que começa com `select ... for update`
+  para antes, na RLS, e responde "não foi encontrada" ou falso: não grava, mas sem a frase). `testar-so-consulta.sql` reprova se faltar um dos
+  dois. Fora do gatilho: `auditoria`, `computadores`, `operadores` (a própria sessão) e `schema_versao`. Função da internet
+  grava com a chave de serviço, que não passa por policy nem gatilho: quem decide é a pergunta que ela faz antes
+  (`pode_usar_focus_nfe` já recusa emitir e cancelar; **`pode_usar_emissor_proprio`, quando nascer, tem que recusar também**).
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

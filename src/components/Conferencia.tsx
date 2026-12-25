@@ -291,6 +291,7 @@ export function Conferencia({
                           Você não tem a permissão de liberar. Peça a quem tem.
                         </p>
                         <Botao
+                          grava
                           variante="secundario"
                           tamanho="pequeno"
                           onClick={() => void pedirLiberacao()}
