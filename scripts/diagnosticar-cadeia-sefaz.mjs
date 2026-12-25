@@ -13,20 +13,29 @@
 //
 // Como rodar:  node scripts/diagnosticar-cadeia-sefaz.mjs
 
-import path from "node:path";
+import fs from "node:fs";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 import { HOSTS_ICP_BRASIL, RAIZ_ICP_BRASIL, autoridadesDoHost } from "./rodar-homologacao-emissor-proprio.mjs";
 
-const REDE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|ENETUNREACH|EAI_AGAIN|sem resposta/;
-const caiuPorRede = (r) => !r.ok && REDE.test(r.erro);
+// Só o que é sabidamente recusa de certificado culpa o certificado. Qualquer
+// outra queda (rede, código que ninguém previu) manda tentar de novo.
+const CERTIFICADO = /CERT|SELF_SIGNED|UNABLE_TO_|INVALID_CA|HOSTNAME_MISMATCH/;
+const caiuSemSerCertificado = (r) => !r.ok && !CERTIFICADO.test(r.erro);
 
 /** O que concluir das quatro conexões. Código: 0 pode rodar, 1 não pode, 2 não prova nada. */
 export function veredito({ leitura, sem, com, soIcp }) {
   if (com.ok && soIcp.ok) {
     return { codigo: 0, texto: "Resultado: a conexão com a SEFAZ está certa. Pode rodar o H1." };
   }
-  if (com.ok && caiuPorRede(soIcp)) {
+  if ([leitura, sem, com, soIcp].every(caiuSemSerCertificado)) {
+    return {
+      codigo: 1,
+      texto:
+        "Resultado: não cheguei no servidor (internet, bloqueio da rede ou SEFAZ fora do ar). Isto não diz nada sobre o certificado; tente de novo.",
+    };
+  }
+  if (caiuSemSerCertificado(com) || caiuSemSerCertificado(soIcp)) {
     return { codigo: 1, texto: "Resultado: a internet falhou no meio da conferência; tente de novo antes do H1." };
   }
   if (com.ok) {
@@ -38,24 +47,15 @@ export function veredito({ leitura, sem, com, soIcp }) {
         "nada sobre a SEFAZ; não rode o H1 daqui. Rode num PC sem esse intermediário.",
     };
   }
-  if ([leitura, sem, com].every(caiuPorRede)) {
-    return {
-      codigo: 1,
-      texto:
-        "Resultado: não cheguei no servidor (internet, bloqueio da rede ou SEFAZ fora do ar). Isto não diz nada sobre o certificado; tente de novo.",
-    };
-  }
   return {
     codigo: 1,
     texto: "Resultado: a raiz v10 sozinha não resolve. Copie este texto inteiro e mande de volta; não rode o H1.",
   };
 }
 
-const host = HOSTS_ICP_BRASIL[0];
-
-function conectar(opcoes) {
+function conectar(alvo, opcoes) {
   return new Promise((resolve) => {
-    const s = tls.connect({ host, port: 443, servername: host, timeout: 20_000, ...opcoes });
+    const s = tls.connect({ port: 443, servername: alvo.host, timeout: 20_000, ...alvo, rejectUnauthorized: true, ...opcoes });
     const fim = (r) => {
       s.destroy();
       resolve(r);
@@ -66,10 +66,33 @@ function conectar(opcoes) {
   });
 }
 
+/**
+ * As quatro conexões. A conferência fica ligada à força em três delas: a
+ * variável NODE_TLS_REJECT_UNAUTHORIZED=0 do computador não pode liberar o H1.
+ */
+export async function medir(alvo, autoridades, raizPem) {
+  return {
+    leitura: await conectar(alvo, { rejectUnauthorized: false }),
+    sem: await conectar(alvo, {}),
+    com: await conectar(alvo, { ca: autoridades }),
+    soIcp: await conectar(alvo, { ca: [raizPem] }),
+  };
+}
+
+/** O arquivo foi chamado direto (mesmo por atalho de pasta), e não importado. */
+export function chamadoDireto(argv1) {
+  try {
+    return Boolean(argv1) && fs.realpathSync(argv1) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
 async function principal() {
+  const host = HOSTS_ICP_BRASIL[0];
   console.log(`Servidor: ${host}\nNode: ${process.version}\n`);
 
-  const leitura = await conectar({ rejectUnauthorized: false });
+  const { leitura, sem, com, soIcp } = await medir({ host }, autoridadesDoHost(host), RAIZ_ICP_BRASIL.pem);
   if (leitura.ok) {
     console.log("Cadeia que o servidor mandou:");
     const vistos = new Set();
@@ -81,9 +104,6 @@ async function principal() {
     console.log(`Não deu pra ler a cadeia: ${leitura.erro}`);
   }
 
-  const sem = await conectar({});
-  const com = await conectar({ ca: autoridadesDoHost(host) });
-  const soIcp = await conectar({ ca: [RAIZ_ICP_BRASIL.pem] });
   console.log(`\nSem a raiz da ICP-Brasil: ${sem.ok ? "fecha" : `NÃO fecha: ${sem.erro}`}`);
   console.log(`Com a raiz da ICP-Brasil: ${com.ok ? "fecha" : `NÃO fecha: ${com.erro}`}`);
   console.log(`Só com a raiz da ICP-Brasil: ${soIcp.ok ? "fecha" : `NÃO fecha: ${soIcp.erro}`}`);
@@ -92,4 +112,4 @@ async function principal() {
   process.exitCode = codigo;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await principal();
+if (chamadoDireto(process.argv[1])) await principal();
