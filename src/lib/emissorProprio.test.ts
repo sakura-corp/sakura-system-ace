@@ -559,7 +559,7 @@ describe("NFC-e — montador do XML modelo 65", () => {
     expect(interpretarRespostaConsultaNfcePropria(consulta("150"), 200).status).toBe("autorizado");
   });
 
-  it("CSOSN que o montador não conhece para a emissão com erro claro", () => {
+  it("CSOSN que a NFC-e não aceita para a emissão com erro claro", () => {
     const corpo = corpoNfce();
     const corpoComCsosnNovo: NFCeCorpo = {
       ...corpo,
@@ -567,7 +567,7 @@ describe("NFC-e — montador do XML modelo 65", () => {
     };
     expect(() =>
       montarNfceXml(corpoComCsosnNovo, configuracaoFiscal(), { serie: 1, numero: 123 }),
-    ).toThrow(/não sabe escrever/);
+    ).toThrow(/não é aceito na NFC-e/);
   });
 
   it("loja fora de SP para a emissão (só SP no protótipo)", () => {
@@ -1216,7 +1216,7 @@ describe("validador de estrutura × o que os montadores geram", () => {
     for (const csosn of ["102", "500"]) {
       const corpo = montarCorpoNFCe({
         ordem: { numero: 18 } as never,
-        itens: [{ peca: peca({ cst_ou_csosn: csosn }), quantidade: 2, precoUnitario: 250, desconto: 0 }],
+        itens: [{ peca: peca({ cst_ou_csosn: csosn, cfop_padrao: csosn === "500" ? "5405" : "5102" }), quantidade: 2, precoUnitario: 250, desconto: 0 }],
         cliente: null,
         pagamentos: [{ formaPagamento: "pix", valor: 500 }],
         configuracaoFiscal: configuracaoFiscal(),

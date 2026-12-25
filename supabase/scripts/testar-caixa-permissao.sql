@@ -61,10 +61,10 @@ begin
     (o_painel,  'tx_painel',  'Só Início',           false, array['painel'],                   true),
     (o_caixa,   'tx_caixa',   'Caixa',               false, array['painel','caixa'],           true),
     (o_rel,     'tx_rel',     'Só Relações',         false, array['painel','relatorios'],      true),
-    (o_os,      'tx_os',      'Só OS',               false, array['painel','ordens_servico'],  true),
+    (o_os,      'tx_os',      'Só OS',               false, array['painel','ordens_servico','os_faturar'],  true),
     (o_pagar,   'tx_pagar',   'Só Contas a Pagar',   false, array['painel','contas_pagar'],    true),
     (o_receber, 'tx_receber', 'Só Contas a Receber', false, array['painel','contas_receber'],  true),
-    (o_os_ab,   'tx_os_ab',   'Só OS, nas duas',     false, array['painel','ordens_servico'],  true)
+    (o_os_ab,   'tx_os_ab',   'Só OS, nas duas',     false, array['painel','ordens_servico','os_faturar'],  true)
     on conflict (id) do nothing;
 
   insert into operador_lojas (operador_id, loja_id) values

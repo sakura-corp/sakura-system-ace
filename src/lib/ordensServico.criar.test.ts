@@ -3,7 +3,7 @@ import type { NovoItemOS, OrdemServico } from "@/types/os";
 import { MENSAGEM_SEM_CONEXAO, mensagemDeErro } from "./errors";
 
 // #1326: criar a ordem (cabeçalho + itens + baixa) é UMA chamada ao banco
-// (`criar_ordem`, 0118). O programa não grava nem apaga nada por conta própria,
+// (`criar_ordem`, 0114). O programa não grava nem apaga nada por conta própria,
 // e o `from` de mentira explode de propósito. A regra (estoque, repetição) é do
 // banco: supabase/scripts/testar-criar-ordem.sql.
 

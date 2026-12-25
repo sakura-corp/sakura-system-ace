@@ -15,6 +15,7 @@ import type { MotivoRecusa } from "@/schemas/orcamento";
 import type { OrigemCliente } from "@/schemas/origemCliente";
 import { ehBloqueioDoBanco, problemaDoMotivoDaLiberacao, type IdBloqueio } from "@/schemas/conferencia";
 import { FORMA_PAGAMENTO_LABEL, nomeDocumento, totalOrdem } from "@/types/os";
+import { pecasDoOrcamento } from "@/schemas/vendaBalcao";
 import type {
   ItemOS,
   ItemParaComissao,
@@ -208,7 +209,7 @@ export class OrdemJaGravadaError extends Error {
   }
 }
 
-// A criação é UMA chamada (`criar_ordem`, migration 0118, #1326): cabeçalho,
+// A criação é UMA chamada (`criar_ordem`, migration 0114, #1326): cabeçalho,
 // itens e baixa das peças na mesma transação. Ou entra tudo ou nada, então não
 // há o que desfazer. `chave` vira o id da ordem: a tela manda a mesma enquanto
 // a janela está aberta, e repetir depois de resposta perdida não duplica.
@@ -995,6 +996,58 @@ export async function criarOrcamentoBalcao(
 }
 
 /**
+ * Cliente, vendedor e origem do orçamento de balcão, só se a linha ainda é
+ * orçamento (outro computador pode ter virado venda ou recusado).
+ */
+async function gravarCabecalhoDoBalcao(
+  id: string,
+  venda: DadosVendaBalcao,
+  operadorId: string,
+): Promise<void> {
+  const { data: conferido, error } = await supabase
+    .from("ordens_servico")
+    .update({
+      cliente_id: venda.cliente_id,
+      vendedor_id: venda.vendedor_id,
+      origem: venda.origem ?? null,
+      origem_detalhe: venda.origem_detalhe ?? null,
+      atualizado_por_id: operadorId,
+    })
+    .eq("id", id)
+    .eq("status", "orcamento")
+    .select();
+  if (error) throw error;
+  if (!conferido || (conferido as unknown[]).length === 0) throw new Error(MENSAGEM_JA_RESPONDIDO);
+}
+
+/**
+ * Salva o orçamento de balcão aberto pra editar (#1321). `itens` vem da tela:
+ * primeiro as peças gravadas, na ordem (`pecasDoOrcamento`), depois as novas.
+ * Só a linha que mudou é regravada; as novas entram por último, numa chamada
+ * só, então tentar de novo depois de um erro não duplica peça.
+ */
+export async function salvarOrcamentoBalcao(
+  orcamento: OrdemServico,
+  venda: DadosVendaBalcao,
+  itens: NovoItemOS[],
+  operadorId: string,
+): Promise<void> {
+  await gravarCabecalhoDoBalcao(orcamento.id, venda, operadorId);
+  const gravadas = pecasDoOrcamento(orcamento.itens ?? []);
+  for (const [i, gravada] of gravadas.entries()) {
+    const item = itens[i];
+    const mudou =
+      item.quantidade !== gravada.quantidade ||
+      item.preco_unitario !== gravada.preco_unitario ||
+      item.desconto !== gravada.desconto ||
+      (item.desconto_motivo ?? "") !== (item.desconto > 0 ? (gravada.desconto_motivo ?? "") : "");
+    if (mudou) await editarItemOrdem(gravada, item, operadorId);
+  }
+  const novos = itens.slice(gravadas.length);
+  if (novos.length > 0) await adicionarItensOrdem(orcamento.id, novos, operadorId);
+}
+
+/**
  * O cliente voltou e levou (#888): o orçamento do balcão vira a venda, na
  * mesma linha. Os passos:
  *   1. grava o cliente, o vendedor e a origem que a pessoa conferiu, só se
@@ -1028,20 +1081,7 @@ export async function virarVendaDoOrcamento(
     );
   }
 
-  const { data: conferido, error: erroCliente } = await supabase
-    .from("ordens_servico")
-    .update({
-      cliente_id: venda.cliente_id,
-      vendedor_id: venda.vendedor_id,
-      origem: venda.origem ?? null,
-      origem_detalhe: venda.origem_detalhe ?? null,
-      atualizado_por_id: operadorId,
-    })
-    .eq("id", orcamento.id)
-    .eq("status", "orcamento")
-    .select();
-  if (erroCliente) throw erroCliente;
-  if (!conferido || (conferido as unknown[]).length === 0) throw new Error(MENSAGEM_JA_RESPONDIDO);
+  await gravarCabecalhoDoBalcao(orcamento.id, venda, operadorId);
 
   let aprovada: OrdemServico;
   try {

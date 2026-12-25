@@ -1,8 +1,8 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0118: criar a ordem (cabeçalho + itens + baixa de estoque) numa
+-- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
 -- transação só (#1326, item 0.11 da Leva 9, parte 1).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge.
+-- NUMERAÇÃO. Vem depois da 0113 (#1411); confirmar o número na hora do merge.
 --
 -- O problema. O programa gravava a OS, depois os itens, depois a baixa das
 -- peças, cada um num pedido. Se o segundo ou o terceiro falhava, sobrava OS sem
@@ -89,11 +89,11 @@ end;
 $$;
 
 comment on function criar_ordem(jsonb, jsonb) is
-  '#1326 (0118). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
+  '#1326 (0114). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
   'estoque pela adicionar_itens_ordem). O id vem do programa e não se repete (SKJAG). '
   'Pela RLS de quem chama.';
 
 revoke all on function criar_ordem(jsonb, jsonb) from public, anon;
 grant execute on function criar_ordem(jsonb, jsonb) to authenticated;
 
-insert into schema_versao (versao) values (118) on conflict do nothing;
+insert into schema_versao (versao) values (114) on conflict do nothing;

@@ -6,7 +6,7 @@
 -- ARQUIVO GERADO AUTOMATICAMENTE — não editar à mão.
 -- Para regerar: npm run gerar-instalacao
 --
--- Contém as 113 migrations de supabase/migrations/, na ordem.
+-- Contém as 115 migrations de supabase/migrations/, na ordem.
 --
 -- Como usar: painel do Supabase → SQL Editor → New query → colar TUDO
 -- deste arquivo → Run. Leva alguns segundos.
@@ -16034,14 +16034,319 @@ insert into schema_versao (versao) values (111) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0118_criar_ordem.sql
+-- 0112_vinculo_de_loja_protegido.sql
+-- -------------------------------------------------------------------
+
+-- Migration 0112: quem tira o vínculo de quem em `operador_lojas` (#1395, parte 2)
+--
+-- Até aqui bastava ser admin da loja pra apagar QUALQUER vínculo dela: o do dono,
+-- o de outro admin, ou o próprio quando era o único (a loja ficava sem ninguém e
+-- qualquer admin de outra loja se ligava a ela). Agora, pela conta de API:
+--   • o vínculo de um administrador (o dono é sempre um) só o dono apaga;
+--   • o próprio vínculo de admin só sai se a loja ficar com outro admin ativo;
+--   • o resto continua: o admin da loja tira quem não é admin, mesmo que a
+--     pessoa também esteja em outra loja. Exigir `operador_administra` aqui
+--     tiraria essa função.
+--   • UPDATE deixa de existir: o programa só insere e apaga.
+-- A cascata de excluir operador ou loja, o SQL direto e a função de serviço não
+-- passam por policy. O INSERT fica como estava (só soma lojas ao alvo).
+-- Programa antigo com este banco: ele confere quantas linhas apagou e dá erro.
+--
+-- Idempotente: seguro rodar de novo.
+
+-- `security definer` pra olhar os outros vínculos da loja sem cair na RLS.
+-- `operador_e_admin_da_loja` já recusa inativo e crachá velho.
+create or replace function operador_pode_tirar_vinculo(p_operador_id uuid, p_loja_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select operador_e_admin_da_loja(p_loja_id)
+     and case
+       when p_operador_id = auth.uid() then exists (
+         select 1
+           from operador_lojas ol
+           join operadores o on o.id = ol.operador_id
+          where ol.loja_id = p_loja_id
+            and ol.operador_id <> p_operador_id
+            and o.admin = true and o.ativo = true
+       )
+       else exists (select 1 from operadores c where c.id = auth.uid() and c.dono)
+         or exists (select 1 from operadores t where t.id = p_operador_id and not t.admin)
+     end;
+$$;
+
+comment on function operador_pode_tirar_vinculo(uuid, uuid) is
+  '0112 (#1395). Pode apagar este vínculo? Admin ativo da loja; vínculo de outro admin só o '
+  'dono; o próprio só se a loja ficar com outro admin ativo.';
+
+-- O revoke de `public` sozinho não basta: no Supabase o anon ganha EXECUTE direto (#1396).
+revoke all on function operador_pode_tirar_vinculo(uuid, uuid) from public, anon;
+grant execute on function operador_pode_tirar_vinculo(uuid, uuid) to authenticated;
+
+drop policy if exists "operador_lojas_atualizacao" on operador_lojas;
+
+drop policy if exists "operador_lojas_exclusao" on operador_lojas;
+create policy "operador_lojas_exclusao" on operador_lojas
+  for delete to authenticated
+  using (operador_pode_tirar_vinculo(operador_id, loja_id));
+
+insert into schema_versao (versao) values (112) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0113_faturar_so_com_a_permissao.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0118: criar a ordem (cabeçalho + itens + baixa de estoque) numa
+-- Migration 0113: faturar e receber só com a permissão "Faturar e receber"
+-- (Leva 9 · onda 0 · 0.6, #1321)
+--
+-- versao-minima-do-programa: 0.9.69
+--
+-- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
+-- da dona, 11/12/2026).
+--
+-- POR QUE A VERSÃO MÍNIMA. É a mesma da 0108, que já segura a fila até lá: esta
+-- não atrasa nada. Sem a linha, o programa novo acenderia a faixa amarela nas
+-- lojas durante essa espera (#757, como a 0077). E é a 0.9.68 em diante que grava
+-- a caixinha "Faturar e receber" no lugar que o banco lê (0105).
+--
+-- DEPENDE DO BACKFILL DA 0105, que deu `os_faturar` a quem já tinha Ordens de
+-- Serviço, Contas a Receber ou Caixa. Quem foi cadastrado DEPOIS dela só tem a
+-- permissão se alguém marcou a caixinha: a migration CONTA quantos estão sem (o
+-- aviso no fim) e não muda ninguém, porque pode ter sido desmarcada de propósito.
+--
+-- A REGRA. Quem não tem `os_faturar` não fatura a OS nem lança no Caixa ou em
+-- Contas a Receber pela OS, nem pela API:
+--   • um gatilho em `ordens_servico`: virar `faturada` exige a permissão. Vale
+--     pras duas funções de faturar (`marcar_ordem_faturada`, 0086, que ainda
+--     existe pro programa antigo, e `faturar_ordem`, 0106) e pro `update` direto:
+--     por morar na tabela, nenhuma delas vira porta dos fundos. Administrador
+--     passa; operador inativo não. Só vale pra conta de API (`authenticated`):
+--     SQL direto e chave de serviço ficam de fora;
+--   • VENDA DE BALCÃO: aprovar o orçamento de balcão, ou gravar a venda direto,
+--     também exige. A venda baixa o estoque e só termina cobrando; sem isso
+--     sobraria uma venda com a peça fora da prateleira e sem cobrança. Guardar
+--     orçamento de balcão e aprovar orçamento de OS seguem como estão;
+--   • as portas da OS no Caixa e em Contas a Receber (0075) e as da taxa do
+--     cartão (0099) passam a exigir o módulo Ordens de Serviço E `os_faturar`. As
+--     duas, e não só a permissão: a 0105 a deu também a quem só tem Caixa, que
+--     sem isso ganharia a porta de Contas a Receber, que nunca teve. Quem tem o
+--     módulo Caixa ou Contas a Receber continua igual.
+--
+-- Idempotente: seguro rodar de novo.
+
+create or replace function ordens_servico_exigir_os_faturar()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated'
+     and auth.uid() is not null
+     and (
+       -- virar faturada
+       (new.status = 'faturada'
+         and (tg_op = 'INSERT' or old.status is distinct from 'faturada'))
+       -- a venda de balcão nasce (aprovando o orçamento, ou gravada direto): ela
+       -- baixa o estoque e só termina cobrando
+       or (new.tipo = 'venda_balcao'
+           and new.status in ('em_andamento', 'concluida')
+           and (tg_op = 'INSERT' or old.status in ('orcamento', 'recusado')))
+     )
+     and not (select operador_tem_permissao('os_faturar')) then
+    raise exception 'Você não tem a permissão "Faturar e receber". Peça a um administrador.'
+      using errcode = 'insufficient_privilege',
+            hint = 'os_faturar';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_exigir_os_faturar() is
+  'Leva 9 / 0.6 (0113). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
+
+revoke all on function ordens_servico_exigir_os_faturar() from public, anon, authenticated;
+
+drop trigger if exists trigger_ordens_servico_exigir_os_faturar on ordens_servico;
+create trigger trigger_ordens_servico_exigir_os_faturar
+  before insert or update of status on ordens_servico
+  for each row
+  execute function ordens_servico_exigir_os_faturar();
+
+-- ----------------------------------------------------------------------------
+-- BLOCO À PARTE: faturada não sai (#1325, item 0.10, passo 3, adiantado)
+-- ----------------------------------------------------------------------------
+-- Nenhuma conta de API tira a OS de 'faturada', nem a do admin: nada estorna o
+-- Caixa nem a conta a receber, então refaturar lançaria em dobro. Nenhuma tela
+-- desfatura, mas o "Encerrar OS" de um computador aberto antes de o outro
+-- faturar gravava 'concluida' por cima. Corrigir valor é `corrigir_os_faturada`,
+-- que não troca o status; SQL direto e chave de serviço seguem livres.
+create or replace function ordens_servico_faturada_nao_sai()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated'
+     and old.status = 'faturada'
+     and new.status is distinct from 'faturada' then
+    raise exception 'Esta OS já foi faturada e não pode voltar atrás. Atualize a lista.'
+      using errcode = 'check_violation',
+            hint = 'os_faturada';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_faturada_nao_sai() is
+  '#1325 (0113). Gatilho: OS faturada não muda de status por nenhuma conta de API.';
+
+revoke all on function ordens_servico_faturada_nao_sai() from public, anon, authenticated;
+
+drop trigger if exists trigger_ordens_servico_faturada_nao_sai on ordens_servico;
+create trigger trigger_ordens_servico_faturada_nao_sai
+  before update of status on ordens_servico
+  for each row
+  execute function ordens_servico_faturada_nao_sai();
+-- ---- fim do bloco ----------------------------------------------------------
+
+-- As portas da OS no Caixa e em Contas a Receber (a 0075, com 'os_faturar' junto do módulo OS)
+drop policy if exists "caixa_movimentos_insercao" on caixa_movimentos;
+create policy "caixa_movimentos_insercao" on caixa_movimentos
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+        and tipo = 'entrada'
+        and ordem_servico_id is not null
+        and ordem_servico_da_loja(ordem_servico_id, loja_id)
+      )
+      or (
+        (select operador_tem_permissao('contas_pagar'))
+        and tipo = 'saida'
+        and ordem_servico_id is null
+      )
+      or (
+        (select operador_tem_permissao('contas_receber'))
+        and tipo = 'entrada'
+        and (
+          ordem_servico_id is null
+          or ordem_servico_da_loja(ordem_servico_id, loja_id)
+        )
+      )
+    )
+  );
+
+drop policy if exists "contas_receber_insercao" on contas_receber;
+create policy "contas_receber_insercao" on contas_receber
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('contas_receber'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+        and ordem_servico_id is not null
+        and ordem_servico_da_loja(ordem_servico_id, loja_id)
+      )
+    )
+  );
+
+-- A taxa do cartão e as datas em que ele cai (a 0099, com 'os_faturar' junto do módulo OS)
+drop policy if exists "caixa_taxas_cartao_insercao" on caixa_taxas_cartao;
+create policy "caixa_taxas_cartao_insercao" on caixa_taxas_cartao
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+      )
+      or (
+        (select operador_tem_permissao('contas_receber'))
+        and caixa_movimento_de_conta_receber(movimento_id, loja_id)
+      )
+    )
+    and exists (
+      select 1 from caixa_movimentos m
+       where m.id = caixa_taxas_cartao.movimento_id
+         and m.loja_id = caixa_taxas_cartao.loja_id
+         and m.tipo = 'entrada'
+    )
+  );
+
+drop policy if exists "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber;
+create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
+  for insert to authenticated
+  with check (
+    operador_tem_acesso_loja(loja_id)
+    and (
+      (select operador_tem_permissao('caixa'))
+      or (
+        (select operador_tem_permissao('ordens_servico'))
+        and (select operador_tem_permissao('os_faturar'))
+      )
+      or (
+        (select operador_tem_permissao('contas_receber'))
+        and caixa_movimento_de_conta_receber(movimento_id, loja_id)
+      )
+    )
+    and exists (
+      select 1 from caixa_movimentos m
+       where m.id = caixa_cartao_a_receber.movimento_id
+         and m.loja_id = caixa_cartao_a_receber.loja_id
+         and m.tipo = 'entrada'
+    )
+  );
+
+comment on table caixa_taxas_cartao is
+  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
+comment on table caixa_cartao_a_receber is
+  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
+
+-- Só conta (sem nome): quem usa Ordens de Serviço e está sem a permissão (quem
+-- só tem Caixa ou Contas a Receber não precisa dela pras portas do módulo).
+-- Conferir em Configurações se foi de propósito.
+do $$
+declare
+  v_sem integer;
+begin
+  select count(*) into v_sem
+    from operadores
+   where ativo and not admin
+     and 'ordens_servico' = any (permissoes)
+     and not ('os_faturar' = any (permissoes_finas) or 'os_faturar' = any (permissoes));
+  if v_sem > 0 then
+    raise notice '% operador(es) ativo(s) com Ordens de Serviço estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
+  end if;
+end;
+$$;
+
+insert into schema_versao (versao) values (113) on conflict do nothing;
+
+
+-- -------------------------------------------------------------------
+-- 0114_criar_ordem.sql
+-- -------------------------------------------------------------------
+
+-- Sakura System — AutoCenter Edition
+-- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
 -- transação só (#1326, item 0.11 da Leva 9, parte 1).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge.
+-- NUMERAÇÃO. Vem depois da 0113 (#1411); confirmar o número na hora do merge.
 --
 -- O problema. O programa gravava a OS, depois os itens, depois a baixa das
 -- peças, cada um num pedido. Se o segundo ou o terceiro falhava, sobrava OS sem
@@ -16128,26 +16433,26 @@ end;
 $$;
 
 comment on function criar_ordem(jsonb, jsonb) is
-  '#1326 (0118). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
+  '#1326 (0114). Cria a ordem, os itens e a baixa de estoque numa transação (itens e '
   'estoque pela adicionar_itens_ordem). O id vem do programa e não se repete (SKJAG). '
   'Pela RLS de quem chama.';
 
 revoke all on function criar_ordem(jsonb, jsonb) from public, anon;
 grant execute on function criar_ordem(jsonb, jsonb) to authenticated;
 
-insert into schema_versao (versao) values (118) on conflict do nothing;
+insert into schema_versao (versao) values (114) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0119_apagar_os_so_admin.sql
+-- 0115_apagar_os_so_dono.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0119: apagar OS deixa de ser de qualquer um com o módulo (#1326,
+-- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge, depois da
--- 0118.
+-- NUMERAÇÃO. Vem depois da 0114; confirmar o número na hora do merge. Usa
+-- `operador_e_dono()`, da 0109.
 --
 -- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
 -- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
@@ -16157,14 +16462,15 @@ insert into schema_versao (versao) values (118) on conflict do nothing;
 -- A regra:
 --   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
 --     Caixa, conta a receber ou nota fiscal ligados;
---   • o administrador da loja apaga o resto;
+--   • só o dono da empresa, ligado à loja, apaga o resto. Outro administrador
+--     não apaga (decisão da dona, 24/12/2026);
 --   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
 --     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
 --     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
 --     operador não escreve), e sem nenhuma baixa de estoque da ordem.
 -- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
 -- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
--- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0118), a
+-- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
 -- terceira linha pode sair.
 --
 -- A conferência mora numa função `security definer`: dentro da policy, quem não
@@ -16193,7 +16499,7 @@ as $$
        and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
        and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
        and (
-         operador_e_admin_da_loja(o.loja_id)
+         (operador_e_dono() and operador_e_admin_da_loja(o.loja_id))
          -- O desfazer do programa até a 0.9.69.
          or (
            operador_tem_acesso_loja(o.loja_id)
@@ -16218,8 +16524,8 @@ as $$
 $$;
 
 comment on function ordem_servico_pode_apagar(uuid) is
-  '#1326 (0119). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
-  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
+  '#1326 (0115). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
+  'ordem com Caixa, conta a receber ou nota; só o dono apaga o resto; quem criou desfaz, '
   'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
 
 revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
@@ -16233,4 +16539,4 @@ create policy "ordens_servico_exclusao" on ordens_servico
     and ordem_servico_pode_apagar(id)
   );
 
-insert into schema_versao (versao) values (119) on conflict do nothing;
+insert into schema_versao (versao) values (115) on conflict do nothing;

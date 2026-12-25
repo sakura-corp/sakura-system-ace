@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0118 (número provisório; #1326): `criar_ordem` grava a
+-- TESTE da migration 0114 (número provisório; #1326): `criar_ordem` grava a
 -- ordem, os itens e a baixa de estoque numa transação só. NÃO é migration, e
 -- NUNCA deve ser rodado no Supabase de verdade (grava dado de teste e abre
 -- ligações de volta pro próprio banco, via dblink).

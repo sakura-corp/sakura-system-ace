@@ -15,9 +15,10 @@ Marque cada item; se algum faltar, **pare** e peça pra dona (não adivinhe).
       `ssace-teste` (os mesmos do programa de teste). O dry-run (passo 1) **não** precisa dele.
 - [ ] Uma loja de teste com: ambiente **homologação**, CNPJ, inscrição estadual e município
       cadastrados, e a flag de teste do emissor próprio ligada.
-- [ ] No cofre do banco de teste: o certificado A1 de homologação da loja e o CSC / ID Token de
-      homologação (o H1 depende do CSC). O script não lê o cofre: quem lê é o porteiro
-      `emissor-proprio`.
+- [ ] No cofre do banco de teste: o certificado A1 de homologação da loja. CSC / ID Token de
+      homologação: com os dois, o QR Code sai na versão 2; sem nenhum, na versão 3, que não usa
+      CSC (só depois de o porteiro com essa mudança ser publicado). Só um dos dois recusa. O
+      script não lê o cofre: quem lê é o porteiro `emissor-proprio`.
 - [ ] Variáveis de ambiente do terminal, **só os nomes** (os valores a dona passa; **nunca**
       escreva senha no comando nem no histórico):
       `SSACE_TESTE_USUARIO`, `SSACE_TESTE_SENHA`, `SSACE_TESTE_LOJA_ID`.
@@ -69,7 +70,7 @@ produção, se existir nota fora da loja de exemplo, ou se o endereço não for 
 
 | Caso | O que faz | Deve aparecer | Se não |
 |---|---|---|---|
-| **H1** | NFC-e de peça (balcão, sem documento do cliente) | `Passou` (autorizada, com chave de 44 dígitos) | `Bloqueado por credencial`: falta o CSC/ID Token no cofre (avisar a dona). Recusa com número de rejeição: copiar a frase inteira. |
+| **H1** | NFC-e de peça (balcão, sem documento do cliente) | `Passou` (autorizada, com chave de 44 dígitos) | `Bloqueado por credencial`: CSC pela metade no cofre, ou porteiro antigo sem CSC (avisar a dona). Recusa com número de rejeição: copiar a frase inteira. **1119, 1026 ou 1037**: a causa é o XML do H1 (sem `IBSCBSTot` e com alíquota zero), não a conexão |
 | **H2** | NFS-e Nacional com tomador (CST 000 / cClassTrib 000001 / cIndOp 050101, `indDest` 0, `finNFSe` 0) | `Passou` (autorizada) | `Falhou` com `E1235`: leiaute (copiar o texto); `E0239`/`E0187`: tomador/endereço |
 | **H3** | NFS-e Nacional sem tomador | `Passou` (autorizada sem tomador) | idem H2 |
 | **H4** | **Cancela a nota do H2** (esse é o jeito de cancelar a nota de teste) | `Passou` (cancelamento confirmado) | `Não rodou (depende do H2)` se o H2 não autorizou: não é falha |
@@ -232,7 +233,7 @@ confirmação da contabilidade**.
 node scripts/rodar-homologacao-emissor-proprio.mjs --dry-run
 ```
 
-**Deve aparecer:** `Tudo certo`; H1, H2, H3, H6 e P1 a P4 com `XML validado (dry-run)`; o resto
+**Deve aparecer:** `Tudo certo`; H1, H2, H3, H6, P1 a P4, S1 e S2 com `XML validado (dry-run)`; o resto
 `Não rodou`. Com o XSD oficial numa pasta, somar `--xsd-nfce=CAMINHO/nfe_v4.00.xsd` (o script põe
 uma assinatura de mentira só pra essa conferência, porque a verdadeira entra no envio).
 
@@ -258,19 +259,47 @@ P4); só a do P1 é cancelada. As outras ficam em homologação, sem valor fisca
 | O que aparece | O que fazer |
 |---|---|
 | `Não consegui falar com a SEFAZ` | é a conexão, não a nota. Copiar e parar |
-| `Bloqueado por credencial` ou `sem_csc` | falta o CSC/ID Token de homologação no cofre: avisar a dona |
+| `Bloqueado por credencial` ou `sem_csc` | o CSC/ID Token do cofre está pela metade ou não pôde ser lido: avisar a dona |
 | P5 ou P6 `Não rodou (depende do P1)` | o P1 não autorizou: resolver o P1 primeiro |
 | `recusou a NFC-e (NÚMERO)` | copiar a frase inteira, com o número, e parar. **Não** trocar código fiscal por conta própria |
 | P6 recusado por prazo | o cancelamento da NFC-e tem prazo curto (30 minutos em SP): rodar de novo |
 
 ### O que o ensaio seco NÃO prova (só a SEFAZ responde)
 
-- se ela aceita o IBS/CBS **com valor** (0,10% e 0,90%) numa loja do Simples: o H1 autorizado foi
-  com tudo zerado e sem o total (`IBSCBSTot`), que as notas do programa agora levam;
-- se o grupo `card` de cartão e pix, mandado como maquininha não integrada, basta;
-- se ela exige o **CEST** da peça com CSOSN 500 (o H1 passou sem, com outro NCM que o pneu do P1)
-  ou o **responsável técnico**, que hoje não vão;
+- se as regras de IBS/CBS rodam para loja do Simples na homologação (o H1 foi autorizado sem
+  `IBSCBSTot` e com alíquota zero, o que as regras W34-20, UB18-10 e UB56-10 recusam no papel);
+- se o grupo `card` de cartão e pix, mandado como maquininha não integrada, basta (737 é a
+  critério da UF);
+- se São Paulo cobra o **responsável técnico** (ZD01-10, 972) ou o **ICMS efetivo** do CSOSN 500
+  (N12a-60, 906): os dois são "a critério da UF" e não vão;
 - se o CSOSN, o CFOP e os demais códigos são os certos pra loja.
+
+O **CEST** com CSOSN 500 só é exigido no modelo 55 (N23-10): não é risco da NFC-e.
+
+**Prazos (NT 2025.002 v1.62):** a obrigação em produção passou para 01/03/2027. Até 28/02/2027
+são aceitos IBS estadual 0,1 ou 0,05, IBS municipal 0,0 ou 0,05 e CBS 0,9 ou 10,40.
+
+Fonte: MOC 7.0 Anexo I, NT 2025.002 v1.62, NT 2026.005 v1.01, NT 2025.001 v1.01 e o pacote de
+esquemas 010i, em <https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos>.
+
+## 2e. Formato do Simples (NT 2026.005): casos S1 e S2
+
+Para quem é do Simples sem regime regular, a NT pede `cAtivSN` no item, `gTribSN` no lugar do
+`gIBSCBS` e o total correspondente. O programa **não** manda assim (trava
+`GRUPO_SIMPLES_NT2026005_PADRAO` desligada); só estes casos.
+
+| Caso | O que é |
+|---|---|
+| **S1** | venda de 100,00 no formato do Simples, `cAtivSN` 01 (revenda) |
+| **S2** | a mesma venda sem o grupo IBSCBS, que as regras só cobram de CRT 3 |
+
+```
+node scripts/rodar-homologacao-emissor-proprio.mjs --confirmar-token-homologacao --com-casos-simples --aliquota-ibs-sn=X --aliquota-cbs-sn=Y
+```
+
+`X` e `Y` são as alíquotas efetivas da loja, em %, **informadas pela contabilidade**. Não há valor
+padrão: sem elas o script para. A base usada é o valor do item, o que também precisa da
+confirmação dela. No ensaio seco valem alíquotas de mentira.
 
 ### Perguntas pra contabilidade (pode mandar assim)
 

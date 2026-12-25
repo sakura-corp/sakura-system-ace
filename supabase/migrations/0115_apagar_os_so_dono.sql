@@ -1,9 +1,9 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0119: apagar OS deixa de ser de qualquer um com o módulo (#1326,
+-- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0117 reservadas): renumerar no merge, depois da
--- 0118.
+-- NUMERAÇÃO. Vem depois da 0114; confirmar o número na hora do merge. Usa
+-- `operador_e_dono()`, da 0109.
 --
 -- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
 -- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
@@ -13,14 +13,15 @@
 -- A regra:
 --   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
 --     Caixa, conta a receber ou nota fiscal ligados;
---   • o administrador da loja apaga o resto;
+--   • só o dono da empresa, ligado à loja, apaga o resto. Outro administrador
+--     não apaga (decisão da dona, 24/12/2026);
 --   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
 --     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
 --     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
 --     operador não escreve), e sem nenhuma baixa de estoque da ordem.
 -- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
 -- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
--- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0118), a
+-- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
 -- terceira linha pode sair.
 --
 -- A conferência mora numa função `security definer`: dentro da policy, quem não
@@ -49,7 +50,7 @@ as $$
        and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
        and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
        and (
-         operador_e_admin_da_loja(o.loja_id)
+         (operador_e_dono() and operador_e_admin_da_loja(o.loja_id))
          -- O desfazer do programa até a 0.9.69.
          or (
            operador_tem_acesso_loja(o.loja_id)
@@ -74,8 +75,8 @@ as $$
 $$;
 
 comment on function ordem_servico_pode_apagar(uuid) is
-  '#1326 (0119). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
-  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
+  '#1326 (0115). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
+  'ordem com Caixa, conta a receber ou nota; só o dono apaga o resto; quem criou desfaz, '
   'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
 
 revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
@@ -89,4 +90,4 @@ create policy "ordens_servico_exclusao" on ordens_servico
     and ordem_servico_pode_apagar(id)
   );
 
-insert into schema_versao (versao) values (119) on conflict do nothing;
+insert into schema_versao (versao) values (115) on conflict do nothing;

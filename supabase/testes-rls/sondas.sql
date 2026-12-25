@@ -74,7 +74,9 @@ insert into teste_rls.sondas (tabela, insercao) values
 -- auth.uid(), que é o que a policy exige. item_zerado: o cenário já tem
 -- km_faltando nessa OS, e a unique (ordem, regra) não pode dar erro.
 ('liberacoes',            $$insert into liberacoes (loja_id, ordem_id, regra, motivo) values ('11111111-1111-1111-1111-1111111111aa', '44444444-0000-0000-0000-0000000000aa', 'item_zerado', 'Sonda')$$),
-('caixa_movimentos',      $$insert into caixa_movimentos (loja_id, tipo, valor) values ('11111111-1111-1111-1111-1111111111aa', 'entrada', 1.00)$$),
+-- Ligada à OS da loja A (0.6): é a porta de quem fatura. A Entrada avulsa, sem
+-- OS, é provada em testar-caixa-permissao.sql.
+('caixa_movimentos',      $$insert into caixa_movimentos (loja_id, ordem_servico_id, tipo, valor) values ('11111111-1111-1111-1111-1111111111aa', '44444444-0000-0000-0000-0000000000aa', 'entrada', 1.00)$$),
 -- A taxa de cartão (0089) pendurada no lançamento da loja A (que não tem
 -- taxa no cenário). As datas não precisam da fotografia aqui: o `replica`
 -- da rodada desliga a chave estrangeira, e quem decide é a RLS.
@@ -86,7 +88,9 @@ insert into teste_rls.sondas (tabela, insercao) values
 ('contagens_estoque',     $$insert into contagens_estoque (loja_id, deposito_id, peca_id, quantidade_contada, saldo_sistema, diferenca) values ('11111111-1111-1111-1111-1111111111aa', '22222222-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1, 1, 0)$$),
 ('pecas_reposicao_loja',  $$insert into pecas_reposicao_loja (peca_id, loja_id, multiplo) values ('eeeeeeee-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111aa', 2)$$),
 ('contas_pagar',          $$insert into contas_pagar (loja_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'Conta sonda', 1.00, current_date)$$),
-('contas_receber',        $$insert into contas_receber (loja_id, cliente_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa', 'Receber sonda', 1.00, current_date)$$),
+-- Ligada à OS da loja A (0.6), pelo mesmo motivo; a conta avulsa é provada em
+-- testar-contas-permissao.sql.
+('contas_receber',        $$insert into contas_receber (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento) values ('11111111-1111-1111-1111-1111111111aa', 'cccccccc-0000-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', 'Receber sonda', 1.00, current_date)$$),
 ('notas_fiscais_arquivos',$$insert into notas_fiscais_arquivos (loja_id, tipo, competencia, nome_arquivo, storage_path) values ('11111111-1111-1111-1111-1111111111aa', 'nfe', date_trunc('month', current_date), 'sonda.xml', 'nfe/sonda.xml')$$),
 ('pedidos_compra',        $$insert into pedidos_compra (numero, loja_id, fornecedor_id) values (900, '11111111-1111-1111-1111-1111111111aa', 'ffffffff-0000-0000-0000-0000000000aa')$$),
 ('pedidos_compra_itens',  $$insert into pedidos_compra_itens (pedido_compra_id, peca_id, quantidade_pedida) values ('99999999-0000-0000-0000-0000000000aa', 'eeeeeeee-0000-0000-0000-0000000000aa', 1)$$),

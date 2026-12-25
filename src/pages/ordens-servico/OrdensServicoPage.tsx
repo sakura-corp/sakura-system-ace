@@ -199,6 +199,9 @@ export function OrdensServicoPage() {
   const { operador, lojaAtual } = useAuth();
   // Sem o módulo Clientes a lista vem pela janela estreita (migration 0068).
   const podeVerCadastro = temPermissao(operador, "clientes");
+  // "Faturar e receber" (Leva 9 · 0.6): o banco recusa faturar sem ela; aqui só não
+  // se oferece o que ia dar erro. Esconder o botão não é a trava: a trava é a do banco.
+  const podeFaturar = temPermissao(operador, "os_faturar");
   const location = useLocation();
   const navigate = useNavigate();
   const [ordens, setOrdens] = useState<OrdemServico[]>([]);
@@ -919,7 +922,8 @@ export function OrdensServicoPage() {
     // Faturar abre por cima dela: faturou, ela já mostra o passo da nota.
     const concluida: OrdemServico = { ...ordem, status: "concluida" };
     setOrdemEmEdicao(concluida);
-    setOrdemFaturando(concluida);
+    if (podeFaturar) setOrdemFaturando(concluida);
+    else avisar(`${nomeDocumento(concluida)} encerrada. Quem tem "Faturar e receber" termina o recebimento.`);
     await carregar();
   }
 
@@ -1037,7 +1041,9 @@ export function OrdensServicoPage() {
     const notasParaVer = ordemEstaFinalizada(ordem, situacao) ? notasDoCliente(notas) : [];
     const proximo: "faturar" | "emitir" | "nota" | "avisar" | null =
       ordem.status !== "faturada"
-        ? "faturar"
+        ? podeFaturar
+          ? "faturar"
+          : null
         : faltaNota
           ? "emitir"
           : notasParaVer.length > 0
@@ -1156,6 +1162,7 @@ export function OrdensServicoPage() {
         </div>
         {nadaAberto && operador && lojaAtual && (
           <div className="flex gap-3">
+            {/* Sem "Faturar e receber" o balcão é só orçamento (#1321). */}
             <Botao
               icone={<Plus />}
               onClick={() => {
@@ -1163,7 +1170,7 @@ export function OrdensServicoPage() {
                 setMostrarVenda(true);
               }}
             >
-              Venda de balcão
+              {podeFaturar ? "Venda de balcão" : "Orçamento de balcão"}
             </Botao>
             {clientes.length > 0 && (
               <Botao
@@ -1235,7 +1242,7 @@ export function OrdensServicoPage() {
           abaInicial={abaInicialEdicao}
           onItensMudaram={recarregarOrdemEmEdicao}
           gerente={operador.admin}
-          onReceber={(ordem) => setOrdemFaturando(ordem)}
+          onReceber={podeFaturar ? (ordem) => setOrdemFaturando(ordem) : undefined}
           avisoCarroPronto={avisoCarroPronto(ordemEmEdicao)}
           onTrocarItensFaturada={handleTrocarItensFaturada}
           buscarSituacaoDaCorrecao={situacaoDaCorrecao}
@@ -1278,7 +1285,7 @@ export function OrdensServicoPage() {
           saldoPorPeca={saldosParaForm}
           saldoCarregado={saldoPorPeca !== null}
           jurosParcelas={jurosParcelas}
-          onRegistrar={handleRegistrarVenda}
+          onRegistrar={podeFaturar ? handleRegistrarVenda : undefined}
           onSalvarOrcamento={handleSalvarOrcamentoDaVenda}
           onCadastrarCliente={handleCadastrarClienteDaVenda}
           formaSugeridaDoCliente={(clienteId) => ultimaFormaDoCliente(ordens, clienteId)}
@@ -1291,7 +1298,7 @@ export function OrdensServicoPage() {
         <VendaBalcaoDetalhe
           ordem={vendaAberta}
           notas={notasPorOrdem.get(vendaAberta.id) ?? []}
-          onFaturar={() => setOrdemFaturando(vendaAberta)}
+          onFaturar={podeFaturar ? () => setOrdemFaturando(vendaAberta) : undefined}
           pedirAvaliacao={pedidoDeAvaliacao(vendaAberta)}
           correcao={{
             gerente: operador?.admin ?? false,
@@ -1443,7 +1450,7 @@ export function OrdensServicoPage() {
                 ? {
                     frase: "Nenhuma venda de balcão ainda. A venda de uma peça sem carro aparece aqui.",
                     acao:
-                      nadaAberto && operador
+                      nadaAberto && operador && podeFaturar
                         ? { rotulo: "Venda de balcão", aoClicar: () => setMostrarVenda(true) }
                         : undefined,
                   }

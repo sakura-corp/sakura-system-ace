@@ -827,6 +827,18 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   balcão também pedem o motivo (decisão da dona, 23/12/2026). **Ordem de
   subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
+- `0113`: **faturar e receber só com a permissão** (tarefa #1321, item 0.6 da Leva 9; número provisório
+  até o merge). Um gatilho em `ordens_servico` recusa (`42501`, com a frase pronta) virar `faturada`
+  sem `os_faturar`: vale pra `faturar_ordem`, pra `marcar_ordem_faturada` e pro `update` direto. A
+  **venda de balcão** também só nasce com ela (aprovar o orçamento de balcão ou gravar a venda direto),
+  porque baixa o estoque e só termina cobrando. Num segundo gatilho, à parte (passo 3 do item 0.10,
+  #1325, adiantado): **faturada não sai** por nenhuma conta de API, nem a do admin (`23514`), porque
+  nada estorna o Caixa; SQL direto e chave de serviço seguem livres. As portas da OS em `caixa_movimentos`,
+  `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
+  de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
+  orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
+  sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
+  0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
 
 - `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
   `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
@@ -853,16 +865,23 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   local passou a dar `EXECUTE` direto em função nova, como o Supabase. Lembrete: no Supabase,
   `revoke ... from public` **não fecha** nada; revogar sempre de `public, anon` (e de
   `authenticated` quando for o caso). Nenhuma policy muda, sem ordem especial pra subir.
-- `0118` (número provisório): **criar a ordem numa transação só** (#1326, parte 1). Função nova
+- `0112`: **quem tira o vínculo de quem em `operador_lojas`**
+  (tarefa #1395, parte 2). Vínculo de administrador só o dono apaga; o admin só sai da própria loja
+  se ela ficar com outro admin ativo; o admin continua tirando da loja dele quem não é admin, mesmo
+  que a pessoa esteja em outra também. A policy de `UPDATE` sai (o programa só insere e apaga); o
+  `INSERT` não muda. Sem `versao-minima-do-programa`: a versão antiga confere quantas linhas apagou
+  e dá erro. Teste em `supabase/scripts/testar-vinculo-de-loja.sql`.
+- `0114`: **criar a ordem numa transação só** (#1326, parte 1). Função nova
   `criar_ordem(ordem, itens)` (`security invoker`): grava o cabeçalho e chama `adicionar_itens_ordem`
   pros itens e a baixa, então a OS, o orçamento e a venda de balcão entram inteiros ou não entram (o
   "desfazer pela metade" do programa saiu). O `id` vem do programa, um por janela: repetir depois de
   resposta perdida recusa com `SKJAG` em vez de duplicar. Só acrescenta, sem versão mínima; mas o
-  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0118.
+  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0114.
   Teste em `supabase/scripts/testar-criar-ordem.sql`.
-- `0119` (número provisório): **apagar OS só o administrador da loja** (#1326, parte 2). A policy
+- `0115`: **apagar OS só o dono da empresa** (#1326, parte 2). A policy
   `ordens_servico_exclusao` passa a perguntar à `ordem_servico_pode_apagar(id)`: pela API ninguém
-  apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; o admin apaga o resto.
+  apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; só o dono, ligado à loja,
+  apaga o resto (outro administrador não; decisão de 24/12/2026).
   Exceção pro programa até a 0.9.69, que desfaz com `delete` o orçamento e a venda que falharam no
   meio: quem criou, em 10 minutos (hora da auditoria) e sem baixa de estoque. Por isso não há versão
   mínima; a exceção sai quando todas as lojas estiverem em `criar_ordem`. SQL direto continua

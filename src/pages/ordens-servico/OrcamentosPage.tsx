@@ -51,6 +51,7 @@ import {
   listarTrocasDaOrdem,
   reabrirOrcamento,
   recusarOrcamento,
+  salvarOrcamentoBalcao,
   virarVendaDoOrcamento,
   VendaSemFaturamentoError,
   VirarVendaSemConfirmacaoError,
@@ -201,6 +202,11 @@ export function OrcamentosPage() {
   const { operador, lojaAtual } = useAuth();
   // Sem o módulo Clientes a lista vem pela janela estreita (migration 0068).
   const podeVerCadastro = temPermissao(operador, "clientes");
+  // "Faturar e receber" (Leva 9 · 0.6): o orçamento de balcão vira venda aprovando
+  // (as peças saem do estoque) E cobrando; sem a chave a venda ficaria sem cobrança.
+  // O banco também recusa (0113); aqui só não se oferece o que ia dar erro. Sem a
+  // chave a mesma tela de balcão abre o orçamento só pra editar e salvar.
+  const podeFaturar = temPermissao(operador, "os_faturar");
   const navigate = useNavigate();
   // #927: só a carga mais nova mexe na tela; e se a da loja nova der erro, os
   // dados da loja anterior (guardados no estado) não aparecem.
@@ -226,8 +232,8 @@ export function OrcamentosPage() {
   const [lista, setLista] = useState<"abertos" | "recusados">("abertos");
   // Todos / OS / Balcão (#888): os dois tipos moram na mesma lista.
   const [tipo, setTipo] = useState<FiltroTipoOrcamento>("todos");
-  // O orçamento de balcão que está virando venda (a tela de venda, com as
-  // peças dele) e o que está sendo recusado (a janela do motivo).
+  // O orçamento de balcão aberto na tela de venda (virando venda; sem a chave,
+  // só sendo editado) e o que está sendo recusado (a janela do motivo).
   const [virando, setVirando] = useState<OrdemServico | null>(null);
   const [recusandoBalcao, setRecusandoBalcao] = useState<OrdemServico | null>(null);
   const [jurosParcelas, setJurosParcelas] = useState<JurosParcela[]>([]);
@@ -557,6 +563,19 @@ export function OrcamentosPage() {
     }
   }
 
+  // Sem a chave: salva o orçamento de balcão aberto. O erro fica no formulário.
+  async function handleSalvarBalcao(
+    orcamento: OrdemServico,
+    venda: DadosVendaBalcao,
+    itens: NovoItemOS[],
+  ) {
+    if (!operador) return;
+    await salvarOrcamentoBalcao(orcamento, venda, itens, operador.id);
+    setVirando(null);
+    await carregar();
+    setAviso(`${nomeDocumento(orcamento)} salvo.`);
+  }
+
   async function handleCadastrarClienteDaVenda(cliente: NovoCliente) {
     const { clienteId } = await cadastrarClienteRapido(cliente, null);
     setClientes(await listarClientesParaEscolha(podeVerCadastro));
@@ -696,10 +715,16 @@ export function OrcamentosPage() {
         aoClicar: () => navigate(`/veiculos/${veiculoId}`),
       });
     }
-    // O balcão não tem a tela da OS: o aberto vira venda pela linha, e o
-    // recusado só tem o "Reabrir".
+    // O balcão não tem a tela da OS: o aberto vira venda pela linha (sem a
+    // chave, abre pra editar), e o recusado só tem o "Reabrir".
     if (!balcao) {
       mais.push({ rotulo: "Abrir o orçamento", icone: <FolderOpen />, aoClicar: () => abrir(ordem) });
+    } else if (aberto && !podeFaturar) {
+      mais.push({
+        rotulo: "Abrir o orçamento",
+        icone: <FolderOpen />,
+        aoClicar: () => void abrirVirarVenda(ordem),
+      });
     }
     if (aberto) {
       mais.push({
@@ -748,7 +773,9 @@ export function OrcamentosPage() {
         acao={
           aberto
             ? balcao
-              ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+              ? podeFaturar
+                ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+                : undefined
               : { rotulo: "Aprovar", aoClicar: () => abrir(ordem, "aprovar") }
             : podeReabrir(ordem)
               ? { rotulo: "Reabrir", aoClicar: () => pedirReabertura(ordem) }
@@ -854,7 +881,14 @@ export function OrcamentosPage() {
           saldoPorPeca={saldoPorPeca}
           saldoCarregado={saldos !== null}
           jurosParcelas={jurosParcelas}
-          onRegistrar={(venda, _itens, pagamento) => handleVirarVenda(virando, venda, pagamento)}
+          onRegistrar={
+            podeFaturar
+              ? (venda, _itens, pagamento) => handleVirarVenda(virando, venda, pagamento)
+              : undefined
+          }
+          onSalvarOrcamento={
+            podeFaturar ? undefined : (venda, itens) => handleSalvarBalcao(virando, venda, itens)
+          }
           onCadastrarCliente={handleCadastrarClienteDaVenda}
           onCancelar={() => setVirando(null)}
         />
@@ -871,6 +905,7 @@ export function OrcamentosPage() {
       {reabrindo && (
         <ReabrirOrcamentoModal
           ordem={reabrindo}
+          podeAprovarAgora={!ehVendaBalcao(reabrindo) || podeFaturar}
           onConfirmar={(motivo, validade, aprovarAgora) =>
             handleReabrir(reabrindo, motivo, validade, aprovarAgora)
           }

@@ -462,3 +462,60 @@ describe("VendaBalcaoForm", () => {
     expect(screen.queryAllByRole("option").filter((o) => !o.closest("select"))).toHaveLength(0);
   });
 });
+
+// Leva 9 · 0.6 (#1321): sem "Faturar e receber" a tela não recebe `onRegistrar`
+// e só guarda orçamento: nenhum caminho chega a cobrar.
+describe("VendaBalcaoForm sem cobrança (só orçamento de balcão)", () => {
+  function semCobranca(sobrescrever: Parameters<typeof montar>[0] = {}) {
+    const onSalvarOrcamento = vi.fn().mockResolvedValue(undefined);
+    const tela = montar({ onRegistrar: undefined, onSalvarOrcamento, ...sobrescrever });
+    return { ...tela, onSalvarOrcamento };
+  }
+
+  it("o único botão que grava é o Salvar orçamento, e o Enter num campo salva em vez de cobrar", async () => {
+    const { user, onSalvarOrcamento } = semCobranca();
+    expect(screen.getByRole("heading", { name: "Orçamento de balcão" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Salvar orçamento" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ir para o pagamento" })).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("combobox", { name: /Buscar/ }), "BAT60{Enter}");
+    await user.type(screen.getByLabelText("Quantidade de Bateria 60Ah"), "{Enter}");
+
+    expect(onSalvarOrcamento).toHaveBeenCalledTimes(1);
+    expect(onSalvarOrcamento.mock.calls[0][1]).toEqual([
+      expect.objectContaining({ peca_id: "bateria", quantidade: 1, preco_unitario: 520 }),
+    ]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  const gravado = {
+    id: "b1",
+    numero: null,
+    numero_orcamento: 4,
+    tipo: "venda_balcao",
+    status: "orcamento",
+    cliente_id: CLIENTE_CONSUMIDOR_ID,
+    vendedor_id: null,
+    itens: [
+      { id: "i1", tipo: "peca", peca_id: "palheta", descricao: 'Palheta 20"', quantidade: 2, preco_unitario: 30, desconto: 0 },
+    ],
+  } as unknown as Parameters<typeof VendaBalcaoForm>[0]["orcamento"];
+
+  it("abrindo um orçamento guardado dá pra mudar a quantidade e pôr peça; a linha gravada não sai", async () => {
+    const { user, onSalvarOrcamento } = semCobranca({ orcamento: gravado });
+    expect(screen.getByRole("heading", { name: "Orçamento 4" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tirar Palheta 20/ })).not.toBeInTheDocument();
+    const quantidade = screen.getByLabelText('Quantidade de Palheta 20"');
+    await user.clear(quantidade);
+    await user.type(quantidade, "3");
+    await user.type(screen.getByRole("combobox", { name: /Buscar/ }), "BAT60{Enter}");
+    // A peça posta agora ainda sai.
+    expect(screen.getByRole("button", { name: /Tirar Bateria/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Salvar orçamento" }));
+
+    expect(onSalvarOrcamento.mock.calls[0][1]).toEqual([
+      expect.objectContaining({ peca_id: "palheta", quantidade: 3, preco_unitario: 30 }),
+      expect.objectContaining({ peca_id: "bateria", quantidade: 1 }),
+    ]);
+  });
+});

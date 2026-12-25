@@ -51,7 +51,7 @@ function gravadoEm(tabela: string) {
   return sb.inserts.find((i) => i.tabela === tabela)?.dados as Record<string, unknown>;
 }
 
-// A ordem vai pro banco por `criar_ordem` (0118): o cabeçalho é o `p_ordem`.
+// A ordem vai pro banco por `criar_ordem` (0114): o cabeçalho é o `p_ordem`.
 function ordemGravada() {
   return sb.rpcs.find((r) => r.nome === "criar_ordem")?.args.p_ordem as Record<string, unknown>;
 }

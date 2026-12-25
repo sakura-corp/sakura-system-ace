@@ -22,6 +22,7 @@ import {
   envelopeRecepcaoEventoNfce,
   montarEventoCancelamentoNfce,
   montarInfNFeSupl,
+  montarInfNFeSuplV3,
   montarPacoteDeCancelamento,
   montarPacoteDeConsulta,
   montarPacoteDeEnvio,
@@ -92,7 +93,7 @@ function ambienteDeMentira(opcoes: {
   storagePath?: string;
   xmlGuardado?: string | null;
   segredo?: CredenciaisAssinatura | null;
-  csc?: CscHomologacao | null;
+  csc?: CscHomologacao | null | "falha";
   clienteMtls?: Ambiente["clienteMtls"];
 }): { amb: Ambiente; chamadasSefaz: () => number } {
   let chamadasSefaz = 0;
@@ -115,13 +116,17 @@ function ambienteDeMentira(opcoes: {
       // (linha vazia) o porteiro para no sem_csc — e a falta do CSC nunca
       // derruba a leitura do certificado (o caminho da NFS-e).
       if (texto.includes("csc_codigo")) {
+        if (opcoes.csc === "falha") return { ok: false, status: 500, json: async () => null };
         if (!opcoes.csc) {
           return { ok: true, status: 200, json: async () => [{ csc_codigo: "", csc_id: "" }] };
         }
         return {
           ok: true,
           status: 200,
-          json: async () => [{ csc_codigo: opcoes.csc?.codigo, csc_id: opcoes.csc?.id }],
+          json: async () => {
+            const { codigo, id } = opcoes.csc as CscHomologacao;
+            return [{ csc_codigo: codigo, csc_id: id }];
+          },
         };
       }
       // Sem certificado no cofre: o porteiro para no 501 sem_assinatura.
@@ -1082,18 +1087,21 @@ describe("atender — emitir com certificado no cofre", () => {
     expect(corpo.erro).toContain("CNPJ do certificado");
   });
 
-  it("NFC-e com certificado no cofre e sem CSC: 501 sem_csc, nada enviado", async () => {
-    const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
-    const resposta = await atender(
-      pedidoEmitir("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE, "nfce"),
-      amb,
-    );
-    expect(resposta.status).toBe(501);
-    const corpo = (await resposta.json()) as { motivo: string; erro: string };
-    expect(corpo.motivo).toBe("sem_csc");
-    expect(corpo.erro).toMatch(/CSC/);
-    expect(chamadasSefaz()).toBe(0);
+  it("NFC-e sem poder ler o CSC, ou com ele pela metade: 501 sem_csc, nada enviado", async () => {
+    for (const csc of ["falha", { codigo: "ABC", id: "" }, { codigo: "", id: "1" }] as const) {
+      const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc });
+      const resposta = await atender(
+        pedidoEmitir("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
+        amb,
+      );
+      expect(resposta.status).toBe(501);
+      const corpo = (await resposta.json()) as { motivo: string; erro: string };
+      expect(corpo.motivo).toBe("sem_csc");
+      expect(corpo.erro).toMatch(/CSC/);
+      expect(chamadasSefaz()).toBe(0);
+    }
   });
+
 });
 
 describe("o ambiente escrito dentro da nota (tpAmb) também tem que ser homologação", () => {
@@ -1240,7 +1248,7 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
     expect(resposta.status).toBe(200);
     const corpo = (await resposta.json()) as { ok: boolean; dados: PacoteDeEnvio };
     const pacote = corpo.dados;
-    expect(pacote.xmlAssinado).toContain("<infNFeSupl>");
+    expect(pacote.xmlAssinado).toMatch(/\|2\|2\|\d+\|[0-9A-F]{40}<\/qrCode>/);
     expect(pacote.corpo).toContain("NFeAutorizacao4");
     expect(pacote.corpo).toContain("<indSinc>1</indSinc>");
     expect(pacote.url).toBe(
@@ -1250,16 +1258,29 @@ describe("atender — preparar (o envio mTLS é de quem chama)", () => {
     expect(chamadasSefaz()).toBe(0);
   });
 
-  it("NFC-e sem CSC: 501 sem_csc, nada preparado", async () => {
+  it("NFC-e sem CSC cadastrado: sai com o QR Code versão 3", async () => {
     const { amb, chamadasSefaz } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
     const resposta = await atender(
       pedidoPreparar("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
       amb,
     );
-    expect(resposta.status).toBe(501);
-    const corpo = (await resposta.json()) as { motivo: string };
-    expect(corpo.motivo).toBe("sem_csc");
+    expect(resposta.status).toBe(200);
+    const corpo = JSON.stringify(await resposta.json());
+    expect(corpo).toContain(`/qrcode?p=${CHAVE_NFCE_TESTE}|3|2</qrCode>`);
     expect(chamadasSefaz()).toBe(0);
+  });
+
+  it("leitura do CSC que falha na rede: 501 sem_csc, sem trocar de versão", async () => {
+    const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE, csc: CSC_TESTE });
+    const original = amb.fetch;
+    amb.fetch = ((url: string, opcoes?: RequestInit) =>
+      String(url).includes("csc_codigo") ? Promise.reject(new Error("rede")) : original(url, opcoes)) as typeof fetch;
+    const resposta = await atender(
+      pedidoPreparar("os18-nfce-proprio-1700000000000", NFCE_DE_TESTE_COM_CHAVE, "nfce"),
+      amb,
+    );
+    expect(resposta.status).toBe(501);
+    expect(((await resposta.json()) as { motivo: string }).motivo).toBe("sem_csc");
   });
 
   it("sem certificado no cofre: 501 sem_assinatura", async () => {
@@ -1378,6 +1399,16 @@ describe("montarInfNFeSupl — QR Code da NFC-e (NF-e 4.00)", () => {
     // da assinatura é rejeição 225 na SEFAZ (provado em 11/12/2026).
     expect(xml.indexOf("<infNFeSupl>")).toBeGreaterThan(xml.indexOf("</infNFe>"));
     expect(xml.indexOf("</infNFeSupl>")).toBeLessThan(xml.indexOf("<Signature"));
+  });
+
+  it("versão 3 (NT 2025.001), sem CSC: chave|3|tpAmb, sem assinatura no QR, antes da Signature", async () => {
+    const assinado = await assinarXml(NFCE_DE_TESTE_COM_CHAVE, SEGREDO_TESTE, "infNFe");
+    const xml = montarInfNFeSuplV3(assinado) as string;
+    expect(xml).toContain(
+      `<infNFeSupl><qrCode>https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=${CHAVE_NFCE_TESTE}|3|2</qrCode>` +
+        "<urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl><Signature",
+    );
+    expect(montarInfNFeSuplV3(NFCE_DE_TESTE)).toBeNull();
   });
 
   it("sem chave no XML: null", async () => {
@@ -1730,11 +1761,13 @@ describe("o que é conferido é o que é assinado", () => {
     expect(r.leuOCofre).toBe(false);
   });
 
-  it("assina os casos do roteiro de homologação (H e P)", async () => {
+  it("assina os casos do roteiro de homologação (H, P e S)", async () => {
     const emissoes = CASOS.casos.filter((c) => c.acao === "emitir" && c.xml);
-    expect(emissoes.map((c) => c.id)).toStrictEqual(["H1", "H2", "H3", "H6", "P1", "P2", "P3", "P4"]);
+    expect(emissoes.map((c) => c.id)).toStrictEqual(["H1", "H2", "H3", "H6", "P1", "P2", "P3", "P4", "S1", "S2"]);
     for (const caso of emissoes) {
-      const xml = prepararXml(caso.xml as string, { cnpj: CNPJ_LOJA, ie: "123456789012" });
+      const xml = prepararXml(caso.xml as string, {
+        cnpj: CNPJ_LOJA, ie: "123456789012", aliquotasSn: { ibs: 1.2345, cbs: 2.5 },
+      });
       const r = await preparar(xml, caso.tipo);
       expect(r.status, `${caso.id}: ${r.corpo.erro}`).toBe(200);
     }

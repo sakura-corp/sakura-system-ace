@@ -1,6 +1,6 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0119 (número provisório; #1326): apagar OS é do
--- administrador da loja, faturada não sai pela API, e o "desfazer" do programa
+-- TESTE da migration 0115 (#1326): apagar OS é só do dono da
+-- empresa (nem outro administrador apaga), faturada não sai pela API, e o "desfazer" do programa
 -- até a 0.9.69 (orçamento e venda de balcão que falharam no meio) continua
 -- funcionando. NÃO é migration, e NUNCA deve ser rodado no Supabase de verdade.
 --
@@ -17,19 +17,22 @@ declare
   o_op2   uuid := '13261111-0000-0000-0000-000000000002';  -- outra com OS
   o_adm   uuid := '13261111-0000-0000-0000-000000000003';  -- admin da loja A
   o_admb  uuid := '13261111-0000-0000-0000-000000000004';  -- admin da loja B
+  o_dono  uuid := '13261111-0000-0000-0000-000000000005';  -- dono, ligado à loja A
 begin
   insert into lojas (id, nome, cidade, uf) values
     (loja, 'Loja Teste 1326 A', 'Araraquara', 'SP'), (loja_b, 'Loja Teste 1326 B', 'Araraquara', 'SP');
-  insert into auth.users (id) values (o_op), (o_op2), (o_adm), (o_admb);
+  insert into auth.users (id) values (o_op), (o_op2), (o_adm), (o_admb), (o_dono);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_op,   't1326_op',   'Operadora Exemplo', false, array['painel','ordens_servico'], true),
     (o_op2,  't1326_op2',  'Outra Exemplo',     false, array['painel','ordens_servico'], true),
     (o_adm,  't1326_adm',  'Admin Exemplo',     true,  array['painel','ordens_servico'], true),
-    (o_admb, 't1326_admb', 'Admin B Exemplo',   true,  array['painel','ordens_servico'], true);
+    (o_admb, 't1326_admb', 'Admin B Exemplo',   true,  array['painel','ordens_servico'], true),
+    (o_dono, 't1326_dono', 'Dono Exemplo',      true,  array['painel','ordens_servico'], true);
+  update operadores set dono = true where id = o_dono;
   -- Venda de balcão só nasce por quem tem "Faturar e receber" (0113).
   update operadores set permissoes_finas = array['os_faturar'] where id in (o_op, o_op2);
   insert into operador_lojas (operador_id, loja_id) values
-    (o_op, loja), (o_op2, loja), (o_adm, loja), (o_admb, loja_b);
+    (o_op, loja), (o_op2, loja), (o_adm, loja), (o_admb, loja_b), (o_dono, loja);
   insert into clientes (id, nome, tipo_pessoa)
     values ('13262222-0000-0000-0000-000000000001', 'Cliente de Teste', 'fisica');
   insert into veiculos (id, cliente_id, placa, km_atual)
@@ -181,10 +184,11 @@ end;
 $$;
 
 -- ===================================================================
--- 3. Admin apaga; faturada não sai pela API
+-- 3. Só o dono apaga; faturada não sai pela API
 -- ===================================================================
 do $$
 declare
+  o_dono text := '13261111-0000-0000-0000-000000000005';
   adm text := '13261111-0000-0000-0000-000000000003';
   op  text := '13261111-0000-0000-0000-000000000001';
   loja uuid := '13260000-0000-0000-0000-00000000000a';
@@ -196,17 +200,32 @@ begin
   v := t1326_cabecalho(op::uuid, 'em_andamento');
   perform t1326_itens(v);
   reset role;
-  if t1326_apagar(adm, v) <> 1 then
-    raise exception 'FALHOU (P8): o admin da loja não apagou OS aberta';
+  if t1326_apagar(adm, v) <> 0 or not t1326_existe(v) then
+    raise exception 'FALHOU (P8a): administrador que não é o dono apagou OS';
+  end if;
+  -- o dono desligado da empresa não apaga; de volta, apaga.
+  update operadores set ativo = false where id = o_dono::uuid;
+  if t1326_apagar(o_dono, v) <> 0 then
+    raise exception 'FALHOU (P8b): dono inativo apagou OS';
+  end if;
+  update operadores set ativo = true where id = o_dono::uuid;
+  -- o dono sem vínculo com a loja também não.
+  delete from operador_lojas where operador_id = o_dono::uuid;
+  if t1326_apagar(o_dono, v) <> 0 then
+    raise exception 'FALHOU (P8c): dono apagou OS de loja a que não está ligado';
+  end if;
+  insert into operador_lojas (operador_id, loja_id) values (o_dono::uuid, loja);
+  if t1326_apagar(o_dono, v) <> 1 or t1326_existe(v) then
+    raise exception 'FALHOU (P8): o dono não apagou OS aberta';
   end if;
 
-  -- Faturada "a receber": nem o admin apaga, e a conta continua ligada.
+  -- Faturada "a receber": nem o dono apaga, e a conta continua ligada.
   v := t1326_cabecalho(op::uuid, 'em_andamento');
   update ordens_servico set status = 'faturada', data_fechamento = now() where id = v;
   insert into contas_receber (loja_id, cliente_id, ordem_servico_id, descricao, valor, vencimento, origem, status)
     values (loja, '13262222-0000-0000-0000-000000000001', v, 'Faturamento de teste', 50, current_date + 30, 'faturamento', 'pendente')
     returning id into receber;
-  if t1326_apagar(adm, v) <> 0 or t1326_apagar(op, v) <> 0 then
+  if t1326_apagar(o_dono, v) <> 0 or t1326_apagar(op, v) <> 0 then
     raise exception 'FALHOU (P9): apagou OS faturada';
   end if;
   if (select ordem_servico_id from contas_receber where id = receber) is distinct from v then
@@ -214,14 +233,14 @@ begin
   end if;
   -- Voltar o status pela API não solta a conta.
   update ordens_servico set status = 'concluida', data_fechamento = null where id = v;
-  if t1326_apagar(adm, v) <> 0 then
+  if t1326_apagar(o_dono, v) <> 0 then
     raise exception 'FALHOU (P11): apagou OS com conta a receber';
   end if;
 
   -- Faturada sem nada no Caixa nem a receber (R$ 0,00): também não sai.
   v := t1326_cabecalho(op::uuid, 'em_andamento');
   update ordens_servico set status = 'faturada', data_fechamento = now() where id = v;
-  if t1326_apagar(adm, v) <> 0 then
+  if t1326_apagar(o_dono, v) <> 0 then
     raise exception 'FALHOU (P12): apagou faturada sem conta';
   end if;
 
@@ -230,7 +249,7 @@ begin
   v := t1326_cabecalho(op::uuid, 'em_andamento');
   insert into caixa_movimentos (loja_id, tipo, valor, descricao, ordem_servico_id)
     values (loja, 'entrada', 10, 'Sinal de teste', v);
-  if t1326_apagar(adm, v) <> 0 then
+  if t1326_apagar(o_dono, v) <> 0 then
     raise exception 'FALHOU (P13): apagou OS com lançamento no Caixa';
   end if;
 
