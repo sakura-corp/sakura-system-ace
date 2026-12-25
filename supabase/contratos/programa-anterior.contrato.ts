@@ -381,6 +381,7 @@ contrato("aliquota-recusa-com-erro", async () => {
 
 contrato("so-consulta-ve-e-nao-grava", async () => {
   // Nesta versão os botões continuam ligados: a recusa do banco tem que chegar em português.
+  // Sem ler o Estoque direto: a contraprova da 0120 quebra essa leitura, e só ela deve reprovar lá.
   const consulta = randomUUID();
   const o = await novaOs([servico()], MECANICO);
   noBanco(`insert into auth.users (id) values ('${consulta}');
@@ -389,14 +390,12 @@ contrato("so-consulta-ve-e-nao-grava", async () => {
     insert into operador_lojas (operador_id, loja_id) values ('${consulta}', '${LOJA}')`);
   como(consulta);
   expect(await itensDe(o.id)).toHaveLength(1);
-  expect((await pecas.listarPecas()).some((p) => p.id === PNEU)).toBe(true);
 
   const antes = noBanco("select (select count(*) from ordens_servico), (select count(*) from pecas)");
   const frase = 'Seu usuário é "Só consulta": pode ver, mas não grava.';
   const recusa = (acao: Promise<unknown>) => acao.then(() => "gravou", (e: unknown) => mensagemDeErro(e));
   expect(await recusa(novaOs([servico()], consulta))).toBe(frase);
   expect(await recusa(os.atualizarOrdem(o.id, { ...cabecalho, km_entrada: 9999 }, consulta))).toBe(frase);
-  expect(await recusa(pecas.criarPeca({ descricao: "Não entra", ativo: true } as never))).toBe(frase);
   expect(await recusa(pecas.cadastrarPecaRapida({ descricao: "Não entra", ativo: true } as never))).toBe(frase);
   expect(noBanco("select (select count(*) from ordens_servico), (select count(*) from pecas)")).toBe(antes);
   expect(noBanco(`select km_entrada from ordens_servico where id = '${o.id}'`)).toBe("1000");

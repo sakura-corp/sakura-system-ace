@@ -70,7 +70,7 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 ## O que depende de alguém
 - **A dona, antes de mesclar**: ver em Configurações quem está com "Só consulta" marcada. Essa pessoa para de gravar quando a migration chegar.
 - **A dona**: a ordem. O #1441 (também `0122`) entra **antes**, e esta vira `0123`. Na ordem contrária, duas regras de `ordens_servico` perdem a primeira camada.
-- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a `0122` ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI.
+- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a `0122` ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI: passou na 0.9.68 e na 0.9.69, e a contraprova reprovou como devia.
 - **A dona**: aplicar no `ssace-teste`, e depois o ensaio com o login de cada papel (roteiro no PR).
 
 ## Onde parou
