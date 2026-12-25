@@ -33,3 +33,7 @@ caixa_cartao_a_receber,DELETE,saem junto com a taxa do lançamento (on delete ca
 liberacoes,UPDATE,a liberação de uma conferência é registro: quem liberou e por quê não se reescreve (0101)
 liberacoes,DELETE,a liberação não se apaga; sai junto com a OS (on delete cascade) (0101)
 operador_lojas,UPDATE,o vínculo operador-loja só nasce e morre: trocar de quem ou de qual loja não tem uso no programa (0112 #1395)
+ordens_servico_itens_custos,SELECT,quem lê é custo_dos_itens()/custo_das_ordens(), que exigem Ver custo e lucro (0118)
+ordens_servico_itens_custos,INSERT,quem grava é o gatilho do item (0118)
+ordens_servico_itens_custos,UPDATE,quem grava é o gatilho do item (0118)
+ordens_servico_itens_custos,DELETE,sai por limpar_custo_do_item() ou junto com o item (0118)

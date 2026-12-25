@@ -1,4 +1,6 @@
 import { Modal } from "@/components/Modal";
+import { useAuth } from "@/contexts/AuthContext";
+import { podeVerCusto } from "@/types/operador";
 import type { ItemOS } from "@/types/os";
 import type { PecaJanela } from "@/types/peca";
 import { PecaForm } from "../estoque/PecaForm";
@@ -37,12 +39,15 @@ export function CadastroPecaAvulsaModal({
   onAbrirExistente,
   onFechar,
 }: CadastroPecaAvulsaModalProps) {
+  const verCusto = podeVerCusto(useAuth().operador ?? null);
   const { categorias, regime, csosnSugerido } = useDadosParaCadastroDePeca(lojaId, pecas);
 
   return (
     <Modal titulo="Cadastrar peça" largura="5xl" onFechar={onFechar}>
       <PecaForm
-        valoresIniciais={valoresIniciaisDaPecaAvulsa(item)}
+        // Sem "Ver custo e lucro" o campo nasce vazio; o banco copia o custo
+          // da peça avulsa pro cadastro na hora de ligar (0117).
+          valoresIniciais={valoresIniciaisDaPecaAvulsa(verCusto ? item : { ...item, custo_unitario: null })}
         pecasDoCadastro={pecas}
         onAbrirExistente={onAbrirExistente}
         categorias={categorias}

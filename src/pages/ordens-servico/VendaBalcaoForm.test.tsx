@@ -15,7 +15,7 @@ import type { ReactNode } from "react";
 // O FaturamentoCard lê a loja atual e o Pix dela; aqui a loja não tem Pix.
 // O rodapé mostra o lucro previsto (#1087): o custo das peças só vem pra quem tem o Estoque.
 const { operadorDoTeste, listarPecas } = vi.hoisted(() => ({
-  operadorDoTeste: { admin: false, permissoes: [] as string[] },
+  operadorDoTeste: { admin: false, permissoes: [] as string[], permissoes_finas: ["ver_custo"] },
   listarPecas: vi.fn(),
 }));
 vi.mock("@/contexts/AuthContext", () => ({

@@ -792,10 +792,12 @@ function FechamentoFeito({
     modelo,
     loja,
     podeVer,
+    verCusto,
   }: {
     modelo: Promise<string>;
     loja: string | null;
     podeVer: (modulo: ModuloChave) => boolean;
+    verCusto: boolean;
   }): Promise<string> {
     const [modeloDaLoja, ordens, contas] = await Promise.all([
       modelo,
@@ -818,6 +820,7 @@ function FechamentoFeito({
         ordens,
         contas,
         podeVer,
+        verCusto,
         diferencaCaixa: diferencaDoFechamento(fechamento.saldo_sistema, fechamento.valor_contado),
       }),
     });

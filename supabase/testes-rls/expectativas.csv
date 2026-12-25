@@ -163,6 +163,10 @@ ordens_servico_itens,select,2,1,0,0,0,1,1,0,1,0,0,não tem loja_id próprio: her
 ordens_servico_itens,insert,1,1,0,0,0,1,1,0,1,0,0,só com o módulo OS
 ordens_servico_itens,update,2,1,0,0,0,1,1,0,1,0,0,
 ordens_servico_itens,delete,2,1,0,0,0,1,1,0,1,0,0,
+ordens_servico_itens_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo (0118): sem porta nenhuma pela API; só as funções de custo leem
+ordens_servico_itens_custos,insert,0,0,0,0,0,0,0,0,0,0,0,
+ordens_servico_itens_custos,update,0,0,0,0,0,0,0,0,0,0,0,
+ordens_servico_itens_custos,delete,0,0,0,0,0,0,0,0,0,0,0,
 # O histórico das trocas em OS faturada (0087, #1145): lê quem lê a OS; grava
 # só o admin da loja (pela função trocar_itens_os_faturada); ninguém altera
 # nem apaga.

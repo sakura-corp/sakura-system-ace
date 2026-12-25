@@ -16,7 +16,7 @@ import type { Servico } from "@/types/servico";
 
 vi.mock("./FechamentoTab", () => ({ FechamentoTab: () => <div>aba fechamento</div> }));
 const { operadorDoTeste, buscarCustoDasOrdens, listarPecas } = vi.hoisted(() => ({
-  operadorDoTeste: { admin: false, permissoes: [] as string[] },
+  operadorDoTeste: { admin: false, permissoes: [] as string[], permissoes_finas: ["ver_custo"] },
   buscarCustoDasOrdens: vi.fn(),
   listarPecas: vi.fn(),
 }));
