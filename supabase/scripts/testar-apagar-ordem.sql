@@ -134,6 +134,7 @@ declare
   op  text := '13261111-0000-0000-0000-000000000001';
   op2 text := '13261111-0000-0000-0000-000000000002';
   v uuid;
+  item uuid;
   n_mov int;
 begin
   -- venda cuja baixa entrou (a resposta se perdeu): fica inteira.
@@ -145,6 +146,38 @@ begin
   if t1326_apagar(op, v) <> 0 or not t1326_existe(v)
      or (select count(*) from ordens_servico_itens where ordem_servico_id = v) <> 1 then
     raise exception 'FALHOU (P2): apagou venda com baixa de estoque';
+  end if;
+
+  -- a mesma venda com o número trocado: a baixa continua valendo.
+  perform t1326_como(op);
+  update ordens_servico set numero = 987654 where id = v;
+  reset role;
+  if t1326_apagar(op, v) <> 0 then
+    raise exception 'FALHOU (P2b): trocar o número escondeu a baixa de estoque';
+  end if;
+
+  -- venda de um serviço que virou peça na correção: a baixa tem outro nome.
+  perform t1326_como(op);
+  v := t1326_cabecalho(op::uuid, 'concluida', 'venda_balcao');
+  insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+    values (v, 'servico', 'Serviço', 1, 50) returning id into item;
+  perform editar_item_ordem(item, '{"tipo":"peca","peca_id":"13265555-0000-0000-0000-000000000001","quantidade":4}', op::uuid);
+  reset role;
+  if not exists (select 1 from estoque_movimentos where referencia like '%(correção de item)') then
+    raise exception 'FALHOU (P2c): a correção não baixou o estoque (o caso não prova nada)';
+  end if;
+  if t1326_apagar(op, v) <> 0 then
+    raise exception 'FALHOU (P2d): apagou venda com baixa feita na correção de item';
+  end if;
+
+  -- item mexido direto pela tabela também encerra o desfazer.
+  perform t1326_como(op);
+  v := t1326_cabecalho(op::uuid, 'orcamento');
+  perform t1326_itens(v);
+  update ordens_servico_itens set quantidade = 2 where ordem_servico_id = v;
+  reset role;
+  if t1326_apagar(op, v) <> 0 then
+    raise exception 'FALHOU (P2e): apagou orçamento já alterado';
   end if;
 
   -- OS comum, recém-criada, sem nada: não é caminho de desfazer do programa.
