@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0086 (faturar a OS com a ordem travada e o total
+-- TESTE da 0086, hoje pela `faturar_ordem` (0106), que a substituiu (faturar a OS com a ordem travada e o total
 -- conferido no banco, tarefa #803, caso 2). NÃO é migration, e NUNCA deve ser
 -- rodado no Supabase de verdade — grava e apaga dado de teste, e abre
 -- ligações de volta pro próprio banco (dblink) pra simular dois computadores
@@ -33,6 +33,17 @@
 -- CHECAGENS PASSARAM", passou.
 
 create extension if not exists dblink;
+
+-- Fatura pelo caminho de hoje (`faturar_ordem`), com os argumentos que a função
+-- antiga recebia: desde a 0116 (#1325) a antiga está fechada pra API.
+create function public.t_fatura(p_ordem uuid, p_resumo text, p_parcelas integer, p_total numeric, p_operador uuid)
+returns void language plpgsql as $$
+begin
+  perform faturar_ordem(p_ordem, jsonb_build_array(jsonb_build_object(
+    'forma', case when p_parcelas > 1 then 'cartao_credito' when p_resumo = 'Dinheiro' then 'dinheiro' else 'pix' end,
+    'valor', p_total, 'parcelas', p_parcelas)), null, p_total, current_date, p_resumo, p_operador);
+end;
+$$;
 
 -- ===================================================================
 -- Parte 1: o preparo (gravado de verdade, pras ligações dblink enxergarem)
@@ -89,13 +100,13 @@ end $$;
 -- Parte 2: o que passa, e o que é recusado (um computador só)
 -- ===================================================================
 
--- Chama marcar_ordem_faturada e devolve o código do erro (null se passou) e a
+-- Fatura e devolve o código do erro (null se passou) e a
 -- mensagem, sem derrubar o teste.
 create function pg_temp.t803f_tentar(p_ordem uuid, p_total numeric, p_operador uuid, out codigo text, out mensagem text)
 language plpgsql
 as $$
 begin
-  perform marcar_ordem_faturada(p_ordem, 'Pix', 1, p_total, p_operador);
+  perform t_fatura(p_ordem, 'Pix', 1, p_total, p_operador);
   codigo := null;
   mensagem := null;
 exception when others then
@@ -126,15 +137,17 @@ declare
   linha   record;
   t       record;
 begin
-  -- Sem login não chama: a tranca é o `revoke` (docs/licoes.md, item 76).
-  if has_function_privilege('anon', 'marcar_ordem_faturada(uuid, text, integer, numeric, uuid)', 'execute') then
-    raise exception 'FALHOU (A1): quem não está logado (anon) pode chamar marcar_ordem_faturada';
+  -- A função antiga está fechada pra API inteira desde a 0116 (#1325); a de
+  -- hoje, só pra quem está logado. A tranca é o `revoke` (docs/licoes.md, item 76).
+  if has_function_privilege('anon', 'marcar_ordem_faturada(uuid, text, integer, numeric, uuid)', 'execute')
+     or has_function_privilege('authenticated', 'marcar_ordem_faturada(uuid, text, integer, numeric, uuid)', 'execute') then
+    raise exception 'FALHOU (A1): a API ainda chama a função antiga marcar_ordem_faturada';
   end if;
-  if has_function_privilege('public', 'marcar_ordem_faturada(uuid, text, integer, numeric, uuid)', 'execute') then
-    raise exception 'FALHOU (A2): PUBLIC pode chamar marcar_ordem_faturada';
+  if has_function_privilege('anon', 'faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid)', 'execute') then
+    raise exception 'FALHOU (A2): quem não está logado (anon) pode chamar faturar_ordem';
   end if;
-  if not has_function_privilege('authenticated', 'marcar_ordem_faturada(uuid, text, integer, numeric, uuid)', 'execute') then
-    raise exception 'FALHOU (A3): quem está logado (authenticated) não pode chamar marcar_ordem_faturada';
+  if not has_function_privilege('authenticated', 'faturar_ordem(uuid, jsonb, date, numeric, date, text, uuid)', 'execute') then
+    raise exception 'FALHOU (A3): quem está logado (authenticated) não pode chamar faturar_ordem';
   end if;
 
   -- As ordens desta parte.
@@ -182,7 +195,7 @@ begin
   perform set_config('request.jwt.claim.sub', o_a::text, true);
 
   -- B. Fatura certo: OS em andamento (com o desconto descontado).
-  perform marcar_ordem_faturada(os_and, 'Pix + Cartão de crédito', 3, 230, o_a);
+  perform t_fatura(os_and, 'Pix + Cartão de crédito', 3, 230, o_a);
   select status, forma_pagamento, parcelas, data_fechamento, atualizado_por_id into linha
     from ordens_servico where id = os_and;
   if linha.status <> 'faturada' or linha.forma_pagamento is distinct from 'Pix + Cartão de crédito'
@@ -193,7 +206,7 @@ begin
   end if;
 
   -- B2. A venda de balcão (nasce concluída) também.
-  perform marcar_ordem_faturada(venda, 'Dinheiro', 1, 76.50, o_a);
+  perform t_fatura(venda, 'Dinheiro', 1, 76.50, o_a);
   select status, forma_pagamento, parcelas, data_fechamento, atualizado_por_id into linha
     from ordens_servico where id = venda;
   if linha.status <> 'faturada' or linha.forma_pagamento is distinct from 'Dinheiro'
@@ -222,7 +235,7 @@ begin
   end if;
   -- C5. A cauda de ponto flutuante da tela (0.1 + 0.2 = 0.30000000000000004)
   -- é aceita: a conta é no centavo.
-  perform marcar_ordem_faturada(os_cent, 'Pix', 1, (0.1::float8 + 0.2::float8)::numeric, o_a);
+  perform t_fatura(os_cent, 'Pix', 1, (0.1::float8 + 0.2::float8)::numeric, o_a);
   if (select status from ordens_servico where id = os_cent) <> 'faturada' then
     raise exception 'FALHOU (C5): 0.1 + 0.2 contra um total de 0,30 devia faturar';
   end if;
@@ -358,7 +371,7 @@ $$;
 -- ===================================================================
 -- Parte 3: um ACRESCENTA uma peça enquanto dois FATURA com o total de antes
 -- — o faturamento é recusado (SK803) e a OS não fica faturada (vigia o
--- `for update` de marcar_ordem_faturada)
+-- `for update` de faturar_ordem)
 -- ===================================================================
 -- Sem a trava, o dois somava os itens sem a peça nova (o um ainda não tinha
 -- terminado), achava que o total batia, esperava só no `update` final e
@@ -382,7 +395,7 @@ begin
     as r(x text);
 
   perform dblink_send_query('dois', format(
-    'select marcar_ordem_faturada(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a));
+    'select t_fatura(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a));
   if not pg_temp.t803f_esperando(pid_dois) then
     raise exception 'FALHOU (3a): faturar não esperou o item acabar de entrar';
   end if;
@@ -422,7 +435,7 @@ begin
     as r(x text);
 
   perform dblink_send_query('dois', format(
-    'select marcar_ordem_faturada(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a));
+    'select t_fatura(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a));
   if not pg_temp.t803f_esperando(pid_dois) then
     raise exception 'FALHOU (4a): faturar não esperou a correção do item terminar';
   end if;
@@ -457,7 +470,7 @@ begin
   pid_dois := pg_temp.t803f_abrir('dois', o_a);
 
   perform * from dblink('um', format(
-    'select marcar_ordem_faturada(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a))
+    'select t_fatura(%L, %L, %s, %s, %L)', os, 'Pix', 1, 200, o_a))
     as r(x text);
 
   perform dblink_send_query('dois', format(
@@ -493,6 +506,7 @@ declare
                                    '08861111-0000-0000-0000-00000000000c']::uuid[];
 begin
   delete from estoque_movimentos where loja_id = any (lojas_teste);
+  delete from caixa_movimentos where ordem_servico_id in (select id from ordens_servico where loja_id = any (lojas_teste));
   delete from ordens_servico where loja_id = any (lojas_teste);
   delete from depositos where loja_id = any (lojas_teste);
   delete from operador_lojas where operador_id = any (operadores_teste);

@@ -29,6 +29,8 @@ export function DetalhesFields({
   ordemAtualId,
   onCadastrarCliente,
   onCadastrarVeiculo,
+  travarClienteEVeiculo = false,
+  travarVendedor = false,
 }: {
   register: UseFormRegister<OrdemServicoFormValues>;
   watch: UseFormWatch<OrdemServicoFormValues>;
@@ -42,6 +44,10 @@ export function DetalhesFields({
   ordemAtualId?: string;
   onCadastrarCliente: () => void;
   onCadastrarVeiculo: () => void;
+  /** OS faturada: o banco não muda mais cliente nem veículo (0116, #1325). */
+  travarClienteEVeiculo?: boolean;
+  /** OS faturada: o vendedor mexe na comissão, só o administrador corrige (0116, #1325). */
+  travarVendedor?: boolean;
 }) {
   const clienteId = watch("cliente_id");
   const veiculoId = watch("veiculo_id");
@@ -93,6 +99,7 @@ export function DetalhesFields({
           opcoes={clientes.map((cliente) => ({ valor: cliente.id, rotulo: cliente.nome }))}
           valor={clienteId}
           onMudar={escolherCliente}
+          desabilitado={travarClienteEVeiculo}
           opcaoVazia="Selecione o cliente"
           placeholder="Selecione o cliente"
           acaoExtra={{ rotulo: "+ Cadastrar cliente novo", onAcionar: onCadastrarCliente }}
@@ -108,7 +115,7 @@ export function DetalhesFields({
           }))}
           valor={veiculoId}
           onMudar={(v) => setValue("veiculo_id", v, { shouldDirty: true })}
-          desabilitado={!clienteId}
+          desabilitado={!clienteId || travarClienteEVeiculo}
           opcaoVazia="Sem veículo vinculado"
           placeholder="Sem veículo vinculado"
           acaoExtra={
@@ -119,6 +126,12 @@ export function DetalhesFields({
         />
       </Campo>
 
+      {travarClienteEVeiculo && (
+        <p className="col-span-2 text-rotulo text-texto-2">
+          Depois de faturada, cliente e veículo não mudam mais.
+        </p>
+      )}
+
       <Campo label="Vendedor / atendente">
         <Combobox
           tamanho="filtro"
@@ -128,8 +141,12 @@ export function DetalhesFields({
           }))}
           valor={watch("vendedor_id")}
           onMudar={(v) => setValue("vendedor_id", v, { shouldDirty: true })}
+          desabilitado={travarVendedor}
           placeholder="Selecione o vendedor"
         />
+        {travarVendedor && (
+          <span className="text-rotulo text-texto-2">Depois de faturada, só o administrador corrige.</span>
+        )}
       </Campo>
 
       {/* A km fica logo abaixo do veículo (#1106): é dele que ela fala.

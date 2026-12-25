@@ -583,9 +583,10 @@ begin
   antiga := pg_temp.t104_os_trocada();
   nova   := pg_temp.t104_os_trocada();
 
+  -- a antiga, pelo dono do banco: desde a 0116 (#1325) a API não a chama
+  perform marcar_ordem_faturada(antiga, 'Pix', 1, 149.90, o_os);
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', o_os::text, true);
-  perform marcar_ordem_faturada(antiga, 'Pix', 1, 149.90, o_os);
   perform faturar_ordem(nova, '[{"forma":"pix","valor":149.90}]'::jsonb, null, 149.90, '2026-12-16', 'Pix', o_os);
   reset role;
 

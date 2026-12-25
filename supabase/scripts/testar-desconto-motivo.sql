@@ -337,8 +337,8 @@ begin
     raise exception 'FALHOU (E2): faturar_ordem devia travar no item antigo (veio %: %)', t.codigo, t.mensagem;
   end if;
   t := pg_temp.t1323_tentar(format('select marcar_ordem_faturada(%L, ''Pix'', 1, 150, %L)', os, o_a));
-  if t.mensagem is null or t.mensagem not like 'O item "Pneu antigo"%' then
-    raise exception 'FALHOU (E3): marcar_ordem_faturada (a versão antiga) devia travar (veio %: %)', t.codigo, t.mensagem;
+  if t.codigo is distinct from '42501' then
+    raise exception 'FALHOU (E3): marcar_ordem_faturada (fechada pra API na 0116) devia recusar (veio %: %)', t.codigo, t.mensagem;
   end if;
   t := pg_temp.t1323_tentar(format('update ordens_servico set status = ''faturada'' where id = %L', os));
   if t.mensagem is null or t.mensagem not like 'O item "Pneu antigo"%' then
