@@ -2,8 +2,7 @@
 -- Migration 0121: a liberação de "item por R$ 0,00" vale só pros itens que
 -- existiam quando ela foi dada (#1322, Leva 9 · onda 0 · 0.7)
 --
--- NUMERAÇÃO. Provisória (depois da 0113, do #1411): pega o próximo número livre
--- na hora do merge.
+-- NUMERAÇÃO. A última da fila, depois da 0120; confirmar o número na hora do merge.
 --
 -- versao-minima-do-programa: 0.9.70
 -- (a versão com o "Conferir e liberar" no passo Receber da OS concluída; se

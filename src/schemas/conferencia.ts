@@ -162,12 +162,14 @@ function nomeDoItem(item: ItemParaConferir): string {
 
 /** O valor da linha em centavos: comparar em centavos não se engana com sobra de ponto flutuante. */
 function centavosDoItem(item: ItemParaConferir): number {
-  return paraCentavos(valorLiquidoDoItem(item));
+  // Quantidade, preço e desconto têm 2 casas: em décimos de milésimo a conta é
+  // exata, e o meio centavo arredonda pra cima, como o `round` do banco (#1322).
+  return Math.round(Math.round(valorLiquidoDoItem(item) * 10_000) / 100);
 }
 
 /** Peça sem cadastro e sem preço, antes do desconto: a mesma conta de `item_sem_preco()` (0121). */
 function itemSemPreco(item: ItemParaConferir): boolean {
-  return item.tipo === "peca" && !item.peca_id && paraCentavos(item.quantidade * item.preco_unitario) <= 0;
+  return item.tipo === "peca" && !item.peca_id && Math.round(Math.round(item.quantidade * item.preco_unitario * 10_000) / 100) <= 0;
 }
 
 /** Monta o mínimo de um `ItemOS` pra usar a checagem que a nota já usa. */
@@ -468,7 +470,9 @@ export function liberacaoCobreItem(
     bruto(item.quantidade * item.preco_unitario) <= bruto(antes.b) &&
     item.tipo === antes.t &&
     item.descricao === antes.d &&
-    (antes.p == null || antes.p === item.peca_id)
+    // Peça diferente com o mesmo nome é ficha repetida que foi juntada (o banco vê
+    // a junção na auditoria). Se não for, o banco recusa e a lista recarrega.
+    (antes.p == null || item.peca_id != null)
   );
 }
 

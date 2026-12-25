@@ -509,6 +509,13 @@ describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migra
     expect(liberacaoCobreItem(cobre, { ...item, ...mudanca })).toBe(false);
   });
 
+  it("fichas juntadas depois de liberar continuam cobertas; peça que perdeu o cadastro, não", () => {
+    const comPeca = { a: { q: 1, b: 0, t: "peca" as const, d: "Brinde", p: "velha" } };
+    const brinde = { ...item, tipo: "peca" as const, descricao: "Brinde", peca_id: "nova" };
+    expect(liberacaoCobreItem(comPeca, brinde)).toBe(true);
+    expect(liberacaoCobreItem(comPeca, { ...brinde, peca_id: null })).toBe(false);
+  });
+
   it("banco sem a 0121 (sem a coluna): vale pra OS toda, como antes", () => {
     expect(liberacaoCobreItem(undefined, { ...item, id: "b" })).toBe(true);
     expect(liberacaoCobreItem(null, { ...item, id: "b" })).toBe(true);
@@ -529,6 +536,7 @@ describe("falta preço: peça sem cadastro a R$ 0,00 não se libera (#1322, deci
     ["quantidade quebrada que dá zero", { quantidade: 0.1, preco_unitario: 0.01 }, ["falta_preco"]],
     ["com 1 centavo", { preco_unitario: 0.01 }, []],
     ["com preço e 100% de desconto", { preco_unitario: 50, desconto: 50 }, ["item_zerado"]],
+    ["meio centavo que sobra, como no banco", { quantidade: 0.5, preco_unitario: 10.01, desconto: 5 }, []],
     ["do cadastro, a zero", { peca_id: "p1" }, ["item_zerado"]],
     ["serviço a zero", { tipo: "servico" as const }, ["item_zerado"]],
   ])("%s", (_nome, item, esperado) => {

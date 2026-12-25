@@ -281,6 +281,17 @@ begin
 end $$;
 reset role;
 
+-- Meio centavo que sobra arredonda pra cima, como na tela: tem valor.
+do $$
+declare i uuid;
+begin
+  i := pg_temp.t1322_peca('13224444-0000-0000-0000-0000000000a5', 'Meio centavo', 10.01, 0.5, null, 5);
+  if item_sem_preco('peca', null, 0.5, 10.01)
+     or itens_zerados_da_ordem('13224444-0000-0000-0000-0000000000a5') ? i::text then
+    raise exception 'FALHOU (P16): meio centavo contou como item a zero';
+  end if;
+end $$;
+
 -- A leitura, como o programa: a vencida some (e o "Liberar" volta), a válida aparece.
 set local role authenticated;
 do $$

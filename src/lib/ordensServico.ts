@@ -251,7 +251,7 @@ export class OrdemJaGravadaError extends Error {
   }
 }
 
-// A criação é UMA chamada (`criar_ordem`, migration 0121, #1326): cabeçalho,
+// A criação é UMA chamada (`criar_ordem`, migration 0114, #1326): cabeçalho,
 // itens e baixa das peças na mesma transação. Ou entra tudo ou nada, então não
 // há o que desfazer. `chave` vira o id da ordem: a tela manda a mesma enquanto
 // a janela está aberta, e repetir depois de resposta perdida não duplica.
