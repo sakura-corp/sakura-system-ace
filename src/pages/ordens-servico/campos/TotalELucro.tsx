@@ -2,6 +2,7 @@ import { Valor } from "@/components/Valor";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { TEXTO_CUSTO_NAO_INFORMADO } from "@/schemas/orcamento";
 import { TEXTO_LUCRO_APARECE_AO_SALVAR, type LucroPrevisto } from "@/schemas/ordemServico";
+import { TEXTO_SO_QUEM_VE_CUSTO } from "@/types/operador";
 
 /**
  * O que a barra do rodapé da OS, do orçamento e da venda de balcão mostra
@@ -39,6 +40,7 @@ export function ApoioDoTotal({
 }
 
 function LucroPrevistoNaTela({ lucro, calculando }: { lucro: LucroPrevisto; calculando: boolean }) {
+  if (lucro.falta === "sem-permissao") return <span>{`sobra prevista: ${TEXTO_SO_QUEM_VE_CUSTO}`}</span>;
   if (calculando) return <span>sobra prevista: calculando…</span>;
   if (lucro.lucro === null) {
     return (

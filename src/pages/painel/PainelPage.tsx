@@ -57,7 +57,7 @@ import type { CartaoMetrica, ConfiguracaoFiscalLoja } from "@/types/configuracao
 import type { Cliente } from "@/types/cliente";
 import type { ContaPagar } from "@/types/contaPagar";
 import type { MovimentoCaixa } from "@/types/caixa";
-import { MODULOS, temPermissao, type ModuloChave } from "@/types/operador";
+import { MODULOS, podeVerCusto, temPermissao, type ModuloChave } from "@/types/operador";
 import type { OrdemServico } from "@/types/os";
 
 const TITULO_CARTAO: Record<CartaoMetrica, string> = {
@@ -125,6 +125,8 @@ export function PainelPage() {
   // quem tem só OS recebe do banco um PEDAÇO do Caixa (os lançamentos de OS).
   // Pedir e somar esse pedaço daria "Recebido no mês" errado com cara de certo.
   const podeVerCaixa = MODULOS_QUE_LEEM_O_CAIXA.some((m) => temPermissao(operador, m));
+  // "Custos do mês" e "Ganho do mês" são feitos do custo das peças (#1327).
+  const verCusto = podeVerCusto(operador);
 
   // Os aniversários do calendário vêm do cadastro de clientes, que desde a
   // migration 0069 só responde a quem tem o módulo Clientes. Sem ele, o
@@ -166,7 +168,7 @@ export function PainelPage() {
           buscarConfiguracaoFiscal(carga.lojaId),
         ]);
         // Sem o custo o lucro sairia inflado: se falhar, a tela mostra o erro.
-        const custos = podeVerCaixa
+        const custos = podeVerCaixa && verCusto
           ? await buscarCustoDasOrdens(
               movimentosCarregados.flatMap((m) => (m.ordem_servico_id ? [m.ordem_servico_id] : [])),
             )
@@ -190,7 +192,7 @@ export function PainelPage() {
       }
     }
     carregar();
-  }, [lojaAtual, comecar, podeVerContas, podeVerCaixa, podeVerClientes, podeVerOS]);
+  }, [lojaAtual, comecar, podeVerContas, podeVerCaixa, podeVerClientes, podeVerOS, verCusto]);
 
   const avisoAliquota = avisoAliquotaCompetencia(configFiscal, hoje);
 
@@ -381,19 +383,23 @@ export function PainelPage() {
                 <CartaoHojeAteAgora dados={hojeAteAgoraDaLoja} falhou={falhouCarregar} />
               </section>
             )}
-            {cartoesConfig.map((chave) => (
+            {cartoesConfig.map((chave) => {
+              const semCusto = !verCusto && (chave === "custos_mes" || chave === "lucro_mes");
+              return (
               <CartaoValor
                 key={chave}
                 titulo={TITULO_CARTAO[chave]}
                 explicacao={CARTAO_METRICA_DESCRICAO[chave]}
                 valor={valores[chave]}
-                variacao={variacoes[chave]}
-                fio={series[chave] ?? null}
+                variacao={semCusto ? null : variacoes[chave]}
+                fio={semCusto ? null : (series[chave] ?? null)}
                 semAcessoA={moduloQueFaltaAoCartao(chave, (m) => temPermissao(operador, m))}
+                semCusto={semCusto}
                 subirEBom={SUBIR_E_BOM[chave]}
                 mesAnterior={nomeDoMesAnterior(chaveDeHoje)}
               />
-            ))}
+              );
+            })}
           </div>
 
           {/* Só pra quem pode abrir Relações — pros outros, o link levava a
@@ -660,6 +666,7 @@ function CartaoValor({
   subirEBom,
   mesAnterior,
   semAcessoA,
+  semCusto,
   fio,
 }: {
   titulo: string;
@@ -673,6 +680,8 @@ function CartaoValor({
   mesAnterior: string;
   /** O módulo que o operador não tem — aí o cartão mostra "—", não R$ 0,00. */
   semAcessoA: ModuloChave | null;
+  /** Falta "Ver custo e lucro": a frase no lugar do número. */
+  semCusto: boolean;
 }) {
   return (
     <CartaoNumero
@@ -682,7 +691,9 @@ function CartaoValor({
       semAcesso={
         semAcessoA
           ? `Sem acesso a ${MODULOS.find((m) => m.chave === semAcessoA)?.label ?? semAcessoA}`
-          : undefined
+          : semCusto
+            ? 'Só com "Ver custo e lucro"'
+            : undefined
       }
       variacao={
         // Sem com o que comparar, o cartão fica sem a linha da variação (e não

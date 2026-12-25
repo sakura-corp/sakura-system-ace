@@ -156,6 +156,23 @@ export function temPermissao(
   );
 }
 
+/** A frase dos lugares onde o custo, o ganho ou a sobra somem (#1327). */
+export const TEXTO_SO_QUEM_VE_CUSTO = 'só com "Ver custo e lucro"';
+
+/**
+ * Custo, ganho e sobra: a chave "Ver custo e lucro", ou Relações e
+ * Funcionários (os números deles são feitos de custo), ou admin. A mesma
+ * regra de `operador_ve_custo()` no banco (0117), que é quem decide.
+ */
+export function podeVerCusto(operador: Operador | null): boolean {
+  return (["ver_custo", "relatorios", "funcionarios"] as const).some((chave) =>
+    temPermissao(operador, chave),
+  );
+}
+
+/** O que o campo do custo diz a quem edita sem ver o custo (#1327 e #1328). */
+export const TEXTO_CUSTO_ESCONDIDO = 'O custo aparece e muda só com "Ver custo e lucro". Fica o que já está gravado.';
+
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na
  * lista. Quem não pode vê "Pedir liberação". A mesma regra da policy de

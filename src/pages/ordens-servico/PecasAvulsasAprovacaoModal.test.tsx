@@ -36,7 +36,7 @@ vi.mock("@/lib/ordensServico", () => ({
   cadastrarPecaDoItem: (...a: unknown[]) => cadastrarPecaDoItem(...a),
 }));
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ operador: { id: "op" }, lojaAtual: { id: "loja-1" } }),
+  useAuth: () => ({ operador: { id: "op", admin: false, permissoes: [], permissoes_finas: ["ver_custo"] }, lojaAtual: { id: "loja-1" } }),
 }));
 
 const { PecasAvulsasAprovacaoModal } = await import("./PecasAvulsasAprovacaoModal");

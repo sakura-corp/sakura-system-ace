@@ -415,7 +415,7 @@ export function nomearFuncionarios(
  */
 export type LucroPrevisto =
   | { lucro: number; falta: null }
-  | { lucro: null; falta: "custo-nao-informado" | "aparece-ao-salvar" };
+  | { lucro: null; falta: "custo-nao-informado" | "aparece-ao-salvar" | "sem-permissao" };
 
 export const TEXTO_LUCRO_APARECE_AO_SALVAR = "aparece ao salvar";
 

@@ -23,7 +23,7 @@ import type { OrdemServico } from "@/types/os";
 
 // A janela da peça sem cadastro usa o login (pra ligar a peça cadastrada, #720).
 vi.mock("@/contexts/AuthContext", () => ({
-  useAuth: () => ({ operador: { id: "op", admin: false, permissoes: [] }, lojaAtual: { id: "loja-1" } }),
+  useAuth: () => ({ operador: { id: "op", admin: false, permissoes: [], permissoes_finas: ["ver_custo"] }, lojaAtual: { id: "loja-1" } }),
 }));
 // O rodapé busca o custo dos itens (lucro previsto, #1087); aqui o banco responde "sem custo".
 vi.mock("@/lib/caixa", async (importar) => ({

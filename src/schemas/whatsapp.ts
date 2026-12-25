@@ -369,6 +369,8 @@ export function numerosDoResumoDono(entrada: {
   ordens: readonly { status: string }[];
   contas: ContaPagar[];
   podeVer: (modulo: ModuloChave) => boolean;
+  /** "Ver custo e lucro" (#1327): sem ela o ganho sai do texto. */
+  verCusto: boolean;
   diferencaCaixa?: number | null;
 }): NumerosResumoDono {
   const janela =
@@ -379,7 +381,7 @@ export function numerosDoResumoDono(entrada: {
 
   return {
     vendas: ve("vendas_mes") ? metricas.vendas : null,
-    lucro: ve("lucro_mes") ? metricas.lucro : null,
+    lucro: entrada.verCusto && ve("lucro_mes") ? metricas.lucro : null,
     ticket: ve("ticket_medio_mes") ? metricas.ticketMedio : null,
     osAbertas: mostraBlocosDeOS(entrada.podeVer) ? entrada.ordens.filter(ehOsAberta).length : null,
     contasVencendo: ve("contas_pagar_vencendo") ? contasVencendoAte(entrada.contas, entrada.hoje) : null,

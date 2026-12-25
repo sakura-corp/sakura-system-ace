@@ -49,6 +49,8 @@ interface DiarioSectionProps {
   lojaId: string;
   movimentos: MovimentoCaixa[];
   custoDasOrdens: CustoDoBanco;
+  /** Falso esconde o ganho e a sobra (#1327). */
+  verCusto?: boolean;
   categorias: CategoriaCaixa[];
   fechamentos?: FechamentoCaixa[];
   /** Só admin da loja desfaz um fechamento. */
@@ -101,6 +103,7 @@ export function DiarioSection({
   lojaId,
   movimentos,
   custoDasOrdens,
+  verCusto = true,
   categorias,
   fechamentos = [],
   podeDesfazer = false,
@@ -284,7 +287,7 @@ export function DiarioSection({
             </div>
           </section>
 
-          <div className="grid grid-cols-1 gap-4 @xl:grid-cols-3">
+          <div className={`grid grid-cols-1 gap-4 ${verCusto ? "@xl:grid-cols-3" : "@xl:grid-cols-2"}`}>
             <NumeroDeApoio titulo="Dinheiro do dia" explicacao={EXPLICA.gaveta}>
               <Valor valor={resumo.gaveta} />
             </NumeroDeApoio>
@@ -293,10 +296,17 @@ export function DiarioSection({
             </NumeroDeApoio>
             {/* Dia de prejuízo existe e precisa parecer prejuízo: o <Valor> põe
                 o "−", a seta e a cor. */}
-            <NumeroDeApoio titulo="Ganho do dia" explicacao={EXPLICA.lucro}>
-              <Valor valor={resumo.lucro} />
-            </NumeroDeApoio>
+            {verCusto && (
+              <NumeroDeApoio titulo="Ganho do dia" explicacao={EXPLICA.lucro}>
+                <Valor valor={resumo.lucro} />
+              </NumeroDeApoio>
+            )}
           </div>
+          {!verCusto && (
+            <p className="text-rotulo text-texto-2">
+              O ganho e a sobra aparecem só pra quem tem "Ver custo e lucro".
+            </p>
+          )}
 
           {categorizando && tipoDoFiltro && (
             <CategorizarSemCategoria
@@ -353,7 +363,7 @@ export function DiarioSection({
                       <th>Cliente</th>
                       <th>Forma</th>
                       <th className="text-right">Valor</th>
-                      <th className="text-right">Sobra</th>
+                      {verCusto && <th className="text-right">Sobra</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -410,9 +420,11 @@ export function DiarioSection({
                             {saida ? "− " : "+ "}
                             {formatarMoeda(m.valor)}
                           </td>
-                          <td className="whitespace-nowrap text-right tabular-nums text-texto-2">
-                            {lucro !== null ? <Valor valor={lucro} classeDeCor="text-texto-2" /> : "—"}
-                          </td>
+                          {verCusto && (
+                            <td className="whitespace-nowrap text-right tabular-nums text-texto-2">
+                              {lucro !== null ? <Valor valor={lucro} classeDeCor="text-texto-2" /> : "—"}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -425,6 +437,7 @@ export function DiarioSection({
                       <td className="whitespace-nowrap text-right tabular-nums">
                         <Valor valor={totalDoFiltro(lista)} />
                       </td>
+                      {verCusto && (
                       <td className="whitespace-nowrap text-right tabular-nums">
                         {/* #1198: a coluna é a sobra de cada OS; este total é o ganho do
                             dia (parte do que entrou), não a soma da coluna. O nome diz isso. */}
@@ -435,6 +448,7 @@ export function DiarioSection({
                           </>
                         ) : null}
                       </td>
+                      )}
                     </tr>
                   </tfoot>
                 </table>

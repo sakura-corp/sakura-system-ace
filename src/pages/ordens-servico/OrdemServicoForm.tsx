@@ -24,6 +24,7 @@ import {
 import { mapaCustoServicos } from "@/schemas/metricasCaixa";
 import {
   lucroPrevistoDaOrdem,
+  type LucroPrevisto,
   ordemServicoFormSchema,
   paraCamposComuns,
   paraItensValidos,
@@ -440,8 +441,12 @@ export function OrdemServicoForm({
 
   // O lucro previsto do rodapé (#1087): o custo dos itens já gravados vem do
   // banco, o das peças só pra quem tem o módulo Estoque.
-  const { custoDosExistentes, custoPeca, calculando } = useCustosDoLucro(ordemExistente);
-  const custoServico = useMemo(() => mapaCustoServicos(servicos), [servicos]);
+  const { custoDosExistentes, custoPeca, calculando, verCusto } = useCustosDoLucro(ordemExistente);
+  // Sem "Ver custo e lucro" o custo do serviço também não entra na conferência.
+  const custoServico = useMemo(
+    () => mapaCustoServicos(verCusto ? servicos : []),
+    [servicos, verCusto],
+  );
 
   // O foco ao abrir (#1087, "a busca única em cima, com o foco ao abrir"):
   // nova ou existente, a OS abre na busca, pronta pro leitor de código.
@@ -762,13 +767,15 @@ export function OrdemServicoForm({
   }
 
   const totais = totaisDaOrdem(itensExistentes, watch("itens"));
-  const lucro = lucroPrevistoDaOrdem({
-    itensExistentes,
-    custoDosExistentes,
-    itensFormulario: watch("itens"),
-    custoPeca,
-    custoServico,
-  });
+  const lucro: LucroPrevisto = !verCusto
+    ? { lucro: null, falta: "sem-permissao" }
+    : lucroPrevistoDaOrdem({
+      itensExistentes,
+      custoDosExistentes,
+      itensFormulario: watch("itens"),
+      custoPeca,
+      custoServico,
+      });
   // O "Avisar o cliente" do passo "garantia e avisar": abre o WhatsApp com a
   // mensagem de carro pronto e registra (como o "Avisar" da lista). O erro (o
   // mais comum: telefone sem DDD) aparece no próprio passo.
@@ -1303,6 +1310,7 @@ export function OrdemServicoForm({
             pecas,
             custoPeca,
             custoServico,
+            verCusto,
           }),
           "encerrar",
         )}
