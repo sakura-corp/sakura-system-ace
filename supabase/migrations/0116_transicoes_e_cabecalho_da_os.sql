@@ -28,8 +28,9 @@
 --      dona, 24/12/2026), e a auditoria guarda quem foi. Veículo apagado do cadastro continua soltando o vínculo;
 --   4. recusada: o cabeçalho inteiro fica como está (o "Reabrir" muda o status);
 --   5. itens: nada entra, sai ou muda em orçamento recusado e em OS com nota
---      emitida; em OS faturada, só pelas duas funções de correção. Ligar o item
---      a uma peça do cadastro (`peca_id`) continua: não muda dinheiro.
+--      emitida; em OS faturada, só pelas duas funções de correção. A peça
+--      do cadastro ligada ao item (`peca_id`) muda o custo e o lucro: só por
+--      `cadastrar_peca_do_item` e `juntar_pecas`, que não mexem em mais nada.
 --
 -- COMO SE SABE QUEM CHAMOU. Pela pilha do PL/pgSQL (`pg_context`), e não por uma
 -- marca `set_config` como a da 0091: a marca obrigaria a reescrever aqui as
@@ -159,8 +160,21 @@ begin
     else array[old.ordem_servico_id, new.ordem_servico_id]
   end;
 
+  -- Ligar a peça avulsa ao cadastro e juntar fichas repetidas valem em qualquer
+  -- estado, desde que só a ligação mude.
+  if tg_op = 'UPDATE' and new.peca_id is distinct from old.peca_id
+     and to_jsonb(new) - 'peca_id' = to_jsonb(old) - 'peca_id' then
+    get diagnostics v_pilha = pg_context;
+    if v_pilha ~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(cadastrar_peca_do_item|juntar_pecas)\(' then
+      return new;
+    end if;
+  end if;
+
   foreach v_id in array v_ids loop
-    select status into v_status from ordens_servico where id = v_id;
+    -- `for share`: se outro computador está faturando esta OS, espera ele
+    -- terminar e lê o estado que ficou. Sem isso o item entrava por baixo de uma
+    -- OS que acabou de virar faturada.
+    select status into v_status from ordens_servico where id = v_id for share;
     -- OS já apagada: é a cascata levando os itens junto
     continue when not found;
 
@@ -192,11 +206,12 @@ comment on function ordens_servico_itens_so_em_os_aberta() is
 revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon, authenticated;
 
 -- "z" no nome: os gatilhos do desconto (motivo obrigatório) falam antes.
--- Sem `peca_id` e `desconto_por` na lista (ligar cadastro, operador apagado).
+-- Sem `desconto_por` na lista (operador apagado).
 drop trigger if exists trigger_z_itens_so_em_os_aberta on ordens_servico_itens;
 create trigger trigger_z_itens_so_em_os_aberta
   before insert or delete or update of ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
-                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario
+                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario,
+                                       peca_id
   on ordens_servico_itens
   for each row
   execute function ordens_servico_itens_so_em_os_aberta();

@@ -16467,7 +16467,9 @@ insert into schema_versao (versao) values (114) on conflict do nothing;
 --   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
 --     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
 --     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
---     operador não escreve), e sem nenhuma baixa de estoque da ordem.
+--     operador não escreve), sem nenhuma baixa de estoque da ordem e sem nenhuma
+--     alteração nela depois de criada: aquele programa não altera nada antes de
+--     desfazer, e trocar o número ou corrigir um item esconderia a baixa.
 -- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
 -- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
 -- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
@@ -16517,6 +16519,16 @@ as $$
                      and m.criado_em >= a.criado_em
                      and m.referencia = nome_documento_ordem(o.status, o.numero, o.numero_orcamento, o.tipo)
                 )
+                and not exists (
+                  select 1 from auditoria u
+                   where u.tabela = 'ordens_servico' and u.registro_id = o.id and u.acao = 'atualizar'
+                )
+                and not exists (
+                  select 1 from auditoria u
+                    join ordens_servico_itens i on i.id = u.registro_id
+                   where u.tabela = 'ordens_servico_itens' and u.acao = 'atualizar'
+                     and i.ordem_servico_id = o.id
+                )
            )
          )
        )
@@ -16538,6 +16550,33 @@ create policy "ordens_servico_exclusao" on ordens_servico
     and (select operador_tem_permissao('ordens_servico'))
     and ordem_servico_pode_apagar(id)
   );
+
+-- DOIS COMPUTADORES. Se outro está faturando a mesma ordem, o delete espera a
+-- linha soltar, mas a policy responde com a foto de antes (ainda "concluída") e
+-- deixaria a conta a receber solta. O gatilho roda com a linha já presa e
+-- pergunta de novo, com o que vale agora. Recusa calada, como a da policy.
+create or replace function ordens_servico_reconfere_ao_apagar()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated' and not ordem_servico_pode_apagar(old.id) then
+    return null;
+  end if;
+  return old;
+end;
+$$;
+
+revoke all on function ordens_servico_reconfere_ao_apagar() from public, anon, authenticated;
+
+drop trigger if exists trigger_reconfere_ao_apagar on ordens_servico;
+create trigger trigger_reconfere_ao_apagar
+  before delete on ordens_servico
+  for each row
+  execute function ordens_servico_reconfere_ao_apagar();
 
 insert into schema_versao (versao) values (115) on conflict do nothing;
 
@@ -16576,8 +16615,9 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 --      dona, 24/12/2026), e a auditoria guarda quem foi. Veículo apagado do cadastro continua soltando o vínculo;
 --   4. recusada: o cabeçalho inteiro fica como está (o "Reabrir" muda o status);
 --   5. itens: nada entra, sai ou muda em orçamento recusado e em OS com nota
---      emitida; em OS faturada, só pelas duas funções de correção. Ligar o item
---      a uma peça do cadastro (`peca_id`) continua: não muda dinheiro.
+--      emitida; em OS faturada, só pelas duas funções de correção. A peça
+--      do cadastro ligada ao item (`peca_id`) muda o custo e o lucro: só por
+--      `cadastrar_peca_do_item` e `juntar_pecas`, que não mexem em mais nada.
 --
 -- COMO SE SABE QUEM CHAMOU. Pela pilha do PL/pgSQL (`pg_context`), e não por uma
 -- marca `set_config` como a da 0091: a marca obrigaria a reescrever aqui as
@@ -16707,8 +16747,21 @@ begin
     else array[old.ordem_servico_id, new.ordem_servico_id]
   end;
 
+  -- Ligar a peça avulsa ao cadastro e juntar fichas repetidas valem em qualquer
+  -- estado, desde que só a ligação mude.
+  if tg_op = 'UPDATE' and new.peca_id is distinct from old.peca_id
+     and to_jsonb(new) - 'peca_id' = to_jsonb(old) - 'peca_id' then
+    get diagnostics v_pilha = pg_context;
+    if v_pilha ~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(cadastrar_peca_do_item|juntar_pecas)\(' then
+      return new;
+    end if;
+  end if;
+
   foreach v_id in array v_ids loop
-    select status into v_status from ordens_servico where id = v_id;
+    -- `for share`: se outro computador está faturando esta OS, espera ele
+    -- terminar e lê o estado que ficou. Sem isso o item entrava por baixo de uma
+    -- OS que acabou de virar faturada.
+    select status into v_status from ordens_servico where id = v_id for share;
     -- OS já apagada: é a cascata levando os itens junto
     continue when not found;
 
@@ -16740,11 +16793,12 @@ comment on function ordens_servico_itens_so_em_os_aberta() is
 revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon, authenticated;
 
 -- "z" no nome: os gatilhos do desconto (motivo obrigatório) falam antes.
--- Sem `peca_id` e `desconto_por` na lista (ligar cadastro, operador apagado).
+-- Sem `desconto_por` na lista (operador apagado).
 drop trigger if exists trigger_z_itens_so_em_os_aberta on ordens_servico_itens;
 create trigger trigger_z_itens_so_em_os_aberta
   before insert or delete or update of ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
-                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario
+                                       desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario,
+                                       peca_id
   on ordens_servico_itens
   for each row
   execute function ordens_servico_itens_so_em_os_aberta();
