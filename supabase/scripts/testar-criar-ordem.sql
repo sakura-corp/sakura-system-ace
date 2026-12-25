@@ -29,6 +29,9 @@ begin
     (o_caixa, 't1326_caixa', 'Só Caixa', false, array['painel','caixa'], true);
   -- Venda de balcão só nasce por quem tem "Faturar e receber" (0113).
   update operadores set permissoes_finas = array['os_faturar'] where id = o_os;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values (o_os, loja), (o_caixa, loja);
   insert into clientes (id, nome, tipo_pessoa) values (cliente, 'Cliente de Teste', 'fisica');
   insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D26', 1000);

@@ -79,6 +79,9 @@ begin
     (mecv, 't1328_mecv', 'Ordens com a chave',false, array['painel','ordens_servico'], array['ver_custo'], true),
     (fora, 't1328_fora', 'Desligado',         false, array['painel','estoque','servicos'], array['ver_custo'], false),
     (forn, 't1328_forn', 'Só Fornecedores',   false, array['painel','fornecedores'], '{}', true);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id)
     select unnest(array[semc, com, adm, rel, func, mec, mecv, fora, forn]), loja;
   insert into pecas (id, descricao, preco_custo, preco_venda) values

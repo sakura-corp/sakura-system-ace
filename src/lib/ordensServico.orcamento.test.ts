@@ -172,6 +172,23 @@ function rpcDeMentira(nome: string, args: Record<string, unknown>) {
     }
     return { data: null, error: null };
   }
+  if (nome === "recusar_orcamento") {
+    if (falharEm.has("rpc:recusar_orcamento:sem_funcao")) {
+      return { data: null, error: { code: "PGRST202", message: "Could not find the function public.recusar_orcamento" } };
+    }
+    if (falharEm.has("rpc:recusar_orcamento:sem_permissao")) {
+      return { data: null, error: { code: "42501", message: 'Você não tem a permissão "Preço, desconto e aprovar orçamento"' } };
+    }
+    const linha = banco.ordens_servico.find((l) => l.id === args.p_ordem);
+    if (!linha || linha.status !== "orcamento") return { data: false, error: null };
+    Object.assign(linha, {
+      status: "recusado",
+      motivo_recusa: args.p_motivo,
+      recusado_em: "2026-12-25T12:00:00Z",
+      atualizado_por_id: args.p_operador,
+    });
+    return { data: true, error: null };
+  }
   if (nome === "editar_item_ordem") {
     Object.assign(banco.ordens_servico_itens.find((l) => l.id === args.p_item)!, args.p_patch as object);
     return { data: null, error: null };
@@ -459,6 +476,36 @@ describe("recusarOrcamento", () => {
       /já foi aprovado ou recusado/,
     );
     expect(ordem(criado.id).status).toBe("em_andamento");
+  });
+
+  // #1324: sem a permissão o banco recusa, e a tela não pode tentar por fora.
+  it("sem a permissão, o erro do banco sobe e nada muda", async () => {
+    const criado = await orcar();
+    falharEm.add("rpc:recusar_orcamento:sem_permissao");
+    await expect(recusarOrcamento(criado.id, "preco", "op-1")).rejects.toMatchObject({ code: "42501" });
+    expect(ordem(criado.id).status).toBe("orcamento");
+  });
+
+  describe("banco que ainda não tem a função (antes da 0122)", () => {
+    it("recusa do jeito antigo", async () => {
+      const criado = await orcar();
+      falharEm.add("rpc:recusar_orcamento:sem_funcao");
+      await recusarOrcamento(criado.id, "prazo", "op-2");
+      expect(ordem(criado.id)).toMatchObject({
+        status: "recusado",
+        motivo_recusa: "prazo",
+        atualizado_por_id: "op-2",
+      });
+      expect(ordem(criado.id).recusado_em).toBeTruthy();
+    });
+
+    it("não recusa o que já virou OS", async () => {
+      const criado = await orcar();
+      aprovarNoBanco(criado.id);
+      falharEm.add("rpc:recusar_orcamento:sem_funcao");
+      await expect(recusarOrcamento(criado.id, "preco", "op-1")).rejects.toThrow(/já foi aprovado ou recusado/);
+      expect(ordem(criado.id).status).toBe("em_andamento");
+    });
   });
 });
 

@@ -923,6 +923,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
   "Conferir e liberar" na OS já concluída. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+- `0122`: **preço, desconto e resposta do orçamento só com "Preço, desconto e aprovar orçamento"** (#1324,
+  item 0.9 da Leva 9; número provisório até o merge). Só pra conta de API sem `os_comercial`: o item entra
+  pelo preço do cadastro (sem cadastro, a R$ 0,00) e sem desconto; ao editar, o preço só é comparado quando
+  muda ou quando o item vira outra peça ou serviço, então cadastro que subiu depois não trava a quantidade.
+  Aprovar e reabrir são conferidos por gatilho na tabela (vale pras funções e pro `update` direto). Recusar
+  ganhou a função `recusar_orcamento()` (decisão da dona), e a policy de alteração não aceita gravar
+  `recusado` sem a chave. `cadastrar_peca_do_item` é reconhecida pela pilha, como na `0116`: renomear exige
+  mudar o gatilho. **Espera a 0.9.70** só porque a `0121` já segura a fila. Teste em
+  `supabase/scripts/testar-comercial.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

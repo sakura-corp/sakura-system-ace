@@ -21,6 +21,9 @@ begin
     (o_dono, 'tcor_dono', 'Dono Exemplo', true, array['painel'], '{}', true),
     (o_op, 'tcor_op', 'Operadora Exemplo', false, array['painel','ordens_servico'], array['os_faturar'], true);
   update operadores set dono = true where id = o_dono;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values (o_dono, loja), (o_op, loja);
   insert into clientes (id, nome) values ('13272222-0000-0000-0000-000000000001', 'Cliente (teste corridas)');
   insert into veiculos (id, cliente_id, placa) values

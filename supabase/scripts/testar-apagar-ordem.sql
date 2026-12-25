@@ -31,6 +31,9 @@ begin
   update operadores set dono = true where id = o_dono;
   -- Venda de balcão só nasce por quem tem "Faturar e receber" (0113).
   update operadores set permissoes_finas = array['os_faturar'] where id in (o_op, o_op2);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_op, loja), (o_op2, loja), (o_adm, loja), (o_admb, loja_b), (o_dono, loja);
   insert into clientes (id, nome, tipo_pessoa)

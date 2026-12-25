@@ -19,7 +19,7 @@ import { compararVersoes } from "./computadores";
  * Sobe junto com toda migration nova — `versaoEsquema.test.ts` reprova se
  * este número ficar pra trás da pasta `supabase/migrations/`.
  */
-export const VERSAO_ESQUEMA_ESPERADA = 121;
+export const VERSAO_ESQUEMA_ESPERADA = 122;
 
 /**
  * As migrations que declaram `-- versao-minima-do-programa: X`, com o X de
@@ -77,6 +77,9 @@ export const MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES: Readonly<Record<number, str
   // (as funções) NÃO espera; a 0120 tira o custo da leitura e espera.
   120: "0.9.70",
   121: "0.9.70",
+  // Preço e resposta do orçamento só com a permissão (#1324): vem depois da 0121, que já
+  // segura a fila até lá. Sem ela, o programa recusa orçamento do jeito antigo.
+  122: "0.9.70",
 };
 
 /**

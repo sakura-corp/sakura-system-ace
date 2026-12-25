@@ -51,6 +51,9 @@ begin
     (o_a, 't1323_a', 'Operadora Exemplo', false, array['painel', 'ordens_servico', 'os_faturar'], true),
     (o_b, 't1323_b', 'Operador Exemplo Dois', false, array['painel', 'ordens_servico', 'os_faturar'], true),
     (gerente, 't1323_g', 'Gerente Exemplo', true, array['painel', 'ordens_servico'], true);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values (o_a, loja), (o_b, loja), (gerente, loja);
   insert into clientes (id, nome) values (cliente, 'Cliente (teste #1323)');
   insert into veiculos (id, cliente_id, placa) values (veiculo, cliente, 'TST1D23');

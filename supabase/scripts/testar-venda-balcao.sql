@@ -32,6 +32,9 @@ begin
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
     (o_balcao, 'tv_balcao', 'Balconista da venda', false, array['painel', 'ordens_servico', 'os_faturar'], true)
     on conflict (id) do nothing;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values (o_balcao, loja) on conflict do nothing;
   insert into clientes (id, nome) values (cliente, 'Cliente de verdade') on conflict (id) do nothing;
 
