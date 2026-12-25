@@ -46,8 +46,8 @@ Focus NFe. Pra apresentar sem abrir a Pneus Amigão.
 
 ### Em que versão está o banco de cada empresa
 
-**Hoje só existe uma empresa: a Pneus Amigão, com `0001` a `0087` aplicadas** (a última migration da `main` é a `0087`; confira em `supabase/migrations/`). Daqui
-pra frente, migration entra **pelo botão "Atualizar o banco de todas as empresas"** (abaixo), nunca
+**Hoje só existe uma empresa, a loja piloto, na `0121`** (25/12/2026; o número certo de agora está na
+última rodada do workflow). Migration entra **pelo workflow "Atualizar o banco de todas as empresas"** (abaixo), nunca
 colada à mão no SQL Editor. Pra saber a versão de um banco: a tabela `schema_versao`, a tela de
 Diagnóstico ou um ensaio do botão.
 
