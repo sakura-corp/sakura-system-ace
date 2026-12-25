@@ -92,6 +92,7 @@ declare
   func2   uuid;
   peca    uuid;
   peca2   uuid;
+  serv    uuid;
   estados constant text[] := array['orcamento', 'em_andamento', 'concluida', 'faturada', 'recusado'];
   -- Linha = de onde; coluna = pra onde (mesma ordem de `estados`). s = pode.
   esperado constant text[] := array[
@@ -126,6 +127,7 @@ begin
   insert into depositos (loja_id, nome) values (loja, 'Depósito teste');
   insert into pecas (descricao, preco_venda) values ('Peça teste A', 50) returning id into peca;
   insert into pecas (descricao, preco_venda) values ('Peça teste B', 50) returning id into peca2;
+  insert into servicos (descricao) values ('Serviço do cadastro teste') returning id into serv;
 
   -- =====================================================================
   -- 1. Os 25 casos
@@ -214,6 +216,11 @@ begin
     res := pg_temp.tenta(adm, format('update ordens_servico set %s where id = %L', col, os2));
     perform pg_temp.espera('C recusada: ' || col, res, 'recusa: %recusado%');
   end loop;
+  -- o que é de orçamento também não se escreve numa faturada
+  foreach col in array array['validade = current_date + 30', 'motivo_recusa = ''preco''', 'recusado_em = now()'] loop
+    perform pg_temp.espera('C faturada: ' || col, pg_temp.tenta(adm, format(
+      'update ordens_servico set %s where id = %L', col, os)), 'recusa: %já foi faturada%');
+  end loop;
   -- venda que vira OS (o contrário, OS que vira venda, a conferência já recusa)
   perform pg_temp.espera('C faturada: tipo', pg_temp.tenta(adm, format(
     'update ordens_servico set tipo = ''os'' where id = %L', pg_temp.os('faturada', 'venda_balcao'))),
@@ -231,6 +238,8 @@ begin
     'descricao_problema = ''observação depois''', 'km_entrada = 1234',
     'origem = ''google'', origem_detalhe = ''busca''',
     format('atualizado_por_id = %L', mec),
+    -- pedido de liberação que chega de outro computador depois de faturar
+    format('liberacao_pedida_em = now(), liberacao_pedida_por = %L', mec),
     -- o "Salvar alterações" do programa: o cabeçalho inteiro, sem mudar o travado (nem o vendedor)
     format('cliente_id = %L, veiculo_id = %L, km_entrada = 1000, descricao_problema = ''obs'', vendedor_id = null, origem = null, origem_detalhe = null, atualizado_por_id = %L',
            cliente, carro, mec)
@@ -339,6 +348,19 @@ begin
   ] loop
     perform pg_temp.espera('I faturada: ' || q, pg_temp.tenta(adm, q), 'recusa: %já foi faturada%');
   end loop;
+  -- cada coluna do item, uma por vez: custo é lucro, técnico é comissão, desconto
+  -- é o cobrado. Coluna que sair da lista do gatilho reprova aqui.
+  update ordens_servico_itens set desconto = 10, desconto_motivo = 'motivo de antes' where id = it;
+  foreach col in array array[
+    'tipo = ''peca''', 'descricao = ''Outra coisa''', 'desconto = 20', 'desconto_motivo = ''outro motivo''',
+    format('servico_id = %L', serv), format('tecnico_id = %L', func), 'custo_unitario = 1',
+    -- o histórico das trocas aponta pro id do item
+    'id = gen_random_uuid()'
+  ] loop
+    perform pg_temp.espera('I faturada, coluna: ' || col, pg_temp.tenta(adm, format(
+      'update ordens_servico_itens set %s where id = %L', col, it)), 'recusa: %já foi faturada%');
+  end loop;
+  update ordens_servico_itens set desconto = 0, desconto_motivo = null where id = it;
   perform pg_temp.espera('I corrigir_os_faturada', pg_temp.tenta(adm, format(
     'select corrigir_os_faturada(%L, %L, ''faltou um serviço'', current_date, 100, ''pago_agora'', ''pix'', null, gen_random_uuid(), false, %L)',
     os, jsonb_build_array(
@@ -349,7 +371,7 @@ begin
     'select trocar_itens_os_faturada(%L, %L, ''troca'', current_date, false, %L)',
     os, jsonb_build_array(jsonb_build_object('tipo', 'servico', 'descricao', 'Outro', 'quantidade', 1, 'preco_unitario', 100, 'desconto', 0)),
     adm)), 'ok');
-  -- ligar o cadastro a um item (cadastrar_peca_do_item, juntar_pecas) não muda dinheiro
+  -- ligar o cadastro a um item (cadastrar_peca_do_item, juntar_pecas) não muda o cobrado (o custo, sim)
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
     values (os, 'peca', 'Avulsa', 1, 0) returning id into it;
   perform pg_temp.espera('I cadastrar_peca_do_item', pg_temp.tenta(adm, format(
