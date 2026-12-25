@@ -4,7 +4,7 @@ import {
   MENSAGEM_PERCENTUAL_TRIBUTOS_SIMPLES,
 } from "@/schemas/percentualTributosSimples";
 import { bancoEstaAtrasDoPrograma, type SituacaoEsquema } from "@/schemas/versaoEsquema";
-import type { IdBloqueio } from "@/schemas/conferencia";
+import type { IdTrava } from "@/schemas/conferencia";
 
 /**
  * A frase em português de cada trava do banco (migrations 0058 a 0060).
@@ -157,11 +157,12 @@ export const MENSAGEM_DA_TRAVA: Record<string, string> = {
 /**
  * O que falta, na frase da recusa ao encerrar a OS (#1108, migration 0101).
  * Um texto por regra que o banco trava; o `Record` reprova no typecheck se
- * `BLOQUEIOS_DO_BANCO` ganhar uma regra sem frase.
+ * `TRAVAS_DO_BANCO` ganhar uma regra sem frase.
  */
-const FALTA_DO_BLOQUEIO: Record<IdBloqueio, string> = {
+const FALTA_DO_BLOQUEIO: Record<IdTrava, string> = {
   km_faltando: "falta a quilometragem",
   os_sem_veiculo: "está sem veículo",
+  falta_preco: "tem peça sem cadastro e sem preço",
   item_zerado: "tem item de R$ 0,00",
 };
 
@@ -176,7 +177,7 @@ const MARCA_DA_TRAVA_DE_CONFERENCIA = /\btrava_conferencia:([a-z_]+(?:,[a-z_]+)*
  * não conhece ficam de fora; sobrando nenhum, devolve lista vazia (ainda é a
  * recusa, só não dá pra dizer qual).
  */
-export function bloqueiosDaRecusa(erro: unknown): IdBloqueio[] | null {
+export function bloqueiosDaRecusa(erro: unknown): IdTrava[] | null {
   let mensagem: string | null = null;
   if (typeof erro === "string") mensagem = erro;
   else if (erro && typeof erro === "object" && typeof (erro as { message?: unknown }).message === "string") {
@@ -186,7 +187,7 @@ export function bloqueiosDaRecusa(erro: unknown): IdBloqueio[] | null {
   if (!casou) return null;
   return casou[1]
     .split(",")
-    .filter((id): id is IdBloqueio => Object.prototype.hasOwnProperty.call(FALTA_DO_BLOQUEIO, id));
+    .filter((id): id is IdTrava => Object.prototype.hasOwnProperty.call(FALTA_DO_BLOQUEIO, id));
 }
 
 function juntarComE(partes: string[]): string {
@@ -195,12 +196,14 @@ function juntarComE(partes: string[]): string {
 }
 
 /** A frase da recusa ao encerrar a OS sem a liberação (#1108). */
-export function fraseDaTravaDeConferencia(ids: readonly IdBloqueio[]): string {
+export function fraseDaTravaDeConferencia(ids: readonly IdTrava[]): string {
   const faltas = ids.map((id) => FALTA_DO_BLOQUEIO[id]);
   const oQue = faltas.length > 0 ? juntarComE(faltas) : "falta conferir um item";
   return (
     `Esta OS não pode ser encerrada: ${oQue}. ` +
-    'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").'
+    (ids.length > 0 && ids.every((id) => id === "falta_preco")
+      ? "Abra a OS e ponha o preço."
+      : `Abra a OS${ids.includes("falta_preco") ? ", ponha o preço que falta" : ""} e use "Liberar mesmo assim" (ou "Pedir liberação").`)
   );
 }
 

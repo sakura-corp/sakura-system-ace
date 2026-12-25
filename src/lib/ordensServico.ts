@@ -1236,6 +1236,7 @@ interface LinhaDaLiberacao {
   motivo: string;
   operador_id: string;
   criado_em: string;
+  cobre?: LiberacaoDaOrdem["cobre"];
   operador: { nome: string } | null;
 }
 
@@ -1257,7 +1258,8 @@ export async function listarLiberacoes(
     linhas = await buscarPorIdsEmBlocos(ordemIds, (bloco, de, ate) =>
       supabase
         .from("liberacoes")
-        .select("id, ordem_id, regra, motivo, operador_id, criado_em, operador:operadores(nome)")
+        // `*`: a coluna `cobre` (0121) entra quando existir, sem quebrar o banco que não a tem.
+        .select("*, operador:operadores(nome)")
         .in("ordem_id", bloco)
         .order("id")
         .range(de, ate),
@@ -1281,6 +1283,7 @@ export async function listarLiberacoes(
       operador_id: linha.operador_id,
       operador_nome: linha.operador?.nome ?? null,
       criado_em: linha.criado_em,
+      cobre: linha.cobre,
     });
     porOrdem.set(linha.ordem_id, lista);
   }

@@ -70,7 +70,14 @@ import type { LiberacaoDaOrdem, TrocaDeOsFaturada } from "@/types/os";
 import { CancelarNotaModal } from "@/pages/notas-fiscais/CancelarNotaModal";
 import { TrocarItensFaturadaModal, type ConfirmacaoDaCorrecao } from "./TrocarItensFaturadaModal";
 import { Conferencia, type LiberacaoDaConferencia } from "@/components/Conferencia";
-import { conferir, lerKm, type IdBloqueio, type Ocorrencia } from "@/schemas/conferencia";
+import {
+  conferir,
+  ehTravaDoBanco,
+  lerKm,
+  ocorrenciaLiberada,
+  type IdBloqueio,
+  type Ocorrencia,
+} from "@/schemas/conferencia";
 import type { ResultadoDaLiberacao } from "@/lib/ordensServico";
 import { bloqueiosDaRecusa } from "@/lib/errors";
 import { podeLiberarConferencia } from "@/types/operador";
@@ -567,6 +574,7 @@ export function OrdemServicoForm({
     liberacaoDaConferencia && ordemExistente && bancoTemTrava
       ? {
           liberadas: liberacaoDaConferencia.liberadas,
+          itens: ordemExistente.itens ?? [],
           podeLiberar: podeLiberarConferencia(operador),
           jaPedida: ordemExistente.liberacao_pedida_em != null,
           aoConferirDeNovo: () => liberacaoDaConferencia.recarregar(),
@@ -580,6 +588,31 @@ export function OrdemServicoForm({
           },
         }
       : undefined;
+
+  const conferenciaDaOs = (ordem: OrdemServico) =>
+    conferir(
+      osParaConferir({
+        ordem,
+        veiculoId: watch("veiculo_id"),
+        kmEntrada: kmDaConferencia ?? watch("km_entrada"),
+        pecas,
+        custoPeca,
+        custoServico,
+        verCusto,
+      }),
+      "encerrar",
+    );
+  // OS já concluída com pendência que o banco vai recusar ao faturar (item sem
+  // preço lançado depois, #1322): o "Receber" vira "Conferir e liberar", senão
+  // não há onde liberar.
+  const pendenciasPraReceber =
+    ordemExistente?.status === "concluida" && liberacaoDaLista
+      ? conferenciaDaOs(ordemExistente).precisa.filter(
+          (oc) =>
+            ehTravaDoBanco(oc.regra) &&
+            !ocorrenciaLiberada(oc, liberacaoDaLista.liberadas, liberacaoDaLista.itens),
+        )
+      : [];
 
   function abrirConferencia() {
     setErro(null);
@@ -630,7 +663,9 @@ export function OrdemServicoForm({
         rascunho.limpar();
         ordemParaEncerrar = { ...ordemExistente, km_entrada: km };
       }
-      await onEncerrar(ordemParaEncerrar);
+      // Já concluída (#1322): concluir de novo mudaria a data; vai direto receber.
+      if (ordemParaEncerrar.status === "concluida") onReceber?.(ordemParaEncerrar);
+      else await onEncerrar(ordemParaEncerrar);
       setConferindo(false);
     } catch (err) {
       console.error("Erro ao encerrar ordem de serviço:", err);
@@ -797,6 +832,13 @@ export function OrdemServicoForm({
   // "Emitir NFC-e"), nunca "OK".
   const acaoDoPasso: { rotulo: string; aoClicar: () => void; ocupado?: boolean } | null = (() => {
     if (!ordemExistente || !passoAtual || !passoVisto || fechamento.carregando) return null;
+    // Vale em qualquer passo à vista: a OS abre nos Detalhes, e é lá que a
+    // pessoa está quando o faturar manda "Abra a OS e libere".
+    if (pendenciasPraReceber.length > 0 && onReceber) {
+      // Só falta preço (#1322): não há o que liberar, é pôr o preço.
+      const soPreco = pendenciasPraReceber.every((oc) => oc.regra === "falta_preco");
+      return { rotulo: soPreco ? "Conferir o preço" : "Conferir e liberar", aoClicar: abrirConferencia };
+    }
     if (garantiaSemANota) {
       // Já avisou (ou concluiu sem avisar) com a nota faltando: nada a
       // oferecer aqui; o que falta é a nota, no passo atual da trilha.
@@ -1302,18 +1344,8 @@ export function OrdemServicoForm({
     )}
     {conferindo && ordemExistente && (
       <Conferencia
-        resultado={conferir(
-          osParaConferir({
-            ordem: ordemExistente,
-            veiculoId: watch("veiculo_id"),
-            kmEntrada: kmDaConferencia ?? watch("km_entrada"),
-            pecas,
-            custoPeca,
-            custoServico,
-            verCusto,
-          }),
-          "encerrar",
-        )}
+        titulo={ordemExistente.status === "concluida" ? "Conferir antes de receber" : undefined}
+        resultado={conferenciaDaOs(ordemExistente)}
         travarComPrecisa={false}
         liberacao={liberacaoDaLista}
         continuando={encerrando}

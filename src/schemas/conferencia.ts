@@ -40,6 +40,7 @@ export type QuandoConferir = "campo" | "encerrar";
 export type IdRegra =
   | "km_faltando"
   | "os_sem_veiculo"
+  | "falta_preco"
   | "item_zerado"
   | "dado_fiscal_nota"
   | "garantia_sem_prazo"
@@ -161,7 +162,14 @@ function nomeDoItem(item: ItemParaConferir): string {
 
 /** O valor da linha em centavos: comparar em centavos não se engana com sobra de ponto flutuante. */
 function centavosDoItem(item: ItemParaConferir): number {
-  return paraCentavos(valorLiquidoDoItem(item));
+  // Quantidade, preço e desconto têm 2 casas: em décimos de milésimo a conta é
+  // exata, e o meio centavo arredonda pra cima, como o `round` do banco (#1322).
+  return Math.round(Math.round(valorLiquidoDoItem(item) * 10_000) / 100);
+}
+
+/** Peça sem cadastro e sem preço, antes do desconto: a mesma conta de `item_sem_preco()` (0121). */
+function itemSemPreco(item: ItemParaConferir): boolean {
+  return item.tipo === "peca" && !item.peca_id && Math.round(Math.round(item.quantidade * item.preco_unitario * 10_000) / 100) <= 0;
 }
 
 /** Monta o mínimo de um `ItemOS` pra usar a checagem que a nota já usa. */
@@ -214,6 +222,20 @@ export const REGRAS: readonly RegraConferencia[] = [
     },
   },
   {
+    // Peça sem cadastro a R$ 0,00 é preço esquecido, não cortesia: ninguém
+    // libera, só sai com o preço (decisão da dona, 24/12/2026, #1322).
+    id: "falta_preco",
+    quando: "encerrar",
+    nivel: "bloqueia",
+    campo: "itens.preco_unitario",
+    conserto: true,
+    checa: (os) =>
+      os.itens.filter(itemSemPreco).map((item) => ({
+        frase: `${nomeDoItem(item)} não tem cadastro nem preço. Ponha o preço: esta não dá pra liberar.`,
+        itemId: item.id,
+      })),
+  },
+  {
     // Item de graça existe (cortesia), mas alguém precisa assumir: na maioria
     // das vezes é preço esquecido ou desconto digitado errado.
     id: "item_zerado",
@@ -224,7 +246,7 @@ export const REGRAS: readonly RegraConferencia[] = [
     checa: (os) =>
       os.itens.flatMap((item) => {
         const centavos = centavosDoItem(item);
-        if (centavos > 0) return [];
+        if (centavos > 0 || itemSemPreco(item)) return [];
         // `centavos === 0` vira 0 de propósito: -0 sairia "-R$ 0,00" na tela.
         const valor = centavos === 0 ? 0 : deCentavos(centavos);
         return [
@@ -394,7 +416,7 @@ export const REGRAS: readonly RegraConferencia[] = [
 ];
 
 /**
- * As regras `bloqueia` que o banco também confere ao encerrar a OS (#1108,
+ * As regras `bloqueia` que o banco confere ao encerrar a OS e que se liberam (#1108,
  * migration 0101: a trava, a tabela `liberacoes` e o check dos ids). Mudou
  * aqui, muda lá: `conferencia.migration.test.ts` confere que são as mesmas.
  */
@@ -402,9 +424,68 @@ export const BLOQUEIOS_DO_BANCO = ["km_faltando", "os_sem_veiculo", "item_zerado
 
 export type IdBloqueio = (typeof BLOQUEIOS_DO_BANCO)[number];
 
+/** O que o banco trava ao encerrar, na ordem da tela: as que se liberam e a que só sai com o preço (0121). */
+export const TRAVAS_DO_BANCO = ["km_faltando", "os_sem_veiculo", "falta_preco", "item_zerado"] as const;
+
+export type IdTrava = (typeof TRAVAS_DO_BANCO)[number];
+
+/** O banco recusa encerrar com esta pendência aberta? */
+export function ehTravaDoBanco(regra: string): regra is IdTrava {
+  return (TRAVAS_DO_BANCO as readonly string[]).includes(regra);
+}
+
 /** A regra é uma das que o banco trava (e que se libera)? */
 export function ehBloqueioDoBanco(regra: string): regra is IdBloqueio {
   return (BLOQUEIOS_DO_BANCO as readonly string[]).includes(regra);
+}
+
+/** A foto de um item a R$ 0,00 quando foi liberado (`liberacoes.cobre`, migration 0121): o banco grava. */
+export interface ItemCoberto {
+  q: number;
+  /** Quantidade × preço, antes do desconto. */
+  b: number;
+  t: "peca" | "servico";
+  d: string;
+  p: string | null;
+}
+export type CoberturaDaLiberacao = Record<string, ItemCoberto>;
+
+/**
+ * A liberação de "item por R$ 0,00" ainda vale pra este item? A mesma conta de
+ * `liberacao_vale()` (0121, #1322): item novo ou zerado depois, mais
+ * quantidade, desconto de 100% sobre valor maior ou outra coisa no lugar pedem
+ * liberação de novo. Sem a cobertura (banco sem a 0121), vale pra OS toda.
+ */
+export function liberacaoCobreItem(
+  cobre: CoberturaDaLiberacao | null | undefined,
+  item: Pick<ItemParaConferir, "id" | "tipo" | "descricao" | "peca_id" | "quantidade" | "preco_unitario">,
+): boolean {
+  if (!cobre) return true;
+  const antes = cobre[item.id];
+  if (!antes) return false;
+  // Quantidade e preço têm 2 casas: o produto tem 4.
+  const bruto = (valor: number) => Math.round(valor * 10_000);
+  return (
+    item.quantidade <= antes.q &&
+    bruto(item.quantidade * item.preco_unitario) <= bruto(antes.b) &&
+    item.tipo === antes.t &&
+    item.descricao === antes.d &&
+    // Peça diferente com o mesmo nome é ficha repetida que foi juntada (o banco vê
+    // a junção na auditoria). Se não for, o banco recusa e a lista recarrega.
+    (antes.p == null || item.peca_id != null)
+  );
+}
+
+/** Esta pendência já foi liberada? Km e veículo valem pra OS; item a zero, só o que a liberação cobre. */
+export function ocorrenciaLiberada(
+  ocorrencia: Pick<Ocorrencia, "regra" | "itemId">,
+  liberacoes: readonly Pick<LiberacaoDaOrdem, "regra" | "cobre">[],
+  itens: readonly Parameters<typeof liberacaoCobreItem>[1][] = [],
+): boolean {
+  const liberacao = liberacoes.find((l) => l.regra === ocorrencia.regra);
+  if (!liberacao) return false;
+  const item = itens.find((i) => i.id === ocorrencia.itemId);
+  return !item || liberacaoCobreItem(liberacao.cobre, item);
 }
 
 /**

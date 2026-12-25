@@ -4,7 +4,9 @@ import {
   MOTIVOS_PRONTOS_DA_LIBERACAO,
   REGRAS,
   conferir,
+  liberacaoCobreItem,
   ehBloqueioDoBanco,
+  ehTravaDoBanco,
   lerKm,
   ocorrenciasDaRegra,
   problemaDoMotivoDaLiberacao,
@@ -374,6 +376,7 @@ describe("a tabela", () => {
   const exemplo: Record<IdRegra, OsParaConferir> = {
     km_faltando: os({ km_entrada: "" }),
     os_sem_veiculo: os({ veiculo_id: null }),
+    falta_preco: os({ itens: [item({ preco_unitario: 0, peca_id: null })] }),
     item_zerado: os({ itens: [item({ preco_unitario: 0 })] }),
     dado_fiscal_nota: os({ emitir_nfce: true, pecas_cadastradas: [], itens: [item()] }),
     garantia_sem_prazo: os({ itens: [item({ prazo_garantia_dias: null })] }),
@@ -383,10 +386,11 @@ describe("a tabela", () => {
     estoque_negativo: os({ itens: [item({ quantidade_digitada: "2", saldo: 0 })] }),
   };
 
-  it("tem as 9 regras, cada id uma vez só, nesta ordem", () => {
+  it("tem as 10 regras, cada id uma vez só, nesta ordem", () => {
     expect(REGRAS.map((r) => r.id)).toEqual([
       "km_faltando",
       "os_sem_veiculo",
+      "falta_preco",
       "item_zerado",
       "dado_fiscal_nota",
       "garantia_sem_prazo",
@@ -415,6 +419,7 @@ describe("a tabela", () => {
     expect(nivelQuando).toEqual({
       km_faltando: "encerrar/bloqueia",
       os_sem_veiculo: "encerrar/bloqueia",
+      falta_preco: "encerrar/bloqueia",
       item_zerado: "encerrar/bloqueia",
       dado_fiscal_nota: "encerrar/bloqueia",
       garantia_sem_prazo: "encerrar/confira",
@@ -482,5 +487,64 @@ describe("seloDaLiberacao (#1108)", () => {
 
   it("sem pedido e sem liberação (ou banco antes da 0101, sem a coluna): nada", () => {
     expect(seloDaLiberacao({ status: "em_andamento" }, [])).toBeNull();
+  });
+});
+
+describe("a liberação de item a zero vale só pro que ela cobriu (#1322, migration 0121)", () => {
+  const item = { id: "a", tipo: "servico" as const, descricao: "Calibragem", peca_id: null, quantidade: 1, preco_unitario: 0 };
+  const cobre = { a: { q: 1, b: 0, t: "servico" as const, d: "Calibragem", p: null } };
+
+  it("o mesmo item continua coberto, mesmo depois de ligado à peça do cadastro", () => {
+    expect(liberacaoCobreItem(cobre, item)).toBe(true);
+    expect(liberacaoCobreItem(cobre, { ...item, peca_id: "peca-1" })).toBe(true);
+  });
+
+  it.each([
+    ["item novo", { id: "b" }],
+    ["mais quantidade", { quantidade: 4 }],
+    ["desconto de 100% sobre valor maior", { preco_unitario: 80 }],
+    ["virou outra coisa", { descricao: "Pneu" }],
+    ["mudou o tipo", { tipo: "peca" as const }],
+  ])("não cobre: %s", (_nome, mudanca) => {
+    expect(liberacaoCobreItem(cobre, { ...item, ...mudanca })).toBe(false);
+  });
+
+  it("fichas juntadas depois de liberar continuam cobertas; peça que perdeu o cadastro, não", () => {
+    const comPeca = { a: { q: 1, b: 0, t: "peca" as const, d: "Brinde", p: "velha" } };
+    const brinde = { ...item, tipo: "peca" as const, descricao: "Brinde", peca_id: "nova" };
+    expect(liberacaoCobreItem(comPeca, brinde)).toBe(true);
+    expect(liberacaoCobreItem(comPeca, { ...brinde, peca_id: null })).toBe(false);
+  });
+
+  it("banco sem a 0121 (sem a coluna): vale pra OS toda, como antes", () => {
+    expect(liberacaoCobreItem(undefined, { ...item, id: "b" })).toBe(true);
+    expect(liberacaoCobreItem(null, { ...item, id: "b" })).toBe(true);
+  });
+});
+
+describe("falta preço: peça sem cadastro a R$ 0,00 não se libera (#1322, decisão de 24/12)", () => {
+  const peca: OsParaConferir["itens"][number] = {
+    id: "a", tipo: "peca", descricao: "Peça da oficina", peca_id: null, quantidade: 1, preco_unitario: 0, desconto: 0,
+  };
+  const regras = (item: Partial<typeof peca>) =>
+    conferir({ veiculo_id: "v", km_entrada: 100, itens: [{ ...peca, ...item }] }, "encerrar")
+      .precisa.map((oc) => oc.regra)
+      .filter((id) => id === "falta_preco" || id === "item_zerado");
+
+  it.each([
+    ["sem preço", {}, ["falta_preco"]],
+    ["quantidade quebrada que dá zero", { quantidade: 0.1, preco_unitario: 0.01 }, ["falta_preco"]],
+    ["com 1 centavo", { preco_unitario: 0.01 }, []],
+    ["com preço e 100% de desconto", { preco_unitario: 50, desconto: 50 }, ["item_zerado"]],
+    ["meio centavo que sobra, como no banco", { quantidade: 0.5, preco_unitario: 10.01, desconto: 5 }, []],
+    ["do cadastro, a zero", { peca_id: "p1" }, ["item_zerado"]],
+    ["serviço a zero", { tipo: "servico" as const }, ["item_zerado"]],
+  ])("%s", (_nome, item, esperado) => {
+    expect(regras(item)).toEqual(esperado);
+  });
+
+  it("o banco trava, mas ela não está entre as que se liberam", () => {
+    expect(ehTravaDoBanco("falta_preco")).toBe(true);
+    expect(ehBloqueioDoBanco("falta_preco")).toBe(false);
   });
 });

@@ -62,6 +62,10 @@ language sql as $$
     'descricao', p_desc, 'quantidade', 1, 'preco_unitario', p_preco, 'desconto', 0, 'custo_unitario', p_custo)
 $$;
 
+create function pg_temp.brinde(p_desc text) returns jsonb language sql as $$
+  select pg_temp.avulsa(p_desc, 0) || '{"tipo": "servico"}'
+$$;
+
 create function pg_temp.cadastrada(p_preco numeric) returns jsonb language sql as $$
   select jsonb_build_object('tipo', 'peca', 'peca_id', '1c005555-0000-0000-0000-000000000001',
     'descricao', 'Peça do cadastro', 'quantidade', 1, 'preco_unitario', p_preco, 'desconto', 0)
@@ -222,19 +226,23 @@ begin
 end $$;
 
 -- ===================================================================
--- 3. Item a R$ 0 e liberação (0101, 0108) + faturar (0113, 0116)
+-- 3. Item a R$ 0 e liberação (0101, 0108, 0121) + faturar (0113, 0116)
 -- ===================================================================
 do $$
 declare
   o1 uuid := gen_random_uuid(); o2 uuid := gen_random_uuid(); o3 uuid := gen_random_uuid();
   trava constant text := 'recusa: trava_conferencia:item_zerado';
 begin
-  perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.avulsa('Z', 0, 3), pg_temp.avulsa('P', 40, 5)), o1);
+  perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.brinde('Z'), pg_temp.avulsa('P', 40, 5)), o1);
   perform pg_temp.espera('3a conclui com zero', pg_temp.status_set('comum', o1, 'concluida'), trava);
   perform pg_temp.espera('3b libera', pg_temp.liberar('custo', o1));
   perform pg_temp.espera('3c conclui', pg_temp.status_set('comum', o1, 'concluida'));
   perform pg_temp.espera('3d update direto', pg_temp.status_set('adm', o1, 'faturada'), 'recusa: %Faturar e receber%');
-  perform pg_temp.espera('3g marcar', pg_temp.marcar('fatura', o1), 'recusa: permission denied%');
+  perform pg_temp.espera('3e zero novo', pg_temp.tenta(pg_temp.quem('comum'), format(
+    'select adicionar_itens_ordem(%L, %L, %L)', o1, jsonb_build_array(pg_temp.brinde('Z2')), pg_temp.quem('comum'))));
+  perform pg_temp.espera('3f faturar_ordem com zero novo', pg_temp.faturar('fatura', o1), trava);
+  perform pg_temp.espera('3g marcar com zero novo', pg_temp.marcar('fatura', o1), 'recusa: permission denied%');
+  perform pg_temp.espera('3h libera de novo', pg_temp.liberar('custo', o1));
   perform pg_temp.espera('3i sem a permissão', pg_temp.faturar('comum', o1), 'recusa: %Faturar e receber%');
   perform pg_temp.espera('3j marcar sem a permissão', pg_temp.marcar('comum', o1), 'recusa: permission denied%');
   perform pg_temp.espera('3k nada lançado', pg_temp.status(o1) || '/' || pg_temp.lancamentos(o1), 'concluida/0');
@@ -250,7 +258,7 @@ begin
   perform pg_temp.espera('3q', pg_temp.status(o2) || '/' || pg_temp.lancamentos(o2), 'concluida/0');
   perform pg_temp.espera('3q2', pg_temp.faturar('fatura', o2));
   -- criar já concluída com item zero: nasce, mas não fatura
-  perform pg_temp.espera('3r nasce concluída', pg_temp.criar('fatura', 'concluida', 'os', jsonb_build_array(pg_temp.avulsa('Z', 0)), o3));
+  perform pg_temp.espera('3r nasce concluída', pg_temp.criar('fatura', 'concluida', 'os', jsonb_build_array(pg_temp.brinde('Z')), o3));
   perform pg_temp.espera('3s', pg_temp.faturar('fatura', o3), trava);
 end $$;
 
@@ -326,7 +334,7 @@ end $$;
 -- ===================================================================
 do $$
 declare
-  o1 uuid := gen_random_uuid(); o2 uuid := gen_random_uuid(); a uuid; nova uuid; b uuid;
+  o1 uuid := gen_random_uuid(); o2 uuid := gen_random_uuid(); o3 uuid := gen_random_uuid(); a uuid; nova uuid; b uuid;
 begin
   perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.avulsa('Ligar', 0, 6)), o1);
   a := pg_temp.item(o1, 'Ligar');
@@ -342,12 +350,19 @@ begin
   perform pg_temp.espera('6e conclui com a liberação de antes', pg_temp.status_set('comum', o1, 'concluida'));
   perform pg_temp.espera('6f e fatura', pg_temp.faturar('fatura', o1));
   perform pg_temp.espera('6g custo do item continua', pg_temp.custo(a)::text, '6.00');
+  -- trocar por outra peça que existe continua vencendo a liberação
+  insert into pecas (descricao) values ('Outra') returning id into nova;
+  perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.cadastrada(0)), o3);
+  perform pg_temp.liberar('custo', o3);
+  update ordens_servico_itens set peca_id = nova where ordem_servico_id = o3;
+  perform pg_temp.espera('6x outra peça vence',
+    pg_temp.status_set('comum', o3, 'concluida'), 'recusa: trava_conferencia:item_zerado');
   -- já faturada: juntar passa pela 0116
   insert into pecas (descricao) values ('Terceira') returning id into nova;
   perform pg_temp.espera('6h juntar com item faturado',
     pg_temp.tenta(pg_temp.quem('adm'), format('select juntar_pecas(%L, %L)', nova, b)));
   -- o dono apaga OS com liberação e itens com custo
-  perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.avulsa('Z', 0, 6)), o2);
+  perform pg_temp.criar('comum', 'em_andamento', 'os', jsonb_build_array(pg_temp.brinde('Z')), o2);
   perform pg_temp.liberar('custo', o2);
   perform pg_temp.espera('6i apaga com liberação',
     pg_temp.tenta(pg_temp.quem('adm'), format('delete from ordens_servico where id = %L', o2)));
@@ -382,6 +397,26 @@ begin
   perform pg_temp.espera('7f o custo da OS soma as duas fichas',
     (select custo::numeric::int::text from custo_das_ordens(array[o1])), '70');
   reset role;
+end $$;
+
+-- ===================================================================
+-- 8. Falta preço (0121): a oficina lança, o balcão põe o preço, fatura
+-- ===================================================================
+do $$
+declare
+  o1 uuid := gen_random_uuid(); a uuid;
+begin
+  perform pg_temp.espera('8a cria', pg_temp.criar('comum', 'em_andamento', 'os',
+    jsonb_build_array(pg_temp.avulsa('Da oficina', 0), pg_temp.avulsa('Outra', 40)), o1));
+  a := pg_temp.item(o1, 'Da oficina');
+  perform pg_temp.espera('8b não conclui', pg_temp.status_set('comum', o1, 'concluida'), 'recusa: trava_conferencia:falta_preco');
+  perform pg_temp.espera('8c não libera', pg_temp.liberar('custo', o1), 'recusa: %não se libera%');
+  perform pg_temp.espera('8d nem o dono', pg_temp.liberar('adm', o1), 'recusa: %não se libera%');
+  perform pg_temp.espera('8e nem fatura', pg_temp.faturar('fatura', o1), 'recusa: trava_conferencia:falta_preco');
+  perform pg_temp.espera('8f põe o preço', pg_temp.tenta(pg_temp.quem('comum'),
+    format('select editar_item_ordem(%L, ''{"preco_unitario": 15}'', %L)', a, pg_temp.quem('comum'))));
+  perform pg_temp.espera('8g fatura', pg_temp.faturar('fatura', o1));
+  perform pg_temp.espera('8h', pg_temp.status(o1) || '/' || pg_temp.lancamentos(o1), 'faturada/1');
 end $$;
 
 rollback;

@@ -7,7 +7,7 @@ import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import { FunctionsFetchError, FunctionsHttpError } from "@supabase/functions-js";
 import { StorageApiError, StorageUnknownError } from "@supabase/storage-js";
 import { afterEach, describe, expect, it } from "vitest";
-import { BLOQUEIOS_DO_BANCO } from "@/schemas/conferencia";
+import { TRAVAS_DO_BANCO } from "@/schemas/conferencia";
 import { situacaoDoEsquema } from "@/schemas/versaoEsquema";
 import {
   MENSAGEM_BANCO_DESATUALIZADO,
@@ -104,6 +104,16 @@ describe("trava das conferências da OS (#1108)", () => {
     );
   });
 
+  it("falta preço (#1322): manda pôr o preço, e só fala em liberar se há o que liberar", () => {
+    expect(traduzirTrava("trava_conferencia:falta_preco")).toBe(
+      "Esta OS não pode ser encerrada: tem peça sem cadastro e sem preço. Abra a OS e ponha o preço.",
+    );
+    expect(traduzirTrava("trava_conferencia:falta_preco,item_zerado")).toBe(
+      "Esta OS não pode ser encerrada: tem peça sem cadastro e sem preço e tem item de R$ 0,00. " +
+        'Abra a OS, ponha o preço que falta e use "Liberar mesmo assim" (ou "Pedir liberação").',
+    );
+  });
+
   it("embrulhada por quem relançou só a mensagem também vira frase", () => {
     expect(mensagemDeErro(new Error("Não deu: trava_conferencia:item_zerado"))).toBe(
       `Esta OS não pode ser encerrada: tem item de R$ 0,00. ${LIBERAR}`,
@@ -126,7 +136,7 @@ describe("trava das conferências da OS (#1108)", () => {
   });
 
   it("toda regra que o banco trava tem frase", () => {
-    for (const id of BLOQUEIOS_DO_BANCO) {
+    for (const id of TRAVAS_DO_BANCO) {
       expect(fraseDaTravaDeConferencia([id])).not.toMatch(/undefined|falta conferir um item/);
     }
   });
