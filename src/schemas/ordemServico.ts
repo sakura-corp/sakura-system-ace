@@ -80,7 +80,10 @@ export function paraValoresFormulario(
     veiculo_id: ordemExistente?.veiculo_id ?? "",
     km_entrada: ordemExistente?.km_entrada != null ? String(ordemExistente.km_entrada) : "",
     descricao_problema: ordemExistente?.descricao_problema ?? "",
-    vendedor_id: ordemExistente?.vendedor_id ?? funcionarioAtualId,
+    // Faturada sem vendedor fica sem: preencher com quem abriu a tela daria a
+    // comissão a essa pessoa no primeiro "Salvar" (e a 0116 não deixa, #1325).
+    vendedor_id:
+      ordemExistente?.vendedor_id ?? (ordemExistente?.status === "faturada" ? "" : funcionarioAtualId),
     validade: ordemExistente?.validade ?? "",
     // A origem DESTA OS. Na OS nova começa vazia: a do cliente entra quando
     // ele é escolhido (`origemSugerida`, em DetalhesFields).

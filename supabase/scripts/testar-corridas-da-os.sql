@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE: dois computadores na mesma OS (0115, #1326). O que a policy responde é a
+-- TESTE: dois computadores na mesma OS (0115 e 0116, #1326 e #1325). O que a policy responde é a
 -- foto de antes de esperar o outro terminar; aqui se prova o que fica gravado.
 -- NÃO é migration, e NUNCA deve ser rodado no Supabase de verdade: grava dado de
 -- teste e abre ligações (dblink) de volta pro próprio banco descartável.
@@ -88,7 +88,8 @@ begin
   return v_res;
 end $$;
 
-insert into tcor_casos select c, tcor_os() from unnest(array['apagar_receber', 'apagar_caixa', 'apagar_sozinho']) c;
+insert into tcor_casos select c, tcor_os() from unnest(array['apagar_receber', 'apagar_caixa', 'apagar_sozinho',
+  'item_entra', 'item_muda', 'item_sai', 'item_funcao']) c;
 
 -- ===================================================================
 -- 1. O dono apaga a OS que outro computador está faturando
@@ -110,6 +111,32 @@ begin
          + (select count(*) from caixa_movimentos where ordem_servico_id = v) into n;
     if n <> 1 then
       raise exception 'FALHOU (1b) %: o lançamento ficou solto (% ligado)', corrida_caso, n;
+    end if;
+  end loop;
+end $$;
+
+-- ===================================================================
+-- 2. Item mexido enquanto outro computador fatura: a OS fica como foi cobrada
+-- ===================================================================
+do $$
+declare
+  o_op uuid := '13271111-0000-0000-0000-000000000002';
+  v uuid; r text; c record;
+begin
+  for c in select * from (values
+    ('item_entra', $q$insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values (%L, 'servico', 'Extra', 1, 500)$q$),
+    ('item_muda', 'update ordens_servico_itens set preco_unitario = 1 where ordem_servico_id = %L'),
+    ('item_sai', 'delete from ordens_servico_itens where ordem_servico_id = %L'),
+    ('item_funcao', $q$select adicionar_itens_ordem(%L, '[{"tipo":"servico","descricao":"Extra","quantidade":1,"preco_unitario":500}]', null)::text$q$)
+  ) as t(nome, comando) loop
+    select os into v from tcor_casos where caso = c.nome;
+    r := pg_temp.corrida(v, null, o_op, format(c.comando, v));
+    if r not like 'recusa:%faturada%' then
+      raise exception 'FALHOU (2a) %: mexeu no item da OS que estava sendo faturada (%)', c.nome, r;
+    end if;
+    if (select sum(quantidade * preco_unitario) from ordens_servico_itens where ordem_servico_id = v) is distinct from 100
+       or (select sum(valor) from caixa_movimentos where ordem_servico_id = v) is distinct from 100 then
+      raise exception 'FALHOU (2b) %: itens e Caixa não batem', c.nome;
     end if;
   end loop;
 end $$;

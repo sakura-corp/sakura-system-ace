@@ -337,8 +337,8 @@ begin
     raise exception 'FALHOU (E2): faturar_ordem devia travar no item antigo (veio %: %)', t.codigo, t.mensagem;
   end if;
   t := pg_temp.t1323_tentar(format('select marcar_ordem_faturada(%L, ''Pix'', 1, 150, %L)', os, o_a));
-  if t.mensagem is null or t.mensagem not like 'O item "Pneu antigo"%' then
-    raise exception 'FALHOU (E3): marcar_ordem_faturada (a versão antiga) devia travar (veio %: %)', t.codigo, t.mensagem;
+  if t.codigo is distinct from '42501' then
+    raise exception 'FALHOU (E3): marcar_ordem_faturada (fechada pra API na 0116) devia recusar (veio %: %)', t.codigo, t.mensagem;
   end if;
   t := pg_temp.t1323_tentar(format('update ordens_servico set status = ''faturada'' where id = %L', os));
   if t.mensagem is null or t.mensagem not like 'O item "Pneu antigo"%' then
@@ -348,7 +348,9 @@ begin
   -- Mexer no que não é valor não esbarra no desconto antigo (juntar peças,
   -- ligar a peça avulsa ao cadastro), nem na OS aberta nem na faturada.
   update ordens_servico_itens set peca_id = '13235555-0000-0000-0000-000000000001'
-   where id in (velho, '13236666-0000-0000-0000-000000000005');
+   where id = velho;
+  -- na faturada, pelo caminho do programa: direto na tabela a 0116 recusa (#1325)
+  perform cadastrar_peca_do_item('13236666-0000-0000-0000-000000000005', '13235555-0000-0000-0000-000000000001', o_a);
   if (select count(*) from ordens_servico_itens
        where peca_id = '13235555-0000-0000-0000-000000000001' and desconto = 150 and desconto_por is null) <> 2 then
     raise exception 'FALHOU (E5): ligar a peça ao cadastro mudou (ou recusou) o item antigo';

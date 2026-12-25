@@ -839,6 +839,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
   sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
   0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
+- `0116`: **transições de status e cabeçalho da OS** (#1325, item 0.10 da Leva 9).
+  Só pra conta de API: OS não volta a orçamento; só vira faturada por `faturar_ordem` (conferido pela
+  pilha do PL/pgSQL: renomear uma função que o gatilho reconhece exige mudar o gatilho, e o teste N1
+  reprova quem esquecer); a antiga `marcar_ordem_faturada` (0086) sai da API, porque faturava sem
+  Caixa; faturada não muda cliente, veículo, número, datas nem pagamento, e o vendedor (comissão) só
+  o administrador da loja corrige; recusada fica como está;
+  itens não mudam em recusada, em OS com nota não cancelada e em faturada (só pelas funções de
+  correção; a ligação com o cadastro, só por `cadastrar_peca_do_item` e `juntar_pecas`). O gatilho dos
+  itens trava a OS (`for share`), pra não entrar item por baixo de um faturamento em andamento. Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
 
 - `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
   `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até

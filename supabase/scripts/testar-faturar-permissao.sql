@@ -80,8 +80,7 @@ begin
   begin
     perform marcar_ordem_faturada(os, 'Pix', 1, 100, mec);
     raise exception 'FALHOU (A2): o mecânico faturou pela função antiga marcar_ordem_faturada';
-  exception when insufficient_privilege then
-    if sqlerrm not like '%Faturar e receber%' then raise; end if;
+  exception when insufficient_privilege then null;  -- fechada pra API desde a 0116 (#1325)
   end;
   begin
     update ordens_servico set status = 'faturada' where id = os;
@@ -145,11 +144,16 @@ begin
     values (os, 'servico', 'Serviço', 1, 100);
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', adm::text, true);
-  perform marcar_ordem_faturada(os, 'Pix', 1, 100, adm);
+  begin
+    perform marcar_ordem_faturada(os, 'Pix', 1, 100, adm);
+    raise exception 'FALHOU (C2a): a função antiga, fechada na 0116, ainda faturou';
+  exception when insufficient_privilege then null;
+  end;
+  perform faturar_ordem(os, '[{"forma":"pix","valor":100}]', null, 100, current_date, 'Pix', adm);
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);
   if (select status from ordens_servico where id = os) <> 'faturada' then
-    raise exception 'FALHOU (C2): o admin não faturou pela função antiga';
+    raise exception 'FALHOU (C2): o admin não faturou';
   end if;
 
   -- ---- 2b. aprovar o orçamento de BALCÃO também exige a chave ------------------------

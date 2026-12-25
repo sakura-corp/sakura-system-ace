@@ -47,6 +47,17 @@ begin;
 
 -- Tenta um comando e devolve o código do erro (null se passou) e a mensagem,
 -- sem derrubar o teste. O bloco com `exception` desfaz o que o comando gravou.
+-- Fatura pelo caminho de hoje (`faturar_ordem`), com os argumentos que a função
+-- antiga recebia: desde a 0116 (#1325) a antiga está fechada pra API.
+create function public.t_fatura(p_ordem uuid, p_resumo text, p_parcelas integer, p_total numeric, p_operador uuid)
+returns void language plpgsql as $$
+begin
+  perform faturar_ordem(p_ordem, jsonb_build_array(jsonb_build_object(
+    'forma', case when p_parcelas > 1 then 'cartao_credito' when p_resumo = 'Dinheiro' then 'dinheiro' else 'pix' end,
+    'valor', p_total, 'parcelas', p_parcelas)), null, p_total, current_date, p_resumo, p_operador);
+end;
+$$;
+
 create function pg_temp.t1108_tentar(p_sql text, out codigo text, out mensagem text)
 language plpgsql
 as $$
@@ -430,7 +441,7 @@ begin
   perform set_config('request.jwt.claim.sub', o_os::text, true);
   -- [tirar a regra os_sem_veiculo do gatilho]
   t := pg_temp.t1108_tentar(format(
-    'select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_semv, 'Pix', o_os));
+    'select t_fatura(%L, %L, 1, 100, %L)', os_semv, 'Pix', o_os));
   if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:os_sem_veiculo' then
     raise exception 'FALHOU (F1): faturar OS sem veículo devia dar SK108 trava_conferencia:os_sem_veiculo (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -442,7 +453,7 @@ begin
   perform set_config('request.jwt.claim.sub', o_adm::text, true);
   insert into liberacoes (ordem_id, regra, motivo) values (os_semv, 'os_sem_veiculo', 'carro guinchado');
   perform set_config('request.jwt.claim.sub', o_os::text, true);
-  perform marcar_ordem_faturada(os_semv, 'Pix', 1, 100, o_os);
+  perform t_fatura(os_semv, 'Pix', 1, 100, o_os);
   if (select status from ordens_servico where id = os_semv) <> 'faturada' then
     raise exception 'FALHOU (F3): com a liberação do admin, a OS sem veículo devia faturar';
   end if;
@@ -506,7 +517,8 @@ begin
   -- ...mas o encerramento sobe a km. [tirar o security definer de km_do_veiculo_ao_encerrar]
   update ordens_servico set status = 'concluida' where id = os_alta;
   -- E uma OS com km menor não desce. [tirar o "km_atual < new.km_entrada"]
-  update ordens_servico set status = 'faturada' where id = os_baixa;
+  -- pela função: desde a 0116 (#1325) a API não fatura por update direto
+  perform t_fatura(os_baixa, 'Pix', 1, 100, o_os);
   reset role;
   if (select km_atual from veiculos where id = v1) <> 12000 then
     raise exception 'FALHOU (H3): o v1 devia estar em 12.000 (subiu com a OS de 12.000 e não desceu com a de 5.000), está em %',
@@ -526,7 +538,7 @@ begin
   -- I. Venda de balcão sem km fatura normal
   -- -----------------------------------------------------------------
   perform set_config('request.jwt.claim.sub', o_os::text, true);
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 70, %L)', venda, 'Dinheiro', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 70, %L)', venda, 'Dinheiro', o_os));
   if t.codigo is not null or (select status from ordens_servico where id = venda) <> 'faturada' then
     raise exception 'FALHOU (I1): a venda de balcão sem km devia faturar (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -597,7 +609,7 @@ begin
     values (os_ok, 'servico', 'Alinhamento', 1, 100);
   update ordens_servico set status = 'concluida' where id = os_ok;
   update ordens_servico set km_entrada = null where id = os_ok;
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
   if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:km_faltando' then
     raise exception 'FALHOU (L4): concluir, apagar a km e faturar devia dar SK108 km_faltando (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -608,7 +620,7 @@ begin
   perform set_config('request.jwt.claim.sub', o_lib::text, true);
   insert into liberacoes (ordem_id, regra, motivo) values (os_ok, 'km_faltando', 'odômetro quebrado');
   perform set_config('request.jwt.claim.sub', o_os::text, true);
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 100, %L)', os_ok, 'Pix', o_os));
   if t.codigo is not null or (select status from ordens_servico where id = os_ok) <> 'faturada' then
     raise exception 'FALHOU (L6): com a liberação, a OS concluída sem km devia faturar (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -652,7 +664,7 @@ begin
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
     (bal_zero, 'peca',    'Palheta',    1, 35),
     (bal_zero, 'servico', 'Calibragem', 1, 0);
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 35, %L)', bal_zero, 'Dinheiro', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 35, %L)', bal_zero, 'Dinheiro', o_os));
   if t.codigo is not null or (select status from ordens_servico where id = bal_zero) <> 'faturada' then
     raise exception 'FALHOU (M1): venda de balcão com item de R$ 0,00 devia faturar (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -669,7 +681,7 @@ begin
   if t.codigo is not null then
     raise exception 'FALHOU (M2): orçamento de balcão com item de R$ 0,00 devia concluir (veio %: %)', t.codigo, t.mensagem;
   end if;
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 35, %L)', bal_orc, 'Pix', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 35, %L)', bal_orc, 'Pix', o_os));
   if t.codigo is not null or (select status from ordens_servico where id = bal_orc) <> 'faturada' then
     raise exception 'FALHOU (M3): orçamento de balcão virado venda devia faturar (veio %: %)', t.codigo, t.mensagem;
   end if;
@@ -681,7 +693,7 @@ begin
   insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario) values
     (os_com, 'servico', 'Alinhamento', 1, 100),
     (os_com, 'servico', 'Calibragem',  1, 0);
-  t := pg_temp.t1108_tentar(format('select marcar_ordem_faturada(%L, %L, 1, 100, %L)', os_com, 'Pix', o_os));
+  t := pg_temp.t1108_tentar(format('select t_fatura(%L, %L, 1, 100, %L)', os_com, 'Pix', o_os));
   if t.codigo is distinct from 'SK108' or t.mensagem is distinct from 'trava_conferencia:item_zerado' then
     raise exception 'FALHOU (M4): OS comum com item zerado devia continuar presa sem liberação (veio %: %)', t.codigo, t.mensagem;
   end if;
