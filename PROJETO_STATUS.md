@@ -128,9 +128,10 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 24/12/2026: Leva 9, fila das migrations andando
+### 24/12/2026, 23h30: Leva 9, a fila toda em PRs empilhados e revisados
 - **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
-- **Na `main` hoje**: #1407, #1412 (CNPJ com letras) e #1416 (sair de todos os aparelhos). #1383 fechado.
-- **Fila, nesta ordem**: #1418, #1382, #1396, #1395 (0109 a 0112), depois #1411 e #1322. A #1417 entra a qualquer hora.
-- **Espera outra pessoa**: o #1411 aproveitar o #1414 e fechar o CI.
-- **Depende dela**: conferir quem está sem "Faturar e receber" antes de a migration do #1411 chegar nas lojas.
+- **Nada da fila entrou na `main`.** Ela está na migration 0112; as lojas, na 0107.
+- **Ordem**: #1411 (com o #1414), #1431 (#1326), #1432 (#1325), #1433 (#1327), #1434 (#1328) e #1427 (#1322, por último).
+- **Merge, migration e versão só com o sim dela, pelo nome, com ela presente.**
+- **Depende dela**: a contagem na loja de quem está sem "Faturar e receber"; fechar e abrir o programa nos 2 computadores na 0.9.68.
+- **Depende de quem fez o #1411**: aproveitar o #1414.
