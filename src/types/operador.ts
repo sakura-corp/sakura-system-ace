@@ -170,6 +170,9 @@ export function podeVerCusto(operador: Operador | null): boolean {
   );
 }
 
+/** O que o campo do custo diz a quem edita sem ver o custo (#1327 e #1328). */
+export const TEXTO_CUSTO_ESCONDIDO = 'O custo aparece e muda só com "Ver custo e lucro". Fica o que já está gravado.';
+
 /**
  * Quem está logado pode "Liberar mesmo assim"? Admin, ou quem tem a chave na
  * lista. Quem não pode vê "Pedir liberação". A mesma regra da policy de

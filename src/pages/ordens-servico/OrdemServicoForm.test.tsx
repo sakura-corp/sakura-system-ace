@@ -630,6 +630,18 @@ describe("OrdemServicoForm — nada fica atrás da barra fixa (#781)", () => {
   });
 });
 
+// #1327: se a ligação com a permissão se perder, a sobra volta a aparecer.
+it("OrdemServicoForm — sem \"Ver custo e lucro\", o rodapé não mostra a sobra", async () => {
+  const antes = { ...operadorDoTeste };
+  Object.assign(operadorDoTeste, { admin: false, permissoes: ["ordens_servico", "estoque"], permissoes_finas: [] });
+  try {
+    montar();
+    expect(await screen.findByText('sobra prevista: só com "Ver custo e lucro"')).toBeInTheDocument();
+  } finally {
+    Object.assign(operadorDoTeste, antes);
+  }
+});
+
 // #1325: o banco (0116) não muda mais cliente nem veículo de OS faturada, e não
 // aceita item em OS com nota. A tela não oferece o que ia voltar com erro.
 describe("OrdemServicoForm — o que o banco não deixa mais mudar (#1325)", () => {

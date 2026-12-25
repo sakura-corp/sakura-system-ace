@@ -58,6 +58,7 @@ export function CadastroPecaAvulsaModal({
             peca,
             quantidadeInicial,
             lojaId,
+            verCusto,
           );
           await onCadastrada(criada, avisoEstoqueInicial);
         }}

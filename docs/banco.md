@@ -901,7 +901,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   (`operador_ve_custo()`). A **`0117`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
   A **`0118`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
-  como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
+  como entrada; custo vazio chegando quer dizer "não mexa". Custo já gravado só troca quem vê: de quem não
+  vê, o banco ignora zero ou outro número, calado. Não usa privilégio de coluna porque as
   funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e
   `servicos.custo` continuam abertos (#1328). Teste: `testar-ver-custo.sql`.
 

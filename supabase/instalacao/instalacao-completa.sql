@@ -17023,7 +17023,12 @@ begin
   end if;
   -- "insert ... on conflict do nothing" em item que já existe não pode mexer
   -- no custo dele.
-  if not (tg_op = 'INSERT' and exists (select 1 from ordens_servico_itens where id = new.id)) then
+  -- Custo já gravado só troca quem vê (decisão da dona de 24/12/2026 na #1328, a
+  -- mesma regra aqui): zero ou outro número às cegas mudaria o ganho da OS. O
+  -- banco mantém o que estava, calado, pra não dar pra descobrir por tentativa.
+  if not (tg_op = 'INSERT' and exists (select 1 from ordens_servico_itens where id = new.id))
+     and not (auth.uid() is not null and not operador_ve_custo()
+              and exists (select 1 from ordens_servico_itens_custos where item_id = new.id and custo_unitario > 0)) then
     insert into ordens_servico_itens_custos (item_id, custo_unitario)
       values (new.id, new.custo_unitario)
       on conflict (item_id) do update set custo_unitario = excluded.custo_unitario;

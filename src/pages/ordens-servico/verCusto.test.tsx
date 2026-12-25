@@ -20,6 +20,7 @@ vi.mock("@/lib/pecas", () => ({ listarPecas: () => listarPecas() }));
 
 const { useCustosDoLucro } = await import("./useCustosDoLucro");
 const { ItemExistenteRow } = await import("./ItemExistenteRow");
+const { osParaConferir } = await import("./conferenciaDaOrdem");
 const { ApoioDoTotal } = await import("./campos/TotalELucro");
 
 const semChave = { id: "op", admin: false, permissoes: ["ordens_servico", "estoque"] } as Partial<Operador>;
@@ -72,10 +73,22 @@ describe("quem vê custo (#1327)", () => {
     linha(salvar);
     expect(screen.queryByText(/custo R\$/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Editar" }));
-    expect(screen.getByLabelText("Custo (opcional)")).toHaveValue(null);
+    const campo = screen.getByLabelText("Custo (opcional)");
+    expect(campo).toHaveValue(null);
+    expect(campo).toBeDisabled();
+    expect(screen.getByText(/Fica o que já está gravado/)).toBeTruthy();
+    await userEvent.type(campo, "0");
     await userEvent.click(screen.getByRole("button", { name: "Salvar item" }));
     await waitFor(() => expect(salvar).toHaveBeenCalled());
     expect(salvar.mock.calls[0][1]).not.toHaveProperty("custo_unitario");
+  });
+
+  it("a conferência não usa o custo da linha de quem não vê (banco antes da 0118)", () => {
+    const dados = {
+      ordem: { tipo: "os", itens: [item] } as never, veiculoId: "v", kmEntrada: "1", pecas: [], custoPeca: null, custoServico: new Map(),
+    };
+    expect(osParaConferir({ ...dados, verCusto: false }).itens[0].preco_custo).toBeUndefined();
+    expect(osParaConferir({ ...dados, verCusto: true }).itens[0].preco_custo).toBe(40);
   });
 
   it("com a permissão o custo aparece e vai no salvar", async () => {
