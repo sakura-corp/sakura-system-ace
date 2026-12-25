@@ -10,6 +10,7 @@
 --   • cadastro que mudou de preço depois não trava a edição de quantidade;
 --   • ele não aprova, não recusa e não reabre, pela função nem por update direto;
 --   • atendimento (com a chave) e administrador fazem tudo isso; o inativo, nada;
+--   • peça cadastrada na hora por quem só tem OS nasce sem preço;
 --   • ligar a peça digitada ao cadastro segue passando, e o preço dela fica;
 --   • SQL direto (sem ser conta de API) não é barrado; a migration não muda dado.
 --
@@ -191,6 +192,15 @@ begin
     perform pg_temp.espera('B atendimento, ' || c.nome, pg_temp.tenta(atend, pg_temp.edita(c.item, c.patch)), 'ok');
     perform pg_temp.espera('B admin, ' || c.nome, pg_temp.tenta(adm, pg_temp.edita(c.item, c.patch)), 'ok');
   end loop;
+  -- o motivo do desconto de outra pessoa não se troca; o que faltava se preenche
+  perform pg_temp.espera('B motivo alheio', pg_temp.tenta(mec, format('update ordens_servico_itens set desconto_motivo = ''inventado'' where id = %L', i_peca)), negado);
+  perform pg_temp.espera('B motivo, atendimento', pg_temp.tenta(atend, format('update ordens_servico_itens set desconto_motivo = ''inventado'' where id = %L', i_peca)), 'ok');
+  begin
+    update ordens_servico_itens set desconto_motivo = null where id = i_peca;
+    perform pg_temp.espera('B motivo que faltava', pg_temp.tenta(mec, pg_temp.edita(i_peca, '{"quantidade":3,"desconto_motivo":"cliente antigo"}')), 'ok');
+    raise exception 'desfazer' using errcode = 'P9999';
+  exception when sqlstate 'P9999' then null;
+  end;
   -- os mesmos atalhos, direto na tabela
   perform pg_temp.espera('B direto preço', pg_temp.tenta(mec, format('update ordens_servico_itens set preco_unitario = 1 where id = %L', i_peca)), negado);
   perform pg_temp.espera('B direto desconto', pg_temp.tenta(mec, format('update ordens_servico_itens set desconto = 20 where id = %L', i_peca)), negado);
@@ -214,6 +224,29 @@ begin
   end;
   perform set_config('request.jwt.claim.sub', '', true);
 
+  -- peça cadastrada na hora: a de quem só tem OS nasce sem preço (não dá pra criar
+  -- uma de R$ 1 e lançar "pelo cadastro"); a de quem tem a chave, com o preço
+  declare
+    quem uuid; nova uuid; preco numeric; n int := 0;
+  begin
+    foreach quem in array array[mec, atend, adm] loop
+      n := n + 1;
+      perform set_config('request.jwt.claim.sub', quem::text, true);
+      set local role authenticated;
+      nova := cadastrar_peca_rapida(jsonb_build_object('descricao', 'Peça na hora ' || n, 'preco_venda', 1));
+      reset role;
+      perform set_config('request.jwt.claim.sub', '', true);
+      select preco_venda into preco from pecas where id = nova;
+      if nova is null or preco is distinct from (case when quem = mec then null else 1 end) then
+        raise exception 'FALHOU (C peça na hora, %): peça %, preço %', n, nova, preco;
+      end if;
+      if quem = mec then
+        perform pg_temp.espera('C lança a própria peça com preço',
+          pg_temp.tenta(mec, pg_temp.pela_funcao(os, p || jsonb_build_object('peca_id', nova, 'preco_unitario', 1))), negado);
+      end if;
+    end loop;
+  end;
+
   -- ---- D. aprovar, recusar e reabrir --------------------------------------------------------------
   for c in
     select * from (values
@@ -230,6 +263,10 @@ begin
     v := pg_temp.tenta(inat, c.comando);
     if v = 'ok' and c.nome <> 'aprovar pela função' then raise exception 'FALHOU (D inativo, %): passou', c.nome; end if;
   end loop;
+  -- nascer recusada
+  v := format('insert into ordens_servico (loja_id, cliente_id, status) values (%L, %L, ''recusado'')', loja, cli);
+  perform pg_temp.espera('D mecânico, nasce recusada', pg_temp.tenta(mec, v), '42501%row-level security%');
+  perform pg_temp.espera('D atendimento, nasce recusada', pg_temp.tenta(atend, v), 'ok');
   -- o que não é resposta continua com o mecânico
   perform pg_temp.espera('D mecânico muda a observação', pg_temp.tenta(mec, format('update ordens_servico set descricao_problema = ''barulho'' where id = %L', orc)), 'ok');
   perform pg_temp.espera('D mecânico encerra a OS', pg_temp.tenta(mec, format('update ordens_servico set status = ''concluida'' where id = %L', os)), 'ok');
@@ -239,7 +276,7 @@ begin
   set local role authenticated;
   if recusar_orcamento(orc_b, null, atend) then raise exception 'FALHOU (E1): recusou orçamento de outra loja'; end if;
   if recusar_orcamento(os, null, atend) then raise exception 'FALHOU (E2): recusou o que já é OS'; end if;
-  if not recusar_orcamento(orc, 'prazo', atend) then raise exception 'FALHOU (E3): não recusou'; end if;
+  if not recusar_orcamento(orc, 'prazo', adm) then raise exception 'FALHOU (E3): não recusou'; end if;
   if recusar_orcamento(orc, 'preco', atend) then raise exception 'FALHOU (E4): recusou duas vezes'; end if;
   reset role;
   perform set_config('request.jwt.claim.sub', '', true);

@@ -929,7 +929,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   muda ou quando o item vira outra peça ou serviço, então cadastro que subiu depois não trava a quantidade.
   Aprovar e reabrir são conferidos por gatilho na tabela (vale pras funções e pro `update` direto). Recusar
   ganhou a função `recusar_orcamento()` (decisão da dona), e a policy de alteração não aceita gravar
-  `recusado` sem a chave. `cadastrar_peca_do_item` é reconhecida pela pilha, como na `0116`: renomear exige
+  `recusado` sem a chave. Peça cadastrada na hora (`cadastrar_peca_rapida`) por quem não tem Estoque, Fornecedores
+  nem a chave nasce sem preço de venda. `cadastrar_peca_do_item` é reconhecida pela pilha, como na `0116`: renomear exige
   mudar o gatilho. **Espera a 0.9.70** só porque a `0121` já segura a fila. Teste em
   `supabase/scripts/testar-comercial.sql`.
 
