@@ -9,9 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — .mjs standalone, sem tipos
-import { chamadoDireto, medir, veredito } from "./diagnosticar-cadeia-sefaz.mjs";
+import { chamadoDireto, medir, principal, veredito } from "./diagnosticar-cadeia-sefaz.mjs";
 
 const fecha = { ok: true };
 const cadeia = { ok: false, erro: "unable to get local issuer certificate (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)" };
@@ -41,20 +41,35 @@ describe("veredito da conexão com a SEFAZ-SP", () => {
   it("sem rede nenhuma não culpa o certificado", () => {
     const r = veredito({ leitura: semRede, sem: semRede, com: semRede, soIcp: semRede });
     expect(r.codigo).toBe(1);
-    expect(r.texto).toContain("não cheguei no servidor");
+    expect(r.texto).toContain("a conexão não se completou");
   });
 
-  it("a raiz não resolve: manda parar", () => {
-    const r = veredito({ leitura: fecha, sem: cadeia, com: cadeia, soIcp: cadeia });
+  // Antivírus no Windows: o Node não lê as autoridades do Windows e recusa as três.
+  it.each([
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "CERT_HAS_EXPIRED",
+    "ERR_TLS_CERT_ALTNAME_INVALID",
+    "INVALID_CA",
+    "INVALID_PURPOSE",
+    "HOSTNAME_MISMATCH",
+  ])("recusa de certificado %s: manda parar, sem culpar a internet nem só a raiz", (codigo) => {
+    const recusou = { ok: false, erro: `recusado (${codigo})` };
+    const r = veredito({ leitura: fecha, sem: recusou, com: recusou, soIcp: recusou });
     expect(r.codigo).toBe(1);
     expect(r.texto).toContain("não rode o H1");
+    expect(r.texto).toContain("intermediário");
+    expect(r.texto).not.toContain("internet");
+    expect(veredito({ leitura: fecha, sem: fecha, com: fecha, soIcp: recusou }).codigo).toBe(2);
   });
 
   it.each(["ETIMEDOUT", "EHOSTUNREACH", "EPIPE", "ECONNABORTED", "ECONNRESET", "sem código"])(
     "queda %s nunca culpa o certificado nem libera, em todas ou no meio",
     (codigo) => {
       const caiu = { ok: false, erro: `falhou (${codigo})` };
-      expect(veredito({ leitura: caiu, sem: caiu, com: caiu, soIcp: caiu }).texto).toContain("não cheguei no servidor");
+      expect(veredito({ leitura: caiu, sem: caiu, com: caiu, soIcp: caiu }).texto).toContain("a conexão não se completou");
       for (const r of [
         veredito({ leitura: fecha, sem: cadeia, com: caiu, soIcp: caiu }),
         veredito({ leitura: fecha, sem: cadeia, com: caiu, soIcp: fecha }),
@@ -116,8 +131,11 @@ describe.skipIf(!temOpenssl)("contra um servidor de verdade em 127.0.0.1, com ce
     await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
     alvo = { host: "127.0.0.1", port: (servidor.address() as AddressInfo).port, servername: "responde.exemplo" };
   });
-  afterAll(async () => {
+  afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  afterAll(async () => {
     await new Promise((ok) => servidor.close(ok));
     fs.rmSync(dir, { recursive: true });
   });
@@ -127,12 +145,23 @@ describe.skipIf(!temOpenssl)("contra um servidor de verdade em 127.0.0.1, com ce
     const m = await medir(alvo, [ler("responde.pem"), ler("outra.pem")], ler("outra.pem"));
     expect([m.leitura.ok, m.sem.ok, m.com.ok, m.soIcp.ok]).toEqual([true, false, true, false]);
     expect(veredito(m).codigo).toBe(2);
-    vi.unstubAllEnvs();
   });
 
   it("quem responde vem da raiz esperada: libera", async () => {
     const m = await medir(alvo, [ler("responde.pem")], ler("responde.pem"));
     expect([m.leitura.ok, m.sem.ok, m.com.ok, m.soIcp.ok]).toEqual([true, false, true, true]);
     expect(veredito(m).codigo).toBe(0);
+  });
+
+  it("o programa imprime a cadeia, as três conferências e o veredito, e devolve o código", async () => {
+    const linhas: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((t: string) => void linhas.push(t));
+    expect(await principal(alvo, ler("responde.pem"))).toBe(0);
+    expect(linhas.join("\n")).toContain("emitido por: responde.exemplo");
+    expect(linhas.join("\n")).toContain("Só com a raiz da ICP-Brasil: fecha");
+    expect(linhas.at(-1)).toContain("Pode rodar o H1");
+
+    expect(await principal(alvo)).toBe(1); // com a raiz de verdade, este servidor inventado não passa
+    expect(linhas.at(-1)).toContain("não rode o H1");
   });
 });

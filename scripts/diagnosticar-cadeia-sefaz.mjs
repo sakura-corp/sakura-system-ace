@@ -20,7 +20,7 @@ import { HOSTS_ICP_BRASIL, RAIZ_ICP_BRASIL, autoridadesDoHost } from "./rodar-ho
 
 // Só o que é sabidamente recusa de certificado culpa o certificado. Qualquer
 // outra queda (rede, código que ninguém previu) manda tentar de novo.
-const CERTIFICADO = /CERT|SELF_SIGNED|UNABLE_TO_|INVALID_CA|HOSTNAME_MISMATCH/;
+const CERTIFICADO = /CERT|SELF_SIGNED|UNABLE_TO_|INVALID_CA|INVALID_PURPOSE|HOSTNAME_MISMATCH/;
 const caiuSemSerCertificado = (r) => !r.ok && !CERTIFICADO.test(r.erro);
 
 /** O que concluir das quatro conexões. Código: 0 pode rodar, 1 não pode, 2 não prova nada. */
@@ -32,7 +32,7 @@ export function veredito({ leitura, sem, com, soIcp }) {
     return {
       codigo: 1,
       texto:
-        "Resultado: não cheguei no servidor (internet, bloqueio da rede ou SEFAZ fora do ar). Isto não diz nada sobre o certificado; tente de novo.",
+        "Resultado: a conexão não se completou (internet, bloqueio da rede, SEFAZ fora do ar ou recusando). Isto não diz nada sobre o certificado; tente de novo.",
     };
   }
   if (caiuSemSerCertificado(com) || caiuSemSerCertificado(soIcp)) {
@@ -49,7 +49,10 @@ export function veredito({ leitura, sem, com, soIcp }) {
   }
   return {
     codigo: 1,
-    texto: "Resultado: a raiz v10 sozinha não resolve. Copie este texto inteiro e mande de volta; não rode o H1.",
+    texto:
+      "Resultado: o certificado de quem respondeu não foi aceito. Ou é um intermediário (antivírus, rede da empresa), " +
+      'e aí o "emitido por" acima traz o nome dele, ou a raiz v10 da ICP-Brasil não basta. ' +
+      "Copie este texto inteiro e mande de volta; não rode o H1.",
   };
 }
 
@@ -88,11 +91,11 @@ export function chamadoDireto(argv1) {
   }
 }
 
-async function principal() {
-  const host = HOSTS_ICP_BRASIL[0];
-  console.log(`Servidor: ${host}\nNode: ${process.version}\n`);
+/** Mede, imprime e devolve o código de saída. Os parâmetros só mudam no teste. */
+export async function principal(alvo = { host: HOSTS_ICP_BRASIL[0] }, raizPem = RAIZ_ICP_BRASIL.pem) {
+  console.log(`Servidor: ${alvo.host}\nNode: ${process.version}\n`);
 
-  const { leitura, sem, com, soIcp } = await medir({ host }, autoridadesDoHost(host), RAIZ_ICP_BRASIL.pem);
+  const { leitura, sem, com, soIcp } = await medir(alvo, autoridadesDoHost(HOSTS_ICP_BRASIL[0], raizPem), raizPem);
   if (leitura.ok) {
     console.log("Cadeia que o servidor mandou:");
     const vistos = new Set();
@@ -109,7 +112,7 @@ async function principal() {
   console.log(`Só com a raiz da ICP-Brasil: ${soIcp.ok ? "fecha" : `NÃO fecha: ${soIcp.erro}`}`);
   const { codigo, texto } = veredito({ leitura, sem, com, soIcp });
   console.log(`\n${texto}`);
-  process.exitCode = codigo;
+  return codigo;
 }
 
-if (chamadoDireto(process.argv[1])) await principal();
+if (chamadoDireto(process.argv[1])) process.exitCode = await principal();

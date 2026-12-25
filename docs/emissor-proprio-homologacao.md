@@ -57,9 +57,10 @@ Só abre e fecha a conexão segura: não usa certificado da loja, não faz login
 raiz da ICP-Brasil: fecha` e, no fim, `Pode rodar o H1`. Sem essa última frase, **não rode o H1**: copie
 o texto inteiro e mande de volta.
 
-**Tem que ser no PC.** Na nuvem (e em PC com antivírus que inspeciona a internet) um intermediário
-responde no lugar da SEFAZ: a conexão "fecha", mas com o certificado dele, e o script diz que isso
-**não prova nada** (código de saída 2). Pelo mesmo motivo, H1 a H5 e P1 a P6 não rodam da nuvem.
+**Tem que ser no PC.** Na nuvem, ou em PC com antivírus que inspeciona a internet, um intermediário
+responde no lugar da SEFAZ. Se o Node confia nele, a conexão "fecha" e o script diz que isso **não
+prova nada** (código de saída 2); se não confia, diz que o certificado não foi aceito (código 1) e o
+"emitido por" traz o nome dele. Pelo mesmo motivo, H1 a H5 e P1 a P6 não rodam da nuvem.
 
 ## 2. Rodada de verdade (homologação)
 
