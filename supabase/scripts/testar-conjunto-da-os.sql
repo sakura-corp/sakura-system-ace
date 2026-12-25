@@ -151,6 +151,16 @@ begin
   perform pg_temp.espera('1h', pg_temp.criar('comum', 'orcamento', 'os', jsonb_build_array(pg_temp.avulsa('C', 20, 7)), o3));
   perform pg_temp.espera('1i', pg_temp.custo(pg_temp.item(o3, 'C'))::text, '7.00');
   -- 0115: o desfazer do programa 0.9.69 leva o custo junto, sem erro
+  perform pg_temp.espera('1j0 criada pela função nova não se desfaz',
+    pg_temp.tenta(pg_temp.quem('comum'), format('delete from ordens_servico where id = %L', o3)), 'nada');
+  o3 := gen_random_uuid();
+  perform pg_temp.espera('1j1 cabeçalho do programa antigo', pg_temp.tenta(pg_temp.quem('comum'), format(
+    'insert into ordens_servico (id, loja_id, cliente_id, status, tipo, validade, criado_por_id, atualizado_por_id)
+     values (%L, ''1c000000-0000-0000-0000-00000000000a'', ''1c002222-0000-0000-0000-000000000001'', ''orcamento'', ''os'', ''2027-01-31'', %L, %L)',
+    o3, pg_temp.quem('comum'), pg_temp.quem('comum'))));
+  perform pg_temp.espera('1j2 itens do programa antigo', pg_temp.tenta(pg_temp.quem('comum'), format(
+    'insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, custo_unitario)
+     values (%L, ''peca'', ''C'', 1, 20, 7)', o3)));
   perform pg_temp.espera('1j desfazer orçamento com custo',
     pg_temp.tenta(pg_temp.quem('comum'), format('delete from ordens_servico where id = %L', o3)));
   perform pg_temp.espera('1k sem custo solto', pg_temp.custos_soltos()::text, '0');

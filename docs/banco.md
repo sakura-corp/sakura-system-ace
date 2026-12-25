@@ -883,7 +883,9 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; só o dono, ligado à loja,
   apaga o resto (outro administrador não; decisão de 24/12/2026).
   Exceção pro programa até a 0.9.69, que desfaz com `delete` o orçamento e a venda que falharam no
-  meio: quem criou, em 10 minutos (hora da auditoria) e sem baixa de estoque. Por isso não há versão
+  meio: quem criou, em 10 minutos (hora da auditoria), sem baixa de estoque e sem alteração depois de
+  criada. Um gatilho reconfere com a linha presa, pra quem apaga enquanto outro computador fatura
+  (`testar-corridas-da-os.sql`). Por isso não há versão
   mínima; a exceção sai quando todas as lojas estiverem em `criar_ordem`. SQL direto continua
   apagando. Teste em `supabase/scripts/testar-apagar-ordem.sql`.
 - `0116`: **transições de status e cabeçalho da OS** (#1325, item 0.10 da Leva 9).
@@ -893,12 +895,14 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   Caixa; faturada não muda cliente, veículo, número, datas nem pagamento, e o vendedor (comissão) só
   o administrador da loja corrige; recusada fica como está;
   itens não mudam em recusada, em OS com nota não cancelada e em faturada (só pelas funções de
-  correção). Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
+  correção; a ligação com o cadastro, só por `cadastrar_peca_do_item` e `juntar_pecas`). O gatilho dos
+  itens trava a OS (`for share`), pra não entrar item por baixo de um faturamento em andamento. Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
 - `0117` e `0118`: **custo, ganho e sobra só com "Ver custo e lucro"** (#1327, item 0.12 da Leva 9). Vê custo quem tem a chave, Relações, Funcionários ou é admin
   (`operador_ve_custo()`). A **`0117`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
   A **`0118`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
-  como entrada; custo vazio chegando quer dizer "não mexa". Não usa privilégio de coluna porque as
+  como entrada; custo vazio chegando quer dizer "não mexa". Custo já gravado só troca quem vê: de quem não
+  vê, o banco ignora zero ou outro número, calado. Não usa privilégio de coluna porque as
   funções de item leem a linha inteira com os direitos de quem chama. `pecas.preco_custo` e
   `servicos.custo` são da `0120` (#1328). Teste: `testar-ver-custo.sql`.
 - `0119` e `0120`: **custo do cadastro de peças e de serviços só com "Ver custo e

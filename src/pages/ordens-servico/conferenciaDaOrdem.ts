@@ -33,6 +33,8 @@ export interface DadosDaConferencia {
   /** Custo das peças do cadastro; null = quem está na tela não vê custo. */
   custoPeca: MapaCusto | null;
   custoServico: MapaCusto;
+  /** "Ver custo e lucro" (#1327). */
+  verCusto?: boolean;
 }
 
 /** Prazo que não se sabe: a regra "sem prazo" lê 0 como escolha e cala. */
@@ -45,6 +47,7 @@ export function osParaConferir({
   pecas,
   custoPeca,
   custoServico,
+  verCusto = true,
 }: DadosDaConferencia): OsParaConferir {
   const pecaPorId = new Map(pecas.map((peca) => [peca.id, peca]));
   return {
@@ -64,7 +67,8 @@ export function osParaConferir({
       } else {
         // Peça sem cadastro (#655): não tem prazo nenhum guardado, de verdade.
         prazo = null;
-        custo = item.custo_unitario;
+        // Banco ainda sem a 0118 manda o custo na linha: quem não vê, não usa.
+        custo = verCusto ? item.custo_unitario : undefined;
       }
       return {
         id: item.id,

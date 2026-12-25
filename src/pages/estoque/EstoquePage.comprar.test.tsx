@@ -91,3 +91,21 @@ describe("EstoquePage — Comprar (#1104)", () => {
   });
 });
 
+
+// #1328: se a ligação com a permissão se perder, o custo volta a aparecer (os
+// componentes nascem com `verCusto = true`).
+describe("EstoquePage — ver custo (#1328)", () => {
+  it.each([
+    [[] as string[], false],
+    [["ver_custo"], true],
+  ])("com as permissões finas %j, a margem na lista aparece = %s", async (finas, aparece) => {
+    const { listarPecas } = await import("@/lib/pecas");
+    vi.mocked(listarPecas).mockResolvedValueOnce([
+      { id: "p1", descricao: "Filtro", ativo: true, preco_custo: 20, preco_venda: 40, criado_em: "2026-01-01T00:00:00Z" },
+    ] as never);
+    auth.operador = { id: "op", admin: false, permissoes: ["estoque"], permissoes_finas: finas } as typeof auth.operador;
+    montar();
+    expect((await screen.findAllByText("Filtro")).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/margem 50%/).length > 0).toBe(aparece);
+  });
+});

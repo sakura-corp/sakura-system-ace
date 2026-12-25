@@ -97,6 +97,7 @@ export async function cadastrarPecaNova(
   peca: NovaPeca,
   quantidadeInicial: number | null,
   lojaId: string,
+  verCusto = true,
 ): Promise<PecaNovaCadastrada> {
   // Pela função do banco (devolve só o id) e sem `.select()` no movimento: quem
   // não tem o módulo Estoque pode cadastrar e lançar a entrada, mas não ler
@@ -106,7 +107,9 @@ export async function cadastrarPecaNova(
     ...peca,
     id,
     criado_em: new Date().toISOString(),
-    sem_custo: pecaSemCusto(peca.preco_custo),
+    // Quem não vê o custo deixa o campo vazio e o banco copia o da peça avulsa ao
+    // ligar (0117): não dá pra afirmar que falta (#1327).
+    sem_custo: verCusto && pecaSemCusto(peca.preco_custo),
   };
   const estoqueInicial = movimentoDeEstoqueInicial(id, quantidadeInicial);
   if (!estoqueInicial) return { peca: criada, avisoEstoqueInicial: null };

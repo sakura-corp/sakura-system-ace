@@ -348,7 +348,9 @@ begin
   -- Mexer no que não é valor não esbarra no desconto antigo (juntar peças,
   -- ligar a peça avulsa ao cadastro), nem na OS aberta nem na faturada.
   update ordens_servico_itens set peca_id = '13235555-0000-0000-0000-000000000001'
-   where id in (velho, '13236666-0000-0000-0000-000000000005');
+   where id = velho;
+  -- na faturada, pelo caminho do programa: direto na tabela a 0116 recusa (#1325)
+  perform cadastrar_peca_do_item('13236666-0000-0000-0000-000000000005', '13235555-0000-0000-0000-000000000001', o_a);
   if (select count(*) from ordens_servico_itens
        where peca_id = '13235555-0000-0000-0000-000000000001' and desconto = 150 and desconto_por is null) <> 2 then
     raise exception 'FALHOU (E5): ligar a peça ao cadastro mudou (ou recusou) o item antigo';
