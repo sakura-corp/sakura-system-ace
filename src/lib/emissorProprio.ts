@@ -19,6 +19,9 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { dataHoraLocalComFuso } from "./datas";
+import { totaisIbsCbs } from "@/schemas/totaisIbsCbs";
+import { aliquotaSimplesValida, tributosDoSimples, type AliquotasSimples } from "@/schemas/simplesNacional";
+import { cnfProibido, problemaCfopCsosn, problemaPagamentosNfce } from "@/schemas/regrasNfce";
 import {
   EsperaVencidaError,
   codigoTributacaoNacional,
@@ -70,12 +73,25 @@ export const FIN_NFSE_EM_PRODUCAO_PADRAO = false;
 /**
  * Trava dos campos novos da NT 009 pro optante do Simples (Release de
  * 24/12/2026): `regApIBSCBSSN` (dentro de regTrib) e `cAtvSN` (dentro de
- * cServ). Desligada por padrão; a Focus não passa por aqui. Os GRUPOS
- * (`prest/regTrib` e `serv/cServ`) foram confirmados pela dona em fonte
- * oficial; a ORDEM dentro do grupo (fim do grupo) está "a confirmar contra o
- * XSD" — conferir com `--dry-run --xsd-dps=` antes de ligar.
+ * cServ). Desligada por padrão; a Focus não passa por aqui. Grupo e ORDEM
+ * vêm do Anexo VI v1.04.02 da NT 009 (aba "LEIAUTE DPS_NFS-e - RT"):
+ *   regTrib: opSimpNac, regApTribSN, regApIBSCBSSN, regEspTrib;
+ *   cServ: cTribNac, cTribMun, cNBS, cAtvSN, cIntContrib, xDescServ.
+ * O XSD publicado (Produção Restrita, 08/12/2026) ainda NÃO tem os dois
+ * campos: até sair o da Release 4, a DPS com eles é recusada com E1235 em
+ * qualquer ordem. Conferir com `--dry-run --xsd-dps=` antes de ligar.
  */
 export const CAMPOS_NT009_SIMPLES_PADRAO = false;
+
+/**
+ * Trava do grupo do Simples na NFC-e (NT 2026.005: cAtivSN, gTribSN no lugar
+ * do gIBSCBS e o total). Desligada por padrão: só o roteiro de homologação
+ * usa, e o programa não liga em lugar nenhum.
+ */
+export const GRUPO_SIMPLES_NT2026005_PADRAO = false;
+
+/** cAtivSN 01: revenda de mercadorias (Anexo I), o caso da peça. */
+const ATIVIDADE_SN_REVENDA = "01";
 
 /**
  * PERFIS do Simples Nacional pros campos novos da NT 009. Um perfil é um
@@ -83,8 +99,9 @@ export const CAMPOS_NT009_SIMPLES_PADRAO = false;
  * perfil (`perfil_simples` no corpo) recebe os dois campos; sem escolha, a
  * trava recusa (não há perfil padrão). Resposta do contador da loja piloto, 16/12/2026:
  * "Simples Nacional · Anexo III · sem Fator R" → regApIBSCBSSN = 1 e
- * cAtvSN = 7. A obrigação dos campos é só de 01/01/2027; 24/12/2026 é a
- * liberação (a Release da NFS-e Nacional passa a aceitá-los).
+ * cAtvSN = 7. No Anexo VI v1.04.02, "a partir de 2027" é do grupo IBSCBS dos
+ * optantes do Simples; as regras 319 e 455, que obrigam regApIBSCBSSN e
+ * cAtvSN, não trazem data: o servidor pode exigir os dois quando a Release 4 entrar.
  */
 export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBSSN: number; cAtvSN: string }>> = {
   anexo3_sem_fator_r: {
@@ -98,6 +115,8 @@ export const PERFIS_SIMPLES: Readonly<Record<string, { nome: string; regApIBSCBS
  * cIndOp pelo local da prestação (resposta do contador, 16/12/2026):
  * serviço prestado dentro do município do prestador → 050101; fora → 050102.
  * Só vale com a trava `campos_nt009_simples` ligada.
+ * PERGUNTA ABERTA: o Anexo VII v1.03.00 fala em estabelecimento do fornecedor
+ * (050101) x local diverso dele (050102), não em município (parametros, C22).
  */
 export function cIndOpPorLocalDaPrestacao(
   municipioPrestador: number | string,
@@ -126,7 +145,7 @@ export const DPS_PENDENCIAS_XSD: readonly string[] = [
 export const NFCE_PENDENCIAS_XSD: readonly string[] = [
   "grupo IBSCBS da NFC-e (gIBSCBS/gCBS/gIBSUF/gIBSMun) contra a NT 2025.002",
   "grupos PIS/COFINS da NFC-e no Simples (o protótipo manda PISOutr/COFINSOutr CST 99 zerados)",
-  "QR Code da NFC-e — precisa do CSC + ID Token de homologação (hoje não existem: H1 bloqueado por credencial)",
+  "H1 autorizada em homologação (11/12/2026); falta provar as notas do programa (P1–P4: IBS/CBS com valor, IBSCBSTot, card)",
 ];
 
 // ---------------------------------------------------------------------------
@@ -234,6 +253,85 @@ function escaparXml(valor: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+// Texto livre no formato do TString (NF-e) e do TSString (DPS): só Latin-1
+// imprimível, sem quebra de linha nem espaço nas pontas, no tamanho do campo.
+// Fora disso o esquema recusa a nota (um emoji ou uma aspa curva no cadastro já
+// bastam). O que já cabe no tipo sai como está.
+const TEXTO_DO_ESQUEMA = /^[!-\u00ff](?:[ -\u00ff]*[!-\u00ff])?$/;
+
+function textoNfe(valor: string | null | undefined, maximo: number): string {
+  if (valor && valor.length <= maximo && TEXTO_DO_ESQUEMA.test(valor)) return valor;
+  return (valor ?? "")
+    .normalize("NFC")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\s+/g, " ")
+    .replace(/[^\u0020-\u007e\u00a0-\u00ff]/g, "")
+    .replace(/ {2,}/g, " ")
+    .trim()
+    .slice(0, maximo)
+    .trim();
+}
+
+/** O mesmo, já escapado pra entrar no XML. */
+const campoNfe = (valor: string | null | undefined, maximo: number) => escaparXml(textoNfe(valor, maximo));
+
+// Caractere de controle que o XML 1.0 não aceita nem escapado.
+// eslint-disable-next-line no-control-regex
+const semControle = (texto: string) => texto.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "");
+
+// O tomador da DPS. Endereço cadastrado que não cabe no esquema recusa com
+// frase: tirar o grupo calado mudaria o que a pessoa cadastrou.
+function grupoTomador(corpo: NFSeNacionalCorpo): string {
+  if (!corpo.cpf_tomador && !corpo.cnpj_tomador) return "";
+  // O TSNomeRazaoSocial aceita qualquer caractere: só ponta, linha e tamanho.
+  const nome = Array.from(semControle(corpo.razao_social_tomador ?? "").replace(/[\r\n\t]+/g, " ").trim())
+    .slice(0, 300)
+    .join("")
+    .trim();
+  if (!nome) {
+    throw new EmissorProprioError("O nome do cliente está em branco: preencha no cadastro pra ele sair na nota.");
+  }
+
+  let endereco = "";
+  const { logradouro_tomador: rua, bairro_tomador: bairroBruto, cep_tomador: cep } = corpo;
+  if (rua !== undefined && bairroBruto !== undefined && cep !== undefined) {
+    const logradouro = textoNfe(rua, 255);
+    const bairro = textoNfe(bairroBruto, 60);
+    const municipio = String(corpo.codigo_municipio_tomador ?? "");
+    if (!logradouro || !bairro || !/^\d{8}$/.test(cep) || !/^\d{7}$/.test(municipio)) {
+      throw new EmissorProprioError(
+        "O endereço do cliente está incompleto para a nota: confira rua, bairro, CEP (8 números) " +
+          "e o código do município (7 números).",
+      );
+    }
+    endereco =
+      `<end><endNac><cMun>${municipio}</cMun><CEP>${cep}</CEP></endNac>` +
+      `<xLgr>${escaparXml(logradouro)}</xLgr>` +
+      `<nro>${campoNfe(corpo.numero_tomador, 60) || "S/N"}</nro>` +
+      `<xBairro>${escaparXml(bairro)}</xBairro></end>`;
+  }
+
+  // E-mail cortado ou sem um caractere é outro e-mail: recusa em vez de mexer.
+  const email = (corpo.email_tomador ?? "").trim();
+  if (email && (email.length > 80 || !TEXTO_DO_ESQUEMA.test(email))) {
+    throw new EmissorProprioError("O e-mail do cliente não cabe na nota: confira no cadastro.");
+  }
+
+  return (
+    `<toma>` +
+    (corpo.cnpj_tomador
+      ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>`
+      : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`) +
+    `<xNome>${escaparXml(nome)}</xNome>` +
+    endereco +
+    (email ? `<email>${escaparXml(email)}</email>` : "") +
+    `</toma>`
+  );
 }
 
 function numeroCom2Casas(valor: number): string {
@@ -415,17 +513,19 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // trazer os dois quando a parametrização existir.
   const tpAmb = corpoComVersao.tp_ambiente ?? 2;
   const verAplic = corpoComVersao.ver_aplicacao ?? "SSACE";
-  // NT 009, finNFSe: o esquema da Produção Restrita pede o campo. Em
+  // NT 009, finNFSe: o esquema pede o campo (o de produção também). Em
   // produção (tpAmb 1) ele só vai com a trava ligada, e a trava nasce
   // DESLIGADA (decisão: depende da confirmação do leiaute de produção e do
   // contador; docs/emissor-proprio-parametros.md, item NT-2). Nenhum caminho
   // do programa liga isto hoje, e a Focus não passa por aqui.
   const finNfseEmProducao = corpoComVersao.fin_nfse_em_producao ?? FIN_NFSE_EM_PRODUCAO_PADRAO;
-  // Campos novos do Simples (trava): só pro optante. Valores do perfil
-  // (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil desconhecido recusa.
+  // Campos novos do Simples (trava): só ME/EPP (opSimpNac 3). MEI (2) e não
+  // optante (1) são PROIBIDOS de mandar (Anexo VI v1.04.02, regras 320 e 456).
+  // Valores do perfil (PERFIS_SIMPLES); o corpo pode sobrescrever; perfil
+  // desconhecido recusa.
   const camposNt009 =
     (corpoComVersao.campos_nt009_simples ?? CAMPOS_NT009_SIMPLES_PADRAO) &&
-    (corpo.codigo_opcao_simples_nacional === 2 || corpo.codigo_opcao_simples_nacional === 3);
+    corpo.codigo_opcao_simples_nacional === 3;
   // NÃO existe perfil padrão: o perfil vale pra loja que o escolheu, e só.
   if (camposNt009 && !corpoComVersao.perfil_simples) {
     throw new EmissorProprioError(
@@ -482,30 +582,7 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
   // NBS: obrigatória quando há IBS/CBS declarado (E0322). Vem do corpo,
   // senão da tabela (14.01 → 120013110).
   const cNbs = corpoComVersao.codigo_nbs ?? param.cNbs;
-  const temTomador = Boolean(corpo.cpf_tomador || corpo.cnpj_tomador);
-  const temEnderecoTomador = Boolean(
-    temTomador &&
-      corpo.logradouro_tomador?.trim() &&
-      corpo.bairro_tomador?.trim() &&
-      corpo.cep_tomador &&
-      corpo.codigo_municipio_tomador,
-  );
-  const tomador = temTomador
-    ? `<toma>${corpo.cnpj_tomador ? `<CNPJ>${escaparXml(corpo.cnpj_tomador)}</CNPJ>` : `<CPF>${escaparXml(corpo.cpf_tomador as string)}</CPF>`}` +
-      `<xNome>${escaparXml(corpo.razao_social_tomador ?? "")}</xNome>` +
-      (temEnderecoTomador
-        ? `<end><endNac>` +
-          `<cMun>${corpo.codigo_municipio_tomador}</cMun>` +
-          `<CEP>${escaparXml(corpo.cep_tomador as string)}</CEP>` +
-          `</endNac>` +
-          `<xLgr>${escaparXml(corpo.logradouro_tomador as string)}</xLgr>` +
-          `<nro>${escaparXml(corpo.numero_tomador ?? "S/N")}</nro>` +
-          `<xBairro>${escaparXml(corpo.bairro_tomador as string)}</xBairro>` +
-          `</end>`
-        : "") +
-      (corpo.email_tomador ? `<email>${escaparXml(corpo.email_tomador)}</email>` : "") +
-      `</toma>`
-    : "";
+  const tomador = grupoTomador(corpo);
   // O grupo trib: tribISSQN + tpRetISSQN sempre; a alíquota só fora do
   // Simples (mandar alíquota no Simples sem retenção é recusado, E0625);
   // o totTrib é obrigatório — pTotTribSN para o optante do Simples com
@@ -547,8 +624,8 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     (corpo.regime_tributario_simples_nacional !== undefined
       ? `<regApTribSN>${corpo.regime_tributario_simples_nacional}</regApTribSN>`
       : "") +
-    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
     (camposNt009 ? `<regApIBSCBSSN>${regApIbscbsSn}</regApIBSCBSSN>` : "") +
+    `<regEspTrib>${corpo.regime_especial_tributacao}</regEspTrib>` +
     `</regTrib></prest>` +
     tomador +
     // indDest é OBRIGATÓRIO e vem logo depois do tomador e antes do
@@ -557,8 +634,10 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
     `<serv><locPrest><cLocPrestacao>${corpo.codigo_municipio_prestacao}</cLocPrestacao></locPrest>` +
     `<cServ><cTribNac>${escaparXml(corpo.codigo_tributacao_nacional_iss)}</cTribNac>` +
     (cNbs ? `<cNBS>${escaparXml(cNbs)}</cNBS>` : "") +
-    `<xDescServ>${escaparXml(corpo.descricao_servico)}</xDescServ>` +
     (camposNt009 ? `<cAtvSN>${escaparXml(String(cAtvSn))}</cAtvSN>` : "") +
+    // A descrição aceita quebra de linha, mas o "\r" quebraria a assinatura
+    // (o leitor do assinador não normaliza o fim de linha).
+    `<xDescServ>${escaparXml(semControle(corpo.descricao_servico).replace(/\r\n?/g, "\n"))}</xDescServ>` +
     `</cServ></serv>` +
     `<valores><vServPrest><vServ>${numeroCom2Casas(corpo.valor_servico)}</vServ></vServPrest>` +
     trib +
@@ -576,8 +655,8 @@ export function montarDpsXml(corpo: NFSeNacionalCorpo): string {
 //
 // A chave de acesso (44 dígitos) segue a regra da SEFAZ: cUF + AAMM + CNPJ +
 // modelo + série + número + tipo de emissão + código numérico + DV (módulo 11).
-// Só SP no protótipo (cUF 35). O QR Code não sai aqui: ele precisa do CSC +
-// ID Token de homologação, que não existem (H1 bloqueado por credencial).
+// Só SP no protótipo (cUF 35). O QR Code não sai aqui: o porteiro monta no
+// envio, com o CSC/ID Token do cofre.
 // ---------------------------------------------------------------------------
 
 const CODIGO_UF_SP = "35";
@@ -614,6 +693,19 @@ export function chaveNfce(
   return base + digitoVerificadorChave(base);
 }
 
+/**
+ * O cNF é aleatório (o esquema pede "número aleatório"). Tirado do mesmo
+ * relógio do nNF, os dois saíam iguais sempre que o 9º dígito era zero.
+ */
+function codigoNumericoAleatorio(numeroNota: number): number {
+  const sorteio = new Uint32Array(1);
+  for (;;) {
+    crypto.getRandomValues(sorteio);
+    const codigo = sorteio[0] % 100_000_000;
+    if (!cnfProibido(String(codigo).padStart(8, "0"), numeroNota)) return codigo;
+  }
+}
+
 // CSOSN que o montador sabe escrever no grupo ICMS da NFC-e. Outro CSOSN
 // para a emissão com erro claro, em vez de sair com o grupo errado — o
 // código certo do produto é com a contabilidade da loja, e o protótipo não
@@ -623,9 +715,62 @@ const GRUPO_ICMS_POR_CSOSN: Record<string, string> = {
   "500": "ICMSSN500",
 };
 
+// Textos que a SEFAZ exige em homologação (tpAmb 2) na NFC-e: rejeições 373
+// (1º item) e 598 (nome do destinatário).
+const DESCRICAO_ITEM_1_HOMOLOGACAO =
+  "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+const NOME_DESTINATARIO_HOMOLOGACAO =
+  "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
 export interface OpcoesNfceXml {
   serie: number;
   numero: number;
+  /** Liga o grupo do Simples (ver `GRUPO_SIMPLES_NT2026005_PADRAO`). */
+  grupoSimples?: boolean;
+  /** Obrigatórias com o grupo ligado. */
+  aliquotasSimples?: AliquotasSimples;
+}
+
+// Totais do IBS/CBS (NT 2025.002). Diferimento, devolução e crédito presumido
+// não existem na venda de balcão: vão zerados, o esquema pede todos.
+function grupoIbsCbsTot(itens: NFCeCorpo["items"]): string {
+  const t = totaisIbsCbs(itens);
+  const zero = "<vDif>0.00</vDif><vDevTrib>0.00</vDevTrib>";
+  const credito = "<vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus>";
+  return (
+    `<IBSCBSTot><vBCIBSCBS>${t.base}</vBCIBSCBS>` +
+    `<gIBS><gIBSUF>${zero}<vIBSUF>${t.ibsUf}</vIBSUF></gIBSUF>` +
+    `<gIBSMun>${zero}<vIBSMun>${t.ibsMun}</vIBSMun></gIBSMun>` +
+    `<vIBS>${t.ibs}</vIBS>${credito}</gIBS>` +
+    `<gCBS>${zero}<vCBS>${t.cbs}</vCBS>${credito}</gCBS></IBSCBSTot>`
+  );
+}
+
+function grupoIbsCbs(item: NFCeCorpo["items"][number]): string {
+  return (
+    `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
+    `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
+    `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
+    // Ordem do esquema NT 2025.002: vBC, gIBSUF, gIBSMun, vIBS, gCBS.
+    `<vIBS>${(Number(item.ibs_uf_valor) + Number(item.ibs_mun_valor)).toFixed(2)}</vIBS>` +
+    `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
+    `</gIBSCBS>`
+  );
+}
+
+function grupoTribSn(valores: { ibs: string; cbs: string }, aliquotas: AliquotasSimples): string {
+  return (
+    `<gTribSN><gIBSSN><pIBSSN>${aliquotas.ibs.toFixed(4)}</pIBSSN><vIBSSN>${valores.ibs}</vIBSSN></gIBSSN>` +
+    `<gCBSSN><pCBSSN>${aliquotas.cbs.toFixed(4)}</pCBSSN><vCBSSN>${valores.cbs}</vCBSSN></gCBSSN></gTribSN>`
+  );
+}
+
+// vBCIBSCBS é obrigatório no esquema e soma os gIBSCBS, que aqui não vão.
+function grupoIbsCbsTotSimples(total: { ibs: string; cbs: string }): string {
+  return (
+    `<IBSCBSTot><vBCIBSCBS>0.00</vBCIBSCBS>` +
+    `<gTribSN><vIBSSN>${total.ibs}</vIBSSN><vCBSSN>${total.cbs}</vCBSSN></gTribSN></IBSCBSTot>`
+  );
 }
 
 export function montarNfceXml(
@@ -638,7 +783,7 @@ export function montarNfceXml(
       "O emissor próprio, no protótipo, só emite para loja de SP (Araraquara).",
     );
   }
-  const razaoSocial = (configuracaoFiscal.razao_social ?? "").trim();
+  const razaoSocial = textoNfe(configuracaoFiscal.razao_social, 60);
   if (!razaoSocial) {
     throw new EmissorProprioError(
       "Razão social da loja não configurada — cadastre em Configurações → Dados fiscais da loja.",
@@ -656,8 +801,47 @@ export function montarNfceXml(
       "Código do município da loja não configurado — cadastre em Configurações → Dados fiscais da loja.",
     );
   }
-  const simples = configuracaoFiscal.regime_tributario === "simples_nacional";
-  const codigoNumerico = Number(String(Date.now()).slice(-8));
+  // Os grupos de ICMS daqui são os do Simples (CSOSN, CRT 1).
+  if (configuracaoFiscal.regime_tributario !== "simples_nacional") {
+    throw new EmissorProprioError(
+      "O emissor próprio, no protótipo, só emite NFC-e de loja do Simples Nacional.",
+    );
+  }
+  const logradouro = textoNfe(configuracaoFiscal.rua, 60);
+  const bairro = textoNfe(configuracaoFiscal.bairro, 60);
+  const cidade = textoNfe(configuracaoFiscal.cidade, 60);
+  const cep = (configuracaoFiscal.cep ?? "").replace(/\D/g, "");
+  if (!logradouro || !bairro || !cidade || cep.length !== 8) {
+    throw new EmissorProprioError(
+      "Endereço da loja incompleto (rua, bairro, cidade e CEP de 8 números) — " +
+        "cadastre em Configurações → Dados fiscais da loja.",
+    );
+  }
+  const nomeFantasia = textoNfe(configuracaoFiscal.nome_fantasia, 60);
+  const telefone = (configuracaoFiscal.telefone ?? "").replace(/\D/g, "");
+  const problemaPagamentos = problemaPagamentosNfce(corpo.formas_pagamento, corpo.valor_total);
+  if (problemaPagamentos) throw new EmissorProprioError(problemaPagamentos);
+  // E02-20 (220).
+  if (corpo.cnpj_destinatario === corpo.cnpj_emitente) {
+    throw new EmissorProprioError(
+      "O cliente está com o CNPJ da própria loja, e a SEFAZ não aceita a loja como destinatária. " +
+        "Confira o cadastro do cliente. A nota não foi enviada.",
+    );
+  }
+  // CRT 1 sem regime regular (o único caso que o montador escreve).
+  let simples: ReturnType<typeof tributosDoSimples> | null = null;
+  if (opcoes.grupoSimples ?? GRUPO_SIMPLES_NT2026005_PADRAO) {
+    const aliquotas = opcoes.aliquotasSimples;
+    if (!aliquotaSimplesValida(aliquotas?.ibs) || !aliquotaSimplesValida(aliquotas?.cbs)) {
+      throw new EmissorProprioError(
+        "Faltam as alíquotas efetivas de IBS e CBS do Simples Nacional (a contabilidade informa). " +
+          "A nota não foi enviada.",
+      );
+    }
+    simples = tributosDoSimples(corpo.items.map((i) => i.ibs_cbs_base_calculo), aliquotas as AliquotasSimples);
+  }
+  const informacoes = textoNfe(corpo.informacoes_adicionais_contribuinte, 5000);
+  const codigoNumerico = codigoNumericoAleatorio(opcoes.numero);
   // O corpo (que é o da Focus) traz a data em UTC com milésimos
   // ("...T15:30:00.123Z"); o XML da SEFAZ pede o horário local com fuso, sem
   // milésimos ("...T12:30:00-03:00"), e o AAMM da chave é o do mesmo relógio.
@@ -670,69 +854,89 @@ export function montarNfceXml(
     codigoNumerico,
   );
 
+  // Ordem do leiaute NFe 4.00: o documento vem ANTES do nome. O nome e a
+  // descrição do 1º item têm texto fixo porque o montador só emite em
+  // homologação (tpAmb 2); o dia em que houver produção, os dois voltam a
+  // sair do cadastro.
   const dest = corpo.cpf_destinatario || corpo.cnpj_destinatario
     ? `<dest>` +
-      `<xNome>${escaparXml(corpo.nome_destinatario)}</xNome>` +
       (corpo.cnpj_destinatario
-        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ><indIEDest>9</indIEDest>`
-        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF><indIEDest>9</indIEDest>`) +
-      `</dest>`
+        ? `<CNPJ>${escaparXml(corpo.cnpj_destinatario)}</CNPJ>`
+        : `<CPF>${escaparXml(corpo.cpf_destinatario as string)}</CPF>`) +
+      `<xNome>${NOME_DESTINATARIO_HOMOLOGACAO}</xNome>` +
+      `<indIEDest>9</indIEDest></dest>`
     : "";
 
   const itens = corpo.items
     .map((item, indice) => {
-      const grupoIcms = GRUPO_ICMS_POR_CSOSN[item.icms_situacao_tributaria.trim()];
+      const csosn = item.icms_situacao_tributaria.trim();
+      const problema = problemaCfopCsosn(item.descricao, csosn, item.cfop);
+      if (problema) throw new EmissorProprioError(problema);
+      const grupoIcms = GRUPO_ICMS_POR_CSOSN[csosn];
       if (!grupoIcms) {
         throw new EmissorProprioError(
-          `A peça "${item.descricao}" usa o código ${item.icms_situacao_tributaria} (CSOSN/CST), ` +
+          `A peça "${item.descricao}" usa o CSOSN ${csosn}, ` +
             "que o emissor próprio ainda não sabe escrever no XML da NFC-e. " +
             "A nota não foi enviada: confira o código com a contabilidade da loja.",
         );
       }
+      const ncm = item.codigo_ncm.replace(/\D/g, "");
+      if (ncm.length !== 8) {
+        throw new EmissorProprioError(
+          `A peça "${item.descricao}" está com o NCM incompleto: ele tem 8 dígitos. A nota não foi enviada.`,
+        );
+      }
       return (
         `<det nItem="${indice + 1}"><prod>` +
-        `<cProd>${escaparXml(item.codigo_produto)}</cProd>` +
+        `<cProd>${campoNfe(item.codigo_produto, 60)}</cProd>` +
         `<cEAN>SEM GTIN</cEAN>` +
-        `<xProd>${escaparXml(item.descricao)}</xProd>` +
-        `<NCM>${escaparXml(item.codigo_ncm)}</NCM>` +
+        `<xProd>${indice === 0 ? DESCRICAO_ITEM_1_HOMOLOGACAO : campoNfe(item.descricao, 120)}</xProd>` +
+        `<NCM>${ncm}</NCM>` +
         `<CFOP>${escaparXml(item.cfop)}</CFOP>` +
-        `<uCom>${escaparXml(item.unidade_comercial)}</uCom>` +
+        `<uCom>${campoNfe(item.unidade_comercial, 6) || "UN"}</uCom>` +
         `<qCom>${item.quantidade_comercial}</qCom>` +
         `<vUnCom>${item.valor_unitario_comercial}</vUnCom>` +
         `<vProd>${item.valor_bruto}</vProd>` +
         `<cEANTrib>SEM GTIN</cEANTrib>` +
-        `<uTrib>${escaparXml(item.unidade_tributavel)}</uTrib>` +
+        `<uTrib>${campoNfe(item.unidade_tributavel, 6) || "UN"}</uTrib>` +
         `<qTrib>${item.quantidade_tributavel}</qTrib>` +
         `<vUnTrib>${item.valor_unitario_tributavel}</vUnTrib>` +
         `<indTot>1</indTot>` +
+        (simples ? `<cAtivSN>${ATIVIDADE_SN_REVENDA}</cAtivSN>` : "") +
         `</prod><imposto>` +
+        // O total (vTotTrib) precisa ser a soma dos itens (rejeição 685).
+        (item.valor_total_tributos ? `<vTotTrib>${item.valor_total_tributos}</vTotTrib>` : "") +
         `<ICMS><${grupoIcms}><orig>${escaparXml(item.icms_origem)}</orig>` +
-        `<CSOSN>${escaparXml(item.icms_situacao_tributaria)}</CSOSN></${grupoIcms}></ICMS>` +
+        `<CSOSN>${csosn}</CSOSN></${grupoIcms}></ICMS>` +
         `<PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.00</pPIS><vPIS>0.00</vPIS></PISOutr></PIS>` +
         `<COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.00</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS>` +
         `<IBSCBS><CST>${escaparXml(item.ibs_cbs_situacao_tributaria)}</CST>` +
         `<cClassTrib>${escaparXml(item.ibs_cbs_classificacao_tributaria)}</cClassTrib>` +
-        `<gIBSCBS><vBC>${item.ibs_cbs_base_calculo}</vBC>` +
-        `<gIBSUF><pIBSUF>${item.ibs_uf_aliquota}</pIBSUF><vIBSUF>${item.ibs_uf_valor}</vIBSUF></gIBSUF>` +
-        `<gIBSMun><pIBSMun>${item.ibs_mun_aliquota}</pIBSMun><vIBSMun>${item.ibs_mun_valor}</vIBSMun></gIBSMun>` +
-        // Ordem do esquema NT 2025.002: vBC, gIBSUF, gIBSMun, vIBS, gCBS.
-        `<vIBS>${(Number(item.ibs_uf_valor) + Number(item.ibs_mun_valor)).toFixed(2)}</vIBS>` +
-        `<gCBS><pCBS>${item.cbs_aliquota}</pCBS><vCBS>${item.cbs_valor}</vCBS></gCBS>` +
-        `</gIBSCBS></IBSCBS>` +
+        (simples ? grupoTribSn(simples.itens[indice], opcoes.aliquotasSimples as AliquotasSimples) : grupoIbsCbs(item)) +
+        `</IBSCBS>` +
         `</imposto></det>`
       );
     })
     .join("");
-
   const pagamentos = corpo.formas_pagamento
-    .map((pagamento) => `<detPag><tPag>${escaparXml(pagamento.forma_pagamento)}</tPag><vPag>${pagamento.valor_pagamento}</vPag></detPag>`)
+    .map((pagamento) => {
+      const tPag = pagamento.forma_pagamento;
+      // Cartão e pix pedem o grupo card; o programa não
+      // conversa com a maquininha, então é sempre "não integrado" (2).
+      return (
+        `<detPag><tPag>${escaparXml(tPag)}</tPag>` +
+        `<vPag>${pagamento.valor_pagamento}</vPag>` +
+        (["03", "04", "17"].includes(tPag) ? "<card><tpIntegra>2</tpIntegra></card>" : "") +
+        `</detPag>`
+      );
+    })
     .join("");
 
   return (
     `<NFe xmlns="http://www.portalfiscal.inf.br/nfe">` +
     `<infNFe Id="NFe${chave}" versao="4.00">` +
     `<ide><cUF>${CODIGO_UF_SP}</cUF><cNF>${String(codigoNumerico).padStart(8, "0")}</cNF>` +
-    `<natOp>${escaparXml(corpo.natureza_operacao)}</natOp><mod>65</mod>` +
+    `<natOp>${campoNfe(corpo.natureza_operacao, 60)}</natOp><mod>65</mod>` +
     `<serie>${opcoes.serie}</serie><nNF>${opcoes.numero}</nNF>` +
     `<dhEmi>${dhEmi}</dhEmi><tpNF>1</tpNF><idDest>1</idDest>` +
     `<cMunFG>${codigoMunicipio}</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis>` +
@@ -740,47 +944,39 @@ export function montarNfceXml(
     `<indPres>1</indPres><procEmi>0</procEmi><verProc>SSACE</verProc></ide>` +
     `<emit><CNPJ>${escaparXml(corpo.cnpj_emitente)}</CNPJ>` +
     `<xNome>${escaparXml(razaoSocial)}</xNome>` +
-    (configuracaoFiscal.nome_fantasia
-      ? `<xFant>${escaparXml(configuracaoFiscal.nome_fantasia)}</xFant>`
-      : "") +
-    `<enderEmit><xLgr>${escaparXml(configuracaoFiscal.rua ?? "")}</xLgr>` +
-    `<nro>${escaparXml(configuracaoFiscal.numero ?? "S/N")}</nro>` +
-    `<xBairro>${escaparXml(configuracaoFiscal.bairro ?? "")}</xBairro>` +
-    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(configuracaoFiscal.cidade ?? "")}</xMun>` +
-    `<UF>SP</UF><CEP>${(configuracaoFiscal.cep ?? "").replace(/\D/g, "")}</CEP>` +
+    (nomeFantasia ? `<xFant>${escaparXml(nomeFantasia)}</xFant>` : "") +
+    `<enderEmit><xLgr>${escaparXml(logradouro)}</xLgr>` +
+    `<nro>${campoNfe(configuracaoFiscal.numero, 60) || "S/N"}</nro>` +
+    `<xBairro>${escaparXml(bairro)}</xBairro>` +
+    `<cMun>${codigoMunicipio}</cMun><xMun>${escaparXml(cidade)}</xMun>` +
+    `<UF>SP</UF><CEP>${cep}</CEP>` +
     `<cPais>1058</cPais>` +
-    (configuracaoFiscal.telefone ? `<fone>${configuracaoFiscal.telefone.replace(/\D/g, "")}</fone>` : "") +
-    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>${simples ? "1" : "3"}</CRT></emit>` +
+    (/^\d{6,14}$/.test(telefone) ? `<fone>${telefone}</fone>` : "") +
+    `</enderEmit><IE>${inscricaoEstadual}</IE><CRT>1</CRT></emit>` +
     dest +
     itens +
-    `<total><ICMSTot><vBC>0.00</vBC><vICMS>${corpo.icms_valor_total}</vICMS>` +
+    `<total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS>` +
     `<vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST>` +
+    `<vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet>` +
     `<vProd>${corpo.valor_produtos}</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg>` +
     `<vDesc>${corpo.valor_desconto}</vDesc><vII>0.00</vII><vIPI>0.00</vIPI>` +
     `<vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS>` +
     `<vOutro>0.00</vOutro><vNF>${corpo.valor_total}</vNF>` +
     (corpo.valor_total_tributos ? `<vTotTrib>${corpo.valor_total_tributos}</vTotTrib>` : "") +
-    `</ICMSTot></total>` +
+    `</ICMSTot>${simples ? grupoIbsCbsTotSimples(simples.total) : grupoIbsCbsTot(corpo.items)}</total>` +
     `<transp><modFrete>${escaparXml(corpo.modalidade_frete)}</modFrete></transp>` +
     `<pag>${pagamentos}</pag>` +
-    (corpo.informacoes_adicionais_contribuinte
-      ? `<infAdic><infCpl>${escaparXml(corpo.informacoes_adicionais_contribuinte)}</infCpl></infAdic>`
-      : "") +
-    // Sem infNFeSupl (QR Code): ele precisa do CSC + ID Token de
-    // homologação, que não existem. Sem eles não há cupom válido — é o H1
-    // bloqueado por credencial, não um XML incompleto por descuido.
+    (informacoes ? `<infAdic><infCpl>${escaparXml(informacoes)}</infCpl></infAdic>` : "") +
+    // Sem infNFeSupl (QR Code): o porteiro monta no envio, com o CSC do cofre.
     `</infNFe></NFe>`
   );
 }
 
 // ---------------------------------------------------------------------------
-// ASSINATURA — NÃO PRONTO.
+// ASSINATURA — NÃO PRONTA NO APP (é feita na Edge Function).
 //
-// Assinar o XML com o certificado A1 da loja (XMLDSig, enveloped, RSA-SHA256
-// sobre o infDPS/infNFe, com o certificado em <KeyInfo>) é o maior trabalho
-// que falta. O lugar é aqui: a Edge Function lê o certificado do cofre
-// (segredos_emissor_proprio_loja, ver desenho, seção 2.2) e assina antes de
-// enviar — o app NUNCA vê o certificado. Este esboço recusa de propósito:
+// O app não assina o XML (XMLDSig, enveloped, sobre o infDPS/infNFe). Quem assina é a Edge Function, com o certificado do cofre
+// (segredos_emissor_proprio_loja, ver desenho, seção 2.2). Este esboço recusa de propósito:
 // é melhor falhar dizendo "não implementado" do que mandar XML sem assinar
 // para a SEFAZ.
 // ---------------------------------------------------------------------------
@@ -971,10 +1167,15 @@ export function interpretarRespostaNfcePropria(
     );
   }
   if (cStat) {
+    // B09-10 e B09-40: a SEFAZ tolera 5 minutos de diferença.
+    const relogio =
+      cStat === "703" || cStat === "704"
+        ? " Confira a data, a hora e o fuso do relógio do computador (a diferença aceita é de 5 minutos) e emita de novo."
+        : "";
     throw new EmissorProprioError(
-      xMotivo
+      (xMotivo
         ? `A SEFAZ recusou a NFC-e (${cStat}): ${xMotivo}`
-        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`,
+        : `A SEFAZ recusou a NFC-e (cStat ${cStat}).`) + relogio,
       statusHttp,
     );
   }
@@ -1089,7 +1290,8 @@ export function interpretarRespostaConsultaNfcePropria(
 ): RespostaEmissorProprio {
   const cStat = textoEntreXml(corpoTexto, "cStat");
   const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "100" || cStat === "101") {
+  // 150 = autorizada fora do prazo; 101 e 151 = cancelada (151: fora do prazo).
+  if (["100", "150", "101", "151"].includes(cStat)) {
     const nProt = textoEntreXml(corpoTexto, "nProt");
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
@@ -1099,7 +1301,7 @@ export function interpretarRespostaConsultaNfcePropria(
       );
     }
     return {
-      status: cStat === "100" ? "autorizado" : "cancelado",
+      status: cStat === "100" || cStat === "150" ? "autorizado" : "cancelado",
       chave_nfe: chNFe,
       protocolo: nProt || undefined,
       status_sefaz: cStat,
@@ -1159,9 +1361,13 @@ export function interpretarRespostaEventoNfcePropria(
   corpoTexto: string,
   statusHttp: number,
 ): RespostaEmissorProprio {
-  const cStat = textoEntreXml(corpoTexto, "cStat");
-  const xMotivo = textoEntreXml(corpoTexto, "xMotivo");
-  if (cStat === "135") {
+  // O 1º cStat do retEnvEvento é o do LOTE (128); o do cancelamento está
+  // dentro do retEvento.
+  const evento = corpoTexto.match(/<retEvento[\s>][\s\S]*?<\/retEvento>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(evento, "cStat");
+  const xMotivo = textoEntreXml(evento, "xMotivo");
+  // 155 = cancelamento homologado fora do prazo: a nota está cancelada.
+  if (cStat === "135" || cStat === "155") {
     const chNFe = textoEntreXml(corpoTexto, "chNFe");
     if (!chNFe) {
       throw new EmissorProprioError(

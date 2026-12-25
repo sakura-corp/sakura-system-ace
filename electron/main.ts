@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, session, shell } from "electron";
 import type { IpcMainEvent, IpcMainInvokeEvent } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import https from "node:https";
+import tls from "node:tls";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,6 +23,7 @@ import {
 } from "../src/schemas/identidadeComputador";
 import { podeAbrirNoNavegador } from "../src/schemas/linkExterno";
 import { pastaDeDadosDoDesenvolvimento } from "../src/schemas/pastaDeDados";
+import raizIcpBrasil from "./icp-brasil-raiz-v10.json";
 
 // O `npm run dev` usa uma pasta de dados só dele (#1157), pra não dividir a
 // conexão (e o resto) com o programa instalado no mesmo computador. Precisa
@@ -709,6 +711,18 @@ const HOSTS_SEFAZ_HOMOLOGACAO = new Set([
   "homologacao.nfce.fazenda.sp.gov.br",
 ]);
 
+// A SEFAZ-SP usa certificado de servidor da ICP-Brasil, e a lista de
+// autoridades embutida no Electron não tem nenhuma raiz da ICP-Brasil. A raiz
+// v10 oficial (ITI) entra SÓ pra este host, somada às de sempre; a
+// conferência do certificado continua ligada. Mesma regra e mesmo arquivo em
+// scripts/rodar-homologacao-emissor-proprio.mjs.
+const HOSTS_ICP_BRASIL = new Set(["homologacao.nfce.fazenda.sp.gov.br"]);
+
+function autoridadesDoHost(host: string): string[] | undefined {
+  if (!HOSTS_ICP_BRASIL.has(host)) return undefined;
+  return [...tls.getCACertificates("default"), raizIcpBrasil.pem];
+}
+
 const TEMPO_LIMITE_MTLS_MS = 30_000;
 
 interface PedidoMtlsEmissor {
@@ -754,6 +768,10 @@ function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
       reject(new Error(`Host de envio não permitido: ${alvo.hostname}`));
       return;
     }
+    if (alvo.port || alvo.username || alvo.password) {
+      reject(new Error("Endereço de envio não permitido: só a porta padrão, sem usuário ou senha."));
+      return;
+    }
     const metodo = pedido.metodo ?? "POST";
     const requisicao = https.request(
       alvo,
@@ -761,6 +779,7 @@ function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
         method: metodo,
         cert: pedido.certificadoPem,
         key: pedido.chavePem,
+        ca: autoridadesDoHost(alvo.hostname),
         headers:
           metodo === "GET"
             ? {}

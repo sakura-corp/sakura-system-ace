@@ -2,6 +2,7 @@
 // O script é .mjs standalone; o Vitest importa as funções puras (a execução
 // só roda quando o arquivo é chamado direto por `node`). Valores FICTÍCIOS.
 
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
@@ -26,8 +27,11 @@ import {
   interpretarRespostaEventoNfce,
   interpretarRespostaEventoNfse,
   interpretarRespostaNfse,
+  lerOpcaoNt009,
   montarChaveNfce,
   montarIdInfDps,
+  montarPedido,
+  motivoDePular,
   montarRelatorioTexto,
   montarResumo,
   prepararXml,
@@ -36,6 +40,7 @@ import {
   travarSeBancoDeLoja,
   travarSeProducao,
   validarChaveNfse,
+  cnfProibido,
 } from "./rodar-homologacao-emissor-proprio.mjs";
 
 const CASOS = [
@@ -156,6 +161,12 @@ describe("classificarRecusa — o relatório distingue os motivos", () => {
 
   it("resposta ok: passou", () => {
     expect(classificarRecusa(casoH2, { ok: true }).status).toBe("passou");
+  });
+
+  it("H6 que passou diz na linha que os campos foram no XML enviado", () => {
+    const h6 = { id: "H6", esperado: "autorizada", so_nt009: true };
+    expect(classificarRecusa(h6, { ok: true }).detalhe).toMatch(/XML enviado com regApIBSCBSSN, cAtvSN e cIndOp/);
+    expect(classificarRecusa(CASOS[1], { ok: true }).detalhe).not.toMatch(/regApIBSCBSSN/);
   });
 
   it("501 sem_assinatura: bloqueado-assinatura, não falha", () => {
@@ -330,7 +341,7 @@ describe("interpretar consulta e evento — H4/H5 em duas partes", () => {
   });
 });
 
-describe("montarResumo e montarRelatorioTexto — o formato que a Bibi mostra", () => {
+describe("montarResumo e montarRelatorioTexto — o formato de quem acompanha os testes", () => {
   it("só bloqueio não é falha: passou e exit 0", () => {
     const resultado = montarResumo([
       { casoId: "H1", status: "bloqueado-assinatura", detalhe: "Sem assinatura." },
@@ -583,5 +594,68 @@ describe("autocorreção — decidirProximaAcao, limite, kill-switch e auditoria
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "off" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "0" })).toBe(false);
     expect(autocorrecaoAtivada({ EMISSOR_AUTOCORRECAO: "false" })).toBe(false);
+  });
+});
+
+describe("que caso vai ao servidor, e com que pedido", () => {
+  const nada = { nt009: false, pecas: false };
+  const p1 = { id: "P1", acao: "emitir", tipo: "nfce", so_pecas: true };
+  const p6 = { id: "P6", acao: "cancelar", tipo: "nfce", so_pecas: true, depende_de: "P1" };
+  const emitidas = { P1: { ref: "ref-p1", chave: "chave-p1", protocolo: "proto-p1", autorizou: true } };
+
+  it("peça só vai com --com-casos-de-pecas; NT 009 só com --com-campos-nt009", () => {
+    expect(motivoDePular(p1, nada, {})).toMatch(/--com-casos-de-pecas/);
+    expect(motivoDePular(p1, { ...nada, pecas: true }, {})).toBeNull();
+    expect(motivoDePular({ id: "H6", acao: "emitir", so_nt009: true }, nada, {})).toMatch(/--com-campos-nt009/);
+  });
+
+  it("sem a nota de origem autorizada, não consulta nem cancela", () => {
+    expect(motivoDePular(p6, { ...nada, pecas: true }, {})).toMatch(/Depende do P1/);
+    expect(motivoDePular(p6, { ...nada, pecas: true }, emitidas)).toBeNull();
+  });
+
+  it("cancelamento da NFC-e leva a ref, a chave e o protocolo da nota de origem", () => {
+    expect(montarPedido(p6, { lojaId: "loja", ref: "nova", emitidas })).toMatchObject({
+      loja_id: "loja", acao: "cancelar", ref: "ref-p1", chave: "chave-p1", protocolo: "proto-p1",
+    });
+  });
+});
+
+describe("casos de homologação: nenhum é de produção", () => {
+  const arquivo = JSON.parse(
+    readFileSync(new URL("./casos-homologacao-emissor-proprio.json", import.meta.url), "utf8"),
+  ) as { casos: { id: string; acao: string; xml?: string; so_nt009?: boolean }[] };
+
+  it("todo XML de emissão está em tpAmb 2", () => {
+    const emissoes = arquivo.casos.filter((c) => c.acao === "emitir");
+    expect(emissoes.length).toBeGreaterThan(0);
+    for (const caso of emissoes) {
+      expect(caso.xml?.match(/<tpAmb>[^<]*<\/tpAmb>/g), caso.id).toEqual(["<tpAmb>2</tpAmb>"]);
+    }
+  });
+
+  it("H7 cancela só a nota do H6, e os dois só rodam com --com-campos-nt009", () => {
+    const h7 = arquivo.casos.find((c) => c.id === "H7");
+    expect(h7).toMatchObject({ acao: "cancelar", depende_de: "H6", so_nt009: true });
+    expect(arquivo.casos.find((c) => c.id === "H6")).toMatchObject({ so_nt009: true });
+  });
+
+  it("--com-campos-nt009 recusa caso em tpAmb 1", () => {
+    const emProducao = {
+      casos: arquivo.casos.map((c) => ({ ...c, xml: c.xml?.replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>") })),
+    };
+    expect(() =>
+      lerOpcaoNt009(["--com-campos-nt009", "--perfil=anexo3_sem_fator_r"], emProducao),
+    ).toThrow(/recusa produção/);
+  });
+});
+
+describe("cNF proibido (B03-10, rejeição 897)", () => {
+  it("recusa os vinte da regra e o próprio nNF, e aceita o resto", () => {
+    const iguais = Array.from({ length: 10 }, (_, d) => String(d).repeat(8));
+    const sequencias = ["12345678", "23456789", "34567890", "45678901", "56789012", "67890123", "78901234", "89012345", "90123456", "01234567"];
+    for (const cnf of [...iguais, ...sequencias]) expect(cnfProibido(cnf, 1), cnf).toBe(true);
+    expect(cnfProibido("00000123", 123)).toBe(true);
+    expect(cnfProibido("12345679", 123)).toBe(false);
   });
 });

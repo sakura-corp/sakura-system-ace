@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0109 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
+-- TESTE da migration 0113 (Leva 9 · onda 0 · 0.6, #1321): faturar e receber só
 -- com a permissão `os_faturar` ("Faturar e receber"), pelas DUAS funções e pelo
 -- `update` direto. NÃO é migration, e NUNCA deve ser rodado no Supabase de
 -- verdade.
@@ -15,13 +15,15 @@
 --     (concluída) e edita; operador inativo, mesmo com a chave, não fatura;
 --   • a venda de balcão (aprovar o orçamento ou gravar direto) também exige a
 --     chave: ela baixa o estoque e só termina cobrando;
+--   • OS faturada não volta por nenhuma conta de API (nem admin): refaturar
+--     lançaria o Caixa em dobro;
 --   • SQL direto (sem ser conta de API) não é barrado;
 --   • rodar a migration de novo não muda nada, e ela não mexe em operador.
 --
 -- Como rodar: `npm run test:sql -- testar-faturar-permissao`.
 
 -- Idempotente: de novo por cima da instalação, antes das checagens.
-\ir ../migrations/0109_faturar_so_com_a_permissao.sql
+\ir ../migrations/0113_faturar_so_com_a_permissao.sql
 
 do $$
 declare
@@ -48,12 +50,12 @@ begin
   insert into veiculos (id, cliente_id, placa, km_atual) values (carro, cliente, 'TST1D21', 1000);
   insert into auth.users (id) values (mec),(atend),(cx),(rec),(adm),(inat);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
-    (mec,   't109_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
-    (atend, 't109_atend', 'Atendimento',false, array['painel','ordens_servico'], true),
-    (cx,    't109_cx',    'Só Caixa',   false, array['painel','caixa'], true),
-    (rec,   't109_rec',   'Só Receber', false, array['painel','contas_receber'], true),
-    (adm,   't109_adm',   'Admin',      true,  array['painel'], true),
-    (inat,  't109_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
+    (mec,   't113_mec',   'Mecânico',   false, array['painel','ordens_servico'], true),
+    (atend, 't113_atend', 'Atendimento',false, array['painel','ordens_servico'], true),
+    (cx,    't113_cx',    'Só Caixa',   false, array['painel','caixa'], true),
+    (rec,   't113_rec',   'Só Receber', false, array['painel','contas_receber'], true),
+    (adm,   't113_adm',   'Admin',      true,  array['painel'], true),
+    (inat,  't113_inat',  'Inativo',    false, array['painel','ordens_servico'], false);
   -- A chave no lugar de verdade: a coluna das permissões finas (0105).
   update operadores set permissoes_finas = array['os_faturar'] where id in (atend, inat);
   -- O backfill da 0105 deu a chave também a quem só tem Caixa ou Contas a Receber.
@@ -296,7 +298,56 @@ begin
   get diagnostics qtd = row_count;
   if qtd <> 1 then raise exception 'FALHOU (E1): o SQL direto foi barrado'; end if;
 
-  -- ---- 6. a migration não deu nem tirou permissão de ninguém ------------------------------
+  -- ---- 6. faturada não volta pela API (senão refatura e o Caixa entra em dobro) -----------
+  -- Nem a chave nem o admin estornam o Caixa; e o "Encerrar OS" de uma tela
+  -- aberta antes do faturamento grava status = 'concluida' sem olhar o atual.
+  declare
+    quem    uuid;
+    destino text;
+    entradas int;
+  begin
+    insert into ordens_servico (loja_id, cliente_id, veiculo_id, km_entrada, status) values (loja_a, cliente, carro, 1000, 'em_andamento') returning id into os;
+    insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
+      values (os, 'servico', 'Serviço', 1, 100);
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', atend::text, true);
+    perform faturar_ordem(os, linhas_pix, null, 100, '2026-12-16', 'Pix', atend);
+    reset role;
+    select count(*) into entradas from caixa_movimentos where ordem_servico_id = os;
+
+    foreach quem in array array[mec, atend, adm] loop
+      foreach destino in array array['concluida', 'em_andamento', 'orcamento', 'recusado'] loop
+        set local role authenticated;
+        perform set_config('request.jwt.claim.sub', quem::text, true);
+        begin
+          update ordens_servico set status = destino where id = os;
+          raise exception 'FALHOU (J1): % tirou a OS de faturada para %', (select nome from operadores where id = quem), destino;
+        exception when others then
+          if sqlerrm not like '%já foi faturada%' then raise; end if;
+        end;
+        reset role;
+      end loop;
+    end loop;
+
+    -- o vizinho: editar outro campo, e gravar 'faturada' por cima de faturada, seguem passando
+    set local role authenticated;
+    perform set_config('request.jwt.claim.sub', mec::text, true);
+    update ordens_servico set descricao_problema = 'anotação depois' where id = os;
+    get diagnostics qtd = row_count;
+    if qtd <> 1 then raise exception 'FALHOU (J2): não deu pra editar outro campo da OS faturada'; end if;
+    update ordens_servico set status = 'faturada', descricao_problema = 'de novo' where id = os;
+    reset role;
+    perform set_config('request.jwt.claim.sub', '', true);
+
+    if (select status from ordens_servico where id = os) <> 'faturada'
+       or (select count(*) from caixa_movimentos where ordem_servico_id = os) <> entradas then
+      raise exception 'FALHOU (J3): a OS saiu de faturada ou o Caixa mudou';
+    end if;
+    -- SQL direto continua livre pra desfazer um faturamento errado
+    update ordens_servico set status = 'concluida' where id = os;
+  end;
+
+  -- ---- 7. a migration não deu nem tirou permissão de ninguém ------------------------------
   if exists (select 1 from operadores where id = mec and permissoes_finas <> '{}') then
     raise exception 'FALHOU (H1): o mecânico ganhou permissão fina';
   end if;

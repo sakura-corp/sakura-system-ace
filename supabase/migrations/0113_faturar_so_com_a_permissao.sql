@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0109: faturar e receber só com a permissão "Faturar e receber"
+-- Migration 0113: faturar e receber só com a permissão "Faturar e receber"
 -- (Leva 9 · onda 0 · 0.6, #1321)
 --
 -- versao-minima-do-programa: 0.9.69
@@ -66,7 +66,7 @@ end;
 $$;
 
 comment on function ordens_servico_exigir_os_faturar() is
-  'Leva 9 / 0.6 (0109). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
+  'Leva 9 / 0.6 (0113). Gatilho: a OS só vira faturada, e a venda de balcão só nasce, por quem tem a permissão os_faturar (ou é admin), por qualquer caminho da API: faturar_ordem, marcar_ordem_faturada, aprovar_orcamento ou direto na tabela.';
 
 revoke all on function ordens_servico_exigir_os_faturar() from public, anon, authenticated;
 
@@ -75,6 +75,44 @@ create trigger trigger_ordens_servico_exigir_os_faturar
   before insert or update of status on ordens_servico
   for each row
   execute function ordens_servico_exigir_os_faturar();
+
+-- ----------------------------------------------------------------------------
+-- BLOCO À PARTE: faturada não sai (#1325, item 0.10, passo 3, adiantado)
+-- ----------------------------------------------------------------------------
+-- Nenhuma conta de API tira a OS de 'faturada', nem a do admin: nada estorna o
+-- Caixa nem a conta a receber, então refaturar lançaria em dobro. Nenhuma tela
+-- desfatura, mas o "Encerrar OS" de um computador aberto antes de o outro
+-- faturar gravava 'concluida' por cima. Corrigir valor é `corrigir_os_faturada`,
+-- que não troca o status; SQL direto e chave de serviço seguem livres.
+create or replace function ordens_servico_faturada_nao_sai()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated'
+     and old.status = 'faturada'
+     and new.status is distinct from 'faturada' then
+    raise exception 'Esta OS já foi faturada e não pode voltar atrás. Atualize a lista.'
+      using errcode = 'check_violation',
+            hint = 'os_faturada';
+  end if;
+  return new;
+end;
+$$;
+
+comment on function ordens_servico_faturada_nao_sai() is
+  '#1325 (0113). Gatilho: OS faturada não muda de status por nenhuma conta de API.';
+
+revoke all on function ordens_servico_faturada_nao_sai() from public, anon, authenticated;
+
+drop trigger if exists trigger_ordens_servico_faturada_nao_sai on ordens_servico;
+create trigger trigger_ordens_servico_faturada_nao_sai
+  before update of status on ordens_servico
+  for each row
+  execute function ordens_servico_faturada_nao_sai();
+-- ---- fim do bloco ----------------------------------------------------------
 
 -- As portas da OS no Caixa e em Contas a Receber (a 0075, com 'os_faturar' junto do módulo OS)
 drop policy if exists "caixa_movimentos_insercao" on caixa_movimentos;
@@ -173,12 +211,13 @@ create policy "caixa_cartao_a_receber_insercao" on caixa_cartao_a_receber
   );
 
 comment on table caixa_taxas_cartao is
-  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
+  'A taxa da maquininha de cada lançamento de cartão do Caixa (#387), como estava no dia da venda. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
 comment on table caixa_cartao_a_receber is
-  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0109) ou, no recebimento de uma conta, Contas a Receber.';
+  'O que a maquininha vai depositar de cada lançamento de cartão (#387), uma linha por data. Nunca muda; some junto com o lançamento. Lê quem tem Caixa ou Relações; grava quem tem Caixa, quem tem OS com "Faturar e receber" (0113) ou, no recebimento de uma conta, Contas a Receber.';
 
--- Só conta (sem nome): quem usa Ordens de Serviço, Caixa ou Contas a Receber e
--- está sem a permissão. Conferir em Configurações se foi de propósito.
+-- Só conta (sem nome): quem usa Ordens de Serviço e está sem a permissão (quem
+-- só tem Caixa ou Contas a Receber não precisa dela pras portas do módulo).
+-- Conferir em Configurações se foi de propósito.
 do $$
 declare
   v_sem integer;
@@ -186,12 +225,12 @@ begin
   select count(*) into v_sem
     from operadores
    where ativo and not admin
-     and permissoes && array['ordens_servico', 'caixa', 'contas_receber']
+     and 'ordens_servico' = any (permissoes)
      and not ('os_faturar' = any (permissoes_finas) or 'os_faturar' = any (permissoes));
   if v_sem > 0 then
-    raise notice '% operador(es) ativo(s) com OS, Caixa ou Contas a Receber estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
+    raise notice '% operador(es) ativo(s) com Ordens de Serviço estão SEM "Faturar e receber". Nada foi alterado; conferir em Configurações.', v_sem;
   end if;
 end;
 $$;
 
-insert into schema_versao (versao) values (109) on conflict do nothing;
+insert into schema_versao (versao) values (113) on conflict do nothing;

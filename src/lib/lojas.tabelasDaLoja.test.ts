@@ -4,23 +4,19 @@
  * com 23503 e a tela diz "essa loja ainda tem dados vinculados".
  *
  * Isso é o certo pra dado de negócio (de propósito), mas é defeito pra tabela
- * de configuração: essas têm que estar em `TABELAS_CONFIG_POR_LOJA`, que o
- * `excluirLoja` apaga antes da loja. Já esqueceram três vezes (Pix #941,
+ * de configuração: essas têm que ser apagadas pela função `excluir_loja` do
+ * banco (0109), antes da loja. Já esqueceram três vezes (Pix #941,
  * link de avaliação #945, textos de WhatsApp #951). Este teste lê as
  * migrations e exige que cada tabela dessas esteja numa das duas listas — a
  * próxima `configuracoes_*` nova reprova aqui, em vez de prender a loja.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
-
-vi.mock("./supabase", () => ({ supabase: {} }));
-
-const { TABELAS_CONFIG_POR_LOJA } = await import("./lojas");
+import { describe, expect, it } from "vitest";
 
 /**
  * Dado de negócio: trava a exclusão da loja DE PROPÓSITO (perder dado de
- * verdade sem querer é muito pior que deixar a loja inativa). Nunca mover
- * uma destas pra `TABELAS_CONFIG_POR_LOJA`.
+ * verdade sem querer é muito pior que deixar a loja inativa). Nunca apagar
+ * uma destas dentro de `excluir_loja`.
  */
 const TRAVAM_DE_PROPOSITO: Record<string, string> = {
   estoque_movimentos: "histórico de entrada e saída de estoque (0032)",
@@ -95,9 +91,23 @@ function tabelasQueApontamPraLojas(): { travam: Set<string>; naoEntendi: string[
   return { travam, naoEntendi };
 }
 
+/** As tabelas que a última definição de `excluir_loja` apaga antes da loja. */
+function tabelasQueExcluirLojaApaga(): string[] {
+  const corpos = readdirSync("supabase/migrations")
+    .filter((n) => n.endsWith(".sql"))
+    .sort()
+    .flatMap((arquivo) => {
+      const sql = semComentarios(readFileSync(`supabase/migrations/${arquivo}`, "utf8"));
+      const corpo = /function\s+excluir_loja\s*\([\s\S]*?\$\$([\s\S]*?)\$\$/i.exec(sql);
+      return corpo ? [corpo[1]] : [];
+    });
+  const apagadas = [...(corpos.at(-1) ?? "").matchAll(/delete\s+from\s+(\w+)/gi)].map((m) => m[1]);
+  return apagadas.filter((t) => t !== "lojas");
+}
+
 describe("tabelas que apontam pra lojas sem cascade", () => {
   const { travam, naoEntendi } = tabelasQueApontamPraLojas();
-  const config = new Set<string>(TABELAS_CONFIG_POR_LOJA);
+  const config = new Set<string>(tabelasQueExcluirLojaApaga());
 
   it("o leitor entendeu toda migration que cita `references lojas`", () => {
     expect(naoEntendi, "Comando com `references lojas` que o teste não soube ler").toEqual([]);
@@ -107,8 +117,8 @@ describe("tabelas que apontam pra lojas sem cascade", () => {
     const semDono = [...travam].filter((t) => !config.has(t) && !(t in TRAVAM_DE_PROPOSITO));
     expect(
       semDono,
-      "Tabela nova com loja_id sem cascade. É configuração? Ponha em TABELAS_CONFIG_POR_LOJA " +
-        "(src/lib/lojas.ts). É dado de negócio? Ponha em TRAVAM_DE_PROPOSITO neste teste, com o porquê.",
+      "Tabela nova com loja_id sem cascade. É configuração? Apague-a em excluir_loja " +
+        "(migration nova que recria a função). É dado de negócio? Ponha em TRAVAM_DE_PROPOSITO neste teste, com o porquê.",
     ).toEqual([]);
   });
 

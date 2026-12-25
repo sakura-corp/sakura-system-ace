@@ -59,7 +59,8 @@ export const DECLARACAO_XML_UTF8 = '<?xml version="1.0" encoding="UTF-8"?>';
 
 /**
  * Ordem canônica dos filhos diretos do infDPS (leiaute 1.02 restrita,
- * provada na homologação 09-10/12/2026).
+ * provada na homologação 09-10/12/2026). Inclui os opcionais do XSD que o
+ * montador não emite; o teste confere contra scripts/leiaute-dps-1.02.json.
  */
 export const ORDEM_INF_DPS = [
   "tpAmb",
@@ -69,11 +70,16 @@ export const ORDEM_INF_DPS = [
   "nDPS",
   "dCompet",
   "tpEmit",
+  "cMotivoEmisTI",
   "finNFSe",
+  "chNFSeRej",
   "cLocEmi",
+  "subst",
   "prest",
   "toma",
   "indDest",
+  "dest",
+  "interm",
   "serv",
   "valores",
   "IBSCBS",

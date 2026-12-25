@@ -103,10 +103,13 @@ describe("definirLojasDoOperador", () => {
     expect(banco.vinculos.filter((v) => v.operador_id === "op-1")).toHaveLength(2);
   });
 
+  // 0112 (#1395): a recusa também vem de "o vínculo de admin só o dono apaga" e
+  // de "o único admin não sai da loja", então a frase tem que dizer os três casos.
   it("se a RLS barra calada a saída de uma loja (zero linhas), dá erro em vez de dizer que salvou", async () => {
     (banco as { exclusaoBarrada?: boolean }).exclusaoBarrada = true;
     await expect(definirLojasDoOperador("op-1", ["loja-b"])).rejects.toThrow(
-      "Você não pode tirar este operador de uma loja que você não administra.",
+      "Não deu pra tirar este operador da loja. Só quem administra a loja tira alguém dela, " +
+        "só o dono tira um administrador, e o único administrador de uma loja não sai dela.",
     );
   });
 });
