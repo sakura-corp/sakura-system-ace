@@ -16,9 +16,9 @@
 //   5. banco anterior à 0055 é recusado com explicação;
 //   6. tabela travada por outra conexão faz a migration desistir em segundos,
 //      em vez de ficar esperando e congelar a tela da loja;
-//   8. migration que declara "versao-minima-do-programa" espera os
-//      computadores em uso atrasados (tabela `computadores`, migration 0063)
-//      — e a caixinha "aplicar mesmo assim" passa por cima.
+//   8. computador em uso numa versão antiga do programa NÃO segura migration
+//      (regra permanente de 25/12/2026), nem a que ainda traz a linha antiga
+//      "versao-minima-do-programa".
 //
 // COMO RODAR: igual à matriz de RLS — no CI já roda sozinho; num Linux com
 // Postgres local, `service postgresql start` e `npm run test:atualizar-bancos`.
@@ -101,8 +101,8 @@ function criarBanco(sufixo, ate) {
 }
 
 /** Roda o script do jeito que o workflow roda. */
-function rodarBotao(modo, empresas, pasta, comAtrasados = "false") {
-  const r = spawnSync(process.execPath, [join(AQUI, "atualizar-bancos.mjs"), modo, comAtrasados], {
+function rodarBotao(modo, empresas, pasta) {
+  const r = spawnSync(process.execPath, [join(AQUI, "atualizar-bancos.mjs"), modo], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -243,64 +243,48 @@ try {
   conferir(direta.status !== 0 && /lock timeout/i.test(direta.stderr), "desiste com 'lock timeout'");
   conferir(segundos2 < 40, `desiste em ${segundos2.toFixed(0)}s`);
 
-  console.log("\n8. Migration que exige versão mínima espera os computadores atrasados");
-  // Pasta própria: só as reais + uma que declara a versão mínima. Assim o
-  // passo não depende do que os passos anteriores deixaram na outra pasta.
+  console.log("\n8. Computador atrasado não segura a fila");
   const pastaVersao = mkdtempSync(join(tmpdir(), "migrations-versao-"));
   try {
     cpSync(PASTA_REAL, pastaVersao, { recursive: true });
-    // Uma que não exige nada e, atrás dela, uma que exige (#760): a primeira
-    // tem que entrar mesmo com a segunda esperando os computadores.
     writeFileSync(
-      join(pastaVersao, `${NOVA}_sem_exigencia.sql`),
+      join(pastaVersao, `${NOVA}_linha_antiga.sql`),
       [
-        "create table if not exists teste_antes_da_exigencia (id int);",
+        "-- versao-minima-do-programa: 9.9.9",
+        "create table if not exists teste_linha_antiga (id int);",
         `insert into schema_versao (versao) values (${NOVA}) on conflict do nothing;`,
         "",
       ].join("\n"),
     );
-    writeFileSync(
-      join(pastaVersao, `${NOVA + 1}_exige_versao.sql`),
-      [
-        "-- Migration de teste: aperta uma regra que a versão anterior usava.",
-        "-- versao-minima-do-programa: 0.9.50",
-        "create table if not exists teste_versao_minima (id int);",
-        `insert into schema_versao (versao) values (${NOVA + 1}) on conflict do nothing;`,
-        "",
-      ].join("\n"),
-    );
-    const d = { ...criarBanco("d", ULTIMA_REAL), rotulo: "empresa-d" };
+    // A situação de 25/12/2026: a loja parada na 0107, com dois computadores na 0.9.68.
+    const d = { ...criarBanco("d", 107), rotulo: "empresa-d" };
     criados.push(d);
-    // Como o registrar_computador() gravaria — direto, como dono do banco.
     psql(d.banco, [
       "-c",
-      "insert into computadores (id, nome_maquina, apelido, versao_app, visto_em) values " +
-        "(gen_random_uuid(), 'DESKTOP-BALCAO', 'Balcão', '0.9.50', now()), " +
-        "(gen_random_uuid(), 'DESKTOP-FUNDOS', null, '0.9.49', now() - interval '2 days'), " +
-        "(gen_random_uuid(), 'NOTEBOOK-VELHO', null, '0.9.10', now() - interval '40 days')",
+      "insert into computadores (id, nome_maquina, versao_app, visto_em) values " +
+        "(gen_random_uuid(), 'PC-UM', '0.9.68', now()), (gen_random_uuid(), 'PC-DOIS', '0.9.68', now())",
     ]);
-
+    // Com dado de verdade: a 0118 e a 0120 mudam o custo de lugar, e o ensaio
+    // roda a fila inteira numa transação só. Banco vazio não provaria isso.
+    psql(d.banco, ["-c", `
+      insert into lojas (id, nome) values ('d0000000-0000-4000-8000-000000000001', 'Loja Exemplo');
+      insert into clientes (id, nome) values ('d0000000-0000-4000-8000-000000000002', 'Cliente Exemplo');
+      insert into pecas (id, descricao, preco_custo) select ('d0000000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'Peça ' || n, n from generate_series(1, 50) n;
+      insert into servicos (descricao, custo) values ('Serviço Exemplo', 7);
+      insert into ordens_servico (id, loja_id, cliente_id, status) values ('d0000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000002', 'em_andamento');
+      insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario, desconto, custo_unitario)
+        select 'd0000000-0000-4000-8000-000000000003', 'peca', 'Avulsa ' || n, 1, 100, 10, n from generate_series(1, 50) n;
+    `]);
     r = rodarBotao("ensaiar", [d], pastaVersao);
-    conferir(
-      r.codigo === 0 && new RegExp(`✅ ${String(NOVA).padStart(4, "0")} passaria; ⏸ ${String(NOVA + 1).padStart(4, "0")} espera 1 computador abaixo da 0\\.9\\.50`).test(r.texto),
-      "o ensaio diz o que passaria e o que espera 1 computador",
-    );
-    conferir(/DESKTOP-FUNDOS \(0\.9\.49, visto há 2 dias\)/.test(r.texto), "e diz qual é, com a versão e quando foi visto");
-    conferir(!/NOTEBOOK-VELHO/.test(r.texto), "o computador sumido há 40 dias não entra na conta");
-
+    conferir(r.codigo === 0 && /empresa-d \| 0107 \| 0108, .*✅ passaria/.test(r.texto), "o ensaio da fila inteira passa, da 0107 em diante");
+    conferir(versao(d.banco) === 107, "e não muda nada");
     r = rodarBotao("aplicar", [d], pastaVersao);
-    conferir(r.codigo === 0 && /parte ficou esperando os computadores/.test(r.texto), "aplicar aplica a parte que pode e diz que o resto espera");
-    conferir(versao(d.banco) === NOVA, `o banco parou na ${NOVA}, antes da que espera`);
-
-    r = rodarBotao("aplicar", [d], pastaVersao, "true");
-    conferir(r.codigo === 0 && /seguindo mesmo assim, como pedido/.test(r.texto), "com a caixinha marcada, aplica e diz que seguiu mesmo assim");
-    conferir(versao(d.banco) === NOVA + 1, `o banco chegou na ${NOVA + 1}`);
-
-    const e = { ...criarBanco("e", ULTIMA_REAL), rotulo: "empresa-e" };
-    criados.push(e);
-    psql(e.banco, ["-c", "insert into computadores (id, versao_app) values (gen_random_uuid(), '0.9.51')"]);
-    r = rodarBotao("aplicar", [e], pastaVersao);
-    conferir(r.codigo === 0 && versao(e.banco) === NOVA + 1, "com todos os computadores em dia, aplica tudo sem precisar de nada");
+    conferir(r.codigo === 0 && versao(d.banco) === NOVA, `aplicar leva o banco até a ${NOVA}, com os dois computadores na 0.9.68`);
+    conferir(
+      valor(d.banco, "select (select sum(preco_custo) from pecas_custos), (select sum(custo) from servicos_custos where custo = 7), (select sum(custo_unitario) from ordens_servico_itens_custos)") === "1275.00|7.00|1275.00",
+      "nenhum custo se perdeu na mudança de lugar",
+    );
+    conferir(!/⏸|PC-UM/.test(r.texto), "ninguém fica esperando, e nome de computador não vai pro registro");
   } finally {
     rmSync(pastaVersao, { recursive: true, force: true });
   }

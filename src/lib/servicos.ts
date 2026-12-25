@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { COLUNAS_DE_SERVICOS, lerCustosDoCadastro } from "./custoDoCadastro";
+import { apagarCustoSeVazio, COLUNAS_DE_SERVICOS, lerCustosDoCadastro } from "./custoDoCadastro";
 import { buscarTudoEmPaginas } from "./paginacao";
 import type { NovoServico, Servico } from "@/types/servico";
 
@@ -32,6 +32,7 @@ export async function criarServico(servico: NovoServico): Promise<void> {
 export async function atualizarServico(id: string, servico: Partial<NovoServico>): Promise<void> {
   const { error } = await supabase.from("servicos").update(servico).eq("id", id);
   if (error) throw error;
+  await apagarCustoSeVazio("servicos", id, servico);
 }
 
 export async function excluirServico(id: string): Promise<void> {

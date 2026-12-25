@@ -465,10 +465,8 @@ está na seção 9.** O que ele faz:
 - **Trava de 15 s** (`lock_timeout`): tabela ocupada pela loja faz a migration desistir, em vez de
   congelar a tela da loja.
 - Recusa banco **mais novo** que o código (sinal de branch antiga). Não roda junto com o backup.
-- **Espera os computadores atrasados** (desde a `0063`): migration com
-  `-- versao-minima-do-programa: X` só é aplicada quando nenhum computador em uso (visto nos
-  últimos 30 dias) está abaixo de X, a menos que a caixinha "aplicar mesmo com computadores
-  atrasados" esteja marcada.
+- **Não espera computador nenhum** (regra permanente, 25/12/2026; antes, `versao-minima-do-programa`
+  segurava a fila). Quem garante o programa anterior é o CI (`npm run test:contratos`).
 - Testado com `psql` de mentira (`scripts/atualizar-bancos.test.ts`) e contra Postgres de verdade
   no CI (`npm run test:atualizar-bancos`).
 - **Descartado, e por quê**: a CLI do Supabase (não conhece as migrations já rodadas); um script

@@ -1,5 +1,10 @@
 -- Migration 0112: quem tira o vínculo de quem em `operador_lojas` (#1395, parte 2)
 --
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: só o dono tira o vínculo de um administrador; a tela mostra o erro que já tinha
+-- contrato-do-anterior: vinculo-do-balconista
+--
 -- Até aqui bastava ser admin da loja pra apagar QUALQUER vínculo dela: o do dono,
 -- o de outro admin, ou o próprio quando era o único (a loja ficava sem ninguém e
 -- qualquer admin de outra loja se ligava a ela). Agora, pela conta de API:

@@ -2,6 +2,11 @@
 -- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
 -- transação só (#1326, item 0.11 da Leva 9, parte 1).
 --
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: função nova, que o anterior não chama
+-- contrato-do-anterior: os-nova
+--
 -- NUMERAÇÃO. Vem depois da 0113 (#1411); confirmar o número na hora do merge.
 --
 -- O problema. O programa gravava a OS, depois os itens, depois a baixa das

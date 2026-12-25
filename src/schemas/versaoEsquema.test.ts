@@ -42,7 +42,7 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
 
     expect(
       MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES,
-      "Migration nova com versao-minima-do-programa? Acrescente em src/schemas/versaoEsquema.ts",
+      "Migration nova não leva versao-minima-do-programa: declare a classe (docs/banco.md, 'Migration nova')",
     ).toEqual(declaradas);
   });
 
@@ -68,11 +68,11 @@ describe("MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES", () => {
     expect(situacao.faltando).toEqual(["0106"]);
   });
 
-  // #1323: sem a 0107 a OS nova com desconto não grava (faltam as colunas), então
-  // a faixa avisa; a 0108 recusa o desconto da versão antiga, então espera.
-  it("a 0107 (motivo do desconto) não espera os computadores, e a 0108 espera", () => {
-    expect(situacaoDoEsquema(106, 108).estado).toBe("banco_atrasado");
-    expect(situacaoDoEsquema(107, 108).estado).toBe("esperando_computadores");
+  // Regra permanente (25/12/2026): nenhuma migration nova espera computador, então
+  // banco atrás delas é atraso de verdade e a faixa avisa.
+  it("da 0102 em diante nenhuma espera os computadores", () => {
+    expect(Math.max(...Object.keys(MIGRATIONS_QUE_ESPERAM_OS_COMPUTADORES).map(Number))).toBe(101);
+    expect(situacaoDoEsquema(107).estado).toBe("banco_atrasado");
   });
 
   it("a 0101 (trava das conferências) espera uma versão acima da 0.9.65", () => {

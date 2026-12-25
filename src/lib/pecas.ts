@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { COLUNAS_DE_PECAS, lerCustosDoCadastro } from "./custoDoCadastro";
+import { apagarCustoSeVazio, COLUNAS_DE_PECAS, lerCustosDoCadastro } from "./custoDoCadastro";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import type { NovaPeca, Peca, PecaDadosFiscais, PecaJanela } from "@/types/peca";
 import { lerResumo, type CampoJuntavel, type PecaVista, type ResumoPecaJuntar } from "@/schemas/juntarPecas";
@@ -79,7 +79,7 @@ export async function buscarPecasPorIds(ids: string[]): Promise<Peca[]> {
   return comCusto(data, custos);
 }
 
-// Só o id volta: pedir a linha inteira de volta seria recusado (0120).
+// Só o id volta: a linha voltaria com o custo vazio (0120).
 export async function criarPeca(peca: NovaPeca): Promise<Pick<Peca, "id">> {
   const { data, error } = await supabase
     .from("pecas")
@@ -102,6 +102,7 @@ export async function atualizarPeca(id: string, peca: Partial<NovaPeca>): Promis
     .single();
 
   if (error) throw error;
+  await apagarCustoSeVazio("pecas", id, peca);
 }
 
 export async function excluirPeca(id: string): Promise<void> {

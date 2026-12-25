@@ -41,9 +41,11 @@ vi.mock("./supabase", () => {
             banco.selects.push([tabela, colunas]);
             return consulta(() => ({ data: { id: "novo" }, error: null }));
           };
-          return Object.assign(consulta(() => ({ data: null, error: null })), { select: volta });
+          const pedido = Object.assign(consulta(() => ({ data: null, error: null })), { select: volta });
+          pedido.eq = () => pedido;
+          return pedido;
         };
-        return { select, insert: gravar };
+        return { select, insert: gravar, update: gravar };
       },
       rpc: (nome: string, args: unknown) => {
         banco.rpcs.push([nome, args]);
@@ -53,8 +55,8 @@ vi.mock("./supabase", () => {
   };
 });
 
-const { listarPecas, buscarPecasPorIds, criarPeca } = await import("./pecas");
-const { listarServicos, criarServico } = await import("./servicos");
+const { listarPecas, buscarPecasPorIds, criarPeca, atualizarPeca } = await import("./pecas");
+const { listarServicos, criarServico, atualizarServico } = await import("./servicos");
 const { COLUNAS_DE_PECAS, COLUNAS_DE_SERVICOS } = await import("./custoDoCadastro");
 
 beforeEach(() => {
@@ -111,6 +113,29 @@ describe("o custo do cadastro (#1328)", () => {
       [...Object.keys(dados).filter((campo) => campo !== custo), "id", "criado_em"].sort();
     expect(colunas(COLUNAS_DE_PECAS)).toEqual(semCusto(paraNovaPeca(pecaFormVazio), "preco_custo"));
     expect(colunas(COLUNAS_DE_SERVICOS)).toEqual(semCusto(paraNovoServico(paraValoresFormulario(), true), "custo"));
+  });
+});
+
+describe("apagar o custo (0120: vazio gravado é 'não mexa')", () => {
+  it("quem deixou o campo em branco apaga por um pedido à parte", async () => {
+    banco.rpc = { limpar_custo_da_peca: { data: null }, limpar_custo_do_servico: { data: null } };
+    await atualizarPeca("p1", { preco_custo: null });
+    await atualizarServico("s1", { custo: null });
+    expect(banco.rpcs).toEqual([
+      ["limpar_custo_da_peca", { p_peca: "p1" }],
+      ["limpar_custo_do_servico", { p_servico: "s1" }],
+    ]);
+  });
+  it("com número, ou sem mandar o campo, não apaga", async () => {
+    await atualizarPeca("p1", { preco_custo: 0 });
+    await atualizarPeca("p1", { descricao: "Outra" });
+    expect(banco.rpcs).toEqual([]);
+  });
+  it("banco sem a função: segue; outra falha sobe", async () => {
+    banco.rpc = { limpar_custo_da_peca: { data: null, error: { code: "PGRST202", message: "Could not find the function" } } };
+    await atualizarPeca("p1", { preco_custo: null });
+    banco.rpc = { limpar_custo_da_peca: { data: null, error: { code: "42501", message: "não pode" } } };
+    await expect(atualizarPeca("p1", { preco_custo: null })).rejects.toMatchObject({ code: "42501" });
   });
 });
 

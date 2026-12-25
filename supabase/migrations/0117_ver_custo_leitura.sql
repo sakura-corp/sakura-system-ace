@@ -2,6 +2,11 @@
 -- Migration 0117: o custo dos itens da OS por função, pra quem tem "Ver custo e
 -- lucro" (Leva 9 · onda 0 · 0.12, #1327). Parte 1 de 2: SÓ ACRESCENTA.
 --
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: funções novas
+-- contrato-do-anterior: desconto-ao-editar
+--
 -- NUMERAÇÃO. Vem depois da 0116; confirmar o número na hora do merge. A 0118 (a tranca) anda
 -- sempre depois desta.
 --

@@ -620,7 +620,7 @@ begin
   if numero is distinct from 15.00 then
     raise exception 'FALHOU: a válvula devia ter 15 de entrada de compra (5 + 10) e tem %', numero;
   end if;
-  select count(*) into quantas from pecas where id = any (todos) and preco_custo is not null;
+  select count(*) into quantas from pecas_custos where peca_id = any (todos);
   if quantas <> 4 then
     raise exception 'FALHOU: o cadastro rápido devia gravar o custo das 2 peças novas (4 com custo) e há %', quantas;
   end if;

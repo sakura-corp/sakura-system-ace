@@ -37,7 +37,8 @@ Tela e aparência são do chefe de frontend; revisão de segurança é do chefe 
   - roda `npm run gerar-instalacao` (o `npm test` reprova se estiver atrasado);
   - ganha um `supabase/scripts/testar-*.sql` que termina em `TODAS AS CHECAGENS PASSARAM`;
   - mexeu em policy: entra na **matriz de RLS** (`supabase/testes-rls/`, `expectativas.csv`, item 63);
-  - aperta regra que a versão anterior do programa usava: linha `-- versao-minima-do-programa: X`;
+  - serve pro programa anterior e declara `classe`, `compativel-com`, `degradacao-no-anterior` e
+    `contrato-do-anterior` no cabeçalho (`docs/estrutura.md`, "Migration"); `npm run test:contratos`;
   - **nunca tirar/renomear coluna em uso** na mesma versão que passa a usar a nova.
 - **RLS**: tabela nova precisa de RLS e policy (item 1); falta de policy numa operação falha em
   silêncio (item 15); cuidado com recursão de policy (item 13), com `exists` caro (item 75), com
@@ -74,8 +75,8 @@ CI**). Abrir o PR (`Closes #N`) e **parar**. Relatório final, formato fixo:
 2. **O que foi testado e eu VI reprovar** (quebrei de propósito; dizer como).
 3. **O que passou sem eu ter visto reprovar.**
 4. **O que ficou de fora.**
-5. **O que depende de alguém**: a migration fica **para a Sofia aplicar**; dizer o número, se tem
-   `versao-minima-do-programa` e em que ordem (migration antes da versão).
+5. **O que depende de alguém**: a migration fica **para a Sofia aplicar**; dizer o número, a
+   classe, o que muda no programa anterior e a ordem (migration antes da versão).
 6. **Onde parou**, se a cota acabou: na descrição do PR ou da tarefa.
 
 **Grave o relatório como arquivo no PR**: `docs/relatorios/AAAA-MM-DD-tarefa-N-backend.md`, seguindo o

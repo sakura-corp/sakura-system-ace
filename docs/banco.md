@@ -820,12 +820,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   quantidade × preço também no banco que nunca ganhou a trava da `0060` (gatilho, e não `not valid`,
   que faria um item antigo recusar até a junção de peças); outro na OS trava o **faturar** enquanto
   houver item assim (OS já faturada não é tocada); e as duas funções de item da `0071` gravam o motivo.
-  A **`0108`** exige o motivo (`SKDES`) de quem está logado, pelas funções ou direto na tabela, e
-  **espera os computadores na 0.9.69** (a versão antiga não tem o campo). Fora da exigência: a
+  A **`0108`** é **ponte**: motivo em branco é recusado (`SKDES`; é o programa que tem o campo), e motivo
+  **nulo** (a 0.9.68, que não tem o campo) entra e nasce uma pendência em `descontos_sem_motivo`, com o autor
+  do login. Só o administrador da loja lê; ela se resolve quando o item ganha motivo ou por
+  `resolver_desconto_sem_motivo()` (ainda **sem tela**). Motivo já gravado não se apaga; desconto novo por cima de motivo velho, vindo
+  da 0.9.68, também vai pra fila. Fora da exigência: a
   correção de OS faturada pelo gerente (o motivo dela está no histórico, e o item ganha um texto que aponta pra
   lá), o item que já estava gravado sem motivo e o SQL sem login. A **venda de balcão** e o orçamento de
-  balcão também pedem o motivo (decisão da dona, 23/12/2026). **Ordem de
-  subir**: `0107` → versão do programa → `0108`. Nenhuma policy muda. Teste (que roda a `0107` de novo pelo nome do arquivo) em
+  balcão também pedem o motivo (decisão da dona, 23/12/2026). A fila tem
+  policy própria, só de leitura. Teste (que roda a `0107` de novo pelo nome do arquivo) em
   `supabase/scripts/testar-desconto-motivo.sql`.
 - `0113`: **faturar e receber só com a permissão** (tarefa #1321, item 0.6 da Leva 9; número provisório
   até o merge). Um gatilho em `ordens_servico` recusa (`42501`, com a frase pronta) virar `faturada`
@@ -837,8 +840,9 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `contas_receber`, `caixa_taxas_cartao` e `caixa_cartao_a_receber` passam a exigir o módulo Ordens
   de Serviço **e** `os_faturar` (a `0105` deu a chave também a quem só tem Caixa); os módulos Caixa e Contas a Receber continuam iguais. Encerrar a OS, editar e aprovar
   orçamento de OS não mudam. **Conta e avisa** (sem nome) quantos operadores com Ordens de Serviço estão
-  sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. Espera a
-  0.9.69, a mesma da `0108`. Teste em `supabase/scripts/testar-faturar-permissao.sql`.
+  sem a permissão: o backfill da `0105` só alcançou quem existia no dia dela. **Pré-voo**: se
+  alguém faturou nos últimos 30 dias e está sem a permissão, a migration para no ensaio e diz quantos são.
+  Teste em `supabase/scripts/testar-faturar-permissao.sql`.
 
 - `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
   `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
@@ -896,10 +900,11 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   o administrador da loja corrige; recusada fica como está;
   itens não mudam em recusada, em OS com nota não cancelada e em faturada (só pelas funções de
   correção; a ligação com o cadastro, só por `cadastrar_peca_do_item` e `juntar_pecas`). O gatilho dos
-  itens trava a OS (`for share`), pra não entrar item por baixo de um faturamento em andamento. Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
+  itens trava a OS (`for share`), pra não entrar item por baixo de um faturamento em andamento. A recusa diz **qual campo** está travado. Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
 - `0117` e `0118`: **custo, ganho e sobra só com "Ver custo e lucro"** (#1327, item 0.12 da Leva 9). Vê custo quem tem a chave, Relações, Funcionários ou é admin
   (`operador_ve_custo()`). A **`0117`** só acrescenta (`custo_dos_itens`, `limpar_custo_do_item`).
-  A **`0118`** (espera a 0.9.70) move o custo da peça avulsa para `ordens_servico_itens_custos`
+  Pra quem tem o módulo mas não vê o custo, `custo_das_ordens` devolve zero e incompleto, **sem erro** (o
+  programa anterior chama pra todo mundo). A **`0118`** (ponte) move o custo da peça avulsa para `ordens_servico_itens_custos`
   (RLS sem policy: nenhuma porta pela API) e deixa `ordens_servico_itens.custo_unitario` sempre vazia,
   como entrada; custo vazio chegando quer dizer "não mexa". Custo já gravado só troca quem vê: de quem não
   vê, o banco ignora zero ou outro número, calado. Não usa privilégio de coluna porque as
@@ -907,13 +912,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `servicos.custo` são da `0120` (#1328). Teste: `testar-ver-custo.sql`.
 - `0119` e `0120`: **custo do cadastro de peças e de serviços só com "Ver custo e
   lucro"** (#1328). A **`0119`** só acrescenta `custo_das_pecas()` e `custo_dos_servicos()`. A **`0120`**
-  (espera a 0.9.70) tira a leitura de `pecas.preco_custo` e `servicos.custo` por privilégio de coluna: o
-  dado não muda de lugar, gravar continua igual, e ninguém lê pela tabela, nem o administrador. Quem não vê
-  o custo grava o de cadastro novo, nota de compra e XML, mas não troca nem apaga o que já está gravado
-  (o banco mantém, calado, pra não dar pra descobrir por tentativa). **`select("*")` nessas duas tabelas passa a ser
-  recusado**, e **coluna nova nelas precisa de `grant select (coluna) ... to authenticated, anon`** na
-  própria migration (e entrar em `src/lib/custoDoCadastro.ts`). A escrita em `servicos` só com o módulo já
-  vale desde a `0102`. Teste: `testar-custo-pecas-servicos.sql`.
+  (ponte) faz como a `0118`: o custo vai pra `pecas_custos` e `servicos_custos` (sem porta pela API) e a
+  coluna antiga fica **sempre vazia, como entrada**. `select("*")` continua valendo, então o programa anterior
+  não quebra; ele só mostra o custo vazio. Quem não vê o custo grava o de cadastro novo, nota de compra e XML,
+  mas não troca o que já está gravado (o banco mantém, calado, pra não dar pra descobrir por tentativa).
+  **Vazio não apaga**, nem de quem vê: apagar é `limpar_custo_da_peca` e `limpar_custo_do_servico`.
+  `juntar_pecas` foi recriada: o custo **nunca se perde** (fica o escolhido, ou o que existir, e o outro vai pra
+  auditoria). **Comissão**: o programa até a 0.9.69 calcula com o custo da linha, então o banco recusa o
+  registro de pagamento sem `custo_conferido` quando alguma OS do funcionário no período tem custo no cadastro. Coluna nova em `pecas` ou
+  `servicos` que a tela usa entra em `src/lib/custoDoCadastro.ts`. Teste: `testar-custo-pecas-servicos.sql`.
 
 - `0121`: **a liberação de "item por R$ 0,00" vale só pros itens daquela hora** (#1322).
   `liberacoes.cobre` guarda, pelo banco, a foto dos itens zerados; item zerado novo, com mais quantidade ou
@@ -921,8 +928,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   R$ 0,00 é `falta_preco`: trava e ninguém libera**, só sai com o preço ou ligada ao cadastro (decisão da
   dona, 24/12/2026). A liberação que não
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
-  `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
-  "Conferir e liberar" na OS já concluída. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+  `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. O "Conferir e liberar" na OS já concluída vem na 0.9.70. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

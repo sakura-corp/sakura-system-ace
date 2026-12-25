@@ -323,8 +323,6 @@ jobs:
         with:
           node-version: 22
 
-      # Sem `npm ci` de propósito: o runner desta suíte não usa dependência
-      # nenhuma do projeto, só o `psql`. Assim o job fica curto.
       - name: Cliente psql
         run: |
           command -v psql >/dev/null 2>&1 || {
@@ -352,6 +350,15 @@ jobs:
       # promessa de uma antiga passaria calada. Script novo entra sozinho.
       - name: Testes de cada migration
         run: npm run test:sql
+
+      # Regra permanente (25/12/2026): o banco atualiza sem esperar computador, então
+      # o programa anterior TEM que funcionar com o banco novo. Aqui o código de
+      # verdade das 2 últimas versões liberadas roda contra ele, e cada contraprova
+      # (uma ponte desfeita) tem que reprovar. Mora neste job porque é um dos que o
+      # ruleset exige pra mesclar.
+      - run: npm ci
+      - name: O programa anterior com o banco novo
+        run: npm run test:contratos
 
   segredos:
     name: Varredura de segredo

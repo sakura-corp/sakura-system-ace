@@ -2,20 +2,19 @@ import { ehObjetoQueFaltaNoBanco } from "./errors";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import { supabase } from "./supabase";
 
-// Desde a 0120 (#1328) o custo não vem na leitura de `pecas` nem de `servicos`:
-// vem destas funções, que só respondem a quem tem "Ver custo e lucro". O
-// programa também roda em banco que ainda não as tem (elas esperam na fila atrás
-// de migrations que esperam os computadores): aí vale a coluna, como antes.
+// Desde a 0120 (#1328) a coluna do custo de `pecas` e de `servicos` vem sempre
+// vazia: o valor vem destas funções, que só respondem a quem tem "Ver custo e
+// lucro". Em banco que ainda não as tem, vale a coluna, como antes.
 const ORIGEM = {
-  pecas: { funcao: "custo_das_pecas", coluna: "preco_custo" },
-  servicos: { funcao: "custo_dos_servicos", coluna: "custo" },
+  pecas: { funcao: "custo_das_pecas", coluna: "preco_custo", limpar: "limpar_custo_da_peca", parametro: "p_peca" },
+  servicos: { funcao: "custo_dos_servicos", coluna: "custo", limpar: "limpar_custo_do_servico", parametro: "p_servico" },
 } as const;
 
 type Tabela = keyof typeof ORIGEM;
 type LinhaDeCusto = { id: string; custo: number | string | null };
 
-// As colunas do cadastro, sem o custo: `select("*")` passa a ser recusado pelo
-// banco. Coluna nova que a tela usa entra aqui.
+// As colunas do cadastro, sem o custo, que na linha vem vazio e enganaria quem
+// lesse. Coluna nova que a tela usa entra aqui.
 export const COLUNAS_DE_PECAS =
   "id, codigo_interno, codigo_barras, descricao, marca, modelo, aplicacao, unidade, preco_venda, ncm, cest, " +
   "cfop_padrao, origem, cst_ou_csosn, aliquota_icms, categoria_id, prazo_garantia_dias, estoque_minimo, " +
@@ -59,4 +58,17 @@ export async function lerCustosDoCadastro(tabela: Tabela, ids?: string[]): Promi
     linhas = await lerDaColuna(tabela, ids);
   }
   return new Map(linhas.flatMap((l) => (l.custo == null ? [] : [[l.id, Number(l.custo)] as const])));
+}
+
+/**
+ * Depois da 0120, custo vazio gravado quer dizer "não mexa" (é o que o programa
+ * que não vê o custo manda). Apagar o custo é este pedido à parte, só quando quem
+ * salvou vê o campo e o deixou em branco. Sem a função (banco antigo), o vazio
+ * que já foi gravado na coluna apagou.
+ */
+export async function apagarCustoSeVazio(tabela: Tabela, id: string, gravado: object): Promise<void> {
+  const { coluna, limpar, parametro } = ORIGEM[tabela];
+  if ((gravado as Record<string, unknown>)[coluna] !== null) return;
+  const { error } = await supabase.rpc(limpar, { [parametro]: id });
+  if (error && !ehObjetoQueFaltaNoBanco(error)) throw error;
 }

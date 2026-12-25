@@ -667,7 +667,8 @@ begin
     raise exception 'FALHOU: os campos escolhidos não vieram da B: %', to_jsonb(peca_final);
   end if;
   if peca_final.codigo_interno <> 'A-1' or peca_final.marca <> 'Marca A'
-     or peca_final.ncm <> '40111000' or peca_final.preco_custo <> 200 then
+     or peca_final.ncm <> '40111000' 
+     or (select preco_custo from pecas_custos where peca_id = peca_a) is distinct from 200 then
     raise exception 'FALHOU: um campo NÃO escolhido mudou na A: %', to_jsonb(peca_final);
   end if;
   -- ativo é "ou": a A estava inativa, a B ativa
@@ -751,7 +752,8 @@ begin
      is distinct from repo_b_antes then
     raise exception 'FALHOU: a linha da junção não guardou os ajustes de reposição da B: %', linha.dados_antes -> 'reposicao_da_que_saiu';
   end if;
-  if linha.dados_depois <> (select to_jsonb(p) from pecas p where id = peca_a) then
+  if linha.dados_depois <> (select to_jsonb(p) || '{"preco_custo": 200.00}' from pecas p where id = peca_a)
+     or (linha.dados_antes ->> 'custo_da_que_ficou')::numeric is distinct from 200 then
     raise exception 'FALHOU: dados_depois da linha da junção não é a A como ficou: %', linha.dados_depois;
   end if;
 

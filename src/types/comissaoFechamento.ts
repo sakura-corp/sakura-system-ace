@@ -44,4 +44,9 @@ export interface NovoComissaoFechamento {
   data_pagamento: string;
   observacao: string | null;
   snapshot: ItemRetratoComissao[];
+  /**
+   * Esta conta leu o custo do cadastro pelas funções (0120, #1328). O programa até a
+   * 0.9.69 não manda, e o banco recusa o pagamento dele: sairia maior que o certo.
+   */
+  custo_conferido: true;
 }

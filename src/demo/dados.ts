@@ -1041,6 +1041,8 @@ export const TABELAS = {
 export const FUNCOES = {
   // As da #366 (migration 0073) respondem conforme o pedido: função aqui
   // recebe o corpo da chamada.
+  limpar_custo_da_peca: null,
+  limpar_custo_do_servico: null,
   custo_das_ordens: ({ p_ordens }: Qualquer) => custoDasOrdens(p_ordens ?? []),
   // Na demonstração o custo vem na própria linha do item: nada a acrescentar.
   custo_dos_itens: () => [],

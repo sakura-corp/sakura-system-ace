@@ -179,10 +179,21 @@ Outros: `scripts/ligar-fuses.mjs` (as "chavinhas" de segurança gravadas no exec
     `insert into schema_versao (versao) values (<número>) on conflict do nothing;`. Sem essa linha,
     o aviso de banco desatualizado mente. Sobe junto a `VERSAO_ESQUEMA_ESPERADA`
     (`src/schemas/versaoEsquema.ts`); o `npm test` reprova quem esquecer;
-  - **quando aperta uma regra que a versão anterior do programa usava** (a exceção, como a
-    `0062`), declara no cabeçalho, numa linha própria: `-- versao-minima-do-programa: 0.9.44`. O
-    botão de atualizar os bancos só aplica quando nenhum computador em uso está abaixo disso (seção
-    9). Migration que só acrescenta não leva a linha. Versão torta na linha recusa a rodada inteira;
+  - **serve pro programa anterior**, porque o banco não espera computador (regra permanente,
+    25/12/2026). O cabeçalho declara, uma por linha:
+    - `-- classe:` `expandir` (só acrescenta), `ponte` (muda algo que o anterior usa, e o banco traduz
+      pra ele) ou `apertar` (passa a recusar algo; o anterior mostra a recusa e o balcão continua);
+    - `-- compativel-com:` a versão mais antiga do programa que funciona com ela;
+    - `-- degradacao-no-anterior:` o que o programa anterior deixa de mostrar ou fazer;
+    - `-- contrato-do-anterior:` os contratos que provam isso, de
+      `supabase/contratos/programa-anterior.contrato.ts`. Mexeu em algo que nenhum contrato cobre:
+      escrever o contrato novo no mesmo PR.
+
+    O CI reprova o que faltar (`scripts/classe-da-migration.test.ts`) e roda o código **de verdade** das
+    2 últimas versões contra o banco novo (`npm run test:contratos`). Ponte nova ganha a
+    **contraprova** em `supabase/contratos/contraprovas/`: a ponte desfeita, que tem que reprovar.
+    Como fazer uma ponte: dado que sai da vista vai pra tabela à parte, e a coluna antiga fica como
+    entrada, sempre vazia (`0118`, `0120`); vazio chegando quer dizer "não mexa";
   - ganha um `supabase/scripts/testar-*.sql` e, se mexer em policy, entra na matriz de RLS;
   - nunca tirar nem renomear coluna em uso na mesma versão que passa a usar a nova.
 
