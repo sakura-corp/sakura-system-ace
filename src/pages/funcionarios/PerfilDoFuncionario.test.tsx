@@ -228,6 +228,7 @@ describe("PerfilDoFuncionario — pagar e desfazer com a janela do programa", ()
         { ordemId: "os-1", numero: 7, papel: "tecnico", comissao: 5 },
         { ordemId: "os-2", numero: 8, papel: "tecnico", comissao: 10 },
       ],
+      custo_conferido: true,
     });
     expect(onPagamentosMudaram).toHaveBeenCalled();
   });

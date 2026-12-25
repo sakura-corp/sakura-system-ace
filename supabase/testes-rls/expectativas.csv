@@ -168,6 +168,18 @@ ordens_servico_itens_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo (0118): sem por
 ordens_servico_itens_custos,insert,0,0,0,0,0,0,0,0,0,0,0,
 ordens_servico_itens_custos,update,0,0,0,0,0,0,0,0,0,0,0,
 ordens_servico_itens_custos,delete,0,0,0,0,0,0,0,0,0,0,0,
+pecas_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo do cadastro (0120): sem porta nenhuma pela API; só as funções de custo leem
+pecas_custos,insert,0,0,0,0,0,0,0,0,0,0,0,
+pecas_custos,update,0,0,0,0,0,0,0,0,0,0,0,
+pecas_custos,delete,0,0,0,0,0,0,0,0,0,0,0,
+servicos_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo do cadastro (0120): sem porta nenhuma pela API; só as funções de custo leem
+servicos_custos,insert,0,0,0,0,0,0,0,0,0,0,0,
+servicos_custos,update,0,0,0,0,0,0,0,0,0,0,0,
+servicos_custos,delete,0,0,0,0,0,0,0,0,0,0,0,
+descontos_sem_motivo,select,2,1,0,0,0,0,0,0,0,0,0,a fila do desconto sem motivo (0108): só o administrador da loja lê; quem grava é o gatilho do item
+descontos_sem_motivo,insert,0,0,0,0,0,0,0,0,0,0,0,
+descontos_sem_motivo,update,0,0,0,0,0,0,0,0,0,0,0,
+descontos_sem_motivo,delete,0,0,0,0,0,0,0,0,0,0,0,
 # O histórico das trocas em OS faturada (0087, #1145): lê quem lê a OS; grava
 # só o admin da loja (pela função trocar_itens_os_faturada); ninguém altera
 # nem apaga.

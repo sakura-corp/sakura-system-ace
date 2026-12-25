@@ -1,9 +1,10 @@
 -- Sakura System — AutoCenter Edition
 -- Migration 0122: "Só consulta" vê e não grava (Leva 9 · onda 0 · 0.14, #1329)
 --
--- versao-minima-do-programa: 0.9.70
--- (nada no programa depende dela; é a mesma da 0121, que já segura a fila até
--- lá. Sem a linha, a faixa amarela acenderia nas lojas durante a espera, #757.)
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: os botões de gravar continuam ligados pra quem é só consulta; ao salvar, aparece a recusa em português (em algumas funções da OS, "não foi encontrada") e nada é gravado
+-- contrato-do-anterior: so-consulta-ve-e-nao-grava, os-nova, encerrar-os, faturar-os, estoque-le-e-grava, nota-gravada-por-quem-tem-os
 --
 -- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
 -- da dona, 11/12/2026). A do #1324 também é 0122 e tem que entrar ANTES: ela recria

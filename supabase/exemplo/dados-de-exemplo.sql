@@ -847,12 +847,13 @@ itens as (
   select o.id as ordem_id, o.numero, o.tipo as tipo_ordem, o.vendedor_id, i.tecnico_id,
          i.quantidade * i.preco_unitario - i.desconto as vendido,
          i.quantidade * coalesce(case when i.tipo = 'servico' then s.custo
-                                      when i.peca_id is null then i.custo_unitario
+                                      when i.peca_id is null then a.custo_unitario
                                       else p.preco_custo end, 0) as custo
   from ordens_servico o
   join ordens_servico_itens i on i.ordem_servico_id = o.id
-  left join servicos s on s.id = i.servico_id
-  left join pecas p on p.id = i.peca_id
+  left join servicos_custos s on s.servico_id = i.servico_id
+  left join pecas_custos p on p.peca_id = i.peca_id
+  left join ordens_servico_itens_custos a on a.item_id = i.id
   where o.loja_id = 'eeee0001-0000-4000-8000-000000000001'
     and o.status = 'faturada' and o.numero is not null
     and (coalesce(o.data_fechamento, o.data_abertura) at time zone 'America/Sao_Paulo')::date
@@ -1022,7 +1023,7 @@ insert into pedidos_compra_itens (id, pedido_compra_id, peca_id, quantidade_pedi
 select ('eeee0017-0000-4000-8000-0000000001' || lpad(row_number() over (order by l.pedido, l.peca_n)::text, 2, '0'))::uuid,
        ('eeee0012-0000-4000-8000-0000000000' || lpad((2 + l.pedido)::text, 2, '0'))::uuid,
        ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid,
-       l.qtd, pe.preco_custo, l.qtd
+       l.qtd, (select c.preco_custo from pecas_custos c where c.peca_id = pe.id), l.qtd
 from ex_lotes l
 join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(l.peca_n::text, 2, '0'))::uuid
 where l.pedido is not null
@@ -1071,7 +1072,7 @@ on conflict do nothing;
 insert into cotacoes_pecas (id, peca_id, fornecedor_id, preco, criado_em)
 select ('eeee0014-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid,
        ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid,
-       'eeee0007-0000-4000-8000-000000000002', pe.preco_custo, pg_temp.ex_quando(3, '10:00')
+       'eeee0007-0000-4000-8000-000000000002', (select c.preco_custo from pecas_custos c where c.peca_id = pe.id), pg_temp.ex_quando(3, '10:00')
 from generate_series(13, 19) as n
 join pecas pe on pe.id = ('eeee0006-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid
 on conflict do nothing;

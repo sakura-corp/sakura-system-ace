@@ -38,6 +38,7 @@ export function montarPagamento({
     data_pagamento: dataPagamento,
     observacao,
     snapshot: retratoDaLinha(linha),
+    custo_conferido: true,
   };
 }
 

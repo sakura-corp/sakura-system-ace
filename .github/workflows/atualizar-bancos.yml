@@ -15,26 +15,26 @@ name: Atualizar o banco de todas as empresas
 #     nenhum. Passando, aplica banco por banco, cada migration na própria
 #     transação, e para no primeiro erro.
 #
-# Migration que declara "versao-minima-do-programa" no cabeçalho (é a exceção:
-# a que aperta uma regra que a versão anterior do programa usava) só é
-# aplicada quando nenhum computador EM USO está abaixo daquela versão — o robô
-# pergunta à tabela `computadores` de cada banco (migration 0063). A caixinha
-# "aplicar mesmo com computadores atrasados" passa por cima disso, pra quando
-# ela souber que os atrasados não serão afetados.
+# NENHUM COMPUTADOR SEGURA A FILA (regra permanente da dona, 25/12/2026). O
+# banco recebe a migration assim que ela é mesclada e o CI da main fica verde,
+# com qualquer versão do programa em uso na loja. Quem garante que o programa
+# anterior continua funcionando é o CI, ANTES do merge: toda migration nova
+# declara a classe e o contrato do programa anterior, e o CI roda as 2 últimas
+# versões liberadas contra o banco novo (scripts/testar-contratos.mjs). Por
+# isso MESCLAR MIGRATION NA MAIN É APLICAR NAS LOJAS, minutos depois.
 #
 # O resultado aparece em português na página da própria rodada. O passo a
 # passo está na seção 9 do PROJETO_STATUS.md, em "Atualizar o banco de todas
 # as empresas".
 #
-# Roda na mão E sozinho, todo dia (9h e 18h de Brasília). A rodada
-# automática só aplica o que JÁ foi mesclado na main — o merge, com a
-# aprovação de quem mescla, é a decisão; a rodada diária é só a entrega,
-# pra ninguém precisar clicar pra loja receber o que já foi aprovado.
-# Ela NUNCA marca "aplicar mesmo com computadores atrasados": loja com
-# computador em uso abaixo da versão mínima segura só a migration dela,
-# sozinha, e recebe na próxima rodada depois que o computador atualizar.
-# A rodada manual continua existindo (ensaiar, aplicar na hora, forçar
-# atrasados com certeza) e continua esperando aprovação no cofre "lojas".
+# Roda sozinho de dois jeitos, e na mão:
+#   • quando o CI da main termina verde (o normal: minutos depois do merge),
+#     com o commit exato que o CI aprovou;
+#   • às 9h e às 18h de Brasília, de reserva (rodada que falhou por uma tabela
+#     ocupada, por exemplo). Antes de aplicar, confere que o CI daquele commit
+#     da main está verde; se não está, não faz nada e diz isso;
+#   • na mão (ensaiar, ou aplicar na hora), esperando aprovação no cofre
+#     "lojas". Aplicar na mão também exige o CI verde.
 # A automática usa o cofre "lojas-automatico" (só a main, sem aprovação —
 # senão ela esperaria um clique todo dia, que é o que ela existe pra
 # evitar). Sempre a partir da main — o script recusa se achar um banco
@@ -44,6 +44,10 @@ name: Atualizar o banco de todas as empresas
 # entra aqui junto. A lógica está em scripts/atualizar-bancos.mjs, com teste.
 
 on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
   # 12h e 21h UTC = 9h e 18h de Brasília: depois que as lojas abriram e os
   # computadores atualizaram o programa, e de novo no fim do dia pra quem
   # abriu tarde. Rodada repetida não faz mal: sem migration faltando, ela
@@ -61,11 +65,6 @@ on:
         options:
           - ensaiar
           - aplicar
-      aplicar_com_computadores_atrasados:
-        description: "Só marque se tiver certeza: aplica mesmo com computadores em uso numa versão do programa mais antiga que a que a migration exige"
-        required: false
-        default: false
-        type: boolean
 
 # Mesmo grupo do backup: os dois nunca mexem no mesmo banco ao mesmo tempo.
 # Um espera o outro terminar.
@@ -76,15 +75,24 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # ler o resultado do CI deste commit
 
 jobs:
   atualizar:
+    # O CI também roda em PR (inclusive de fork com uma branch chamada `main`): só
+    # vale o do push na main deste repositório, e verde.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     # Cofre (environment): rodada manual usa "lojas" (só a `main` abre, e
     # espera a aprovação dela — quem aperta o botão não decide sozinho);
     # rodada automática usa "lojas-automatico" (só a `main`, sem aprovação,
     # porque ela só entrega o que já foi mesclado). O BACKUP_EMPRESAS
     # precisa estar guardado nos DOIS cofres, com o mesmo conteúdo.
-    environment: ${{ github.event_name == 'schedule' && 'lojas-automatico' || 'lojas' }}
+    environment: ${{ github.event_name == 'workflow_dispatch' && 'lojas' || 'lojas-automatico' }}
     # Versão FIXA do Ubuntu, não "latest": a instalação do psql logo abaixo usa
     # o repositório do Postgres pelo codinome do Ubuntu, e um Ubuntu
     # recém-lançado pode ainda não ter esse repositório. O GitHub troca o
@@ -96,6 +104,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # O commit que o CI aprovou, e não o mais novo da main.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # Na rodada depois do CI o verde já é a condição do job. Nas outras, a main
+      # pode ter um commit que ainda não passou: aí não se aplica nada.
+      - name: O CI deste commit está verde?
+        id: ci
+        if: github.event_name != 'workflow_run' && (github.event_name == 'schedule' || inputs.modo == 'aplicar')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verdes=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&branch=main&status=success" --jq .total_count)
+          if [ "$verdes" -gt 0 ]; then
+            echo "pode=sim" >> "$GITHUB_OUTPUT"
+          else
+            echo "pode=nao" >> "$GITHUB_OUTPUT"
+            echo "### ⏳ Nada foi feito: o CI deste commit da main ainda não está verde" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::O CI de $GITHUB_SHA não está verde: nenhum banco foi tocado. A rodada acontece sozinha quando ele passar."
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -105,6 +134,7 @@ jobs:
           package-manager-cache: false
 
       - name: Instalar o psql
+        if: steps.ci.outputs.pode != 'nao'
         run: |
           set -euo pipefail
           # Mesma receita do backup, pelo mesmo motivo: o Supabase roda
@@ -126,17 +156,16 @@ jobs:
       # de conexão são escondidas do registro pelo próprio script
       # (::add-mask::) antes de qualquer outra saída.
       - name: Ensaiar ou aplicar
+        if: steps.ci.outputs.pode != 'nao'
         env:
           BACKUP_EMPRESAS: ${{ secrets.BACKUP_EMPRESAS }}
-          # Rodada automática: sempre aplicar, nunca forçando atrasados.
-          MODO: ${{ github.event_name == 'schedule' && 'aplicar' || inputs.modo }}
-          COM_ATRASADOS: ${{ github.event_name == 'schedule' && 'false' || inputs.aplicar_com_computadores_atrasados }}
+          # Rodada automática: sempre aplicar.
+          MODO: ${{ github.event_name == 'workflow_dispatch' && inputs.modo || 'aplicar' }}
           ESTADO_BANCOS: estado-bancos.json
-        run: node scripts/atualizar-bancos.mjs "$MODO" "$COM_ATRASADOS"
+        run: node scripts/atualizar-bancos.mjs "$MODO"
 
       # O estado em arquivo, pro painel/Bibi lerem sem raspar a página da
-      # rodada: quem está em dia, quem segura qual migration e por qual
-      # computador. Sem linha de conexão nem segredo (o script monta).
+      # rodada: em que migration cada banco está e o que falta. Sem linha de conexão nem segredo (o script monta).
       - name: Guardar o estado dos bancos
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

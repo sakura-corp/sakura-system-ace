@@ -54,14 +54,14 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 - **Entrada no programa**: 16 testes de login reprovaram com o meu defeito e passaram com o conserto.
 
 ## O que passou sem eu ter visto reprovar
-- Matriz de RLS: 2.728 células, 0 divergentes.
+- Matriz de RLS: 2.860 células, 0 divergentes (já com o #1440).
 - Comparação de quem não é só consulta: 4.095 combinações, iguais, fora o texto de erro do `anon`.
 - A `0122` por cima dos PRs #1441 e #1440.
 - 13 telas e uma OS aberta, olhadas na demonstração com um operador só consulta.
 
 ## O que ficou de fora
 - **Login de verdade no `ssace-teste`**: precisa da migration aplicada, e só a dona aplica.
-- **4 testes SQL não rodam no banco local deste PC** (`busca-global`, `criar-ordem`, `faturar-ordem-transacao`, `porteiro-focus-nfe`). Falham igual na `main` limpa; quem confere é o CI.
+- **5 testes SQL não rodam no banco local deste PC** (`busca-global`, `criar-ordem`, `faturar-ordem-transacao`, `faturar-permissao`, `porteiro-focus-nfe`). Falham igual na `main` limpa; quem confere é o CI.
 - **3 dos 5.801 testes do programa falharam neste PC.** `liberar-versao` e `gruposDre` são o fim de linha do Windows. `EstoquePage.estoqueInicial` falhou na rodada pesada e passou 3 de 3 sozinho.
 - **Função futura que limpe a chave em `operadores`**: o teste não pega, porque essa tabela fica sem o gatilho de propósito.
 - `emissor-proprio`: a pergunta `pode_usar_emissor_proprio` ainda não existe no banco. Quando nascer, tem que recusar o só consulta (anotado em `docs/banco.md`).
@@ -70,7 +70,7 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 ## O que depende de alguém
 - **A dona, antes de mesclar**: ver em Configurações quem está com "Só consulta" marcada. Essa pessoa para de gravar quando a migration chegar.
 - **A dona**: a ordem. O #1441 (também `0122`) entra **antes**, e esta vira `0123`. Na ordem contrária, duas regras de `ordens_servico` perdem a primeira camada.
-- **Quem entrar por último entre este e o #1440**: trocar o cabeçalho da migration (classe `apertar`) e tirar a linha da lista em `versaoEsquema.ts`.
+- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a `0122` ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI.
 - **A dona**: aplicar no `ssace-teste`, e depois o ensaio com o login de cada papel (roteiro no PR).
 
 ## Onde parou

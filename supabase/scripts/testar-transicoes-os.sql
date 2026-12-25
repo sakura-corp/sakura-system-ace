@@ -216,6 +216,16 @@ begin
     res := pg_temp.tenta(adm, format('update ordens_servico set %s where id = %L', col, os2));
     perform pg_temp.espera('C recusada: ' || col, res, 'recusa: %recusado%');
   end loop;
+  -- a frase diz qual campo está travado, com o nome da tela, e só ele
+  perform pg_temp.espera('C frase de um campo', pg_temp.tenta(adm, format(
+    'update ordens_servico set veiculo_id = %L, descricao_problema = ''x'' where id = %L', carro2, os)),
+    'recusa: Esta OS já foi faturada e não dá mais pra mudar: veículo.%');
+  perform pg_temp.espera('C frase de dois campos', pg_temp.tenta(adm, format(
+    'update ordens_servico set cliente_id = %L, parcelas = 7 where id = %L', outro, os)),
+    'recusa: Esta OS já foi faturada e não dá mais pra mudar: cliente, parcelas.%');
+  perform pg_temp.espera('C frase da recusada', pg_temp.tenta(adm, format(
+    'update ordens_servico set km_entrada = 5 where id = %L', os2)),
+    'recusa: Este orçamento foi recusado e não dá pra mudar: quilometragem.%');
   -- o que é de orçamento também não se escreve numa faturada
   foreach col in array array['validade = current_date + 30', 'motivo_recusa = ''preco''', 'recusado_em = now()'] loop
     perform pg_temp.espera('C faturada: ' || col, pg_temp.tenta(adm, format(

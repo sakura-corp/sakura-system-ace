@@ -2,11 +2,14 @@
 -- Migration 0118: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
 -- também pela API (Leva 9 · onda 0 · 0.12, #1327). Parte 2 de 2: a TRANCA.
 --
--- versao-minima-do-programa: 0.9.70
+-- classe: ponte
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: a peça avulsa aparece como "custo não informado"; o Início e o Caixa de quem não vê o custo mostram o lucro sem descontar o custo, como incompleto
+-- contrato-do-anterior: custo-das-ordens-sem-erro, desconto-ao-editar, custo-digitado-nao-se-perde, comissoes-janela
 --
--- POR QUE ESPERA OS COMPUTADORES. A versão antiga não sabe pedir o custo pela
--- função: com esta migration ela mostraria "custo não informado" na peça
--- avulsa, e o Início e o Caixa dariam erro pra quem não tem a permissão.
+-- PRO PROGRAMA ANTERIOR. Ele chama `custo_das_ordens` no Início, no Caixa e na
+-- lista de OS pra todo mundo, e um erro ali derrubaria a tela. Quem não vê o
+-- custo recebe zero e "incompleto" pra cada OS: nada quebra e nada vaza.
 --
 -- NUMERAÇÃO. Provisória, sempre depois da 0117 (ver o cabeçalho de lá).
 --
@@ -163,7 +166,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and not operador_ve_custo() then
+  -- Quem vê o custo também: no programa até a 0.9.69 nem ele o vê mais, e a ficha
+  -- nasce sem custo. O custo do item deixaria de contar, com a OS dita completa.
+  if auth.uid() is not null then
     update pecas p set preco_custo = c.custo_unitario
       from ordens_servico_itens_custos c
      where c.item_id = new.id and c.custo_unitario > 0
@@ -174,8 +179,9 @@ begin
 end;
 $$;
 
--- A da 0073, com duas mudanças: exige ver o custo, e o da peça avulsa vem da
--- tabela nova.
+-- A da 0073, com duas mudanças: o custo da peça avulsa vem da tabela nova, e quem
+-- tem o módulo mas não vê o custo recebe zero e incompleto (nunca erro: o programa
+-- anterior chama isto pra todo mundo).
 create or replace function custo_das_ordens(p_ordens uuid[])
 returns table (ordem_servico_id uuid, custo double precision, custo_completo boolean)
 language plpgsql
@@ -185,16 +191,23 @@ stable
 as $$
 begin
   if not (
-    operador_ve_custo() and (
-         (select operador_tem_permissao('caixa'))
-      or (select operador_tem_permissao('relatorios'))
-      or (select operador_tem_permissao('ordens_servico'))
-      or (select operador_tem_permissao('estoque'))
-      or (select operador_tem_permissao('funcionarios'))
-    )
+       (select operador_tem_permissao('caixa'))
+    or (select operador_tem_permissao('relatorios'))
+    or (select operador_tem_permissao('ordens_servico'))
+    or (select operador_tem_permissao('estoque'))
+    or (select operador_tem_permissao('funcionarios'))
   ) then
-    raise exception 'O custo das ordens é só de quem tem "Ver custo e lucro".'
+    raise exception 'O custo das ordens é só de quem tem Caixa, Relações, Ordens de Serviço, Estoque ou Funcionários.'
       using errcode = '42501';
+  end if;
+
+  if not operador_ve_custo() then
+    return query
+      select o.id, 0::double precision, false
+        from ordens_servico o
+       where o.id = any (p_ordens)
+         and operador_tem_acesso_loja(o.loja_id);
+    return;
   end if;
 
   return query

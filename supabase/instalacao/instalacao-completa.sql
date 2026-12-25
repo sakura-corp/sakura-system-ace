@@ -15488,36 +15488,78 @@ select o.status as situacao_da_os, count(*) as itens_com_desconto_maior_que_o_va
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0108: desconto só com motivo (Leva 9 · onda 0 · 0.8, #1323)
+-- Migration 0108: desconto com motivo, e fila do desconto que veio sem
+-- (Leva 9 · onda 0 · 0.8, #1323)
 --
--- versao-minima-do-programa: 0.9.69
---
--- POR QUE ESPERA OS COMPUTADORES. A versão antiga do programa não tem o campo
--- do motivo e não manda nada: com esta migration, todo desconto dado nela é
--- recusado e o balcão para. Por isso ela é separada da 0107 (que não atrapalha
--- ninguém e sobe antes). Se o campo sair em outra versão que não a 0.9.69,
--- trocar o número aqui e em src/schemas/versaoEsquema.ts.
---
--- NUMERAÇÃO. Provisória, sempre logo depois da 0107 (ver o cabeçalho de lá).
+-- classe: ponte
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: a 0.9.68 não tem o campo do motivo; o desconto dela entra e vira pendência pro administrador da loja, com o login de quem deu
+-- contrato-do-anterior: desconto-maior-com-motivo-velho, desconto-na-os-nova, desconto-em-item-novo, desconto-ao-editar, desconto-no-balcao
 --
 -- A REGRA. Item de OS, de orçamento ou de venda de balcão (decisão da dona,
--- 23/12/2026: desconto é dinheiro saindo, e o balcão sem motivo viraria o
--- caminho sem rastro) com desconto maior que zero, gravado por
--- alguém logado, precisa de motivo, por qualquer caminho: as funções da 0071 ou
--- o insert e o update direto pela API. Vale pra lançar e pra editar: corrigir um
--- item antigo que tem desconto sem motivo pede o motivo. Passar o item pra outra
--- ordem também (o programa não faz isso).
+-- 23/12/2026) com desconto maior que zero, gravado por alguém logado, tem motivo.
+--
+-- COMO O BANCO SABE QUEM NÃO TEM O CAMPO. O programa a partir da 0.9.69 manda
+-- `desconto_motivo` em todo item com desconto, nem que seja texto vazio. O
+-- anterior nem manda a chave, e ela chega nula. Então:
+--   • texto em branco: é quem tem o campo e não preencheu. Recusa (SKDES);
+--   • nulo: é quem não tem o campo. Entra, e nasce uma pendência em
+--     `descontos_sem_motivo` com o autor tirado do login;
+--   • motivo que já existia não se apaga: a versão antiga, ao editar o item, não
+--     mexe nele (a função mantém a coluna), e apagar de propósito é recusado.
+--   • mudou o desconto de um item que já tinha motivo, sem mandar o campo: o motivo
+--     velho fica, e a pendência nasce do mesmo jeito (ele não explica o novo).
+-- Pela API dá pra mandar nulo de propósito: entra na fila do mesmo jeito, com o
+-- nome de quem mandou. Quando a 0.9.68 sair da janela suportada, uma migration
+-- nova troca a fila pela recusa.
+--
+-- A PENDÊNCIA SE RESOLVE quando o item ganha motivo ou perde o desconto, ou por
+-- `resolver_desconto_sem_motivo()` (administrador da loja), que serve também pra
+-- OS já faturada, onde o item não muda mais.
 --
 -- O QUE FICA DE FORA, de propósito:
---   • OS já faturada, pelo gerente: a correção (0087/0099) é só dele e tem o
---     motivo dela no histórico; o gatilho da 0107 escreve isso no item;
---   • o item que já estava gravado sem motivo, na OS ou no balcão: continua como
---     está, a OS dele fatura e o orçamento dele vira venda;
---   • quem não tem login (SQL Editor, dados de exemplo, chave de serviço);
---   • update que não mexe em quantidade, preço nem desconto (ligar a peça ao
---     cadastro, juntar peças).
+--   • OS já faturada, pelo gerente: a correção (0087/0099) tem o motivo dela no
+--     histórico; o gatilho da 0107 escreve isso no item;
+--   • o item que já estava gravado sem motivo: continua como está;
+--   • quem não tem login (SQL Editor, dados de exemplo, chave de serviço).
 --
 -- Idempotente: seguro rodar de novo.
+
+-- ---------------------------------------------------------------------------
+-- 1. A fila
+-- ---------------------------------------------------------------------------
+
+create table if not exists descontos_sem_motivo (
+  item_id            uuid primary key references ordens_servico_itens (id) on delete cascade,
+  ordem_servico_id   uuid not null references ordens_servico (id) on delete cascade,
+  loja_id            uuid not null references lojas (id) on delete cascade,
+  desconto           numeric(12, 2) not null,
+  operador_id        uuid references operadores (id) on delete set null,
+  operador_nome      text,
+  criado_em          timestamptz not null default now(),
+  motivo             text,
+  resolvido_em       timestamptz,
+  resolvido_por      uuid references operadores (id) on delete set null,
+  resolvido_por_nome text
+);
+
+create index if not exists idx_descontos_sem_motivo_abertos
+  on descontos_sem_motivo (loja_id, criado_em) where resolvido_em is null;
+
+comment on table descontos_sem_motivo is
+  '#1323 (0108). Desconto dado por um programa que não tem o campo do motivo: quem deu (o login), '
+  'quanto e quando. Só o administrador da loja lê; quem grava é o gatilho do item.';
+
+alter table descontos_sem_motivo enable row level security;
+
+drop policy if exists "descontos_sem_motivo_leitura" on descontos_sem_motivo;
+create policy "descontos_sem_motivo_leitura" on descontos_sem_motivo
+  for select to authenticated
+  using (operador_e_admin_da_loja(loja_id));
+
+-- ---------------------------------------------------------------------------
+-- 2. Quem tem o campo e não preencheu: recusa
+-- ---------------------------------------------------------------------------
 
 create or replace function ordens_servico_itens_exigir_motivo()
 returns trigger
@@ -15525,8 +15567,15 @@ language plpgsql
 security invoker
 set search_path = public
 as $$
+declare
+  v_em_branco boolean := new.desconto_motivo is not null
+                         and btrim(new.desconto_motivo, E' \t\r\n') = '';
+  v_apagou boolean := false;
 begin
-  if new.desconto > 0 and new.desconto_motivo is null and auth.uid() is not null
+  if tg_op = 'UPDATE' then
+    v_apagou := old.desconto_motivo is not null and new.desconto_motivo is null;
+  end if;
+  if new.desconto > 0 and (v_em_branco or v_apagou) and auth.uid() is not null
      and not exists (
        select 1 from ordens_servico o
         where o.id = new.ordem_servico_id
@@ -15540,19 +15589,232 @@ end;
 $$;
 
 comment on function ordens_servico_itens_exigir_motivo() is
-  '#1323 (0108). Gatilho do item da OS: desconto dado por quem está logado precisa de motivo '
-  '(SKDES), na OS, no orçamento e na venda de balcão. Não vale pra correção da OS faturada (o motivo é o dela).';
+  '#1323 (0108). Gatilho do item da OS: motivo em branco num desconto, ou motivo apagado, é recusado '
+  '(SKDES). Nulo é o programa que não tem o campo: vira pendência (descontos_sem_motivo).';
 
 revoke all on function ordens_servico_itens_exigir_motivo() from public, anon, authenticated;
 
--- Depois do trigger_desconto_1_regra (0107): a ordem é a do nome.
+-- O "0" no nome: antes do trigger_desconto_1_regra (0107), que troca o texto em
+-- branco por nulo e apagaria a diferença entre os dois programas.
 drop trigger if exists trigger_desconto_2_motivo on ordens_servico_itens;
-create trigger trigger_desconto_2_motivo
+drop trigger if exists trigger_desconto_0_motivo on ordens_servico_itens;
+create trigger trigger_desconto_0_motivo
   before insert or update of quantidade, preco_unitario, desconto, desconto_motivo,
                              ordem_servico_id
   on ordens_servico_itens
   for each row
   execute function ordens_servico_itens_exigir_motivo();
+
+-- ---------------------------------------------------------------------------
+-- 3. Quem não tem o campo: entra, e a pendência nasce
+-- ---------------------------------------------------------------------------
+-- Depois de gravar (o item já existe e a 0107 já pôs o autor). security definer:
+-- ninguém escreve na fila pela API.
+
+create or replace function ordens_servico_itens_desconto_pendente()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_motivo_velho boolean := false;
+begin
+  if auth.uid() is null then
+    return null;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    v_motivo_velho := new.desconto is distinct from old.desconto
+      and new.desconto_motivo is not distinct from old.desconto_motivo
+      and current_setting('sakura.item_sem_campo_de_motivo', true) = new.id::text;
+  end if;
+
+  if new.desconto > 0 and (new.desconto_motivo is null or v_motivo_velho) then
+    -- Item antigo em que só mudou outra coisa não é desconto novo.
+    if tg_op = 'UPDATE' then
+      if (new.desconto, new.ordem_servico_id) is not distinct from (old.desconto, old.ordem_servico_id) then
+        return null;
+      end if;
+    end if;
+    insert into descontos_sem_motivo
+      (item_id, ordem_servico_id, loja_id, desconto, operador_id, operador_nome)
+    select new.id, o.id, o.loja_id, new.desconto, op.id, op.nome
+      from ordens_servico o
+      left join operadores op on op.id = auth.uid()
+     where o.id = new.ordem_servico_id
+    on conflict (item_id) do update
+      set ordem_servico_id = excluded.ordem_servico_id, loja_id = excluded.loja_id,
+          desconto = excluded.desconto,
+          operador_id = excluded.operador_id, operador_nome = excluded.operador_nome,
+          criado_em = now(), motivo = null,
+          resolvido_em = null, resolvido_por = null, resolvido_por_nome = null;
+  -- Editar outra coisa do item não resolve nada: só motivo novo ou desconto novo.
+  elsif tg_op = 'UPDATE'
+        and (new.desconto, new.desconto_motivo) is distinct from (old.desconto, old.desconto_motivo) then
+    update descontos_sem_motivo d
+       set motivo = new.desconto_motivo, resolvido_em = now(), resolvido_por = auth.uid(),
+           resolvido_por_nome = (select nome from operadores where id = auth.uid())
+     where d.item_id = new.id and d.resolvido_em is null;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function ordens_servico_itens_desconto_pendente() from public, anon, authenticated;
+
+drop trigger if exists trigger_desconto_pendente on ordens_servico_itens;
+create trigger trigger_desconto_pendente
+  after insert or update of desconto, desconto_motivo, ordem_servico_id
+  on ordens_servico_itens
+  for each row
+  execute function ordens_servico_itens_desconto_pendente();
+
+-- A da 0107, com uma linha a mais (marcada "0108"). Mesma assinatura: as
+-- permissões continuam.
+create or replace function editar_item_ordem(
+  p_item uuid,
+  p_patch jsonb,
+  p_operador uuid
+)
+returns void
+language plpgsql
+volatile
+security invoker
+set search_path = public
+as $$
+declare
+  v_ordem_id uuid;
+  v_ordem ordens_servico%rowtype;
+  v_original ordens_servico_itens%rowtype;
+  v_novo ordens_servico_itens%rowtype;
+  v_deposito uuid;
+  v_dif record;
+begin
+  select ordem_servico_id into v_ordem_id from ordens_servico_itens where id = p_item;
+  if v_ordem_id is not null then
+    -- A trava (decisão 1 do cabeçalho).
+    select * into v_ordem from ordens_servico where id = v_ordem_id for update;
+  end if;
+  if v_ordem_id is null or v_ordem.id is null then
+    raise exception 'Este item não foi encontrado (talvez tenha sido apagado em outro computador). Atualize a OS.';
+  end if;
+
+  -- OS faturada não aceita item: o pagamento já entrou no Caixa pelo total
+  -- de antes. A tela esconde o botão, mas outro computador pode ter faturado
+  -- com ela aberta; com a trava, a situação lida aqui é a de verdade.
+  if v_ordem.status = 'faturada' then
+    raise exception 'Esta OS já foi faturada (talvez em outro computador): não dá mais pra acrescentar ou corrigir peça ou serviço nela. Atualize a OS.';
+  end if;
+
+  -- Só agora, com a ordem presa, o item como está. O `for update` do item
+  -- cobre também quem mexe nele sem passar por aqui (a versão anterior do
+  -- programa): a conta parte sempre da última versão gravada.
+  select * into v_original
+    from ordens_servico_itens
+   where id = p_item and ordem_servico_id = v_ordem_id
+     for update;
+  if not found then
+    raise exception 'Este item não foi encontrado (talvez tenha sido apagado em outro computador). Atualize a OS.';
+  end if;
+
+  v_novo := jsonb_populate_record(v_original, coalesce(p_patch, '{}'::jsonb));
+  -- 0108: este programa nem mandou o campo do motivo. O gatilho do item precisa
+  -- saber, porque o motivo que já estava lá não é o deste desconto.
+  perform set_config('sakura.item_sem_campo_de_motivo',
+                     case when coalesce(p_patch, '{}'::jsonb) ? 'desconto_motivo' then '' else p_item::text end, true);
+
+  -- O item vai antes do estoque (tudo na mesma transação de qualquer jeito).
+  -- O `returning` traz o que ficou gravado (quantidade já com 2 casas), que
+  -- é o que a conta do estoque usa.
+  update ordens_servico_itens
+     set tipo           = v_novo.tipo,
+         peca_id        = v_novo.peca_id,
+         servico_id     = v_novo.servico_id,
+         tecnico_id     = v_novo.tecnico_id,
+         descricao      = v_novo.descricao,
+         quantidade     = v_novo.quantidade,
+         preco_unitario = v_novo.preco_unitario,
+         desconto       = v_novo.desconto,
+         custo_unitario = v_novo.custo_unitario,
+         desconto_motivo = v_novo.desconto_motivo  -- #1323
+   where id = p_item
+  returning * into v_novo;
+
+  -- Já é OS: lança só a diferença, peça por peça (a mesma conta de
+  -- diferencasDeEstoque em src/lib/ordensServico.ts). Mudou só o preço: nada.
+  -- Saiu mais peça: "saida"/"uso_em_os". Voltou peça pra prateleira:
+  -- "entrada"/"ajuste" (não existe "des-uso em OS").
+  if v_ordem.status not in ('orcamento', 'recusado') then
+    for v_dif in
+      select d.peca_id, sum(d.quantidade) as diferenca
+        from (
+          select v_novo.peca_id as peca_id, v_novo.quantidade as quantidade
+           where v_novo.tipo = 'peca' and v_novo.peca_id is not null
+          union all
+          select v_original.peca_id, -v_original.quantidade
+           where v_original.tipo = 'peca' and v_original.peca_id is not null
+        ) d
+       group by d.peca_id
+      having sum(d.quantidade) <> 0
+       order by d.peca_id
+    loop
+      if v_deposito is null then
+        v_deposito := deposito_padrao_da_loja(v_ordem.loja_id);
+      end if;
+      insert into estoque_movimentos
+        (peca_id, deposito_id, tipo, quantidade, motivo, referencia, loja_id)
+      values (
+        v_dif.peca_id,
+        v_deposito,
+        case when v_dif.diferenca > 0 then 'saida' else 'entrada' end,
+        abs(v_dif.diferenca),
+        case when v_dif.diferenca > 0 then 'uso_em_os' else 'ajuste' end,
+        nome_documento_ordem(v_ordem.status, v_ordem.numero, v_ordem.numero_orcamento, v_ordem.tipo)
+          || ' (correção de item)',
+        v_ordem.loja_id
+      );
+    end loop;
+  end if;
+
+  update ordens_servico set atualizado_por_id = p_operador where id = v_ordem_id;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Resolver pela fila (o item não muda, nem o autor do desconto)
+-- ---------------------------------------------------------------------------
+
+create or replace function resolver_desconto_sem_motivo(p_item uuid, p_motivo text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_motivo text := btrim(coalesce(p_motivo, ''), E' \t\r\n');
+begin
+  if length(v_motivo) not between 3 and 200 then
+    raise exception 'O motivo do desconto precisa ter de 3 a 200 letras.' using errcode = 'SKDES';
+  end if;
+  update descontos_sem_motivo d
+     set motivo = v_motivo, resolvido_em = now(), resolvido_por = auth.uid(),
+         resolvido_por_nome = (select nome from operadores where id = auth.uid())
+   where d.item_id = p_item and d.resolvido_em is null
+     and operador_e_admin_da_loja(d.loja_id);
+  if not found then
+    raise exception 'Este desconto não está na fila, ou você não administra a loja dele.'
+      using errcode = '42501';
+  end if;
+end;
+$$;
+
+comment on function resolver_desconto_sem_motivo(uuid, text) is
+  '#1323 (0108). O administrador da loja diz o motivo de um desconto da fila, inclusive em OS já '
+  'faturada. O item e o autor do desconto não mudam.';
+
+revoke all on function resolver_desconto_sem_motivo(uuid, text) from public, anon;
+grant execute on function resolver_desconto_sem_motivo(uuid, text) to authenticated;
 
 insert into schema_versao (versao) values (108) on conflict do nothing;
 
@@ -15563,6 +15825,11 @@ insert into schema_versao (versao) values (108) on conflict do nothing;
 
 -- Migration 0109: só o dono da empresa exclui loja, e a recusa não apaga nada
 -- (Leva 9, #1418)
+--
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: o administrador que não é o dono recebe a recusa no primeiro passo do "excluir loja" e nada é apagado; o dono segue igual
+-- contrato-do-anterior: excluir-loja-recusa-antes-de-apagar
 --
 -- O PROBLEMA. Excluir loja só pedia ser administrador dela (0031), e os vínculos
 -- de todos (inclusive o do dono) saíam junto em cascata. Inativar não muda.
@@ -15699,6 +15966,11 @@ insert into schema_versao (versao) values (109) on conflict do nothing;
 -- Sakura System — AutoCenter Edition
 -- Migration 0110: arquivos de nota só com o módulo, configurações da loja só
 -- gravadas pelo administrador dela.
+--
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: quem não é administrador recebe a recusa no botão "Já cadastrei" do Início; emitir a nota não depende disso
+-- contrato-do-anterior: nota-gravada-por-quem-tem-os, aliquota-recusa-com-erro
 --
 -- Achados da auditoria de segurança de dez/2026 (issues #1364 e #1365).
 --
@@ -16014,6 +16286,11 @@ insert into schema_versao (versao) values (110) on conflict do nothing;
 
 -- Migration 0111: higiene da #1396 nas funções security definer.
 --
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: só funções de gatilho, que ninguém chama
+-- contrato-do-anterior: os-nova
+--
 -- Sobravam 8 com EXECUTE pra quem não fez login. Só as 2 DE GATILHO são
 -- fechadas aqui: ninguém as chama pela mão, e o gatilho não confere EXECUTE
 -- na hora de disparar.
@@ -16038,6 +16315,11 @@ insert into schema_versao (versao) values (111) on conflict do nothing;
 -- -------------------------------------------------------------------
 
 -- Migration 0112: quem tira o vínculo de quem em `operador_lojas` (#1395, parte 2)
+--
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: só o dono tira o vínculo de um administrador; a tela mostra o erro que já tinha
+-- contrato-do-anterior: vinculo-do-balconista
 --
 -- Até aqui bastava ser admin da loja pra apagar QUALQUER vínculo dela: o do dono,
 -- o de outro admin, ou o próprio quando era o único (a loja ficava sem ninguém e
@@ -16104,15 +16386,20 @@ insert into schema_versao (versao) values (112) on conflict do nothing;
 -- Migration 0113: faturar e receber só com a permissão "Faturar e receber"
 -- (Leva 9 · onda 0 · 0.6, #1321)
 --
--- versao-minima-do-programa: 0.9.69
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: quem está sem "Faturar e receber" vê o botão e recebe a frase do banco; quem tem a permissão fatura igual
+-- contrato-do-anterior: faturar-os, venda-de-balcao, orcamento-aprovado
 --
 -- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
 -- da dona, 11/12/2026).
 --
--- POR QUE A VERSÃO MÍNIMA. É a mesma da 0108, que já segura a fila até lá: esta
--- não atrasa nada. Sem a linha, o programa novo acenderia a faixa amarela nas
--- lojas durante essa espera (#757, como a 0077). E é a 0.9.68 em diante que grava
--- a caixinha "Faturar e receber" no lugar que o banco lê (0105).
+-- PRÉ-VOO. Quem tem a permissão não sente nada, em versão nenhuma. O risco é
+-- alguém que fatura todo dia e está SEM ela: o balcão dele pararia. Por isso a
+-- migration confere antes de apertar: se algum operador ativo faturou, ou gravou
+-- venda de balcão, nos últimos 30 dias e está sem "Faturar e receber", ela PARA no
+-- ensaio, com quantos são (sem nome: o registro da rodada é público), e nada é
+-- aplicado. Só na primeira vez; depois de aplicada, rodar de novo não confere.
 --
 -- DEPENDE DO BACKFILL DA 0105, que deu `os_faturar` a quem já tinha Ordens de
 -- Serviço, Contas a Receber ou Caixa. Quem foi cadastrado DEPOIS dela só tem a
@@ -16138,6 +16425,46 @@ insert into schema_versao (versao) values (112) on conflict do nothing;
 --     módulo Caixa ou Contas a Receber continua igual.
 --
 -- Idempotente: seguro rodar de novo.
+
+do $$
+declare
+  v_parariam integer;
+begin
+  if exists (select 1 from pg_trigger
+              where tgrelid = 'ordens_servico'::regclass
+                and tgname = 'trigger_ordens_servico_exigir_os_faturar') then
+    return;
+  end if;
+  select count(*) into v_parariam
+    from operadores o
+   where o.ativo and not o.admin
+     and 'ordens_servico' = any (o.permissoes)
+     and not ('os_faturar' = any (o.permissoes_finas) or 'os_faturar' = any (o.permissoes))
+     and exists (
+       select 1 from auditoria a
+        where a.tabela = 'ordens_servico' and a.operador_id = o.id
+          and a.criado_em > now() - interval '30 days'
+          and (
+            (a.dados_depois->>'status' = 'faturada'
+              and a.dados_antes->>'status' is distinct from 'faturada')
+            or (a.dados_depois->>'tipo' = 'venda_balcao'
+              and a.dados_depois->>'status' in ('em_andamento', 'concluida')
+              and coalesce(a.dados_antes->>'status', 'orcamento') in ('orcamento', 'recusado'))
+          )
+          -- Alguém tirou a permissão dele DEPOIS: foi de propósito, não para nada.
+          and not exists (
+            select 1 from auditoria t
+             where t.tabela = 'operadores' and t.registro_id = o.id and t.criado_em > a.criado_em
+               and ((t.dados_antes->'permissoes_finas') ? 'os_faturar' or (t.dados_antes->'permissoes') ? 'os_faturar')
+               and not (coalesce((t.dados_depois->'permissoes_finas') ? 'os_faturar', false)
+                     or coalesce((t.dados_depois->'permissoes') ? 'os_faturar', false))
+          )
+     );
+  if v_parariam > 0 then
+    raise exception 'Pré-voo da 0113: % operador(es) faturaram nos últimos 30 dias e estão sem "Faturar e receber". Marque a permissão deles em Configurações → Operadores (ou confirme que não devem faturar, tirando o módulo Ordens de Serviço) e rode de novo. Nada foi mudado.', v_parariam;
+  end if;
+end;
+$$;
 
 create or replace function ordens_servico_exigir_os_faturar()
 returns trigger
@@ -16346,6 +16673,11 @@ insert into schema_versao (versao) values (113) on conflict do nothing;
 -- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
 -- transação só (#1326, item 0.11 da Leva 9, parte 1).
 --
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: função nova, que o anterior não chama
+-- contrato-do-anterior: os-nova
+--
 -- NUMERAÇÃO. Vem depois da 0113 (#1411); confirmar o número na hora do merge.
 --
 -- O problema. O programa gravava a OS, depois os itens, depois a baixa das
@@ -16450,6 +16782,11 @@ insert into schema_versao (versao) values (114) on conflict do nothing;
 -- Sakura System — AutoCenter Edition
 -- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
+--
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma tela apaga OS; o "desfazer" de quem acabou de criar continua
+-- contrato-do-anterior: desfazer-orcamento
 --
 -- NUMERAÇÃO. Vem depois da 0114; confirmar o número na hora do merge. Usa
 -- `operador_e_dono()`, da 0109.
@@ -16589,14 +16926,18 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 -- Migration 0116: a OS só muda de estado pelos caminhos certos, e OS faturada
 -- ou recusada não muda por baixo (Leva 9 · onda 0 · 0.10, #1325)
 --
--- versao-minima-do-programa: 0.9.69
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: as telas já não oferecem o que passou a ser recusado; se um computador com a tela velha tentar, a frase diz qual campo está travado
+-- contrato-do-anterior: faturar-os, salvar-faturada, encerrar-os, cadastrar-peca-em-faturada
 --
 -- NUMERAÇÃO. Vem depois da 0115; confirmar o número na hora do merge. Depende da
 -- 0113 (a permissão de faturar e "faturada não sai").
 --
--- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
--- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
--- O 0.9.69 já fatura por `faturar_ordem` e mostra as frases daqui como estão.
+-- POR QUE SERVE PRO PROGRAMA ANTERIOR. O 0.9.68 e o 0.9.69 já faturam por
+-- `faturar_ordem`, e o "Salvar alterações" de uma faturada manda o cabeçalho
+-- inteiro com os mesmos valores, que passa. O que for recusado diz o nome do
+-- campo na frase, porque essas versões mostram a frase do banco como ela vem.
 --
 -- O QUE JÁ ERA TRAVADO (não se repete aqui): orçamento só vira OS ou recusado, e
 -- recusado só volta pelo "Reabrir" (0091); faturada não sai, e faturar exige a
@@ -16641,6 +16982,7 @@ declare
   v_livres text[] := array['atualizado_por_id'];
   v_antes jsonb;
   v_depois jsonb;
+  v_campos text;
 begin
   if current_setting('role', true) is distinct from 'authenticated' then
     return new;
@@ -16694,11 +17036,26 @@ begin
   end if;
 
   if v_antes is distinct from v_depois then
+    -- O nome de cada campo que veio diferente, como a tela o chama. Coluna sem
+    -- nome aqui aparece com o nome do banco: melhor que esconder o motivo.
+    select string_agg(distinct coalesce(r.rotulo, d.key), ', ' order by coalesce(r.rotulo, d.key)) into v_campos
+      from jsonb_each(v_depois) d
+      left join (values
+        ('cliente_id', 'cliente'), ('veiculo_id', 'veículo'), ('loja_id', 'loja'), ('tipo', 'tipo'),
+        ('numero', 'número'), ('numero_orcamento', 'número do orçamento'),
+        ('forma_pagamento', 'forma de pagamento'), ('parcelas', 'parcelas'),
+        ('data_abertura', 'data de abertura'), ('data_fechamento', 'data do faturamento'),
+        ('criado_por_id', 'quem abriu'), ('aprovado_por', 'quem aprovou'), ('aprovado_em', 'data da aprovação'),
+        ('orcado_em', 'data do orçamento'), ('validade', 'validade'), ('motivo_recusa', 'motivo da recusa'),
+        ('recusado_em', 'data da recusa'), ('descricao_problema', 'observação'), ('km_entrada', 'quilometragem'),
+        ('vendedor_id', 'vendedor'), ('origem', 'de onde veio'), ('origem_detalhe', 'de onde veio')
+      ) as r (coluna, rotulo) on r.coluna = d.key
+     where d.value is distinct from v_antes -> d.key;
     if old.status = 'faturada' then
-      raise exception 'Esta OS já foi faturada: cliente, veículo, número, datas e pagamento não mudam mais. Atualize a lista.'
+      raise exception 'Esta OS já foi faturada e não dá mais pra mudar: %. Atualize a lista.', v_campos
         using errcode = 'check_violation', hint = 'os_faturada';
     end if;
-    raise exception 'Este orçamento foi recusado e fica só como histórico. Pra mexer, use "Reabrir orçamento".'
+    raise exception 'Este orçamento foi recusado e não dá pra mudar: %. Pra mexer, use "Reabrir orçamento".', v_campos
       using errcode = 'check_violation', hint = 'orcamento_recusado';
   end if;
   return new;
@@ -16821,6 +17178,11 @@ insert into schema_versao (versao) values (116) on conflict do nothing;
 -- Migration 0117: o custo dos itens da OS por função, pra quem tem "Ver custo e
 -- lucro" (Leva 9 · onda 0 · 0.12, #1327). Parte 1 de 2: SÓ ACRESCENTA.
 --
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: funções novas
+-- contrato-do-anterior: desconto-ao-editar
+--
 -- NUMERAÇÃO. Vem depois da 0116; confirmar o número na hora do merge. A 0118 (a tranca) anda
 -- sempre depois desta.
 --
@@ -16938,11 +17300,14 @@ insert into schema_versao (versao) values (117) on conflict do nothing;
 -- Migration 0118: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
 -- também pela API (Leva 9 · onda 0 · 0.12, #1327). Parte 2 de 2: a TRANCA.
 --
--- versao-minima-do-programa: 0.9.70
+-- classe: ponte
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: a peça avulsa aparece como "custo não informado"; o Início e o Caixa de quem não vê o custo mostram o lucro sem descontar o custo, como incompleto
+-- contrato-do-anterior: custo-das-ordens-sem-erro, desconto-ao-editar, custo-digitado-nao-se-perde, comissoes-janela
 --
--- POR QUE ESPERA OS COMPUTADORES. A versão antiga não sabe pedir o custo pela
--- função: com esta migration ela mostraria "custo não informado" na peça
--- avulsa, e o Início e o Caixa dariam erro pra quem não tem a permissão.
+-- PRO PROGRAMA ANTERIOR. Ele chama `custo_das_ordens` no Início, no Caixa e na
+-- lista de OS pra todo mundo, e um erro ali derrubaria a tela. Quem não vê o
+-- custo recebe zero e "incompleto" pra cada OS: nada quebra e nada vaza.
 --
 -- NUMERAÇÃO. Provisória, sempre depois da 0117 (ver o cabeçalho de lá).
 --
@@ -17099,7 +17464,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and not operador_ve_custo() then
+  -- Quem vê o custo também: no programa até a 0.9.69 nem ele o vê mais, e a ficha
+  -- nasce sem custo. O custo do item deixaria de contar, com a OS dita completa.
+  if auth.uid() is not null then
     update pecas p set preco_custo = c.custo_unitario
       from ordens_servico_itens_custos c
      where c.item_id = new.id and c.custo_unitario > 0
@@ -17110,8 +17477,9 @@ begin
 end;
 $$;
 
--- A da 0073, com duas mudanças: exige ver o custo, e o da peça avulsa vem da
--- tabela nova.
+-- A da 0073, com duas mudanças: o custo da peça avulsa vem da tabela nova, e quem
+-- tem o módulo mas não vê o custo recebe zero e incompleto (nunca erro: o programa
+-- anterior chama isto pra todo mundo).
 create or replace function custo_das_ordens(p_ordens uuid[])
 returns table (ordem_servico_id uuid, custo double precision, custo_completo boolean)
 language plpgsql
@@ -17121,16 +17489,23 @@ stable
 as $$
 begin
   if not (
-    operador_ve_custo() and (
-         (select operador_tem_permissao('caixa'))
-      or (select operador_tem_permissao('relatorios'))
-      or (select operador_tem_permissao('ordens_servico'))
-      or (select operador_tem_permissao('estoque'))
-      or (select operador_tem_permissao('funcionarios'))
-    )
+       (select operador_tem_permissao('caixa'))
+    or (select operador_tem_permissao('relatorios'))
+    or (select operador_tem_permissao('ordens_servico'))
+    or (select operador_tem_permissao('estoque'))
+    or (select operador_tem_permissao('funcionarios'))
   ) then
-    raise exception 'O custo das ordens é só de quem tem "Ver custo e lucro".'
+    raise exception 'O custo das ordens é só de quem tem Caixa, Relações, Ordens de Serviço, Estoque ou Funcionários.'
       using errcode = '42501';
+  end if;
+
+  if not operador_ve_custo() then
+    return query
+      select o.id, 0::double precision, false
+        from ordens_servico o
+       where o.id = any (p_ordens)
+         and operador_tem_acesso_loja(o.loja_id);
+    return;
   end if;
 
   return query
@@ -17200,6 +17575,11 @@ insert into schema_versao (versao) values (118) on conflict do nothing;
 -- Migration 0119: o custo do cadastro de peças e de serviços por função, pra
 -- quem tem "Ver custo e lucro" (Leva 9 · onda 0 · 0.13, #1328). Parte 1 de 2:
 -- SÓ ACRESCENTA.
+--
+-- classe: expandir
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: nenhuma: funções novas
+-- contrato-do-anterior: estoque-le-e-grava
 --
 -- NUMERAÇÃO. Vem depois da 0118; confirmar o número na hora do merge. A 0120 (a tranca) anda sempre depois desta. As duas
 -- dependem de `operador_ve_custo()`, da 0117 (#1327).
@@ -17273,101 +17653,673 @@ insert into schema_versao (versao) values (119) on conflict do nothing;
 -- Migration 0120: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
 -- onda 0 · 0.13, #1328). Parte 2 de 2: a TRANCA.
 --
--- versao-minima-do-programa: 0.9.70
+-- classe: ponte
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: o custo do cadastro aparece vazio pra todo mundo, até pro administrador, e a Lucratividade, o DRE e a comissão na tela saem sem descontar esse custo; registrar pagamento de comissão é recusado pelo banco, pra não gravar valor errado
+-- contrato-do-anterior: estoque-le-e-grava, servicos-le-e-grava, peca-da-nota, juntar-pecas, custo-das-ordens-sem-erro, comissao-nao-grava-errada, custo-da-avulsa-vai-pro-cadastro
 --
--- POR QUE ESPERA OS COMPUTADORES. A versão antiga pede a linha inteira das duas
--- tabelas (`select *`): com esta migration, o Estoque, os Serviços, as Relações
--- e a OS dela dariam erro pra TODO MUNDO, até pro administrador.
+-- NUMERAÇÃO. Vem depois da 0119 (as funções de leitura).
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0119 (ver o cabeçalho de lá).
+-- COMO. Igual à 0118: o custo vai pra uma tabela à parte (`pecas_custos` e
+-- `servicos_custos`), sem porta nenhuma pela API. A coluna antiga CONTINUA no
+-- lugar, sempre vazia: serve de entrada, e um gatilho leva o que chegar nela pra
+-- tabela nova. Quem vê o custo lê pelas funções da 0119.
 --
--- COMO. Privilégio de coluna: `authenticated` lê todas as colunas, menos o
--- custo. O dado NÃO muda de lugar, e gravar continua igual (nota de compra,
--- importação de XML, cadastro à mão): só a leitura de volta é que não existe.
--- Quem vê o custo lê pelas funções da 0119.
+-- POR QUE NÃO PRIVILÉGIO DE COLUNA (o desenho anterior desta migration). O
+-- programa até a 0.9.69 pede a linha inteira (`select *`), e tirar a leitura de
+-- uma coluna faria o Estoque, os Serviços e a OS darem erro pra TODO MUNDO.
 --
--- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0118). Lá, as funções do item leem a
--- linha inteira com os direitos de quem chama. Aqui, medido: as funções que
--- rodam com os direitos de quem chama só leem a `descricao` da peça; as que
--- leem o custo (custo_das_ordens, juntar_pecas...) rodam com os do dono.
---
--- COLUNA NOVA, DAQUI PRA FRENTE. Coluna criada depois em `pecas` ou `servicos`
--- nasce SEM leitura pro programa. A migration que a criar precisa de
--- `grant select (coluna) on pecas to authenticated, anon;`. Quem esquecer é
--- reprovado por `testar-custo-pecas-servicos.sql` (6b).
+-- VAZIO NÃO APAGA. O programa anterior abre a ficha com o custo vazio e, ao
+-- salvar, manda vazio de volta: isso quer dizer "não mexa". Pra apagar de
+-- propósito: `limpar_custo_da_peca` e `limpar_custo_do_servico`.
 --
 -- CUSTO JÁ GRAVADO SÓ TROCA QUEM VÊ (decisão da dona, 24/12/2026). Quem não vê o
 -- custo continua gravando o de cadastro novo, da nota de compra e do XML, e o de
--- um cadastro que ainda não tem custo. Num que já tem, o banco mantém o que
--- estava, venha vazio, zero ou outro número, e o resto da edição salva. É calado
--- de propósito: um erro só quando o número difere deixaria descobrir o custo por
--- tentativa. A tela do programa nem oferece o campo ao editar.
+-- um cadastro que ainda não tem custo (ou tem zero). Num que já tem, o banco
+-- mantém o que estava, calado: um erro só quando o número difere deixaria
+-- descobrir o custo por tentativa.
 --
--- A ESCRITA EM SERVIÇOS SÓ COM O MÓDULO já está valendo desde a 0102; aqui não
--- muda, só entra no teste.
+-- A COMISSÃO. No programa até a 0.9.69 a conta da comissão usa o custo da linha da
+-- peça: com ele vazio, a venda da peça inteira vira lucro (pagaria a mais), e o
+-- serviço sai da conta (pagaria a menos). A tela é só tela, mas o "Registrar
+-- pagamento" gravaria o valor errado. O programa novo diz, em `custo_conferido`, que
+-- leu o custo pelas funções; sem isso, o registro é recusado quando alguma OS do
+-- funcionário no período tem peça ou serviço com custo no cadastro.
 --
 -- Idempotente: seguro rodar de novo.
 
-do $$
+-- ---------------------------------------------------------------------------
+-- 1. As duas tabelas, sem policy nenhuma: pela API ninguém lê nem escreve
+-- ---------------------------------------------------------------------------
+-- A chave confere no fim da transação: o gatilho grava o custo ANTES de a peça
+-- nova existir. As travas têm o nome das da 0060, que é o que a tela traduz.
+
+create table if not exists pecas_custos (
+  peca_id uuid primary key,
+  preco_custo numeric(12, 2) not null
+);
+
+alter table pecas_custos drop constraint if exists pecas_custos_peca_id_fkey;
+alter table pecas_custos add constraint pecas_custos_peca_id_fkey
+  foreign key (peca_id) references pecas (id) on delete cascade
+  deferrable initially deferred;
+
+alter table pecas_custos drop constraint if exists ck_pecas_preco_custo;
+alter table pecas_custos add constraint ck_pecas_preco_custo check (preco_custo >= 0);
+
+alter table pecas_custos enable row level security;
+
+create table if not exists servicos_custos (
+  servico_id uuid primary key,
+  custo numeric(12, 2) not null
+);
+
+alter table servicos_custos drop constraint if exists servicos_custos_servico_id_fkey;
+alter table servicos_custos add constraint servicos_custos_servico_id_fkey
+  foreign key (servico_id) references servicos (id) on delete cascade
+  deferrable initially deferred;
+
+alter table servicos_custos drop constraint if exists ck_servicos_custo;
+alter table servicos_custos add constraint ck_servicos_custo check (custo >= 0);
+
+alter table servicos_custos enable row level security;
+
+comment on table pecas_custos is
+  '#1328 (0120). O custo da peça. Sem porta pela API: lê-se por custo_das_pecas() e '
+  'custo_das_ordens(), que exigem "Ver custo e lucro".';
+comment on table servicos_custos is
+  '#1328 (0120). O custo do serviço. Sem porta pela API: lê-se por custo_dos_servicos() e '
+  'custo_das_ordens(), que exigem "Ver custo e lucro".';
+
+-- ---------------------------------------------------------------------------
+-- 2. O gatilho de entrada
+-- ---------------------------------------------------------------------------
+-- Sem `of <coluna>`: gatilho preso à coluna impede a 0048 de rodar de novo (ela
+-- acerta o tipo do custo) e quebraria a reaplicação da instalação.
+
+create or replace function pecas_guardar_custo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.preco_custo is null then
+    return new;
+  end if;
+  if not (tg_op = 'INSERT' and exists (select 1 from pecas where id = new.id))
+     and not (auth.uid() is not null and not operador_ve_custo()
+              and exists (select 1 from pecas_custos where peca_id = new.id and preco_custo > 0)) then
+    insert into pecas_custos (peca_id, preco_custo) values (new.id, new.preco_custo)
+      on conflict (peca_id) do update set preco_custo = excluded.preco_custo
+      where pecas_custos.preco_custo is distinct from excluded.preco_custo;
+  end if;
+  new.preco_custo := null;
+  return new;
+end;
+$$;
+
+revoke all on function pecas_guardar_custo() from public, anon, authenticated;
+
+create or replace function servicos_guardar_custo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.custo is null then
+    return new;
+  end if;
+  if not (tg_op = 'INSERT' and exists (select 1 from servicos where id = new.id))
+     and not (auth.uid() is not null and not operador_ve_custo()
+              and exists (select 1 from servicos_custos where servico_id = new.id and custo > 0)) then
+    insert into servicos_custos (servico_id, custo) values (new.id, new.custo)
+      on conflict (servico_id) do update set custo = excluded.custo
+      where servicos_custos.custo is distinct from excluded.custo;
+  end if;
+  new.custo := null;
+  return new;
+end;
+$$;
+
+revoke all on function servicos_guardar_custo() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 3. A mudança dos custos que já existem (nada se perde; só troca de lugar)
+-- ---------------------------------------------------------------------------
+-- Sem auditoria na limpeza da coluna: seria uma linha por peça sem ninguém ter
+-- mudado nada.
+
+drop trigger if exists trigger_guardar_custo on pecas;
+insert into pecas_custos (peca_id, preco_custo)
+  select id, preco_custo from pecas where preco_custo is not null
+  on conflict (peca_id) do update set preco_custo = excluded.preco_custo;
+alter table pecas disable trigger trigger_auditoria;
+update pecas set preco_custo = null where preco_custo is not null;
+alter table pecas enable trigger trigger_auditoria;
+create trigger trigger_guardar_custo
+  before insert or update on pecas
+  for each row execute function pecas_guardar_custo();
+
+drop trigger if exists trigger_auditoria on pecas_custos;
+create trigger trigger_auditoria
+  after insert or update or delete on pecas_custos
+  for each row execute function registrar_auditoria('peca_id');
+
+comment on column pecas.preco_custo is
+  'Só entrada (#1328, 0120): o gatilho leva o valor pra pecas_custos e deixa a coluna vazia.';
+
+drop trigger if exists trigger_guardar_custo on servicos;
+insert into servicos_custos (servico_id, custo)
+  select id, custo from servicos where custo is not null
+  on conflict (servico_id) do update set custo = excluded.custo;
+alter table servicos disable trigger trigger_auditoria;
+update servicos set custo = null where custo is not null;
+alter table servicos enable trigger trigger_auditoria;
+create trigger trigger_guardar_custo
+  before insert or update on servicos
+  for each row execute function servicos_guardar_custo();
+
+drop trigger if exists trigger_auditoria on servicos_custos;
+create trigger trigger_auditoria
+  after insert or update or delete on servicos_custos
+  for each row execute function registrar_auditoria('servico_id');
+
+comment on column servicos.custo is
+  'Só entrada (#1328, 0120): o gatilho leva o valor pra servicos_custos e deixa a coluna vazia.';
+
+-- ---------------------------------------------------------------------------
+-- 4. Apagar de propósito
+-- ---------------------------------------------------------------------------
+
+create or replace function limpar_custo_da_peca(p_peca uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (operador_ve_custo() and operador_tem_permissao('estoque') and operador_ativo_com_loja()) then
+    raise exception 'Apagar o custo é só de quem tem Estoque e "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  delete from pecas_custos where peca_id = p_peca;
+end;
+$$;
+
+revoke all on function limpar_custo_da_peca(uuid) from public, anon;
+grant execute on function limpar_custo_da_peca(uuid) to authenticated;
+
+create or replace function limpar_custo_do_servico(p_servico uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not (operador_ve_custo() and operador_tem_permissao('servicos') and operador_ativo_com_loja()) then
+    raise exception 'Apagar o custo é só de quem tem Serviços e "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  delete from servicos_custos where servico_id = p_servico;
+end;
+$$;
+
+revoke all on function limpar_custo_do_servico(uuid) from public, anon;
+grant execute on function limpar_custo_do_servico(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 5. Quem lia o custo da linha passa a ler da tabela nova
+-- ---------------------------------------------------------------------------
+
+create or replace function custo_das_pecas(p_pecas uuid[] default null)
+returns table (id uuid, custo numeric)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+#variable_conflict use_column
+begin
+  if not (operador_ve_custo() and (
+         operador_tem_permissao('estoque')
+      or operador_tem_permissao('relatorios')
+      or operador_tem_permissao('funcionarios'))) then
+    raise exception 'O custo é só de quem tem "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  return query
+    select c.peca_id, c.preco_custo
+      from pecas_custos c
+     where p_pecas is null or c.peca_id = any (p_pecas);
+end;
+$$;
+
+create or replace function custo_dos_servicos()
+returns table (id uuid, custo numeric)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+#variable_conflict use_column
+begin
+  if not (operador_ve_custo() and operador_ativo_com_loja()) then
+    raise exception 'O custo é só de quem tem "Ver custo e lucro".' using errcode = '42501';
+  end if;
+  return query select c.servico_id, c.custo from servicos_custos c;
+end;
+$$;
+
+-- A janela das peças (0073): SE falta o custo, nunca quanto é.
+create or replace view pecas_janela
+with (security_invoker = false, security_barrier = true)
+as
+  select p.id,
+         p.codigo_interno,
+         p.codigo_barras,
+         p.descricao,
+         p.unidade,
+         p.preco_venda,
+         p.prazo_garantia_dias,
+         p.ativo,
+         p.marca,
+         p.modelo,
+         p.medida,
+         not exists (select 1 from pecas_custos c where c.peca_id = p.id and c.preco_custo > 0) as sem_custo
+    from pecas p
+   where (select operador_ativo_com_loja());
+
+-- A da 0118, com o custo do cadastro vindo das tabelas novas.
+create or replace function custo_das_ordens(p_ordens uuid[])
+returns table (ordem_servico_id uuid, custo double precision, custo_completo boolean)
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+begin
+  if not (
+       (select operador_tem_permissao('caixa'))
+    or (select operador_tem_permissao('relatorios'))
+    or (select operador_tem_permissao('ordens_servico'))
+    or (select operador_tem_permissao('estoque'))
+    or (select operador_tem_permissao('funcionarios'))
+  ) then
+    raise exception 'O custo das ordens é só de quem tem Caixa, Relações, Ordens de Serviço, Estoque ou Funcionários.'
+      using errcode = '42501';
+  end if;
+
+  if not operador_ve_custo() then
+    return query
+      select o.id, 0::double precision, false
+        from ordens_servico o
+       where o.id = any (p_ordens)
+         and operador_tem_acesso_loja(o.loja_id);
+    return;
+  end if;
+
+  return query
+    select o.id,
+           -- double precision de propósito (ver a 0073).
+           coalesce(sum(
+             i.quantidade::double precision *
+             (case
+               when i.tipo = 'servico' then coalesce(s.custo, 0)
+               when i.peca_id is null  then coalesce(c.custo_unitario, 0)
+               else coalesce(p.preco_custo, 0)
+             end)::double precision
+           ), 0),
+           coalesce(bool_and(not (i.tipo = 'peca' and i.peca_id is null and c.custo_unitario is null)), true)
+      from ordens_servico o
+      left join ordens_servico_itens i on i.ordem_servico_id = o.id
+      left join ordens_servico_itens_custos c on c.item_id = i.id
+      left join servicos_custos s on i.tipo = 'servico' and s.servico_id = i.servico_id
+      left join pecas_custos p    on i.tipo <> 'servico' and p.peca_id = i.peca_id
+     where o.id = any (p_ordens)
+       and operador_tem_acesso_loja(o.loja_id)
+     group by o.id;
+end;
+$$;
+
+-- A da 0118: a peça avulsa que ganhou cadastro leva o custo, se o cadastro não tem.
+create or replace function ordens_servico_itens_custo_no_cadastro()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  -- Quem vê o custo também: no programa até a 0.9.69 nem ele o vê mais, e a ficha
+  -- nasce sem custo. O custo do item deixaria de contar, com a OS dita completa.
+  if auth.uid() is not null then
+    update pecas p set preco_custo = c.custo_unitario
+      from ordens_servico_itens_custos c
+     where c.item_id = new.id and c.custo_unitario > 0
+       and p.id = new.peca_id
+       and not exists (select 1 from pecas_custos k where k.peca_id = p.id and k.preco_custo > 0)
+       and p.criado_em > now() - interval '1 day';
+  end if;
+  return null;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 6. Juntar peças repetidas (a da 0100, com o que mudou marcado "0120")
+-- ---------------------------------------------------------------------------
+
+create or replace function juntar_pecas(
+  p_fica uuid,
+  p_sai uuid,
+  p_campos_da_que_sai text[] default '{}',
+  p_esperado jsonb default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
-  alvo record;
-  colunas text;
+  -- Os campos que a peça que fica pode herdar da que sai. Fica de fora o que
+  -- não é "dado da peça": id, criado_em e ativo (ativo tem regra própria:
+  -- se qualquer uma das duas estava ativa, a que fica fica ativa).
+  v_permitidos constant text[] := array[
+    'codigo_interno', 'codigo_barras', 'descricao', 'marca', 'modelo',
+    'aplicacao', 'unidade', 'preco_custo', 'preco_venda', 'ncm', 'cest',
+    'cfop_padrao', 'origem', 'cst_ou_csosn', 'aliquota_icms', 'categoria_id',
+    'prazo_garantia_dias', 'estoque_minimo', 'medida',
+    'indice_carga_velocidade', 'dot'
+  ];
+  v_campo text;
+  v_copias text := '';
+  v_achadas int;
+  v_resumo_sai jsonb;
+  v_resumo_fica jsonb;
+  v_ref record;
+  v_resta boolean;
+  v_lado text;
+  v_atual jsonb;
+  v_previa jsonb;
+  v_mudou boolean;
+  v_peca_vista jsonb;
+  v_peca_agora jsonb;
+  v_campos jsonb;
+  v_ids jsonb;
+  v_peca_sai jsonb;
+  -- 0120: o custo mora em `pecas_custos`, não na linha da peça
+  v_custo_fica numeric;
+  v_custo_sai numeric;
+  v_custo_agora numeric;
 begin
-  for alvo in
-    select * from (values ('pecas', 'preco_custo'), ('servicos', 'custo')) as t (tabela, custo)
+  if not operador_atual_e_admin() then
+    raise exception 'Só um administrador pode juntar peças.';
+  end if;
+
+  if p_fica is null or p_sai is null then
+    raise exception 'Escolha as duas peças: a que fica e a que vai sumir.';
+  end if;
+
+  if p_fica = p_sai then
+    raise exception 'Escolha duas peças diferentes: não dá pra juntar uma peça com ela mesma.';
+  end if;
+
+  -- Lista fechada: o nome do campo vira pedaço de SQL logo abaixo, então
+  -- nada fora desta lista passa. `distinct` porque o mesmo campo duas vezes
+  -- daria erro no update.
+  for v_campo in
+    select distinct c from unnest(coalesce(p_campos_da_que_sai, '{}'::text[])) as c
   loop
-    select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into colunas
-      from information_schema.columns
-     where table_schema = 'public' and table_name = alvo.tabela and column_name <> alvo.custo;
-    -- O revoke da tabela leva junto os de coluna: sem sobra de uma rodada anterior.
-    execute format('revoke select on public.%I from public, anon, authenticated', alvo.tabela);
-    -- O anon continua barrado pela RLS, como antes (nenhuma policy é dele).
-    execute format('grant select (%s) on public.%I to anon, authenticated', colunas, alvo.tabela);
+    if v_campo is null or not (v_campo = any (v_permitidos)) then
+      raise exception 'O campo "%" não pode ser trazido da peça que vai sumir.', coalesce(v_campo, '(vazio)');
+    end if;
+    -- 0120: o custo não se copia por aqui (a coluna está sempre vazia)
+    if v_campo <> 'preco_custo' then
+      v_copias := v_copias || format('%I = s.%I, ', v_campo, v_campo);
+    end if;
   end loop;
-end $$;
+  v_campos := to_jsonb(array(
+    select distinct c from unnest(coalesce(p_campos_da_que_sai, '{}'::text[])) as c order by 1
+  ));
 
-create or replace function pecas_manter_custo()
+  -- Trava as duas peças até o fim (ninguém edita nem junta elas ao mesmo
+  -- tempo). Em ordem de id, pra duas junções cruzadas não se travarem.
+  perform 1 from pecas where id in (p_fica, p_sai) order by id for update;
+
+  select count(*) into v_achadas from pecas where id in (p_fica, p_sai);
+  if v_achadas <> 2 then
+    raise exception 'Uma das peças não existe mais (pode ter sido apagada ou já juntada). Recarregue a tela e tente de novo.';
+  end if;
+
+  -- 0120
+  select c.preco_custo into v_custo_fica from pecas_custos c where c.peca_id = p_fica;
+  select c.preco_custo into v_custo_sai  from pecas_custos c where c.peca_id = p_sai;
+
+  -- A peça que sai leva o histórico de cada loja onde aparece: quem não
+  -- administra alguma delas não junta. (A mesma conta da prévia.)
+  v_resumo_sai := resumo_peca_para_juntar(p_sai);
+  if (v_resumo_sai ->> 'lojas_sem_acesso')::int > 0 then
+    raise exception 'A peça que vai sumir tem histórico em % loja(s) que você não administra. Só quem administra todas essas lojas pode juntar estas peças.',
+      (v_resumo_sai ->> 'lojas_sem_acesso')::int;
+  end if;
+
+  -- E a que fica também: o cadastro dela muda (campos escolhidos), e ela é a
+  -- mesma peça que as outras lojas dela usam.
+  v_resumo_fica := resumo_peca_para_juntar(p_fica);
+  if (v_resumo_fica ->> 'lojas_sem_acesso')::int > 0 then
+    raise exception 'A peça que fica tem histórico em % loja(s) que você não administra. Só quem administra todas essas lojas pode juntar estas peças.',
+      (v_resumo_fica ->> 'lojas_sem_acesso')::int;
+  end if;
+
+  -- A prévia que a tela mostrou ainda vale? (decisão 5 do cabeçalho)
+  if p_esperado is not null then
+    foreach v_lado in array array['fica', 'sai'] loop
+      v_atual := case v_lado when 'fica' then v_resumo_fica else v_resumo_sai end;
+      v_previa := p_esperado -> v_lado;
+      begin
+        select exists (
+                 select 1
+                   from unnest(array['movimentos', 'itens_os', 'contagens', 'itens_compra', 'cotacoes']) as k
+                  where (v_previa ->> k)::numeric is distinct from (v_atual ->> k)::numeric
+               )
+            or exists (
+                 select 1
+                   from (select e ->> 'loja_id' as loja, (e ->> 'saldo')::numeric as saldo
+                           from jsonb_array_elements(coalesce(v_previa -> 'estoque', '[]'::jsonb)) e) p
+                   full join
+                        (select e ->> 'loja_id' as loja, (e ->> 'saldo')::numeric as saldo
+                           from jsonb_array_elements(v_atual -> 'estoque') e) a
+                     on a.loja = p.loja
+                  where p.saldo is distinct from a.saldo
+               )
+          into v_mudou;
+      exception when others then
+        -- prévia num formato que não dá pra ler (número torto, estoque que
+        -- não é lista): não dá pra garantir que é a mesma, então não junta.
+        v_mudou := true;
+      end;
+      if v_mudou then
+        raise exception 'Os números das peças mudaram desde a prévia (alguém mexeu nelas agora há pouco). Confira a prévia de novo antes de juntar.';
+      end if;
+
+      -- E os campos que a tela mostrou pra escolher (`peca`): o update logo
+      -- abaixo copia o valor de AGORA da peça que sai, então, se alguém mudou
+      -- o preço de 250 pra 280 com a tela aberta, a pessoa escolheria
+      -- "R$ 250,00" e ficaria gravado 280. Campo que hoje é número compara
+      -- como número (250 e "250.00" são iguais); o resto, como texto ("0012"
+      -- não é "12"). Sem `peca` na prévia, não dá pra garantir: recusa.
+      v_peca_vista := v_previa -> 'peca';
+      select to_jsonb(p) into v_peca_agora from pecas p
+       where p.id = case v_lado when 'fica' then p_fica else p_sai end;
+      begin
+        v_mudou := v_peca_vista is null
+          or jsonb_typeof(v_peca_vista) <> 'object'
+          or exists (
+               select 1
+                 from unnest(array_remove(v_permitidos, 'preco_custo')) as k  -- 0120
+                where case jsonb_typeof(v_peca_agora -> k)
+                        when 'number' then (v_peca_vista ->> k)::numeric is distinct from (v_peca_agora ->> k)::numeric
+                        else (v_peca_vista ->> k) is distinct from (v_peca_agora ->> k)
+                      end
+             );
+        -- 0120: o custo que a tela mostrou confere com a tabela dele. Vazio é o
+        -- programa que não enxerga o custo: não há o que conferir, e a regra
+        -- logo abaixo não deixa o custo se perder.
+        if not v_mudou and v_peca_vista ->> 'preco_custo' is not null then
+          v_custo_agora := case v_lado when 'fica' then v_custo_fica else v_custo_sai end;
+          v_mudou := (v_peca_vista ->> 'preco_custo')::numeric is distinct from v_custo_agora;
+        end if;
+      exception when others then
+        v_mudou := true;
+      end;
+      if v_mudou then
+        raise exception 'Os dados das peças mudaram desde a prévia (alguém mexeu nelas agora há pouco). Confira a prévia de novo antes de juntar.';
+      end if;
+    end loop;
+  end if;
+
+  -- O que era da peça que sai, guardado ANTES de repor (decisão 4).
+  -- 0120: com o custo dela, que não está mais na linha.
+  select to_jsonb(p) || jsonb_build_object('preco_custo', v_custo_sai) into v_peca_sai from pecas p where p.id = p_sai;
+  v_ids := jsonb_build_object(
+    'ids_movimentos',   (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from estoque_movimentos   where peca_id = p_sai),
+    'ids_itens_os',     (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from ordens_servico_itens where peca_id = p_sai),
+    'ids_itens_compra', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from pedidos_compra_itens where peca_id = p_sai),
+    'ids_cotacoes',     (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from cotacoes_pecas       where peca_id = p_sai),
+    'ids_contagens',    (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from contagens_estoque    where peca_id = p_sai),
+    -- 0100: o ajuste de reposição não tem id (a chave é peça × loja), então
+    -- vai a linha inteira; o que for apagado logo abaixo só fica aqui.
+    'reposicao_da_que_saiu', (select coalesce(jsonb_agg(to_jsonb(r) order by r.loja_id), '[]'::jsonb) from pecas_reposicao_loja r where r.peca_id = p_sai)
+  );
+
+  -- A peça que fica: os campos escolhidos vêm da que sai, e ativo é "ou".
+  -- Atualizada sempre, mesmo sem campo escolhido, pra trilha de auditoria
+  -- guardar como ela estava antes e depois da junção.
+  execute format(
+    'update pecas f set %s ativo = (f.ativo or s.ativo) from pecas s where f.id = $1 and s.id = $2',
+    v_copias
+  ) using p_fica, p_sai;
+
+  -- 0120: o custo nunca se perde. Vale o da que sai se a pessoa escolheu ele, ou se
+  -- a que fica não tem custo (vazio ou zero); custo vazio nunca apaga o outro. O
+  -- que não ficou está na linha da junção da auditoria.
+  if v_custo_sai is not null
+     and ('preco_custo' = any (coalesce(p_campos_da_que_sai, '{}'::text[])) or coalesce(v_custo_fica, 0) = 0) then
+    insert into pecas_custos (peca_id, preco_custo) values (p_fica, v_custo_sai)
+      on conflict (peca_id) do update set preco_custo = excluded.preco_custo;
+  end if;
+  delete from pecas_custos where peca_id = p_sai;
+
+  -- Tudo que apontava pra peça que sai passa a apontar pra que fica.
+  update estoque_movimentos   set peca_id = p_fica where peca_id = p_sai;
+  update contagens_estoque    set peca_id = p_fica where peca_id = p_sai;
+  update ordens_servico_itens set peca_id = p_fica where peca_id = p_sai;
+  update pedidos_compra_itens set peca_id = p_fica where peca_id = p_sai;
+  update cotacoes_pecas       set peca_id = p_fica where peca_id = p_sai;
+
+  -- 0100: o ajuste de reposição por loja (chave peça × loja). Na loja onde as
+  -- duas têm ajuste, vale o da peça que fica e o da que sai é apagado (fica
+  -- guardado na linha da junção da auditoria, acima). Na loja onde só a que
+  -- sai tem, o ajuste passa pra que fica, igual.
+  delete from pecas_reposicao_loja s
+   where s.peca_id = p_sai
+     and exists (select 1 from pecas_reposicao_loja f where f.peca_id = p_fica and f.loja_id = s.loja_id);
+  update pecas_reposicao_loja set peca_id = p_fica where peca_id = p_sai;
+
+  -- A rede de segurança (decisão 3 do cabeçalho): pergunta ao banco TODAS as
+  -- tabelas que apontam pra `pecas`, não só as seis acima.
+  for v_ref in
+    select c.conrelid::regclass as tabela, a.attname as coluna
+      from pg_constraint c
+      join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+     where c.contype = 'f'
+       and c.confrelid = 'pecas'::regclass
+       and array_length(c.conkey, 1) = 1
+  loop
+    execute format('select exists (select 1 from %s where %I = $1)', v_ref.tabela, v_ref.coluna)
+      into v_resta using p_sai;
+    if v_resta then
+      raise exception 'A tabela "%" ainda tem registro da peça que vai sumir, e esta função não sabe mexer nela. Nada foi alterado. (Avise o suporte: a tabela precisa entrar em juntar_pecas.)',
+        v_ref.tabela;
+    end if;
+  end loop;
+
+  -- A linha da junção na trilha de auditoria (decisão 4 do cabeçalho).
+  insert into auditoria
+    (tabela, registro_id, acao, operador_id, operador_nome, dados_antes, dados_depois)
+  values (
+    'pecas',
+    p_fica,
+    'atualizar',
+    auth.uid(),
+    (select nome from operadores where id = auth.uid()),
+    jsonb_build_object(
+      'juntada', true,
+      'peca_que_saiu', v_peca_sai,
+      'resumo_fica', v_resumo_fica,
+      'resumo_sai', v_resumo_sai,
+      'campos_da_que_sai', v_campos,
+      'custo_da_que_ficou', v_custo_fica  -- 0120
+    ) || v_ids,
+    (select to_jsonb(p) || jsonb_build_object('preco_custo',
+              (select c.preco_custo from pecas_custos c where c.peca_id = p_fica))  -- 0120
+       from pecas p where p.id = p_fica)
+  );
+
+  delete from pecas where id = p_sai;
+
+  return resumo_peca_para_juntar(p_fica);
+end;
+$$;
+
+revoke all on function juntar_pecas(uuid, uuid, text[], jsonb) from public, anon;
+grant execute on function juntar_pecas(uuid, uuid, text[], jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 7. Pagamento de comissão calculado sem o custo não é gravado
+-- ---------------------------------------------------------------------------
+
+alter table comissoes_fechamentos add column if not exists custo_conferido boolean;
+comment on column comissoes_fechamentos.custo_conferido is
+  '#1328 (0120). O programa leu o custo do cadastro pelas funções ao calcular este pagamento. '
+  'Vazio nos pagamentos de antes da 0120.';
+
+create or replace function comissoes_fechamentos_exigir_custo()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and old.preco_custo > 0
-     and new.preco_custo is distinct from old.preco_custo and not operador_ve_custo() then
-    new.preco_custo := old.preco_custo;
+  if auth.uid() is not null and new.custo_conferido is not true and exists (
+    select 1
+      from ordens_servico o
+      join ordens_servico_itens i on i.ordem_servico_id = o.id
+     where (
+         exists (
+           select 1 from jsonb_array_elements(case jsonb_typeof(new.snapshot) when 'array' then new.snapshot else '[]'::jsonb end) r
+            where r ->> 'ordemId' = o.id::text)
+         -- As do período que ficaram FORA do retrato: sem o custo do serviço o
+         -- programa tira o serviço da conta, e a OS some do pagamento. Um dia de
+         -- folga de cada lado: o banco não sabe o fuso da loja.
+         or (o.loja_id = new.loja_id and o.status = 'faturada'
+             and coalesce(o.data_fechamento, o.data_abertura)::date
+                 between new.periodo_inicio - 1 and new.periodo_fim + 1
+             and new.funcionario_id in (o.vendedor_id, i.tecnico_id))
+       )
+       and ((i.tipo <> 'servico' and exists (select 1 from pecas_custos c where c.peca_id = i.peca_id and c.preco_custo > 0))
+         or (i.tipo = 'servico' and exists (select 1 from servicos_custos c where c.servico_id = i.servico_id and c.custo > 0)))
+  ) then
+    raise exception 'Este programa está numa versão que não enxerga mais o custo das peças e dos serviços, e a comissão sairia errada. Nada foi gravado: atualize o programa (feche e abra) e registre de novo.'
+      using errcode = 'check_violation', hint = 'comissao_sem_custo';
   end if;
   return new;
 end;
 $$;
 
-create or replace function servicos_manter_custo()
-returns trigger
-language plpgsql
-set search_path = public
-as $$
-begin
-  if auth.uid() is not null and old.custo > 0
-     and new.custo is distinct from old.custo and not operador_ve_custo() then
-    new.custo := old.custo;
-  end if;
-  return new;
-end;
-$$;
+revoke all on function comissoes_fechamentos_exigir_custo() from public, anon, authenticated;
 
-revoke all on function pecas_manter_custo() from public, anon, authenticated;
-revoke all on function servicos_manter_custo() from public, anon, authenticated;
-
--- Sem `of <coluna>`: gatilho preso à coluna impede a 0048 de rodar de novo
--- (ela acerta o tipo do custo) e quebraria a reaplicação da instalação.
-drop trigger if exists trigger_manter_custo on pecas;
-create trigger trigger_manter_custo
-  before update on pecas
-  for each row execute function pecas_manter_custo();
-
-drop trigger if exists trigger_manter_custo on servicos;
-create trigger trigger_manter_custo
-  before update on servicos
-  for each row execute function servicos_manter_custo();
+drop trigger if exists trigger_exigir_custo on comissoes_fechamentos;
+create trigger trigger_exigir_custo
+  before insert on comissoes_fechamentos
+  for each row execute function comissoes_fechamentos_exigir_custo();
 
 insert into schema_versao (versao) values (120) on conflict do nothing;
 
@@ -17382,9 +18334,10 @@ insert into schema_versao (versao) values (120) on conflict do nothing;
 --
 -- NUMERAÇÃO. A última da fila, depois da 0120; confirmar o número na hora do merge.
 --
--- versao-minima-do-programa: 0.9.70
--- (a versão com o "Conferir e liberar" no passo Receber da OS concluída; se
--- sair com outro número, mudar aqui e em src/schemas/versaoEsquema.ts).
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: ao encerrar com peça sem cadastro a R$ 0,00 ele diz "falta conferir um item", sem o nome da regra; pôr o preço resolve
+-- contrato-do-anterior: encerrar-os, liberar-item-zerado
 --
 -- O PROBLEMA. A 0101 já recusa concluir e faturar com item a R$ 0,00, mas a
 -- liberação vale pra OS inteira: liberada uma cortesia, uma peça sem preço
@@ -17722,9 +18675,10 @@ select o.id as ordem_servico_id, i.id as item_id, o.status as situacao_da_os
 -- Sakura System — AutoCenter Edition
 -- Migration 0122: "Só consulta" vê e não grava (Leva 9 · onda 0 · 0.14, #1329)
 --
--- versao-minima-do-programa: 0.9.70
--- (nada no programa depende dela; é a mesma da 0121, que já segura a fila até
--- lá. Sem a linha, a faixa amarela acenderia nas lojas durante a espera, #757.)
+-- classe: apertar
+-- compativel-com: 0.9.68
+-- degradacao-no-anterior: os botões de gravar continuam ligados pra quem é só consulta; ao salvar, aparece a recusa em português (em algumas funções da OS, "não foi encontrada") e nada é gravado
+-- contrato-do-anterior: so-consulta-ve-e-nao-grava, os-nova, encerrar-os, faturar-os, estoque-le-e-grava, nota-gravada-por-quem-tem-os
 --
 -- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
 -- da dona, 11/12/2026). A do #1324 também é 0122 e tem que entrar ANTES: ela recria

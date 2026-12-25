@@ -65,8 +65,8 @@ truncate table
   notas_fiscais_arquivos, contas_receber, contas_pagar,
   estoque_config_loja, pecas_reposicao_loja,
   contagens_estoque, estoque_movimentos, caixa_movimentos,
-  liberacoes, ordens_servico_trocas, ordens_servico_itens_custos, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
-  depositos, veiculos, clientes, importacao_lotes, pecas, servicos, fornecedores,
+  liberacoes, ordens_servico_trocas, ordens_servico_itens_custos, descontos_sem_motivo, ordens_servico_itens, ordens_servico, funcionario_filhos, funcionarios,
+  depositos, veiculos, clientes, importacao_lotes, pecas_custos, servicos_custos, pecas, servicos, fornecedores,
   categorias, categorias_servicos, categorias_caixa,
   operador_lojas, operadores, lojas
   restart identity cascade;
@@ -216,6 +216,16 @@ insert into ordens_servico_itens_custos (item_id, custo_unitario) values
   ('44444444-1111-0000-0000-0000000000aa', 10.00),
   ('44444444-1111-0000-0000-0000000000bb', 20.00)
   on conflict do nothing;
+
+-- E o custo do cadastro (0120, #1328).
+insert into pecas_custos (peca_id, preco_custo) values
+  ('eeeeeeee-0000-0000-0000-0000000000aa', 10.00), ('eeeeeeee-0000-0000-0000-0000000000bb', 20.00);
+insert into servicos_custos (servico_id, custo) values (gen_random_uuid(), 10.00);
+
+-- Um desconto sem motivo em cada loja (0108, #1323).
+insert into descontos_sem_motivo (item_id, ordem_servico_id, loja_id, desconto) values
+  ('44444444-1111-0000-0000-0000000000aa', '44444444-0000-0000-0000-0000000000aa', '11111111-1111-1111-1111-1111111111aa', 5.00),
+  ('44444444-1111-0000-0000-0000000000bb', '44444444-0000-0000-0000-0000000000bb', '11111111-1111-1111-1111-1111111111bb', 5.00);
 
 -- Uma troca em OS faturada (0087) em cada loja.
 insert into ordens_servico_trocas (id, ordem_servico_id, loja_id, motivo, total) values

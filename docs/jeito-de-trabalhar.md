@@ -74,8 +74,8 @@ renova a cada 7 dias; em 23/10, primeiro dia da semana, já estava em 13 a 14%).
   no dia de teste** e depois volta pro normal.
 - **No fim de semana**: um dia de teste com tudo o que juntou (a lista sai dos "Pronto quando
   (depois de publicar)" dos PRs da semana) e **um Liberar só** no fim.
-- **Exceção**: migration com `versao-minima-do-programa` (como a `0069`) ainda exige a ordem
-  banco → versão → computadores → banco. Essa fica marcada pro dia de teste.
+- **Migration não espera o dia de teste**: entra nas lojas minutos depois do merge (regra permanente,
+  25/12/2026). O que a segura é o PR ficar aberto.
 - Uma versão que precisa sair **sozinha** (como o Electron 40, #385) continua num número só dela;
   o teste dela vai pro mesmo dia.
 - **Revisão em nome da Sofia é sempre decisiva** (Sofia, 11/11/2026): "Aprovar" (com o que falta,

@@ -342,7 +342,7 @@ begin
   perform pg_temp.espera('6b liga a avulsa ao cadastro', pg_temp.tenta(pg_temp.quem('comum'), format(
     'select cadastrar_peca_do_item(%L, %L, %L)', a, nova, pg_temp.quem('comum'))));
   perform pg_temp.espera('6c o custo foi pro cadastro novo (quem não vê)',
-    (select coalesce(preco_custo::text, 'vazio') from pecas where id = nova), '6%');
+    coalesce((select preco_custo::text from pecas_custos where peca_id = nova), 'vazio'), '6%');
   -- juntar duas fichas da mesma peça não é trocar a peça: a liberação fica
   perform pg_temp.espera('6a libera já ligada', pg_temp.liberar('custo', o1));
   insert into pecas (descricao) values ('Ligar (repetida)') returning id into b;
@@ -380,7 +380,7 @@ begin
   set constraints all deferred;  -- a parte 6 deixou imediato; no programa é adiado
   update pecas set preco_custo = 30 where id = peca;
   perform pg_temp.espera('7a quem não vê não lê o custo do cadastro',
-    pg_temp.tenta(pg_temp.quem('comum'), 'select preco_custo from pecas'), 'recusa: permission denied%');
+    pg_temp.tenta(pg_temp.quem('comum'), 'select 1 / count(preco_custo) from pecas'), 'recusa: division by zero%');
   perform pg_temp.espera('7a2 cria', pg_temp.criar('comum', 'em_andamento', 'os',
     jsonb_build_array(pg_temp.cadastrada(100), pg_temp.avulsa('Ligar 7', 50, 8)), o1));
   a := pg_temp.item(o1, 'Ligar 7');
@@ -388,10 +388,10 @@ begin
   insert into pecas (descricao, preco_custo) values ('Ficha com custo', 40) returning id into velha;
   perform pg_temp.espera('7b liga', pg_temp.tenta(pg_temp.quem('comum'), format(
     'select cadastrar_peca_do_item(%L, %L, %L)', a, velha, pg_temp.quem('comum'))));
-  perform pg_temp.espera('7c', (select preco_custo::text from pecas where id = velha), '40%');
+  perform pg_temp.espera('7c', (select preco_custo::text from pecas_custos where peca_id = velha), '40%');
   perform pg_temp.espera('7d edição cega não troca', pg_temp.tenta(pg_temp.quem('comum'),
     format('update pecas set preco_custo = 1 where id = %L', peca)));
-  perform pg_temp.espera('7e', (select preco_custo::text from pecas where id = peca), '30%');
+  perform pg_temp.espera('7e', (select preco_custo::text from pecas_custos where peca_id = peca), '30%');
   perform set_config('request.jwt.claim.sub', pg_temp.quem('custo')::text, true);
   set local role authenticated;
   perform pg_temp.espera('7f o custo da OS soma as duas fichas',
