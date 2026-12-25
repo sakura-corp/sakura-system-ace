@@ -128,10 +128,10 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 24/12/2026: Leva 9, migrations 0109 a 0112 na `main`
+### 24/12/2026, 23h30: Leva 9, a fila toda em PRs empilhados e revisados
 - **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
-- **Entraram hoje**: #1407, #1412, #1416, #1420, #1421 (0109), #1422 (0110), #1424 (0111) e #1426 (0112).
-- **Lojas na 0107**: 2 computadores abaixo da 0.9.69 seguram a 0108 e tudo que vem atrás.
-- **Fila, nesta ordem**: #1411 (o #1414 já traz tudo resolvido), #1326, #1325, #1322 (#1427), #1327 e #1328.
-- **Esperam o sim dela**: #1325, #1326, #1327 e #1328, prontas em branch, com as decisões escritas nas tarefas.
-- **Depende dela**: atualizar os 2 computadores; conferir quem está sem "Faturar e receber" antes do #1411.
+- **Nada da fila entrou na `main`.** Ela está na migration 0112; as lojas, na 0107.
+- **Ordem**: #1411 (com o #1414), #1431 (#1326), #1432 (#1325), #1433 (#1327), #1434 (#1328) e #1427 (#1322, por último).
+- **Merge, migration e versão só com o sim dela, pelo nome, com ela presente.**
+- **Depende dela**: a contagem na loja de quem está sem "Faturar e receber"; fechar e abrir o programa nos 2 computadores na 0.9.68.
+- **Depende de quem fez o #1411**: aproveitar o #1414.
