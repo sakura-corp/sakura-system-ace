@@ -94,6 +94,17 @@ function montar(sobrescrever: Partial<Parameters<typeof VendaBalcaoForm>[0]> = {
   return { ...tela, onRegistrar, busca };
 }
 
+// #1327: se a ligação com a permissão se perder, a sobra volta a aparecer.
+it("sem \"Ver custo e lucro\", o rodapé da venda não mostra a sobra", async () => {
+  operadorDoTeste.permissoes = ["ordens_servico", "estoque"];
+  const finas = operadorDoTeste.permissoes_finas;
+  operadorDoTeste.permissoes_finas = [];
+  const { user, busca } = montar();
+  await user.type(busca, "7891234567890{Enter}");
+  expect(await screen.findByText('sobra prevista: só com "Ver custo e lucro"')).toBeInTheDocument();
+  operadorDoTeste.permissoes_finas = finas;
+});
+
 /** O app de verdade liga o "Enter pula de campo" pra tela inteira (App.tsx). */
 function ComAtalhoDoEnter({ children }: { children: ReactNode }) {
   useEnterParaProximoCampo();

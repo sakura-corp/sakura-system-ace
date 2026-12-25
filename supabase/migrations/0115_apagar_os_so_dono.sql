@@ -18,7 +18,9 @@
 --   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
 --     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
 --     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
---     operador não escreve), e sem nenhuma baixa de estoque da ordem.
+--     operador não escreve), sem nenhuma baixa de estoque da ordem e sem nenhuma
+--     alteração nela depois de criada: aquele programa não altera nada antes de
+--     desfazer, e trocar o número ou corrigir um item esconderia a baixa.
 -- Sem a terceira linha, o programa antigo deixaria a ordem pela metade calado
 -- (recusa de RLS não é erro). Por isso NÃO há versão mínima do programa.
 -- Quando todas as lojas estiverem na versão que usa `criar_ordem` (0114), a
@@ -68,6 +70,16 @@ as $$
                      and m.criado_em >= a.criado_em
                      and m.referencia = nome_documento_ordem(o.status, o.numero, o.numero_orcamento, o.tipo)
                 )
+                and not exists (
+                  select 1 from auditoria u
+                   where u.tabela = 'ordens_servico' and u.registro_id = o.id and u.acao = 'atualizar'
+                )
+                and not exists (
+                  select 1 from auditoria u
+                    join ordens_servico_itens i on i.id = u.registro_id
+                   where u.tabela = 'ordens_servico_itens' and u.acao = 'atualizar'
+                     and i.ordem_servico_id = o.id
+                )
            )
          )
        )
@@ -89,5 +101,32 @@ create policy "ordens_servico_exclusao" on ordens_servico
     and (select operador_tem_permissao('ordens_servico'))
     and ordem_servico_pode_apagar(id)
   );
+
+-- DOIS COMPUTADORES. Se outro está faturando a mesma ordem, o delete espera a
+-- linha soltar, mas a policy responde com a foto de antes (ainda "concluída") e
+-- deixaria a conta a receber solta. O gatilho roda com a linha já presa e
+-- pergunta de novo, com o que vale agora. Recusa calada, como a da policy.
+create or replace function ordens_servico_reconfere_ao_apagar()
+returns trigger
+language plpgsql
+volatile
+security invoker
+set search_path = public
+as $$
+begin
+  if current_setting('role', true) = 'authenticated' and not ordem_servico_pode_apagar(old.id) then
+    return null;
+  end if;
+  return old;
+end;
+$$;
+
+revoke all on function ordens_servico_reconfere_ao_apagar() from public, anon, authenticated;
+
+drop trigger if exists trigger_reconfere_ao_apagar on ordens_servico;
+create trigger trigger_reconfere_ao_apagar
+  before delete on ordens_servico
+  for each row
+  execute function ordens_servico_reconfere_ao_apagar();
 
 insert into schema_versao (versao) values (115) on conflict do nothing;

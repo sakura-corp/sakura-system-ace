@@ -271,6 +271,23 @@ describe("FechamentoSection", () => {
     expect(texto).toContain("Fechamento do caixa: bateu certinho");
   });
 
+  it.each([
+    [["caixa"], false],
+    [["caixa", "relatorios"], true],
+  ])("resumo pro dono (#1327): com %j, o ganho sai no texto = %s", async (permissoes, sai) => {
+    operador = { id: "op", admin: false, permissoes };
+    listarModelosWhatsapp.mockResolvedValue({ resumo_dono: "Ganho: {lucro}\nRecebido: {faturado}" });
+    const fechado = fechamento({ data: hoje, saldo_sistema: 100, valor_contado: 100, diferenca: 0 });
+    const { user } = renderizar(
+      <FechamentoSection
+        lojaId="l" custoDasOrdens={new Map()} movimentos={[mov("a", "entrada", 100, "dinheiro")]}
+        fechamentos={[fechado]} podeDesfazer={false} onAtualizado={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Resumo pro dono" }));
+    expect(/Ganho: R\$/.test(textoAberto())).toBe(sai);
+  });
+
   it("resumo pro dono: usa o texto que a loja editou em Configurações", async () => {
     listarModelosWhatsapp.mockResolvedValue({ resumo_dono: "Chefe, {periodo}: {diferenca_caixa}" });
     const fechado = fechamento({ data: hoje, saldo_sistema: 100, valor_contado: 90, diferenca: -10 });

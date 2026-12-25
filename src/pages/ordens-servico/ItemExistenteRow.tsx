@@ -1,5 +1,5 @@
 import { useAuth } from "@/contexts/AuthContext";
-import { podeVerCusto } from "@/types/operador";
+import { podeVerCusto, TEXTO_CUSTO_ESCONDIDO } from "@/types/operador";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -137,7 +137,7 @@ export function ItemExistenteRow({
     try {
       const patch = paraPatchItem(valores);
       // Quem não vê o custo não apaga: campo vazio aqui quer dizer "não mexa".
-      if (!verCusto && patch.custo_unitario === null) delete patch.custo_unitario;
+      if (!verCusto) delete patch.custo_unitario;
       await onSalvar(item, patch);
       setEditando(false);
     } catch (err) {
@@ -252,9 +252,20 @@ export function ItemExistenteRow({
           />
           <label className="sakura-rotulo w-44 shrink-0">
             Custo (opcional)
-            <input type="number" min="0" step="0.01" {...register("custo_unitario")} className={inputClasse} />
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              {...register("custo_unitario")}
+              disabled={!verCusto}
+              className={inputClasse}
+            />
           </label>
         </div>
+      )}
+      {/* Custo já gravado só troca quem vê (0118): o campo não promete o que o banco não faz. */}
+      {pecaEhAvulsa && !verCusto && (
+        <p className="text-rotulo text-texto-2">{TEXTO_CUSTO_ESCONDIDO}</p>
       )}
 
       {/* A mesma grade do ItemOSRow: quatro colunas a partir de 1280 de

@@ -598,6 +598,7 @@ export function OrdemServicoForm({
         pecas,
         custoPeca,
         custoServico,
+        verCusto,
       }),
       "encerrar",
     );

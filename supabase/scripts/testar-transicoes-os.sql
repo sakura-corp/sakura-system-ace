@@ -354,6 +354,11 @@ begin
     values (os, 'peca', 'Avulsa', 1, 0) returning id into it;
   perform pg_temp.espera('I cadastrar_peca_do_item', pg_temp.tenta(adm, format(
     'select cadastrar_peca_do_item(%L, %L, %L)', it, peca, adm)), 'ok');
+  -- a peça ligada muda o custo e o lucro: direto na tabela, não, nem pra vazio
+  foreach q in array array[format('peca_id = %L', peca2), format('peca_id = %L', peca), 'peca_id = null, quantidade = 2'] loop
+    perform pg_temp.espera('I trocar a peça direto: ' || q, pg_temp.tenta(mec, format(
+      'update ordens_servico_itens set %s where id = %L', q, it)), 'recusa: %já foi faturada%');
+  end loop;
   update ordens_servico_itens set peca_id = peca where id = it;
   perform pg_temp.espera('I juntar_pecas', pg_temp.tenta(adm, format(
     'select juntar_pecas(%L, %L)', peca2, peca)), 'ok');
@@ -390,8 +395,8 @@ begin
          regexp_split_to_table(m[1], '\|') as nome
    where p.pronamespace = 'public'::regnamespace
      and p.proname in ('ordens_servico_transicao_e_cabecalho', 'ordens_servico_itens_so_em_os_aberta');
-  if nomes is distinct from array['corrigir_os_faturada', 'faturar_ordem', 'trocar_itens_os_faturada'] then
-    raise exception 'FALHOU (N1): os gatilhos reconhecem %, esperado corrigir, faturar e trocar', nomes;
+  if nomes is distinct from array['cadastrar_peca_do_item', 'corrigir_os_faturada', 'faturar_ordem', 'juntar_pecas', 'trocar_itens_os_faturada'] then
+    raise exception 'FALHOU (N1): os gatilhos reconhecem %, esperado cadastrar, corrigir, faturar, juntar e trocar', nomes;
   end if;
   foreach fn in array nomes loop
     if not exists (select 1 from pg_proc p join pg_language l on l.oid = p.prolang

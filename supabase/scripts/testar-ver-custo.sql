@@ -153,10 +153,16 @@ begin
   if v is not null or pg_temp.guardado(a1) is distinct from 40 then
     raise exception 'FALHOU (2a): editar sem ver o custo mudou ou devolveu o custo (% / %)', v, pg_temp.guardado(a1);
   end if;
-  -- mandar um custo de propósito grava (quem digita sabe o que digitou)
-  perform editar_item_ordem(a2, '{"custo_unitario": 12}'::jsonb, sem);
-  if pg_temp.guardado(a2) is distinct from 12 then
-    raise exception 'FALHOU (2b): o custo digitado não foi gravado';
+  -- nem zero nem outro número, pela função ou direto na tabela, trocam o gravado
+  foreach v in array array[0, 12, 0.01] loop
+    perform editar_item_ordem(a2, jsonb_build_object('custo_unitario', v, 'preco_unitario', 60), sem);
+    update ordens_servico_itens set custo_unitario = v where id = a2;
+    if pg_temp.guardado(a2) is distinct from 10 then
+      raise exception 'FALHOU (2b): sem ver, trocou o custo guardado por % (%)', v, pg_temp.guardado(a2);
+    end if;
+  end loop;
+  if (select preco_unitario from ordens_servico_itens where id = a2) is distinct from 60 then
+    raise exception 'FALHOU (2b2): o resto da edição se perdeu junto com o custo';
   end if;
   -- lançar peça avulsa na OS, pela função e direto
   perform adicionar_itens_ordem(os, jsonb_build_array(jsonb_build_object(
