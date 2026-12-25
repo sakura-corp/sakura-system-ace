@@ -137,8 +137,8 @@ export function PerfilDoFornecedor({
   }
 
   const outrasAcoes: ItemDoMais[] = [
-    { rotulo: fornecedor.ativo ? "Inativar" : "Reativar", aoClicar: () => void alternarStatus() },
-    { rotulo: "Excluir fornecedor", perigosa: true, aoClicar: () => void excluir() },
+    { rotulo: fornecedor.ativo ? "Inativar" : "Reativar", aoClicar: () => void alternarStatus(), grava: true },
+    { rotulo: "Excluir fornecedor", grava: true, perigosa: true, aoClicar: () => void excluir() },
   ];
 
   const endereco = enderecoDoFornecedor(fornecedor);

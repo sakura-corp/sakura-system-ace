@@ -129,8 +129,8 @@ export function PerfilDaPeca({
   const comprarAgora = barra.precisaComprar && peca.ativo && onComprar !== undefined;
   const outrasAcoes: ItemDoMais[] = [
     ...(comprarAgora ? [{ rotulo: "Editar", aoClicar: onEditar }] : []),
-    { rotulo: peca.ativo ? "Inativar" : "Reativar", aoClicar: alternarStatus },
-    { rotulo: "Excluir produto", perigosa: true, aoClicar: excluir },
+    { rotulo: peca.ativo ? "Inativar" : "Reativar", aoClicar: alternarStatus, grava: true },
+    { rotulo: "Excluir produto", grava: true, perigosa: true, aoClicar: excluir },
   ];
 
   const margem = margemSobreAVenda(peca.preco_custo?.toString() ?? "", peca.preco_venda?.toString() ?? "");

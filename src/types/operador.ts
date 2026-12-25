@@ -156,6 +156,24 @@ export function temPermissao(
   );
 }
 
+/** A frase dos botões de gravar desligados e da faixa do topo (#1329). A mesma do banco. */
+export const TEXTO_SO_CONSULTA = 'Seu usuário é "Só consulta": pode ver, mas não grava.';
+
+/**
+ * "Só consulta" (#1329): vê o que os módulos dele deixam e não grava nada.
+ * Administrador nunca é só consulta, mesmo com a caixinha marcada. A mesma
+ * regra de `operador_so_consulta()` no banco, que é quem decide.
+ */
+export function ehSoConsulta(operador: Operador | null): boolean {
+  if (!operador || operador.admin) return false;
+  // Roda na raiz do programa (AuthContext): perfil sem as listas não pode derrubar a entrada.
+  const chaves: readonly string[] = [
+    ...(operador.permissoes_finas ?? []),
+    ...(operador.permissoes ?? []),
+  ];
+  return chaves.includes("so_consulta");
+}
+
 /** A frase dos lugares onde o custo, o ganho ou a sobra somem (#1327). */
 export const TEXTO_SO_QUEM_VE_CUSTO = 'só com "Ver custo e lucro"';
 

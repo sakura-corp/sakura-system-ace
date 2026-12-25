@@ -86,7 +86,7 @@ export function TrocarSenhaPage() {
             />
           </label>
 
-          <Botao type="submit" variante="principal" tamanho="grande" ocupado={salvando} className="w-full">
+          <Botao type="submit" grava={false} variante="principal" tamanho="grande" ocupado={salvando} className="w-full">
             {salvando ? "Salvando..." : "Salvar nova senha e entrar"}
           </Botao>
 

@@ -178,7 +178,7 @@ export function ItemExistenteRow({
         total={valorLiquidoDoItem(item)}
         acao={
           podeEditar ? (
-            <Botao variante="fantasma" tamanho="pequeno" onClick={abrirEdicao}>
+            <Botao grava variante="fantasma" tamanho="pequeno" onClick={abrirEdicao}>
               Editar
             </Botao>
           ) : null
@@ -335,7 +335,7 @@ export function ItemExistenteRow({
             Cancelar
           </Botao>
           {/* Secundário: o laranja da tela é o "Salvar" da barra de baixo. */}
-          <Botao variante="secundario" onClick={handleSubmit(aoSubmeter)} ocupado={isSubmitting}>
+          <Botao grava variante="secundario" onClick={handleSubmit(aoSubmeter)} ocupado={isSubmitting}>
             {isSubmitting ? "Salvando..." : "Salvar item"}
           </Botao>
         </div>

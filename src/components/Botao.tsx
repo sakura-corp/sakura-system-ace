@@ -1,5 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Link, type LinkProps } from "react-router-dom";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 /**
  * O botão do visual novo (#990; regras em docs/referencia/visual-novo/README.md,
@@ -21,6 +23,11 @@ import { Link, type LinkProps } from "react-router-dom";
  * `type="button"` é o padrão de propósito: um <button> sem tipo dentro de um
  * <form> ENVIA o formulário, e "cliquei em Cancelar e salvou" é bug que não
  * precisa acontecer. Quem quer enviar escreve `type="submit"`.
+ *
+ * `grava` (#1329): o clique grava, ou abre o caminho que só serve pra gravar.
+ * Pra quem é "Só consulta", o botão fica desligado e diz por quê. Todo
+ * `type="submit"` já é `grava`; os outros escrevem. `grava={false}` é a
+ * exceção (trocar a própria senha).
  */
 
 export type VarianteDoBotao = "principal" | "secundario" | "fantasma" | "whatsapp" | "perigo";
@@ -134,6 +141,8 @@ type BotaoProps = AparenciaDoBotao &
   (ComTexto | SoIcone) & {
     /** Fazendo o que o clique pediu: não aceita outro clique até acabar. */
     ocupado?: boolean;
+    /** O clique grava: desligado, com a frase, pra quem é "Só consulta". */
+    grava?: boolean;
   };
 
 export function Botao({
@@ -145,14 +154,19 @@ export function Botao({
   className = "",
   type = "button",
   disabled,
+  grava = type === "submit",
+  title,
   children,
   ...resto
 }: BotaoProps) {
+  const podeGravar = usePodeGravar();
+  const travado = grava && !podeGravar;
   return (
     <button
       {...resto}
       type={type}
-      disabled={disabled || ocupado}
+      disabled={disabled || ocupado || travado}
+      title={travado ? TEXTO_SO_CONSULTA : title}
       aria-busy={ocupado || undefined}
       className={classesDoBotao(variante, tamanho, soIcone, className)}
     >

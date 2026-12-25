@@ -339,8 +339,8 @@ export function ProdutosSection({
         }
         mais={[
           { rotulo: "Editar", aoClicar: () => handleEditar(peca) },
-          { rotulo: peca.ativo ? "Inativar" : "Reativar", aoClicar: () => handleAlternarStatus(peca) },
-          { rotulo: "Excluir produto", perigosa: true, aoClicar: () => handleExcluir(peca) },
+          { rotulo: peca.ativo ? "Inativar" : "Reativar", aoClicar: () => handleAlternarStatus(peca), grava: true },
+          { rotulo: "Excluir produto", grava: true, perigosa: true, aoClicar: () => handleExcluir(peca) },
         ]}
       />
     );
@@ -382,11 +382,11 @@ export function ProdutosSection({
           </div>
           <div className="flex shrink-0 items-start gap-2">
             {IMPORTAR_POR_FOTO_LIGADO && (
-              <Botao icone={<IconeCamera />} onClick={() => setMostrarImportar(true)}>
+              <Botao grava icone={<IconeCamera />} onClick={() => setMostrarImportar(true)}>
                 Importar por foto/PDF
               </Botao>
             )}
-            <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
+            <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
               Novo produto
             </Botao>
           </div>
@@ -489,7 +489,7 @@ export function ProdutosSection({
           }}
           vazio={{
             frase: "Nenhum produto cadastrado ainda.",
-            acao: { rotulo: "Cadastrar o primeiro produto", aoClicar: () => setMostrarFormulario(true) },
+            acao: { rotulo: "Cadastrar o primeiro produto", grava: true, aoClicar: () => setMostrarFormulario(true) },
           }}
         />
       </div>

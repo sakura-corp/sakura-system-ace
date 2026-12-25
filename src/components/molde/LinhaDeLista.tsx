@@ -30,6 +30,8 @@ export type AcaoDaLinhaDoMolde = {
   rotulo: string;
   aoClicar: () => void;
   desabilitada?: boolean;
+  /** O clique grava: desligado pra quem é "Só consulta" (#1329). */
+  grava?: boolean;
 };
 
 export type ItemDoMais = {
@@ -39,6 +41,7 @@ export type ItemDoMais = {
   perigosa?: boolean;
   desabilitada?: boolean;
   icone?: ReactNode;
+  grava?: boolean;
 };
 
 /**
@@ -134,6 +137,7 @@ export function LinhaDeLista({
               tamanho="medio"
               onClick={acao.aoClicar}
               disabled={acao.desabilitada}
+              grava={acao.grava}
               aria-label={`${acao.rotulo} — ${comoChama}`}
             >
               {acao.rotulo}

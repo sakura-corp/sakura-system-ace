@@ -729,6 +729,7 @@ export function OrcamentosPage() {
     if (aberto) {
       mais.push({
         rotulo: "Recusar",
+        grava: true,
         icone: <CircleX />,
         perigosa: true,
         aoClicar: () => {
@@ -774,11 +775,11 @@ export function OrcamentosPage() {
           aberto
             ? balcao
               ? podeFaturar
-                ? { rotulo: "Virar venda", aoClicar: () => void abrirVirarVenda(ordem) }
+                ? { rotulo: "Virar venda", grava: true, aoClicar: () => void abrirVirarVenda(ordem) }
                 : undefined
-              : { rotulo: "Aprovar", aoClicar: () => abrir(ordem, "aprovar") }
+              : { rotulo: "Aprovar", grava: true, aoClicar: () => abrir(ordem, "aprovar") }
             : podeReabrir(ordem)
-              ? { rotulo: "Reabrir", aoClicar: () => pedirReabertura(ordem) }
+              ? { rotulo: "Reabrir", grava: true, aoClicar: () => pedirReabertura(ordem) }
               : undefined
         }
         mais={mais}
@@ -844,6 +845,7 @@ export function OrcamentosPage() {
         </div>
         {nadaAberto && operador && lojaAtual && clientes.length > 0 && (
           <Botao
+            grava
             variante="principal"
             icone={<Plus />}
             onClick={abrirNovo}
@@ -995,7 +997,7 @@ export function OrcamentosPage() {
                     frase: "Nenhum orçamento aberto. O preço combinado antes de virar OS aparece aqui.",
                     acao:
                       operador && clientes.length > 0
-                        ? { rotulo: "Novo orçamento", aoClicar: abrirNovo }
+                        ? { rotulo: "Novo orçamento", grava: true, aoClicar: abrirNovo }
                         : undefined,
                   }
                 : { frase: "Nenhum orçamento recusado. O que o cliente não quis fica guardado aqui." }

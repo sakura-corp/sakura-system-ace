@@ -830,14 +830,14 @@ export function OrdemServicoForm({
   // O botão do próximo passo (#1088): um só, laranja, embaixo à direita, e só
   // quando a pessoa está vendo o passo atual. Diz o que faz ("Receber R$ 250,00",
   // "Emitir NFC-e"), nunca "OK".
-  const acaoDoPasso: { rotulo: string; aoClicar: () => void; ocupado?: boolean } | null = (() => {
+  const acaoDoPasso: { rotulo: string; aoClicar: () => void; ocupado?: boolean; grava?: boolean } | null = (() => {
     if (!ordemExistente || !passoAtual || !passoVisto || fechamento.carregando) return null;
     // Vale em qualquer passo à vista: a OS abre nos Detalhes, e é lá que a
     // pessoa está quando o faturar manda "Abra a OS e libere".
     if (pendenciasPraReceber.length > 0 && onReceber) {
       // Só falta preço (#1322): não há o que liberar, é pôr o preço.
       const soPreco = pendenciasPraReceber.every((oc) => oc.regra === "falta_preco");
-      return { rotulo: soPreco ? "Conferir o preço" : "Conferir e liberar", aoClicar: abrirConferencia };
+      return { rotulo: soPreco ? "Conferir o preço" : "Conferir e liberar", aoClicar: abrirConferencia, grava: true };
     }
     if (garantiaSemANota) {
       // Já avisou (ou concluiu sem avisar) com a nota faltando: nada a
@@ -849,17 +849,18 @@ export function OrdemServicoForm({
     switch (passoVisto) {
       case "conferir":
         // Antes de encerrar, a lista do que falta (#1107).
-        return { rotulo: "Encerrar e receber", aoClicar: abrirConferencia };
+        return { rotulo: "Encerrar e receber", aoClicar: abrirConferencia, grava: true };
       case "receber":
         return onReceber
           ? {
               rotulo: `Receber ${formatarMoeda(totalOrdem(ordemExistente.itens ?? []))}`,
               aoClicar: () => onReceber(ordemExistente),
+              grava: true,
             }
           : null;
       case "nota": {
         const nota = fechamento.proximaNota;
-        return nota ? { rotulo: `Emitir ${nota}`, aoClicar: () => fechamento.setNotaParaEmitir(nota) } : null;
+        return nota ? { rotulo: `Emitir ${nota}`, aoClicar: () => fechamento.setNotaParaEmitir(nota), grava: true } : null;
       }
       case "garantia":
         return avisoCarroPronto
@@ -957,6 +958,7 @@ export function OrdemServicoForm({
               tamanho="grande"
               onClick={acaoDoPasso.aoClicar}
               ocupado={acaoDoPasso.ocupado}
+              grava={acaoDoPasso.grava}
               disabled={encerrarEspera}
               title={encerrarEspera ? "Salve as alterações antes de encerrar." : undefined}
             >
@@ -1049,7 +1051,7 @@ export function OrdemServicoForm({
             {/* #1181: o cliente voltou? Reabre com o mesmo número (sem laranja:
                 o laranja da tela é o "Novo orçamento"). */}
             {modoOrcamento && onReabrir && podeReabrir(ordemExistente) && (
-              <Botao tamanho="pequeno" onClick={() => onReabrir(ordemExistente)}>
+              <Botao grava tamanho="pequeno" onClick={() => onReabrir(ordemExistente)}>
                 Reabrir orçamento
               </Botao>
             )}
@@ -1065,6 +1067,7 @@ export function OrdemServicoForm({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-linha px-4 py-3">
           {podeRecusar(ordemExistente) ? (
             <Botao
+              grava
               variante="fantasma"
               onClick={() => {
                 setErro(null);
@@ -1082,6 +1085,7 @@ export function OrdemServicoForm({
               Ao aprovar, vira uma OS em andamento e as peças saem do estoque.
             </p>
             <Botao
+              grava
               variante="principal"
               onClick={() => {
                 setErro(null);
@@ -1150,12 +1154,12 @@ export function OrdemServicoForm({
                   : porQueNaoTroca}
               </p>
               {podeTrocarFaturada && (
-                <Botao tamanho="pequeno" onClick={() => setJanelaTroca(true)}>
+                <Botao grava tamanho="pequeno" onClick={() => setJanelaTroca(true)}>
                   Corrigir a OS
                 </Botao>
               )}
               {temNota && gerente && notaDaFaixa && (
-                <Botao tamanho="pequeno" onClick={() => setCancelandoNota(true)}>
+                <Botao grava tamanho="pequeno" onClick={() => setCancelandoNota(true)}>
                   Cancelar a nota
                 </Botao>
               )}

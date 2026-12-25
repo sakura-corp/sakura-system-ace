@@ -198,6 +198,7 @@ function PainelDoFechamento({
         {tem && botoesDanfe(tipo)}
         {tem && (
           <Botao
+            grava
             variante="fantasma"
             tamanho="medio"
             aria-label={`Emitir a ${nota} de novo`}
@@ -210,6 +211,7 @@ function PainelDoFechamento({
           // Sem trilha (venda de balcão), a nota que falta é o próximo passo
           // da tela: o laranja dela, como o botão de antes.
           <Botao
+            grava
             variante={tudo && proximaNota === nota ? "principal" : "secundario"}
             tamanho="medio"
             onClick={() => setNotaParaEmitir(nota)}
@@ -278,7 +280,7 @@ function PainelDoFechamento({
                 </div>
               </div>
               {aoAbrirContasAReceber && (
-                <Botao tamanho="medio" onClick={aoAbrirContasAReceber}>
+                <Botao grava tamanho="medio" onClick={aoAbrirContasAReceber}>
                   Receber em Contas a Receber
                 </Botao>
               )}
@@ -308,12 +310,12 @@ function PainelDoFechamento({
               <p className="text-rotulo text-texto-2">Dá pra adiantar a nota e a garantia antes de receber.</p>
               <div className="flex flex-wrap justify-end gap-2">
                 {situacao.precisaNfce && !situacao.temNfce && (
-                  <Botao tamanho="medio" onClick={() => setNotaParaEmitir("NFC-e")}>
+                  <Botao grava tamanho="medio" onClick={() => setNotaParaEmitir("NFC-e")}>
                     Emitir NFC-e
                   </Botao>
                 )}
                 {situacao.precisaNfse && !situacao.temNfse && (
-                  <Botao tamanho="medio" onClick={() => setNotaParaEmitir("NFS-e")}>
+                  <Botao grava tamanho="medio" onClick={() => setNotaParaEmitir("NFS-e")}>
                     Emitir NFS-e
                   </Botao>
                 )}

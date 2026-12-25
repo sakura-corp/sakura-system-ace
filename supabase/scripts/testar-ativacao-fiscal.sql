@@ -164,7 +164,8 @@ begin
   select count(*) into n
     from pg_trigger
    where tgrelid = 'ativacao_fiscal_passos'::regclass
-     and not tgisinternal;
+     and not tgisinternal
+     and tgname <> 'trigger_so_consulta_nao_grava'; -- o de toda tabela (0122)
   if n <> 1 then
     raise exception 'FALHOU 4e: esperava 1 gatilho em ativacao_fiscal_passos, achou %', n;
   end if;

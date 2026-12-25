@@ -245,6 +245,7 @@ export function HistoricoPagamentos({
                               {
                                 tipo: "menu" as const,
                                 rotulo: "Desfazer pagamento",
+                                grava: true,
                                 perigosa: true,
                                 aoClicar: () => void desfazer(p),
                               },

@@ -19,8 +19,8 @@
 #   atendimento_a  Clientes, Ordens de Serviço e Garantias + `os_faturar` (0113)
 #   pecas_a        Estoque e Fornecedores
 #   consulta_a     Clientes, OS e Estoque + a chave `so_consulta` na coluna
-#                  `permissoes_finas` (0105), que ainda não existe como regra:
-#                  hoje ele grava igual a quem tem o módulo
+#                  `permissoes_finas` (0105): lê igual a quem tem os módulos e
+#                  não grava nada (0.14, migration 0122)
 #   inativo_a      permissões de OS e Caixa, mas com `ativo = false`
 #
 # FUROS ESCRITOS COMO ESTÃO HOJE (cada issue seguinte muda o número e o diff
@@ -32,7 +32,8 @@
 #                              ativo COM loja (#1366); a escrita dos catálogos, o módulo dono
 #   servicos: a escrita passou a exigir o módulo Serviços (0102); o CUSTO do
 #                              serviço ainda é lido por quem lê a tabela (0.13)
-#   consulta_a em toda escrita     grava (0.14)
+#   consulta_a (0.14, migration 0122): zerou em toda escrita; a leitura não mudou. O mesmo
+#                              operador com TODOS os módulos: testar-so-consulta.sql
 #
 # Como ler os padrões que se repetem:
 #   2,1,1,0,0  tabela DA LOJA: o dono vê as duas, quem é da loja A vê a dele,
@@ -55,9 +56,9 @@ tabela,comando,admin_ab,admin_a,caixa_a,orfao,sem_login,mecanico_a,atendimento_a
 # CATÁLOGO COMPARTILHADO — sem dono, aberto a qualquer um logado
 # ---------------------------------------------------------------------------
 categorias,select,2,2,2,0,0,2,2,2,2,0,0,
-categorias,insert,1,1,0,0,0,0,0,1,1,0,0,
-categorias,update,2,2,0,0,0,0,0,2,2,0,0,
-categorias,delete,2,2,0,0,0,0,0,2,2,0,0,
+categorias,insert,1,1,0,0,0,0,0,1,0,0,0,
+categorias,update,2,2,0,0,0,0,0,2,0,0,0,
+categorias,delete,2,2,0,0,0,0,0,2,0,0,0,
 categorias_servicos,select,2,2,2,0,0,2,2,2,2,0,0,
 categorias_servicos,insert,1,1,0,0,0,0,0,0,0,0,0,
 categorias_servicos,update,2,2,0,0,0,0,0,0,0,0,0,
@@ -74,13 +75,13 @@ categorias_caixa,delete,2,2,2,0,0,0,0,0,0,0,0,
 # Contas a Receber, Garantias e Notas. O cadastro rápido e os dados da nota
 # vão por funções, testadas em testar-clientes-permissao.sql.
 clientes,select,2,2,0,0,0,0,2,0,2,0,0,só com o módulo Clientes (o Consumidor da 0064 fica visível pra todos)
-clientes,insert,1,1,0,0,0,0,1,0,1,0,0,quem tem OS cadastra pela função cadastrar_cliente_rapido
-clientes,update,2,2,0,0,0,0,2,0,2,0,0,
-clientes,delete,2,2,0,0,0,0,2,0,2,0,0,
+clientes,insert,1,1,0,0,0,0,1,0,0,0,0,quem tem OS cadastra pela função cadastrar_cliente_rapido
+clientes,update,2,2,0,0,0,0,2,0,0,0,0,
+clientes,delete,2,2,0,0,0,0,2,0,0,0,0,
 veiculos,select,2,2,0,0,0,0,2,0,2,0,0,só com o módulo Clientes
-veiculos,insert,1,1,0,0,0,0,1,0,1,0,0,
-veiculos,update,2,2,0,0,0,0,2,0,2,0,0,
-veiculos,delete,2,2,0,0,0,0,2,0,2,0,0,
+veiculos,insert,1,1,0,0,0,0,1,0,0,0,0,
+veiculos,update,2,2,0,0,0,0,2,0,0,0,0,
+veiculos,delete,2,2,0,0,0,0,2,0,0,0,0,
 #
 # Os lotes de importação da planilha de clientes (0083, #457): só o
 # administrador com o módulo Clientes (decisão 3 da dona: importar é gravação
@@ -117,9 +118,9 @@ veiculos_janela,delete,0,0,0,0,0,0,0,0,0,0,0,
 # (0073); o lucro do Caixa vem pronto da custo_das_ordens — as três testadas
 # em testar-pecas-permissao.sql.
 pecas,select,2,2,0,0,0,0,0,2,2,0,0,só Estoque, Relações ou Funcionários (é onde está o custo)
-pecas,insert,1,1,0,0,0,0,0,1,1,0,0,só Estoque; quem tem OS ou Fornecedores cadastra pela função cadastrar_peca_rapida
-pecas,update,2,2,0,0,0,0,0,2,2,0,0,
-pecas,delete,2,2,0,0,0,0,0,2,2,0,0,
+pecas,insert,1,1,0,0,0,0,0,1,0,0,0,só Estoque; quem tem OS ou Fornecedores cadastra pela função cadastrar_peca_rapida
+pecas,update,2,2,0,0,0,0,0,2,0,0,0,
+pecas,delete,2,2,0,0,0,0,0,2,0,0,0,
 #
 # A janela da 0073. Como a clientes_janela, roda com os direitos do dono: o
 # 2,2,2,0,0 da leitura é o where (operador ativo com alguma loja) escrito
@@ -156,13 +157,13 @@ cotacoes_pecas,delete,2,2,0,0,0,0,0,2,0,0,0,
 # uma conta de OS pela função ordem_servico_da_loja (0075) — as duas coisas
 # testadas em testar-os-permissao.sql.
 ordens_servico,select,2,1,0,0,0,1,1,0,1,0,0,só com o módulo OS, ou Relações (só leitura)
-ordens_servico,insert,1,1,0,0,0,1,1,0,1,0,0,só com o módulo OS
-ordens_servico,update,2,1,0,0,0,1,1,0,1,0,0,
+ordens_servico,insert,1,1,0,0,0,1,1,0,0,0,0,só com o módulo OS
+ordens_servico,update,2,1,0,0,0,1,1,0,0,0,0,
 ordens_servico,delete,0,0,0,0,0,0,0,0,0,0,0,0115 (#1326): a OS do cenário é faturada e faturada não sai pela API; o dono apagar as outras e o desfazer do programa velho estão em testar-apagar-ordem.sql
 ordens_servico_itens,select,2,1,0,0,0,1,1,0,1,0,0,não tem loja_id próprio: herda pela OS; só com OS ou Relações
-ordens_servico_itens,insert,1,1,0,0,0,1,1,0,1,0,0,só com o módulo OS
-ordens_servico_itens,update,2,1,0,0,0,1,1,0,1,0,0,
-ordens_servico_itens,delete,2,1,0,0,0,1,1,0,1,0,0,
+ordens_servico_itens,insert,1,1,0,0,0,1,1,0,0,0,0,só com o módulo OS
+ordens_servico_itens,update,2,1,0,0,0,1,1,0,0,0,0,
+ordens_servico_itens,delete,2,1,0,0,0,1,1,0,0,0,0,
 ordens_servico_itens_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo (0118): sem porta nenhuma pela API; só as funções de custo leem
 ordens_servico_itens_custos,insert,0,0,0,0,0,0,0,0,0,0,0,
 ordens_servico_itens_custos,update,0,0,0,0,0,0,0,0,0,0,0,
@@ -254,23 +255,23 @@ fechamentos_caixa,delete,2,1,0,0,0,0,0,0,0,0,0,desfazer é só de admin da loja 
 # Fornecedores dá entrada da compra) não aparecem aqui porque nenhum dos
 # papéis as usa — quem prova as três é testar-pecas-permissao.sql.
 estoque_movimentos,select,2,1,0,0,0,0,0,1,1,0,0,só com o módulo Estoque
-estoque_movimentos,insert,1,1,0,0,0,1,1,1,1,0,0,o módulo, ou as portas estreitas de OS (uso_em_os, ajuste de entrada) e de Fornecedores (compra)
-estoque_movimentos,update,2,1,0,0,0,0,0,1,1,0,0,
-estoque_movimentos,delete,2,1,0,0,0,0,0,1,1,0,0,
+estoque_movimentos,insert,1,1,0,0,0,1,1,1,0,0,0,o módulo, ou as portas estreitas de OS (uso_em_os, ajuste de entrada) e de Fornecedores (compra)
+estoque_movimentos,update,2,1,0,0,0,0,0,1,0,0,0,
+estoque_movimentos,delete,2,1,0,0,0,0,0,1,0,0,0,
 contagens_estoque,select,2,1,0,0,0,0,0,1,1,0,0,só com o módulo Estoque
-contagens_estoque,insert,1,1,0,0,0,0,0,1,1,0,0,
-contagens_estoque,update,2,1,0,0,0,0,0,1,1,0,0,
-contagens_estoque,delete,2,1,0,0,0,0,0,1,1,0,0,
+contagens_estoque,insert,1,1,0,0,0,0,0,1,0,0,0,
+contagens_estoque,update,2,1,0,0,0,0,0,1,0,0,0,
+contagens_estoque,delete,2,1,0,0,0,0,0,1,0,0,0,
 #
 # Os ajustes do Estoquista (migration 0100, #1111): a mesma regra das
 # contagens — a loja E o módulo Estoque, nos quatro comandos. O balconista
 # só-Caixa não lê nem o da loja dele.
 pecas_reposicao_loja,select,2,1,0,0,0,0,0,1,1,0,0,o ajuste de reposição da peça na loja; só com o módulo Estoque
-pecas_reposicao_loja,insert,1,1,0,0,0,0,0,1,1,0,0,
-pecas_reposicao_loja,update,2,1,0,0,0,0,0,1,1,0,0,
-pecas_reposicao_loja,delete,2,1,0,0,0,0,0,1,1,0,0,
+pecas_reposicao_loja,insert,1,1,0,0,0,0,0,1,0,0,0,
+pecas_reposicao_loja,update,2,1,0,0,0,0,0,1,0,0,0,
+pecas_reposicao_loja,delete,2,1,0,0,0,0,0,1,0,0,0,
 estoque_config_loja,select,1,0,0,0,0,0,0,0,0,0,0,linha só na loja B (os números do Estoquista); só com o módulo Estoque
-estoque_config_loja,insert,1,1,0,0,0,0,0,1,1,0,0,
+estoque_config_loja,insert,1,1,0,0,0,0,0,1,0,0,0,
 estoque_config_loja,update,1,0,0,0,0,0,0,0,0,0,0,
 estoque_config_loja,delete,1,0,0,0,0,0,0,0,0,0,0,
 #
@@ -297,9 +298,9 @@ contas_receber,insert,1,1,0,0,0,0,1,0,0,0,0,conta de uma OS: o módulo ou "Fatur
 contas_receber,update,2,1,0,0,0,0,0,0,0,0,0,
 contas_receber,delete,2,1,0,0,0,0,0,0,0,0,0,
 notas_fiscais_arquivos,select,2,1,0,0,0,1,1,0,1,0,0,
-notas_fiscais_arquivos,insert,1,1,0,0,0,1,1,0,1,0,0,só com Notas Fiscais ou Ordens de Serviço (0110, #1364): o balconista só de Caixa e o de peças caíram fora
-notas_fiscais_arquivos,update,2,1,0,0,0,1,1,0,1,0,0,
-notas_fiscais_arquivos,delete,2,1,0,0,0,1,1,0,1,0,0,
+notas_fiscais_arquivos,insert,1,1,0,0,0,1,1,0,0,0,0,só com Notas Fiscais ou Ordens de Serviço (0110, #1364): o balconista só de Caixa e o de peças caíram fora
+notas_fiscais_arquivos,update,2,1,0,0,0,1,1,0,0,0,0,
+notas_fiscais_arquivos,delete,2,1,0,0,0,1,1,0,0,0,0,
 pedidos_compra,select,2,1,0,0,0,0,0,1,0,0,0,só com o módulo Fornecedores, na loja dele (0080)
 pedidos_compra,insert,1,1,0,0,0,0,0,1,0,0,0,
 pedidos_compra,update,2,1,0,0,0,0,0,1,0,0,0,
@@ -337,9 +338,9 @@ funcionarios_publico,insert,0,0,0,0,0,0,0,0,0,0,0,só leitura: o revoke da 0056
 funcionarios_publico,update,0,0,0,0,0,0,0,0,0,0,0,
 funcionarios_publico,delete,0,0,0,0,0,0,0,0,0,0,0,
 whatsapp_mensagens,select,2,1,1,0,0,1,1,1,1,0,0,
-whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,1,0,0,
-whatsapp_mensagens,update,2,1,1,0,0,1,1,1,1,0,0,
-whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,1,0,0,
+whatsapp_mensagens,insert,1,1,1,0,0,1,1,1,0,0,0,
+whatsapp_mensagens,update,2,1,1,0,0,1,1,1,0,0,0,
+whatsapp_mensagens,delete,2,1,1,0,0,1,1,1,0,0,0,
 
 # ---------------------------------------------------------------------------
 # CONFIGURAÇÃO DA LOJA

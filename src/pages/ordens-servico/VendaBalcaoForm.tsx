@@ -369,6 +369,7 @@ export function VendaBalcaoForm({
               </Botao>
               {onSalvarOrcamento && !orcamento && !soOrcamento && (
                 <Botao
+                  grava
                   variante="secundario"
                   tamanho="grande"
                   onClick={handleSubmit(salvarComoOrcamento)}

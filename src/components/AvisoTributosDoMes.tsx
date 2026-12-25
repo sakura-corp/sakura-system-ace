@@ -1,6 +1,8 @@
 import { Link } from "react-router-dom";
 import type { AvisoTributos } from "@/schemas/avisoTributos";
 import { AvisoDeAtencao } from "@/components/Aviso";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 interface AvisoTributosDoMesProps {
   aviso: AvisoTributos;
@@ -22,6 +24,7 @@ export function AvisoTributosDoMes({
   confirmando = false,
   linkConfiguracoes,
 }: AvisoTributosDoMesProps) {
+  const podeGravar = usePodeGravar();
   if (!aviso.precisa) return null;
 
   return (
@@ -41,7 +44,8 @@ export function AvisoTributosDoMes({
           <button
             type="button"
             onClick={onConfirmar}
-            disabled={confirmando}
+            disabled={confirmando || !podeGravar}
+            title={podeGravar ? undefined : TEXTO_SO_CONSULTA}
             className="rounded-xl bg-atencao px-4 py-2 text-rotulo font-semibold text-fundo hover:opacity-90 disabled:opacity-50"
           >
             {confirmando ? "Guardando..." : "Confirmei a alíquota deste mês"}

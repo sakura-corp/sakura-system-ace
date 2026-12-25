@@ -103,7 +103,7 @@ export function useVeiculosDoCliente({
           <p className="text-corpo text-texto-2">
             Nenhum veículo ainda. O carro cadastrado aqui aparece na OS e no pátio do Início.
           </p>
-          <Botao onClick={() => setAberta({ indice: null })}>+ Adicionar veículo</Botao>
+          <Botao grava onClick={() => setAberta({ indice: null })}>+ Adicionar veículo</Botao>
         </div>
       ) : (
         <>
@@ -139,6 +139,7 @@ export function useVeiculosDoCliente({
                       {
                         tipo: "menu",
                         rotulo: "Remover veículo",
+                        grava: true,
                         perigosa: true,
                         aoClicar: () => setParaRemover(indice),
                       },
@@ -148,7 +149,7 @@ export function useVeiculosDoCliente({
               );
             })}
           </ul>
-          <Botao tamanho="pequeno" className="mt-4" onClick={() => setAberta({ indice: null })}>
+          <Botao grava tamanho="pequeno" className="mt-4" onClick={() => setAberta({ indice: null })}>
             + Adicionar veículo
           </Botao>
         </>

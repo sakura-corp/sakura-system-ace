@@ -844,7 +844,7 @@ function FechamentoFeito({
         <div className="flex min-w-0 flex-wrap items-start gap-2">
           <BotaoResumoDono escolhas={[{ rotulo: "Resumo pro dono", montarTexto: montarResumo }]} />
           {podeDesfazer && (
-            <Botao variante="fantasma" icone={<Undo2 />} onClick={desfazer} ocupado={desfazendo}>
+            <Botao grava variante="fantasma" icone={<Undo2 />} onClick={desfazer} ocupado={desfazendo}>
               {desfazendo ? "Desfazendo..." : "Desfazer fechamento"}
             </Botao>
           )}

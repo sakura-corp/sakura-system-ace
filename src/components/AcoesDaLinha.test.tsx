@@ -10,6 +10,8 @@ import { describe, expect, it, vi } from "vitest";
 import { renderizar, screen } from "@/testes/tela";
 import { Modal } from "./Modal";
 import { AcoesDaLinha } from "./AcoesDaLinha";
+import { PodeGravarContext } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 function montar(aoFechamento = vi.fn(), aoAvaliacao = vi.fn()) {
   return renderizar(
@@ -97,5 +99,30 @@ describe("AcoesDaLinha, o Tab com o menu aberto", () => {
     await user.tab();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Depois" })).toHaveFocus();
+  });
+});
+
+describe("AcoesDaLinha — Só consulta (#1329)", () => {
+  it("desliga inativar e o que grava; editar e ver continuam ligados", async () => {
+    const { user } = renderizar(
+      <PodeGravarContext.Provider value={false}>
+        <AcoesDaLinha
+          descricao="OS 148"
+          acoes={[
+            { tipo: "editar", aoClicar: vi.fn() },
+            { tipo: "inativar", aoClicar: vi.fn() },
+            { tipo: "menu", rotulo: "Excluir", grava: true, aoClicar: vi.fn() },
+            { tipo: "menu", rotulo: "Abrir a OS", aoClicar: vi.fn() },
+          ]}
+        />
+      </PodeGravarContext.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Editar OS 148" })).toBeEnabled();
+    const inativar = screen.getByRole("button", { name: "Inativar OS 148" });
+    expect(inativar).toBeDisabled();
+    expect(inativar).toHaveAttribute("title", TEXTO_SO_CONSULTA);
+    await user.click(botaoMais());
+    expect(screen.getByRole("menuitem", { name: "Excluir" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Abrir a OS" })).toBeEnabled();
   });
 });

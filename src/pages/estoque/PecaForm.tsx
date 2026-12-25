@@ -375,7 +375,7 @@ export function PecaForm({
             if (!gravandoPendente) setPendente(null);
           }}
           rodape={
-            <Botao variante="fantasma" onClick={cadastrarMesmoAssim} disabled={gravandoPendente}>
+            <Botao grava variante="fantasma" onClick={cadastrarMesmoAssim} disabled={gravandoPendente}>
               {gravandoPendente ? "Salvando..." : "Cadastrar mesmo assim"}
             </Botao>
           }
