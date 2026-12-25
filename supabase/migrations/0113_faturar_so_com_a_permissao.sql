@@ -67,6 +67,14 @@ begin
               and a.dados_depois->>'status' in ('em_andamento', 'concluida')
               and coalesce(a.dados_antes->>'status', 'orcamento') in ('orcamento', 'recusado'))
           )
+          -- Alguém tirou a permissão dele DEPOIS: foi de propósito, não para nada.
+          and not exists (
+            select 1 from auditoria t
+             where t.tabela = 'operadores' and t.registro_id = o.id and t.criado_em > a.criado_em
+               and ((t.dados_antes->'permissoes_finas') ? 'os_faturar' or (t.dados_antes->'permissoes') ? 'os_faturar')
+               and not (coalesce((t.dados_depois->'permissoes_finas') ? 'os_faturar', false)
+                     or coalesce((t.dados_depois->'permissoes') ? 'os_faturar', false))
+          )
      );
   if v_parariam > 0 then
     raise exception 'Pré-voo da 0113: % operador(es) faturaram nos últimos 30 dias e estão sem "Faturar e receber". Marque a permissão deles em Configurações → Operadores (ou confirme que não devem faturar, tirando o módulo Ordens de Serviço) e rode de novo. Nada foi mudado.', v_parariam;

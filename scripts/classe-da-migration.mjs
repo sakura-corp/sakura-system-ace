@@ -72,7 +72,9 @@ export function problemasDaDeclaracao(arquivo, conteudo, { maisAntigaSuportada, 
   campo("degradacao-no-anterior");
 
   const citados = campo("contrato-do-anterior");
-  for (const nome of (citados ?? "").split(",").map((n) => n.trim()).filter(Boolean)) {
+  const nomes = (citados ?? "").split(",").map((n) => n.trim()).filter(Boolean);
+  if (citados && nomes.length === 0) problemas.push(`${arquivo}: contrato-do-anterior não cita contrato nenhum.`);
+  for (const nome of nomes) {
     if (!contratos.includes(nome)) problemas.push(`${arquivo}: o contrato "${nome}" não existe em supabase/contratos/programa-anterior.contrato.ts.`);
   }
   return problemas;

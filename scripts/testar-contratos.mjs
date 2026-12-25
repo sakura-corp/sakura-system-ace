@@ -187,8 +187,13 @@ try {
   psql(url, "-f", join(RAIZ, "supabase", "instalacao", "instalacao-completa.sql"));
   psql(url, "-f", join(CONTRATOS, "preparo.sql"));
 
-  const contraprovas = readdirSync(join(CONTRATOS, "contraprovas")).filter((a) => a.endsWith(".sql")).sort().flatMap(lerContraprova)
-    .filter((c) => suportadas.includes(c.versao));
+  const contraprovas = readdirSync(join(CONTRATOS, "contraprovas")).filter((a) => a.endsWith(".sql")).sort().flatMap((arquivo) => {
+    const casos = lerContraprova(arquivo).filter((c) => suportadas.includes(c.versao));
+    // Sem isto elas sumiriam caladas quando a janela andasse.
+    if (casos.length === 0) throw new Error(`${arquivo} só fala de versões fora da janela (${suportadas.join(", ")}). A ponte já pode sair? Atualize ou apague o arquivo de propósito.`);
+    return casos;
+  });
+  if (contraprovas.length === 0) throw new Error("Nenhuma contraprova: não há prova de que os contratos reprovam.");
   const rodadas = [
     ...suportadas.map((versao) => ({ versao })),
     ...contraprovas,

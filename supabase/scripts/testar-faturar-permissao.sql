@@ -384,6 +384,14 @@ begin
 end;
 $$;
 
+-- Tirada de propósito depois de faturar: não é balcão que vai parar. Passa.
+begin;
+insert into auditoria (tabela, registro_id, acao, dados_antes, dados_depois, criado_em) values
+  ('operadores', '10501111-0000-0000-0000-000000000001', 'atualizar',
+   '{"permissoes_finas": ["os_faturar"], "permissoes": []}', '{"permissoes_finas": [], "permissoes": []}', now() + interval '1 minute');
+\ir ../migrations/0113_faturar_so_com_a_permissao.sql
+rollback;
+
 -- Dada a permissão, passa. O faturamento de 40 dias atrás não conta.
 update operadores set permissoes_finas = array['os_faturar'] where id = '10501111-0000-0000-0000-000000000001';
 insert into auth.users (id) values ('10501111-0000-0000-0000-000000000009');

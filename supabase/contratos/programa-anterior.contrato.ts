@@ -247,6 +247,27 @@ contrato("cadastrar-peca-em-faturada", async () => {
   expect(await os.cadastrarPecaDoItem(item.id, id, BALCAO)).toBe(true);
 });
 
+contrato("custo-da-avulsa-vai-pro-cadastro", async () => {
+  // Nem o gerente vê o custo nesta versão: a ficha nasce sem ele, e o banco leva.
+  for (const quem of [BALCAO, GERENTE]) {
+    const o = await novaOs([avulsa({ custo_unitario: 40 })], quem);
+    const [item] = await itensDe(o.id);
+    const id = await pecas.cadastrarPecaRapida({ descricao: "Avulsa cadastrada", preco_custo: item.custo_unitario ?? null, ativo: true } as never);
+    await os.cadastrarPecaDoItem(item.id, id, quem);
+    como(GERENTE);
+    expect((await caixa.buscarCustoDasOrdens([o.id])).get(o.id)).toEqual({ custo: 40, completo: true });
+  }
+});
+
+contrato("desconto-maior-com-motivo-velho", async () => {
+  const o = await novaOs([servico()]);
+  const [item] = await itensDe(o.id);
+  noBanco(`update ordens_servico_itens set desconto = 2, desconto_motivo = 'troco' where id = '${item.id}'`);
+  await os.editarItemOrdem(item, servico(comDesconto(50)), BALCAO);
+  const pendencia = noBanco(`select operador_id, desconto from descontos_sem_motivo where item_id = '${item.id}' and resolvido_em is null`);
+  expect(pendencia).toBe(temMotivo ? "" : `${BALCAO}|50.00`);
+});
+
 // --- O custo ----------------------------------------------------------------
 
 contrato("custo-das-ordens-sem-erro", async () => {
@@ -320,7 +341,7 @@ contrato("juntar-pecas", async () => {
   expect(noBanco(`select p.descricao, c.preco_custo from pecas p join pecas_custos c on c.peca_id = p.id where p.id in ('${fica}', '${sai}')`)).toBe("Repetida B|33.00");
 });
 
-contrato("comissao-nao-grava-a-mais", async () => {
+contrato("comissao-nao-grava-errada", async () => {
   const o = await faturada([pneu()], 100);
   como(RH);
   const pagamento = (ordemId: string, dia: string) => ({
@@ -329,11 +350,16 @@ contrato("comissao-nao-grava-a-mais", async () => {
     snapshot: [{ ordemId, numero: 1, papel: "vendedor" as const, comissao: 10 }],
   });
   const erro = await comissoes.registrarComissaoPaga(pagamento(o.id, "2026-01-01")).catch((e: unknown) => e);
-  expect(mensagemDeErro(erro)).toMatch(/não enxerga mais o custo das peças/);
+  expect(mensagemDeErro(erro)).toMatch(/não enxerga mais o custo das peças e dos serviços/);
   // Sem peça nem serviço com custo no cadastro a conta está certa, e grava.
   const semCusto = await faturada([avulsa()], 50);
   como(RH);
   await comissoes.registrarComissaoPaga(pagamento(semCusto.id, "2026-01-02"));
+  // O programa tira da conta a OS só de serviço sem custo, e ela nem vai no retrato:
+  // o pagamento sairia MENOR. O banco olha as OS do período, e não só o retrato.
+  await faturada([servico()], 80);
+  como(RH);
+  await expect(comissoes.registrarComissaoPaga(pagamento(semCusto.id, hojeLocal()))).rejects.toMatchObject({ hint: "comissao_sem_custo" });
 });
 
 // --- Notas, lojas e operadores ------------------------------------------------

@@ -823,7 +823,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   A **`0108`** é **ponte**: motivo em branco é recusado (`SKDES`; é o programa que tem o campo), e motivo
   **nulo** (a 0.9.68, que não tem o campo) entra e nasce uma pendência em `descontos_sem_motivo`, com o autor
   do login. Só o administrador da loja lê; ela se resolve quando o item ganha motivo ou por
-  `resolver_desconto_sem_motivo()` (ainda **sem tela**). Motivo já gravado não se apaga. Fora da exigência: a
+  `resolver_desconto_sem_motivo()` (ainda **sem tela**). Motivo já gravado não se apaga; desconto novo por cima de motivo velho, vindo
+  da 0.9.68, também vai pra fila. Fora da exigência: a
   correção de OS faturada pelo gerente (o motivo dela está no histórico, e o item ganha um texto que aponta pra
   lá), o item que já estava gravado sem motivo e o SQL sem login. A **venda de balcão** e o orçamento de
   balcão também pedem o motivo (decisão da dona, 23/12/2026). A fila tem
@@ -918,7 +919,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   **Vazio não apaga**, nem de quem vê: apagar é `limpar_custo_da_peca` e `limpar_custo_do_servico`.
   `juntar_pecas` foi recriada: o custo **nunca se perde** (fica o escolhido, ou o que existir, e o outro vai pra
   auditoria). **Comissão**: o programa até a 0.9.69 calcula com o custo da linha, então o banco recusa o
-  registro de pagamento sem `custo_conferido` quando a OS tem custo no cadastro. Coluna nova em `pecas` ou
+  registro de pagamento sem `custo_conferido` quando alguma OS do funcionário no período tem custo no cadastro. Coluna nova em `pecas` ou
   `servicos` que a tela usa entra em `src/lib/custoDoCadastro.ts`. Teste: `testar-custo-pecas-servicos.sql`.
 
 - `0121`: **a liberação de "item por R$ 0,00" vale só pros itens daquela hora** (#1322).

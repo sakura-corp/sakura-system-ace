@@ -4,8 +4,8 @@
 --
 -- classe: ponte
 -- compativel-com: 0.9.68
--- degradacao-no-anterior: o custo do cadastro aparece vazio pra todo mundo, até pro administrador, e a Lucratividade, o DRE e a comissão na tela saem sem descontar esse custo; registrar pagamento de comissão é recusado pelo banco, pra não gravar valor maior
--- contrato-do-anterior: estoque-le-e-grava, servicos-le-e-grava, peca-da-nota, juntar-pecas, custo-das-ordens-sem-erro, comissao-nao-grava-a-mais
+-- degradacao-no-anterior: o custo do cadastro aparece vazio pra todo mundo, até pro administrador, e a Lucratividade, o DRE e a comissão na tela saem sem descontar esse custo; registrar pagamento de comissão é recusado pelo banco, pra não gravar valor errado
+-- contrato-do-anterior: estoque-le-e-grava, servicos-le-e-grava, peca-da-nota, juntar-pecas, custo-das-ordens-sem-erro, comissao-nao-grava-errada, custo-da-avulsa-vai-pro-cadastro
 --
 -- NUMERAÇÃO. Vem depois da 0119 (as funções de leitura).
 --
@@ -29,10 +29,11 @@
 -- descobrir o custo por tentativa.
 --
 -- A COMISSÃO. No programa até a 0.9.69 a conta da comissão usa o custo da linha da
--- peça: com ele vazio, a venda inteira vira lucro. A tela é só tela, mas o
--- "Registrar pagamento" gravaria dinheiro a mais. O programa novo diz, em
--- `custo_conferido`, que leu o custo pelas funções; sem isso, o registro é
--- recusado quando alguma OS dele tem peça ou serviço com custo no cadastro.
+-- peça: com ele vazio, a venda da peça inteira vira lucro (pagaria a mais), e o
+-- serviço sai da conta (pagaria a menos). A tela é só tela, mas o "Registrar
+-- pagamento" gravaria o valor errado. O programa novo diz, em `custo_conferido`, que
+-- leu o custo pelas funções; sem isso, o registro é recusado quando alguma OS do
+-- funcionário no período tem peça ou serviço com custo no cadastro.
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -336,7 +337,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and not operador_ve_custo() then
+  -- Quem vê o custo também: no programa até a 0.9.69 nem ele o vê mais, e a ficha
+  -- nasce sem custo. O custo do item deixaria de contar, com a OS dita completa.
+  if auth.uid() is not null then
     update pecas p set preco_custo = c.custo_unitario
       from ordens_servico_itens_custos c
      where c.item_id = new.id and c.custo_unitario > 0
@@ -636,12 +639,24 @@ as $$
 begin
   if auth.uid() is not null and new.custo_conferido is not true and exists (
     select 1
-      from jsonb_array_elements(case jsonb_typeof(new.snapshot) when 'array' then new.snapshot else '[]'::jsonb end) r
-      join ordens_servico_itens i on i.ordem_servico_id::text = r ->> 'ordemId'
-     where (i.tipo <> 'servico' and exists (select 1 from pecas_custos c where c.peca_id = i.peca_id and c.preco_custo > 0))
-        or (i.tipo = 'servico' and exists (select 1 from servicos_custos c where c.servico_id = i.servico_id and c.custo > 0))
+      from ordens_servico o
+      join ordens_servico_itens i on i.ordem_servico_id = o.id
+     where (
+         exists (
+           select 1 from jsonb_array_elements(case jsonb_typeof(new.snapshot) when 'array' then new.snapshot else '[]'::jsonb end) r
+            where r ->> 'ordemId' = o.id::text)
+         -- As do período que ficaram FORA do retrato: sem o custo do serviço o
+         -- programa tira o serviço da conta, e a OS some do pagamento. Um dia de
+         -- folga de cada lado: o banco não sabe o fuso da loja.
+         or (o.loja_id = new.loja_id and o.status = 'faturada'
+             and coalesce(o.data_fechamento, o.data_abertura)::date
+                 between new.periodo_inicio - 1 and new.periodo_fim + 1
+             and new.funcionario_id in (o.vendedor_id, i.tecnico_id))
+       )
+       and ((i.tipo <> 'servico' and exists (select 1 from pecas_custos c where c.peca_id = i.peca_id and c.preco_custo > 0))
+         or (i.tipo = 'servico' and exists (select 1 from servicos_custos c where c.servico_id = i.servico_id and c.custo > 0)))
   ) then
-    raise exception 'Este programa está numa versão que não enxerga mais o custo das peças, e a comissão sairia maior que a certa. Nada foi gravado: atualize o programa (feche e abra) e registre de novo.'
+    raise exception 'Este programa está numa versão que não enxerga mais o custo das peças e dos serviços, e a comissão sairia errada. Nada foi gravado: atualize o programa (feche e abra) e registre de novo.'
       using errcode = 'check_violation', hint = 'comissao_sem_custo';
   end if;
   return new;

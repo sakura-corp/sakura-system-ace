@@ -60,6 +60,7 @@ describe("problemasDaDeclaracao reprova", () => {
 
   it("classe inventada, contrato que não existe e versão mais nova que a janela", () => {
     expect(problemas(certo.replace("ponte", "remendo")).join()).toMatch(/"remendo" não existe/);
+    expect(problemas(certo.replace("um, dois", ",")).join()).toMatch(/não cita contrato nenhum/);
     expect(problemas(certo.replace("um, dois", "um, tres")).join()).toMatch(/contrato "tres" não existe/);
     expect(problemas(certo.replace("0.9.68", "0.9.69")).join()).toMatch(/0\.9\.68 ainda é suportada/);
     expect(problemas(certo.replace("0.9.68", "0.10.0")).join()).toMatch(/ainda é suportada/);

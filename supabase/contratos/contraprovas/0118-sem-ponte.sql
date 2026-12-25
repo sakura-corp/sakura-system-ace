@@ -1,6 +1,6 @@
 -- A 0118 como era: custo_das_ordens dá erro pra quem não vê o custo.
--- reprova: 0.9.68 custo-das-ordens-sem-erro
--- reprova: 0.9.69 custo-das-ordens-sem-erro
+-- reprova: 0.9.68 custo-das-ordens-sem-erro, custo-da-avulsa-vai-pro-cadastro
+-- reprova: 0.9.69 custo-das-ordens-sem-erro, custo-da-avulsa-vai-pro-cadastro
 create or replace function custo_das_ordens(p_ordens uuid[])
 returns table (ordem_servico_id uuid, custo double precision, custo_completo boolean)
 language plpgsql

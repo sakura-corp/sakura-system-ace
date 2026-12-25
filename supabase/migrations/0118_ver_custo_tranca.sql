@@ -166,7 +166,9 @@ security definer
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and not operador_ve_custo() then
+  -- Quem vê o custo também: no programa até a 0.9.69 nem ele o vê mais, e a ficha
+  -- nasce sem custo. O custo do item deixaria de contar, com a OS dita completa.
+  if auth.uid() is not null then
     update pecas p set preco_custo = c.custo_unitario
       from ordens_servico_itens_custos c
      where c.item_id = new.id and c.custo_unitario > 0
