@@ -3,7 +3,7 @@
 - **Tarefa**: #1324, preço, desconto e aprovar orçamento só com a permissão comercial (L9 · onda 0 · 0.9)
 - **Chefe**: segurança
 - **Data**: 2026-12-25
-- **PR**: LINK_DO_PR
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1441
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
