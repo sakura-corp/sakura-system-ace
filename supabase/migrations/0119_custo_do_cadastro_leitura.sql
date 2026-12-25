@@ -1,11 +1,10 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0120: o custo do cadastro de peças e de serviços por função, pra
+-- Migration 0119: o custo do cadastro de peças e de serviços por função, pra
 -- quem tem "Ver custo e lucro" (Leva 9 · onda 0 · 0.13, #1328). Parte 1 de 2:
 -- SÓ ACRESCENTA.
 --
--- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
--- da dona, 11/12/2026). A 0121 (a tranca) anda sempre depois desta. As duas
--- dependem de `operador_ve_custo()`, da 0118 (#1327).
+-- NUMERAÇÃO. Vem depois da 0118; confirmar o número na hora do merge. A 0120 (a tranca) anda sempre depois desta. As duas
+-- dependem de `operador_ve_custo()`, da 0117 (#1327).
 --
 -- O QUE FAZ. Duas funções de leitura. Nada muda pra versão 0.9.69: nenhuma
 -- coluna, policy ou função existente é alterada.
@@ -65,4 +64,4 @@ $$;
 revoke all on function custo_dos_servicos() from public, anon;
 grant execute on function custo_dos_servicos() to authenticated;
 
-insert into schema_versao (versao) values (120) on conflict do nothing;
+insert into schema_versao (versao) values (119) on conflict do nothing;

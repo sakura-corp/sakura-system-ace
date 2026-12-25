@@ -263,7 +263,7 @@ describe("dia de calendário (coluna date) não passa por new Date na tela (#100
 });
 
 describe("custo do cadastro: ninguém pede a linha inteira de peças nem de serviços (#1328)", () => {
-  // Desde a 0121 o banco recusa `select("*")` (e `select()`) nessas duas
+  // Desde a 0120 o banco recusa `select("*")` (e `select()`) nessas duas
   // tabelas, pra todo mundo. O `*` esquecido nos Retornos só apareceu na revisão.
   const LINHA_INTEIRA =
     /from\(\s*["'`](?:pecas|servicos)["'`]\s*\)(?:(?!from\()[^;])*?\.select\(\s*(?:["'`]\s*\*|\))/;

@@ -174,10 +174,10 @@ describe("ServicosPage — sem \"Ver custo e lucro\" (#1328)", () => {
     await user.click(await screen.findByText("Alinhamento"));
     expect(screen.queryByText(/25,00/)).toBeNull();
     expect((screen.getByLabelText(/Custo/) as HTMLInputElement).value).toBe("");
-    expect(screen.getByText(/fica o que já está gravado/)).toBeTruthy();
+    expect(screen.getByText(/Fica o que já está gravado/)).toBeTruthy();
   });
 
-  it("salvar outro campo não manda o custo, e um custo digitado vai", async () => {
+  it("salvar outro campo não manda o custo, e o campo não aceita digitar", async () => {
     const { user } = renderizar(<ServicosPage />);
     await user.click(await screen.findByText("Alinhamento"));
     await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
@@ -185,9 +185,7 @@ describe("ServicosPage — sem \"Ver custo e lucro\" (#1328)", () => {
     expect(atualizarServico.mock.calls[0][1]).not.toHaveProperty("custo");
 
     await user.click(await screen.findByText("Alinhamento"));
-    await user.type(screen.getByLabelText(/Custo/), "30");
-    await user.click(screen.getByRole("button", { name: "Salvar alterações" }));
-    expect(atualizarServico.mock.calls[1][1]).toMatchObject({ custo: 30 });
+    expect(screen.getByLabelText(/Custo/)).toBeDisabled();
   });
 
   it("com a permissão, apagar o custo grava vazio", async () => {

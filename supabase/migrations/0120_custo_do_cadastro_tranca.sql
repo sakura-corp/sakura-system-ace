@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0121: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
+-- Migration 0120: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
 -- onda 0 · 0.13, #1328). Parte 2 de 2: a TRANCA.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -8,14 +8,14 @@
 -- tabelas (`select *`): com esta migration, o Estoque, os Serviços, as Relações
 -- e a OS dela dariam erro pra TODO MUNDO, até pro administrador.
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0120 (ver o cabeçalho de lá).
+-- NUMERAÇÃO. Provisória, sempre depois da 0119 (ver o cabeçalho de lá).
 --
 -- COMO. Privilégio de coluna: `authenticated` lê todas as colunas, menos o
 -- custo. O dado NÃO muda de lugar, e gravar continua igual (nota de compra,
 -- importação de XML, cadastro à mão): só a leitura de volta é que não existe.
--- Quem vê o custo lê pelas funções da 0120.
+-- Quem vê o custo lê pelas funções da 0119.
 --
--- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0119). Lá, as funções do item leem a
+-- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0118). Lá, as funções do item leem a
 -- linha inteira com os direitos de quem chama. Aqui, medido: as funções que
 -- rodam com os direitos de quem chama só leem a `descricao` da peça; as que
 -- leem o custo (custo_das_ordens, juntar_pecas...) rodam com os do dono.
@@ -25,8 +25,12 @@
 -- `grant select (coluna) on pecas to authenticated, anon;`. Quem esquecer é
 -- reprovado por `testar-custo-pecas-servicos.sql` (6b).
 --
--- VAZIO NÃO APAGA. Quem não vê o custo e salva o cadastro manda o campo vazio
--- (ou zero): o banco mantém o que estava. Quem vê apaga normalmente.
+-- CUSTO JÁ GRAVADO SÓ TROCA QUEM VÊ (decisão da dona, 24/12/2026). Quem não vê o
+-- custo continua gravando o de cadastro novo, da nota de compra e do XML, e o de
+-- um cadastro que ainda não tem custo. Num que já tem, o banco mantém o que
+-- estava, venha vazio, zero ou outro número, e o resto da edição salva. É calado
+-- de propósito: um erro só quando o número difere deixaria descobrir o custo por
+-- tentativa. A tela do programa nem oferece o campo ao editar.
 --
 -- A ESCRITA EM SERVIÇOS SÓ COM O MÓDULO já está valendo desde a 0102; aqui não
 -- muda, só entra no teste.
@@ -57,8 +61,8 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and coalesce(new.preco_custo, 0) = 0
-     and old.preco_custo > 0 and not operador_ve_custo() then
+  if auth.uid() is not null and old.preco_custo > 0
+     and new.preco_custo is distinct from old.preco_custo and not operador_ve_custo() then
     new.preco_custo := old.preco_custo;
   end if;
   return new;
@@ -71,8 +75,8 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and coalesce(new.custo, 0) = 0
-     and old.custo > 0 and not operador_ve_custo() then
+  if auth.uid() is not null and old.custo > 0
+     and new.custo is distinct from old.custo and not operador_ve_custo() then
     new.custo := old.custo;
   end if;
   return new;
@@ -94,4 +98,4 @@ create trigger trigger_manter_custo
   before update on servicos
   for each row execute function servicos_manter_custo();
 
-insert into schema_versao (versao) values (121) on conflict do nothing;
+insert into schema_versao (versao) values (120) on conflict do nothing;

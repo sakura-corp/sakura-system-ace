@@ -19,7 +19,7 @@ import {
   listarServicos,
 } from "@/lib/servicos";
 import type { CategoriaServico } from "@/types/categoriaServico";
-import { podeVerCusto, semApagarCustoEscondido } from "@/types/operador";
+import { podeVerCusto, semMexerNoCustoEscondido } from "@/types/operador";
 import type { NovoServico, Servico } from "@/types/servico";
 import { ServicoForm } from "./ServicoForm";
 import { servicoCasaComBusca } from "./buscaDeServico";
@@ -78,7 +78,7 @@ export function ServicosPage() {
   }
 
   async function handleSalvarEdicao(id: string, servico: NovoServico) {
-    await atualizarServico(id, semApagarCustoEscondido(servico, "custo", verCusto));
+    await atualizarServico(id, semMexerNoCustoEscondido(servico, "custo", verCusto));
     setServicoEditando(null);
     await carregar();
   }

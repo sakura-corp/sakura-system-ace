@@ -92,7 +92,7 @@ const positivo = (n: number | null | undefined) => n != null && n > 0;
  * Os serviços que têm intervalo de retorno (em dias, em km ou nos dois).
  * Serviço desligado (`ativo === false`) não gera lembrete: sai daqui.
  *
- * As colunas vão pelo nome: desde a 0121 (#1328) o banco recusa `select("*")`
+ * As colunas vão pelo nome: desde a 0120 (#1328) o banco recusa `select("*")`
  * em `servicos`, por causa do custo.
  */
 export async function listarServicosComIntervalo(): Promise<ServicoComIntervalo[]> {

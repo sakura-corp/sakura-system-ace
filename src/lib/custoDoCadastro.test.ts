@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { paraNovaPeca, pecaFormVazio } from "@/schemas/peca";
 import { paraNovoServico, paraValoresFormulario } from "@/schemas/servico";
-import { semApagarCustoEscondido } from "@/types/operador";
+import { semMexerNoCustoEscondido } from "@/types/operador";
 
 // #1328: o custo de peças e de serviços vem por função. O programa tem que ler
-// certo nos três bancos: sem a 0120 (sem função, custo na coluna), entre a 0120
-// e a 0121 (os dois) e depois da 0121 (só a função; pedir a coluna é recusado).
+// certo nos três bancos: sem a 0119 (sem função, custo na coluna), entre a 0119
+// e a 0120 (os dois) e depois da 0120 (só a função; pedir a coluna é recusado).
 const banco = vi.hoisted(() => ({
   selects: [] as [string, string][],
   gravou: [] as [string, unknown][],
@@ -115,12 +115,12 @@ describe("o custo do cadastro (#1328)", () => {
 });
 
 describe("salvar sem ver o custo", () => {
-  it("vazio e zero não vão pro banco; número digitado vai", () => {
-    expect(semApagarCustoEscondido({ a: 1, custo: null }, "custo", false)).toEqual({ a: 1 });
-    expect(semApagarCustoEscondido({ a: 1, custo: 0 }, "custo", false)).toEqual({ a: 1 });
-    expect(semApagarCustoEscondido({ a: 1, custo: 9 }, "custo", false)).toEqual({ a: 1, custo: 9 });
+  it("o custo não vai pro banco, nem vazio, nem zero, nem número", () => {
+    expect(semMexerNoCustoEscondido({ a: 1, custo: null }, "custo", false)).toEqual({ a: 1 });
+    expect(semMexerNoCustoEscondido({ a: 1, custo: 0 }, "custo", false)).toEqual({ a: 1 });
+    expect(semMexerNoCustoEscondido({ a: 1, custo: 9 }, "custo", false)).toEqual({ a: 1 });
   });
   it("quem vê o custo apaga normalmente", () => {
-    expect(semApagarCustoEscondido({ custo: null }, "custo", true)).toEqual({ custo: null });
+    expect(semMexerNoCustoEscondido({ custo: null }, "custo", true)).toEqual({ custo: null });
   });
 });

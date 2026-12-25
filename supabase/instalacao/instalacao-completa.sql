@@ -6,7 +6,7 @@
 -- ARQUIVO GERADO AUTOMATICAMENTE — não editar à mão.
 -- Para regerar: npm run gerar-instalacao
 --
--- Contém as 121 migrations de supabase/migrations/, na ordem.
+-- Contém as 120 migrations de supabase/migrations/, na ordem.
 --
 -- Como usar: painel do Supabase → SQL Editor → New query → colar TUDO
 -- deste arquivo → Run. Leva alguns segundos.
@@ -16346,7 +16346,7 @@ insert into schema_versao (versao) values (113) on conflict do nothing;
 -- Migration 0114: criar a ordem (cabeçalho + itens + baixa de estoque) numa
 -- transação só (#1326, item 0.11 da Leva 9, parte 1).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0119 reservadas): renumerar no merge.
+-- NUMERAÇÃO. Vem depois da 0113 (#1411); confirmar o número na hora do merge.
 --
 -- O problema. O programa gravava a OS, depois os itens, depois a baixa das
 -- peças, cada um num pedido. Se o segundo ou o terceiro falhava, sobrava OS sem
@@ -16444,15 +16444,15 @@ insert into schema_versao (versao) values (114) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0115_apagar_os_so_admin.sql
+-- 0115_apagar_os_so_dono.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
 -- Migration 0115: apagar OS deixa de ser de qualquer um com o módulo (#1326,
 -- item 0.11 da Leva 9, parte 2).
 --
--- NUMERAÇÃO PROVISÓRIA (0112 a 0119 reservadas): renumerar no merge, depois da
--- 0114.
+-- NUMERAÇÃO. Vem depois da 0114; confirmar o número na hora do merge. Usa
+-- `operador_e_dono()`, da 0109.
 --
 -- O problema. A policy da 0076 deixava quem tem o módulo OS apagar qualquer
 -- ordem da loja pela API. OS faturada "a receber" saía e a conta a receber
@@ -16462,7 +16462,8 @@ insert into schema_versao (versao) values (114) on conflict do nothing;
 -- A regra:
 --   • ninguém apaga, pela API, ordem faturada nem ordem com lançamento no
 --     Caixa, conta a receber ou nota fiscal ligados;
---   • o administrador da loja apaga o resto;
+--   • só o dono da empresa, ligado à loja, apaga o resto. Outro administrador
+--     não apaga (decisão da dona, 24/12/2026);
 --   • o "desfazer" do programa até a 0.9.69 continua: ele apaga, logo depois de
 --     criar, o orçamento ou a venda de balcão que falhou no meio. Vale só pra
 --     quem criou, nos 10 minutos seguintes (a hora vem da auditoria, que o
@@ -16498,7 +16499,7 @@ as $$
        and not exists (select 1 from contas_receber r where r.ordem_servico_id = o.id)
        and not exists (select 1 from notas_fiscais_arquivos n where n.ordem_servico_id = o.id)
        and (
-         operador_e_admin_da_loja(o.loja_id)
+         (operador_e_dono() and operador_e_admin_da_loja(o.loja_id))
          -- O desfazer do programa até a 0.9.69.
          or (
            operador_tem_acesso_loja(o.loja_id)
@@ -16524,7 +16525,7 @@ $$;
 
 comment on function ordem_servico_pode_apagar(uuid) is
   '#1326 (0115). A conferência da policy de exclusão de ordens_servico: nada de faturada nem de '
-  'ordem com Caixa, conta a receber ou nota; o admin da loja apaga o resto; quem criou desfaz, '
+  'ordem com Caixa, conta a receber ou nota; só o dono apaga o resto; quem criou desfaz, '
   'em 10 minutos e sem baixa de estoque, orçamento ou venda de balcão que falhou no meio.';
 
 revoke all on function ordem_servico_pode_apagar(uuid) from public, anon;
@@ -16551,8 +16552,8 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 --
 -- versao-minima-do-programa: 0.9.69
 --
--- NUMERAÇÃO. Provisória (0110 a 0117 reservadas): pega o próximo número livre na
--- hora do merge. Depende da 0113 (a permissão de faturar e "faturada não sai").
+-- NUMERAÇÃO. Vem depois da 0115; confirmar o número na hora do merge. Depende da
+-- 0113 (a permissão de faturar e "faturada não sai").
 --
 -- POR QUE A VERSÃO MÍNIMA. A mesma da 0108/0113, na frente dela na fila: não
 -- atrasa nada, e sem a linha o programa novo acenderia a faixa amarela (#757).
@@ -16566,12 +16567,13 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 -- serviço ficam livres):
 --   1. OS em andamento ou concluída não vira orçamento nem recusado (o estoque já
 --      saiu da prateleira);
---   2. virar faturada (ou nascer faturada) só de dentro de `faturar_ordem` ou
---      `marcar_ordem_faturada`: o `update` direto deixava OS faturada sem Caixa;
+--   2. virar faturada (ou nascer faturada) só de dentro de `faturar_ordem`: o
+--      `update` direto e a função antiga `marcar_ordem_faturada` (0086) deixavam
+--      OS faturada sem Caixa. A antiga fica fechada pra API (o 0.9.69 não a usa);
 --   3. faturada: cliente, veículo, loja, tipo, números, pagamento, datas e quem
---      abriu/aprovou não mudam. Ficam livres observação, km, "de onde veio" e
---      vendedor (o "Salvar alterações" é o único jeito de corrigir um vendedor
---      errado). Veículo apagado do cadastro continua soltando o vínculo;
+--      abriu/aprovou não mudam. Ficam livres observação, km e "de onde veio". O
+--      vendedor mexe na comissão: só o administrador da loja corrige (decisão da
+--      dona, 24/12/2026), e a auditoria guarda quem foi. Veículo apagado do cadastro continua soltando o vínculo;
 --   4. recusada: o cabeçalho inteiro fica como está (o "Reabrir" muda o status);
 --   5. itens: nada entra, sai ou muda em orçamento recusado e em OS com nota
 --      emitida; em OS faturada, só pelas duas funções de correção. Ligar o item
@@ -16579,10 +16581,11 @@ insert into schema_versao (versao) values (115) on conflict do nothing;
 --
 -- COMO SE SABE QUEM CHAMOU. Pela pilha do PL/pgSQL (`pg_context`), e não por uma
 -- marca `set_config` como a da 0091: a marca obrigaria a reescrever aqui as
--- quatro funções (centenas de linhas), e a próxima mudança numa delas que
+-- funções (centenas de linhas), e a próxima mudança numa delas que
 -- esquecesse a linha quebraria o faturamento. Pela API não dá pra forjar a
 -- pilha: ninguém cria função. Só vale a linha do quadro ("PL/pgSQL ... nome("),
--- nunca o texto de um comando, e sem depender do idioma do servidor.
+-- nunca o texto de um comando, e sem depender do idioma do servidor. Renomear uma
+-- dessas funções sem mudar o gatilho reprova em `testar-transicoes-os.sql` (N1).
 --
 -- Idempotente: seguro rodar de novo.
 
@@ -16605,7 +16608,7 @@ begin
 
   if new.status = 'faturada' and (tg_op = 'INSERT' or old.status <> 'faturada') then
     get diagnostics v_pilha = pg_context;
-    if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(faturar_ordem|marcar_ordem_faturada)\(' then
+    if v_pilha !~ '(^|\n)[^\n"]*PL/pgSQL[^\n"]* (public\.)?(faturar_ordem)\(' then
       raise exception 'A OS só vira faturada pelo "Faturar e receber", que lança o pagamento junto. Atualize o programa e tente de novo.'
         using errcode = 'check_violation', hint = 'faturar_pela_funcao';
     end if;
@@ -16626,7 +16629,20 @@ begin
 
   if old.status = 'faturada' then
     v_livres := v_livres || array['descricao_problema', 'km_entrada', 'origem', 'origem_detalhe',
-                                  'vendedor_id', 'liberacao_pedida_em', 'liberacao_pedida_por'];
+                                  'liberacao_pedida_em', 'liberacao_pedida_por'];
+  end if;
+  if old.status = 'faturada' and new.vendedor_id is distinct from old.vendedor_id then
+    if operador_e_admin_da_loja(old.loja_id) then
+      v_livres := v_livres || array['vendedor_id'];
+    elsif old.vendedor_id is null then
+      -- O programa até a 0.9.69 preenche sozinho, ao abrir uma faturada sem
+      -- vendedor, quem está na tela: fica sem vendedor, e o resto (observação,
+      -- km) salva. Recusar aqui travaria esse "Salvar alterações".
+      new.vendedor_id := null;
+    else
+      raise exception 'Esta OS já foi faturada: o vendedor mexe na comissão e só o administrador da loja corrige. Peça a ele.'
+        using errcode = 'check_violation', hint = 'os_faturada_vendedor';
+    end if;
   end if;
   v_antes := to_jsonb(old) - v_livres;
   v_depois := to_jsonb(new) - v_livres;
@@ -16651,7 +16667,7 @@ $$;
 
 comment on function ordens_servico_transicao_e_cabecalho() is
   '#1325 (0116). Gatilho, só pra conta de API: OS não volta a orçamento; só vira faturada pelas '
-  'funções de faturar; cabeçalho de faturada e recusada travado.';
+  'faturar_ordem; cabeçalho de faturada e recusada travado.';
 
 revoke all on function ordens_servico_transicao_e_cabecalho() from public, anon, authenticated;
 
@@ -16733,321 +16749,25 @@ create trigger trigger_z_itens_so_em_os_aberta
   for each row
   execute function ordens_servico_itens_so_em_os_aberta();
 
+-- ---------------------------------------------------------------------------
+-- A função antiga de faturar (0086) sai da API: faturava sem lançar no Caixa.
+-- Fica no banco só pra reaplicar a instalação e pro suporte por SQL direto.
+-- ---------------------------------------------------------------------------
+revoke all on function marcar_ordem_faturada(uuid, text, integer, numeric, uuid)
+  from public, anon, authenticated;
+
 insert into schema_versao (versao) values (116) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0117_liberacao_cobre_os_itens.sql
+-- 0117_ver_custo_leitura.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0117: a liberação de "item por R$ 0,00" vale só pros itens que
--- existiam quando ela foi dada (#1322, Leva 9 · onda 0 · 0.7)
---
--- NUMERAÇÃO. Provisória (depois da 0113, do #1411): pega o próximo número livre
--- na hora do merge.
---
--- versao-minima-do-programa: 0.9.70
--- (a versão com o "Conferir e liberar" no passo Receber da OS concluída; se
--- sair com outro número, mudar aqui e em src/schemas/versaoEsquema.ts).
---
--- O PROBLEMA. A 0101 já recusa concluir e faturar com item a R$ 0,00, mas a
--- liberação vale pra OS inteira: liberada uma cortesia, uma peça sem preço
--- lançada depois faturava calada.
---
--- O CONSERTO.
---   1. `liberacoes.cobre`: a foto dos itens zerados na hora da liberação (quem
---      preenche é o banco, nunca a tela).
---   2. `liberacao_vale()`: item zerado fora da foto (novo, ou zerado depois),
---      com mais quantidade, com desconto de 100% sobre valor maior, ou trocado
---      por outra coisa, faz a liberação deixar de valer. Pôr preço nele faz ela
---      voltar a valer: nada é apagado, ninguém fica preso.
---   3. A liberação que não vale some da LEITURA. Assim o programa 0.9.69, que
---      não sabe de `cobre`, mostra o "Liberar mesmo assim" outra vez.
---   4. Liberar de novo troca a linha vencida por uma nova, e guarda o motivo e
---      o autor anteriores em `anteriores`.
---
--- Não muda nenhum item. OS faturada não é tocada. Venda de balcão continua fora
--- da trava (decisão da dona de 14/12).
---
--- Idempotente: seguro rodar de novo.
-
--- ---------------------------------------------------------------------------
--- 1. O que a liberação cobre
--- ---------------------------------------------------------------------------
-
-alter table liberacoes add column if not exists cobre jsonb;
-alter table liberacoes add column if not exists anteriores jsonb;
-
-comment on column liberacoes.cobre is
-  '#1322. Só em item_zerado: {id do item: {q: quantidade, b: quantidade x preço, t: tipo, '
-  'd: descrição, p: peça}} dos itens a R$ 0,00 na hora. Preenchido pelo banco.';
-comment on column liberacoes.anteriores is
-  '#1322. Motivo, autor, hora e cobertura das liberações que esta substituiu.';
-
--- security definer: quem libera pode não ler os itens pela RLS.
-create or replace function itens_zerados_da_ordem(p_ordem uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select coalesce(jsonb_object_agg(i.id, jsonb_build_object(
-           'q', i.quantidade, 'b', i.quantidade * i.preco_unitario,
-           't', i.tipo, 'd', i.descricao, 'p', i.peca_id)), '{}'::jsonb)
-    from ordens_servico_itens i
-   where i.ordem_servico_id = p_ordem
-     and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0;
-$$;
-
-revoke all on function itens_zerados_da_ordem(uuid) from public, anon, authenticated;
-
--- A liberação que já existia cobre o que está zerado hoje (ninguém fica preso
--- ao subir). Só preenche o que está vazio: rodar de novo não muda nada.
-update liberacoes set cobre = itens_zerados_da_ordem(ordem_id)
- where regra = 'item_zerado' and cobre is null;
-
--- Recebe as colunas, e não o id: a leitura confere também a linha que acabou de
--- entrar. OS faturada: nada vence (fica como está).
-create or replace function liberacao_vale(p_regra text, p_ordem uuid, p_cobre jsonb)
-returns boolean
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select case
-    -- Chamada direta por quem não é da loja da OS não conta nada dos itens dela.
-    when auth.uid() is not null and not exists (
-      select 1 from ordens_servico o where o.id = p_ordem and operador_tem_acesso_loja(o.loja_id)
-    ) then false
-    else p_regra <> 'item_zerado'
-      or exists (select 1 from ordens_servico o where o.id = p_ordem and o.status = 'faturada')
-      or not exists (
-        select 1
-          from jsonb_each(itens_zerados_da_ordem(p_ordem)) agora
-         where not coalesce(
-                     (agora.value->>'q')::numeric <= (p_cobre->agora.key->>'q')::numeric
-                 and (agora.value->>'b')::numeric <= (p_cobre->agora.key->>'b')::numeric
-                 and agora.value->>'t' = p_cobre->agora.key->>'t'
-                 and agora.value->>'d' = p_cobre->agora.key->>'d'
-                 -- ligar a peça avulsa ao cadastro (null -> peça) não vence; nem
-                 -- juntar fichas repetidas (a junção fica na auditoria)
-                 and (p_cobre->agora.key->>'p' is null
-                      or p_cobre->agora.key->>'p' = agora.value->>'p'
-                      or exists (
-                            select 1 from auditoria j
-                             where j.tabela = 'pecas'
-                               and j.registro_id = (agora.value->>'p')::uuid
-                               and j.dados_antes->'peca_que_saiu'->>'id' = p_cobre->agora.key->>'p')),
-                 false)
-      )
-    end;
-$$;
-
-comment on function liberacao_vale(text, uuid, jsonb) is
-  '#1322 (0117). A liberação ainda vale? Só item_zerado vence: quando há item a R$ 0,00 que '
-  'ela não cobre, em OS não faturada.';
-
-revoke all on function liberacao_vale(text, uuid, jsonb) from public, anon;
-grant execute on function liberacao_vale(text, uuid, jsonb) to authenticated;
-
--- ---------------------------------------------------------------------------
--- 2. Ao liberar (de novo)
--- ---------------------------------------------------------------------------
--- Gatilho BEFORE INSERT: roda antes do "on conflict do nothing" do programa,
--- então a linha vencida sai do caminho. security definer porque não há policy
--- de delete. Se a policy de inserção recusar, a transação desfaz o delete.
-
-create or replace function liberacoes_o_que_cobre()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_velha liberacoes%rowtype;
-begin
-  new.anteriores := null;
-  new.cobre := null;
-  if new.regra <> 'item_zerado' then
-    return new;
-  end if;
-  new.cobre := itens_zerados_da_ordem(new.ordem_id);
-  select * into v_velha from liberacoes
-   where ordem_id = new.ordem_id and regra = new.regra for update;
-  if found and not liberacao_vale(v_velha.regra, v_velha.ordem_id, v_velha.cobre) then
-    new.anteriores := coalesce(v_velha.anteriores, '[]'::jsonb) || jsonb_build_object(
-      'motivo', v_velha.motivo, 'operador_id', v_velha.operador_id,
-      'criado_em', v_velha.criado_em, 'cobre', v_velha.cobre);
-    delete from liberacoes where id = v_velha.id;
-  end if;
-  return new;
-end;
-$$;
-
-revoke all on function liberacoes_o_que_cobre() from public, anon, authenticated;
-
-drop trigger if exists trigger_liberacoes_o_que_cobre on liberacoes;
-create trigger trigger_liberacoes_o_que_cobre
-  before insert on liberacoes
-  for each row execute function liberacoes_o_que_cobre();
-
--- ---------------------------------------------------------------------------
--- 3. A leitura: liberação vencida não aparece
--- ---------------------------------------------------------------------------
-
-drop policy if exists "liberacoes_leitura" on liberacoes;
-create policy "liberacoes_leitura" on liberacoes
-  for select to authenticated
-  using (
-    operador_tem_acesso_loja(loja_id)
-    and (
-      (select operador_tem_permissao('liberar_conferencia'))
-      or (select operador_tem_permissao('ordens_servico'))
-    )
-    and liberacao_vale(regra, ordem_id, cobre)
-  );
-
--- ---------------------------------------------------------------------------
--- 4. A trava (a da 0101, agora olhando se a liberação ainda vale)
--- ---------------------------------------------------------------------------
-
-create or replace function trava_conferencia_ao_encerrar()
-returns trigger
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_falta text[] := '{}';
-  v_balcao boolean;
-begin
-  -- Uma OS não vira venda de balcão depois de nascer: o balcão fica fora da
-  -- trava, então trocar o tipo antes de encerrar seria um terceiro atalho.
-  -- O programa nunca troca o tipo (o balcão, inclusive o orçamento de balcão
-  -- da #888, já nasce venda_balcao). O contrário (balcão → OS) só aperta.
-  if tg_op = 'UPDATE'
-     and coalesce(old.tipo, 'os') <> 'venda_balcao'
-     and coalesce(new.tipo, 'os') = 'venda_balcao' then
-    raise exception using
-      errcode    = 'check_violation',
-      message    = 'new row for relation "ordens_servico" violates check constraint "ck_ordens_servico_tipo_balcao"',
-      detail     = 'Uma OS não vira venda de balcão depois de criada.',
-      table      = 'ordens_servico',
-      constraint = 'ck_ordens_servico_tipo_balcao';
-  end if;
-
-  -- Quando confere (parecer da dona, 14/12/2026: os dois atalhos pela API):
-  --   • INSERT já encerrada: uma OS não nasce concluída nem faturada sem
-  --     passar pela conferência (antes, só o update era olhado);
-  --   • UPDATE que muda o status PRA concluída ou faturada, inclusive de
-  --     concluída pra faturada: concluir certo, depois apagar a km, tirar o
-  --     veículo ou zerar um item e faturar não passa mais.
-  -- O que já está faturado e não muda de status não é tocado (OS antiga).
-  if new.status not in ('concluida', 'faturada') then
-    return new;
-  end if;
-  if tg_op = 'UPDATE' and new.status = old.status then
-    return new;
-  end if;
-  -- O INSERT é conferido quando vem de quem está logado (o programa e a API:
-  -- auth.uid() preenchido). O dono do banco (migrations, os scripts de teste
-  -- e de exemplo que montam OS antigas, o SQL Editor) já passa por cima de
-  -- qualquer gatilho e não é atalho de operador; a chave de serviço também
-  -- não tem login. O programa nunca insere OS (que não seja venda de balcão)
-  -- já encerrada: aqui só chega quem tenta contornar a conferência.
-  if tg_op = 'INSERT' and auth.uid() is null then
-    return new;
-  end if;
-
-  -- Venda de balcão fica FORA da trava (não tem carro, e item de R$ 0,00 no
-  -- balcão, inclusive no orçamento de balcão que vira venda, não prende a
-  -- venda: achado 3 do parecer de 14/12). No UPDATE vale o tipo de ANTES e o
-  -- de depois juntos: trocar uma OS pra "venda_balcao" antes de encerrar não
-  -- tira ela da trava.
-  if tg_op = 'INSERT' then
-    v_balcao := coalesce(new.tipo, 'os') = 'venda_balcao';
-  else
-    v_balcao := coalesce(old.tipo, 'os') = 'venda_balcao'
-            and coalesce(new.tipo, 'os') = 'venda_balcao';
-  end if;
-  if v_balcao then
-    return new;
-  end if;
-
-  -- A km é o que prova a garantia; zero não prova nada.
-  if new.veiculo_id is not null and coalesce(new.km_entrada, 0) <= 0 then
-    v_falta := array_append(v_falta, 'km_faltando');
-  end if;
-  if new.veiculo_id is null then
-    v_falta := array_append(v_falta, 'os_sem_veiculo');
-  end if;
-
-  -- A mesma conta do programa (centavosDoItem). No INSERT a OS ainda não
-  -- tem itens: o item zerado é pego ao faturar.
-  if exists (
-    select 1 from ordens_servico_itens i
-     where i.ordem_servico_id = new.id
-       and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0
-  ) then
-    v_falta := array_append(v_falta, 'item_zerado');
-  end if;
-
-  -- Tira as que alguém já liberou nesta OS, mantendo a ordem.
-  select coalesce(array_agg(f.regra order by f.posicao), '{}')
-    into v_falta
-    from unnest(v_falta) with ordinality as f(regra, posicao)
-   where not exists (
-     select 1 from liberacoes l
-      where l.ordem_id = new.id and l.regra = f.regra
-        and liberacao_vale(l.regra, l.ordem_id, l.cobre)  -- #1322
-   );
-
-  if cardinality(v_falta) > 0 then
-    raise exception 'trava_conferencia:%', array_to_string(v_falta, ',')
-      using errcode = 'SK108',
-            detail  = 'Esta OS não pode ser encerrada sem a liberação de alguém com a permissão "liberar conferência".',
-            hint    = 'Abra a OS e use "Liberar mesmo assim" (ou "Pedir liberação").';
-  end if;
-
-  return new;
-end;
-$$;
-
-comment on function trava_conferencia_ao_encerrar() is
-  '#1108 (0101), #1322 (0117). Gatilho de ordens_servico: quando a OS passa pra concluída ou '
-  'faturada, confere km_faltando, os_sem_veiculo e item_zerado e recusa com '
-  '"trava_conferencia:<ids>" (SK108) as que não têm liberação que ainda valha (liberacao_vale). '
-  'OS já encerrada que não muda de status não é tocada.';
-
-revoke all on function trava_conferencia_ao_encerrar() from public, anon, authenticated;
-
-insert into schema_versao (versao) values (117) on conflict do nothing;
-
--- O que aparece no SQL Editor depois do Run: quantos itens a R$ 0,00 há em OS e
--- orçamentos não faturados (só contagem; nada foi mudado).
-select o.status as situacao_da_os, count(*) as itens_a_zero, count(distinct o.id) as ordens
-  from ordens_servico_itens i
-  join ordens_servico o on o.id = i.ordem_servico_id
- where o.status not in ('faturada', 'recusado')
-   and coalesce(o.tipo, 'os') <> 'venda_balcao'
-   and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0
- group by o.status
- order by o.status;
-
-
--- -------------------------------------------------------------------
--- 0118_ver_custo_leitura.sql
--- -------------------------------------------------------------------
-
--- Sakura System — AutoCenter Edition
--- Migration 0118: o custo dos itens da OS por função, pra quem tem "Ver custo e
+-- Migration 0117: o custo dos itens da OS por função, pra quem tem "Ver custo e
 -- lucro" (Leva 9 · onda 0 · 0.12, #1327). Parte 1 de 2: SÓ ACRESCENTA.
 --
--- NUMERAÇÃO. Provisória (0109 a 0116 estão reservadas): pega o próximo número
--- livre na hora do merge (decisão da dona, 11/12/2026). A 0119 (a tranca) anda
+-- NUMERAÇÃO. Vem depois da 0116; confirmar o número na hora do merge. A 0118 (a tranca) anda
 -- sempre depois desta.
 --
 -- O QUE FAZ. Nada muda pra quem usa a versão 0.9.69 com a permissão: nenhuma
@@ -17056,7 +16776,7 @@ select o.status as situacao_da_os, count(*) as itens_a_zero, count(distinct o.id
 --      (os relatórios e a comissão são feitos de custo), OU administrador.
 --   2. `custo_dos_itens(ordens)`: o custo de cada item, só pra quem vê custo.
 --   3. `limpar_custo_do_item(item)`: apagar o custo de propósito. Depois da
---      0119, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
+--      0118, mandar o custo vazio quer dizer "não mexa" (quem não vê não apaga),
 --      então apagar precisa de um pedido próprio.
 --   4. Quem NÃO vê o custo e cadastra a peça avulsa como peça nova não tem como
 --      copiar o custo pro cadastro (a tela não mostra). O banco copia, senão o
@@ -17153,15 +16873,15 @@ create trigger trigger_custo_no_cadastro
   for each row when (old.peca_id is null and new.peca_id is not null)
   execute function ordens_servico_itens_custo_no_cadastro();
 
-insert into schema_versao (versao) values (118) on conflict do nothing;
+insert into schema_versao (versao) values (117) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0119_ver_custo_tranca.sql
+-- 0118_ver_custo_tranca.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0119: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
+-- Migration 0118: custo, ganho e sobra só pra quem tem "Ver custo e lucro",
 -- também pela API (Leva 9 · onda 0 · 0.12, #1327). Parte 2 de 2: a TRANCA.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -17170,7 +16890,7 @@ insert into schema_versao (versao) values (118) on conflict do nothing;
 -- função: com esta migration ela mostraria "custo não informado" na peça
 -- avulsa, e o Início e o Caixa dariam erro pra quem não tem a permissão.
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0118 (ver o cabeçalho de lá).
+-- NUMERAÇÃO. Provisória, sempre depois da 0117 (ver o cabeçalho de lá).
 --
 -- COMO. O custo sai da linha do item e vai pra uma tabela à parte, sem porta
 -- nenhuma pela API (só as funções leem). A coluna `custo_unitario` CONTINUA na
@@ -17209,7 +16929,7 @@ alter table ordens_servico_itens_custos add constraint ck_ordens_servico_itens_c
 alter table ordens_servico_itens_custos enable row level security;
 
 comment on table ordens_servico_itens_custos is
-  '#1327 (0119). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
+  '#1327 (0118). O custo digitado da peça avulsa. Sem porta pela API: lê-se por '
   'custo_dos_itens()/custo_das_ordens(), que exigem "Ver custo e lucro".';
 
 -- ---------------------------------------------------------------------------
@@ -17234,7 +16954,7 @@ create trigger trigger_auditoria
   for each row execute function registrar_auditoria('item_id');
 
 comment on column ordens_servico_itens.custo_unitario is
-  'Só entrada (#1327, 0119): o gatilho leva o valor pra ordens_servico_itens_custos '
+  'Só entrada (#1327, 0118): o gatilho leva o valor pra ordens_servico_itens_custos '
   'e deixa a coluna vazia.';
 
 create or replace function ordens_servico_itens_guardar_custo()
@@ -17410,21 +17130,20 @@ as
    where o.status = 'faturada'
      and operador_tem_acesso_loja(o.loja_id)
      and (select operador_tem_permissao('funcionarios'));
-insert into schema_versao (versao) values (119) on conflict do nothing;
+insert into schema_versao (versao) values (118) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0120_custo_do_cadastro_leitura.sql
+-- 0119_custo_do_cadastro_leitura.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0120: o custo do cadastro de peças e de serviços por função, pra
+-- Migration 0119: o custo do cadastro de peças e de serviços por função, pra
 -- quem tem "Ver custo e lucro" (Leva 9 · onda 0 · 0.13, #1328). Parte 1 de 2:
 -- SÓ ACRESCENTA.
 --
--- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
--- da dona, 11/12/2026). A 0121 (a tranca) anda sempre depois desta. As duas
--- dependem de `operador_ve_custo()`, da 0118 (#1327).
+-- NUMERAÇÃO. Vem depois da 0118; confirmar o número na hora do merge. A 0120 (a tranca) anda sempre depois desta. As duas
+-- dependem de `operador_ve_custo()`, da 0117 (#1327).
 --
 -- O QUE FAZ. Duas funções de leitura. Nada muda pra versão 0.9.69: nenhuma
 -- coluna, policy ou função existente é alterada.
@@ -17484,15 +17203,15 @@ $$;
 revoke all on function custo_dos_servicos() from public, anon;
 grant execute on function custo_dos_servicos() to authenticated;
 
-insert into schema_versao (versao) values (120) on conflict do nothing;
+insert into schema_versao (versao) values (119) on conflict do nothing;
 
 
 -- -------------------------------------------------------------------
--- 0121_custo_do_cadastro_tranca.sql
+-- 0120_custo_do_cadastro_tranca.sql
 -- -------------------------------------------------------------------
 
 -- Sakura System — AutoCenter Edition
--- Migration 0121: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
+-- Migration 0120: o custo de peças e de serviços sai da leitura comum (Leva 9 ·
 -- onda 0 · 0.13, #1328). Parte 2 de 2: a TRANCA.
 --
 -- versao-minima-do-programa: 0.9.70
@@ -17501,14 +17220,14 @@ insert into schema_versao (versao) values (120) on conflict do nothing;
 -- tabelas (`select *`): com esta migration, o Estoque, os Serviços, as Relações
 -- e a OS dela dariam erro pra TODO MUNDO, até pro administrador.
 --
--- NUMERAÇÃO. Provisória, sempre depois da 0120 (ver o cabeçalho de lá).
+-- NUMERAÇÃO. Provisória, sempre depois da 0119 (ver o cabeçalho de lá).
 --
 -- COMO. Privilégio de coluna: `authenticated` lê todas as colunas, menos o
 -- custo. O dado NÃO muda de lugar, e gravar continua igual (nota de compra,
 -- importação de XML, cadastro à mão): só a leitura de volta é que não existe.
--- Quem vê o custo lê pelas funções da 0120.
+-- Quem vê o custo lê pelas funções da 0119.
 --
--- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0119). Lá, as funções do item leem a
+-- POR QUE AQUI DÁ E NO ITEM DA OS NÃO DEU (0118). Lá, as funções do item leem a
 -- linha inteira com os direitos de quem chama. Aqui, medido: as funções que
 -- rodam com os direitos de quem chama só leem a `descricao` da peça; as que
 -- leem o custo (custo_das_ordens, juntar_pecas...) rodam com os do dono.
@@ -17518,8 +17237,12 @@ insert into schema_versao (versao) values (120) on conflict do nothing;
 -- `grant select (coluna) on pecas to authenticated, anon;`. Quem esquecer é
 -- reprovado por `testar-custo-pecas-servicos.sql` (6b).
 --
--- VAZIO NÃO APAGA. Quem não vê o custo e salva o cadastro manda o campo vazio
--- (ou zero): o banco mantém o que estava. Quem vê apaga normalmente.
+-- CUSTO JÁ GRAVADO SÓ TROCA QUEM VÊ (decisão da dona, 24/12/2026). Quem não vê o
+-- custo continua gravando o de cadastro novo, da nota de compra e do XML, e o de
+-- um cadastro que ainda não tem custo. Num que já tem, o banco mantém o que
+-- estava, venha vazio, zero ou outro número, e o resto da edição salva. É calado
+-- de propósito: um erro só quando o número difere deixaria descobrir o custo por
+-- tentativa. A tela do programa nem oferece o campo ao editar.
 --
 -- A ESCRITA EM SERVIÇOS SÓ COM O MÓDULO já está valendo desde a 0102; aqui não
 -- muda, só entra no teste.
@@ -17550,8 +17273,8 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and coalesce(new.preco_custo, 0) = 0
-     and old.preco_custo > 0 and not operador_ve_custo() then
+  if auth.uid() is not null and old.preco_custo > 0
+     and new.preco_custo is distinct from old.preco_custo and not operador_ve_custo() then
     new.preco_custo := old.preco_custo;
   end if;
   return new;
@@ -17564,8 +17287,8 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  if auth.uid() is not null and coalesce(new.custo, 0) = 0
-     and old.custo > 0 and not operador_ve_custo() then
+  if auth.uid() is not null and old.custo > 0
+     and new.custo is distinct from old.custo and not operador_ve_custo() then
     new.custo := old.custo;
   end if;
   return new;
@@ -17587,4 +17310,4 @@ create trigger trigger_manter_custo
   before update on servicos
   for each row execute function servicos_manter_custo();
 
-insert into schema_versao (versao) values (121) on conflict do nothing;
+insert into schema_versao (versao) values (120) on conflict do nothing;

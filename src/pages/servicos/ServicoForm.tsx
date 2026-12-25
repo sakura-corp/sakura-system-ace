@@ -125,6 +125,7 @@ export function ServicoForm({
             step="0.01"
             min="0"
             {...register("custo")}
+            disabled={Boolean(servicoExistente) && !verCusto}
             className="sakura-campo"
           />
           {servicoExistente && !verCusto && (

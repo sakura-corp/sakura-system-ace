@@ -171,18 +171,18 @@ export function podeVerCusto(operador: Operador | null): boolean {
 }
 
 /** O que o campo do custo diz a quem edita um cadastro sem ver o custo (#1328). */
-export const TEXTO_CUSTO_ESCONDIDO = 'O custo aparece só com "Ver custo e lucro". Em branco, fica o que já está gravado.';
+export const TEXTO_CUSTO_ESCONDIDO = 'O custo aparece e muda só com "Ver custo e lucro". Fica o que já está gravado.';
 
 /**
- * O que gravar de um cadastro editado: sem ver o custo, o campo vazio (ou zero)
- * quer dizer "não mexa", então ele nem vai pro banco. A 0121 garante o mesmo.
+ * O que gravar de um cadastro editado: sem ver o custo, ele nem vai pro banco.
+ * A 0120 garante o mesmo: custo já gravado só troca quem vê.
  */
-export function semApagarCustoEscondido<T extends object>(
+export function semMexerNoCustoEscondido<T extends object>(
   dados: T,
   campo: keyof T,
   verCusto: boolean,
 ): Partial<T> {
-  if (verCusto || Number(dados[campo] ?? 0) !== 0) return dados;
+  if (verCusto) return dados;
   const resto: Partial<T> = { ...dados };
   delete resto[campo];
   return resto;

@@ -42,6 +42,7 @@ export function PrecosFields({
             type="number"
             step="0.01"
             {...custo}
+            disabled={custoEscondido}
             onChange={(e) => {
               custo.onChange(e);
               const novoPreco = precoAPartirDaMargem(e.target.value, watch("margem"));

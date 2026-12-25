@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE das migrations 0120 e 0121 (custo de peças e serviços só com "Ver custo
+-- TESTE das migrations 0119 e 0120 (custo de peças e serviços só com "Ver custo
 -- e lucro"; Serviços travado por módulo, #1328).
 -- NÃO é migration, e NUNCA deve ser rodado no Supabase de verdade: grava e
 -- apaga dado de teste.
@@ -7,7 +7,8 @@
 -- A promessa:
 --   • sem "Ver custo e lucro", o custo do cadastro não sai por porta nenhuma,
 --     e o resto do cadastro continua lido e gravado;
---   • quem não vê o custo grava o da nota de compra, e não apaga o que não vê;
+--   • quem não vê o custo grava o da nota de compra e o que falta, e não apaga
+--     nem troca o que já está gravado;
 --   • quem vê continua lendo, gravando e apagando;
 --   • a tabela de serviços só muda com o módulo Serviços;
 --   • coluna nova em `pecas` ou `servicos` não fica esquecida sem leitura.
@@ -138,16 +139,35 @@ begin
      is distinct from '42501' then
     raise exception 'FALHOU (2e): o insert devolveu o custo';
   end if;
-  update pecas set preco_custo = 31 where id = p1;
-  if pg_temp.custo_peca(p1) is distinct from 31 then
-    raise exception 'FALHOU (2f): o custo digitado não foi gravado';
+  -- edição cega não troca o custo gravado, nem por 1 centavo; o resto salva
+  foreach v in array array[31, 30.01, 0.01, 999999] loop
+    update pecas set preco_custo = v, preco_venda = 101 where id = p1;
+    update servicos set custo = v, preco_padrao = 81 where id = s1;
+    if pg_temp.custo_peca(p1) is distinct from 30 or pg_temp.custo_servico(s1) is distinct from 12 then
+      raise exception 'FALHOU (2f): sem ver, trocou o custo gravado por % (% / %)', v, pg_temp.custo_peca(p1), pg_temp.custo_servico(s1);
+    end if;
+  end loop;
+  if (select preco_venda from pecas where id = p1) is distinct from 101
+     or (select preco_padrao from servicos where id = s1) is distinct from 81 then
+    raise exception 'FALHOU (2f2): o resto da edição se perdeu junto com o custo';
+  end if;
+  -- cadastro ainda sem custo (vazio ou zero) aceita o primeiro
+  insert into pecas (descricao) values ('Sem custo (teste #1328)') returning id into novo;
+  update pecas set preco_custo = 21 where id = novo;
+  if pg_temp.custo_peca(novo) is distinct from 21 then
+    raise exception 'FALHOU (2f3): o primeiro custo da peça não foi gravado';
+  end if;
+  insert into pecas (descricao, preco_custo) values ('Zerada (teste #1328)', 0) returning id into novo;
+  update pecas set preco_custo = 22 where id = novo;
+  if pg_temp.custo_peca(novo) is distinct from 22 then
+    raise exception 'FALHOU (2f4): a peça com custo zero não aceitou o primeiro custo';
   end if;
   -- salvar sem ver não apaga, com vazio nem com zero
   update pecas set descricao = 'Pneu ajustado', preco_custo = null where id = p1;
   update pecas set preco_custo = 0 where id = p2;
   update servicos set descricao = 'Alinhamento ajustado', custo = null where id = s1;
   update servicos set custo = 0 where id = s2;
-  if pg_temp.custo_peca(p1) is distinct from 31 or pg_temp.custo_peca(p2) is distinct from 5
+  if pg_temp.custo_peca(p1) is distinct from 30 or pg_temp.custo_peca(p2) is distinct from 5
      or pg_temp.custo_servico(s1) is distinct from 12 or pg_temp.custo_servico(s2) is distinct from 7 then
     raise exception 'FALHOU (2g): salvar sem ver o custo apagou o custo (% / % / % / %)',
       pg_temp.custo_peca(p1), pg_temp.custo_peca(p2), pg_temp.custo_servico(s1), pg_temp.custo_servico(s2);
@@ -155,10 +175,9 @@ begin
   if (select descricao from pecas where id = p1) <> 'Pneu ajustado' then
     raise exception 'FALHOU (2h): o resto da edição se perdeu';
   end if;
-  update servicos set custo = 13 where id = s1;
   insert into servicos (descricao, custo) values ('Novo (teste #1328)', 9) returning id into novo;
-  if pg_temp.custo_servico(s1) is distinct from 13 or pg_temp.custo_servico(novo) is distinct from 9 then
-    raise exception 'FALHOU (2i): o custo digitado do serviço não foi gravado';
+  if pg_temp.custo_servico(novo) is distinct from 9 then
+    raise exception 'FALHOU (2i): o custo do serviço novo não foi gravado';
   end if;
   if (select count(*) from auditoria where tabela in ('pecas', 'servicos')) <> 0 then
     raise exception 'FALHOU (2j): o custo saiu pela auditoria';
@@ -174,7 +193,18 @@ begin
   end if;
   reset role;
 
-  -- ---- 3. quem vê, vê; e apaga de propósito ----------------------------------
+  -- ---- 3. quem vê, vê; troca e apaga de propósito ----------------------------
+  foreach quem in array array[com, adm] loop
+    perform pg_temp.entrar(quem);
+    set role authenticated;
+    update pecas set preco_custo = case when quem = com then 33 else 31 end where id = p1;
+    update servicos set custo = case when quem = com then 14 else 13 end where id = s1;
+    if pg_temp.custo_peca(p1) is distinct from (case when quem = com then 33 else 31 end)
+       or pg_temp.custo_servico(s1) is distinct from (case when quem = com then 14 else 13 end) then
+      raise exception 'FALHOU (3z): % vê o custo e não conseguiu trocar', quem;
+    end if;
+    reset role;
+  end loop;
   foreach quem in array array[com, adm, rel, func] loop
     perform pg_temp.entrar(quem);
     set role authenticated;
@@ -261,9 +291,9 @@ begin
 end $$;
 
 -- ---- 7. rodar de novo, fora de ordem inclusive, não abre nem fecha nada -----
-\ir ../migrations/0121_custo_do_cadastro_tranca.sql
-\ir ../migrations/0120_custo_do_cadastro_leitura.sql
-\ir ../migrations/0121_custo_do_cadastro_tranca.sql
+\ir ../migrations/0120_custo_do_cadastro_tranca.sql
+\ir ../migrations/0119_custo_do_cadastro_leitura.sql
+\ir ../migrations/0120_custo_do_cadastro_tranca.sql
 
 do $$
 begin

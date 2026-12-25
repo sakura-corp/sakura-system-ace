@@ -79,7 +79,7 @@ export async function buscarPecasPorIds(ids: string[]): Promise<Peca[]> {
   return comCusto(data, custos);
 }
 
-// Só o id volta: pedir a linha inteira de volta seria recusado (0121).
+// Só o id volta: pedir a linha inteira de volta seria recusado (0120).
 export async function criarPeca(peca: NovaPeca): Promise<Pick<Peca, "id">> {
   const { data, error } = await supabase
     .from("pecas")

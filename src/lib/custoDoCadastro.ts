@@ -2,7 +2,7 @@ import { ehObjetoQueFaltaNoBanco } from "./errors";
 import { buscarPorIdsEmBlocos, buscarTudoEmPaginas } from "./paginacao";
 import { supabase } from "./supabase";
 
-// Desde a 0121 (#1328) o custo não vem na leitura de `pecas` nem de `servicos`:
+// Desde a 0120 (#1328) o custo não vem na leitura de `pecas` nem de `servicos`:
 // vem destas funções, que só respondem a quem tem "Ver custo e lucro". O
 // programa também roda em banco que ainda não as tem (elas esperam na fila atrás
 // de migrations que esperam os computadores): aí vale a coluna, como antes.

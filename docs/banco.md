@@ -905,7 +905,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   lucro"** (#1328). A **`0119`** só acrescenta `custo_das_pecas()` e `custo_dos_servicos()`. A **`0120`**
   (espera a 0.9.70) tira a leitura de `pecas.preco_custo` e `servicos.custo` por privilégio de coluna: o
   dado não muda de lugar, gravar continua igual, e ninguém lê pela tabela, nem o administrador. Quem não vê
-  o custo e salva vazio ou zero não apaga o que estava. **`select("*")` nessas duas tabelas passa a ser
+  o custo grava o de cadastro novo, nota de compra e XML, mas não troca nem apaga o que já está gravado
+  (o banco mantém, calado, pra não dar pra descobrir por tentativa). **`select("*")` nessas duas tabelas passa a ser
   recusado**, e **coluna nova nelas precisa de `grant select (coluna) ... to authenticated, anon`** na
   própria migration (e entrar em `src/lib/custoDoCadastro.ts`). A escrita em `servicos` só com o módulo já
   vale desde a `0102`. Teste: `testar-custo-pecas-servicos.sql`.

@@ -55,25 +55,27 @@ describe("Estoque sem ver o custo (#1328)", () => {
   it("editar: o campo do custo vem vazio, com a explicação, e salvar não o manda", async () => {
     const { user } = editar(false);
     expect(custo().value).toBe("");
-    expect(screen.getByText(/fica o que já está gravado/)).toBeTruthy();
+    expect(screen.getByText(/Fica o que já está gravado/)).toBeTruthy();
     await user.click(salvar());
     await waitFor(() => expect(atualizarPeca).toHaveBeenCalledTimes(1));
     expect(atualizarPeca.mock.calls[0][1]).not.toHaveProperty("preco_custo");
     expect(atualizarPeca.mock.calls[0][1]).toMatchObject({ preco_venda: 40 });
   });
 
-  it("editar: o custo digitado (nota de compra) é gravado", async () => {
+  it("editar: o campo do custo não aceita digitar (o que está gravado só troca quem vê)", async () => {
     const { user } = editar(false);
+    expect(custo()).toBeDisabled();
     await user.type(custo(), "22");
     await user.click(salvar());
     await waitFor(() => expect(atualizarPeca).toHaveBeenCalledTimes(1));
-    expect(atualizarPeca.mock.calls[0][1]).toMatchObject({ preco_custo: 22 });
+    expect(atualizarPeca.mock.calls[0][1]).not.toHaveProperty("preco_custo");
   });
 
   it("com a permissão nada muda: o custo aparece e apagar grava vazio", async () => {
     const { user } = editar(true);
     expect(custo().value).toBe("20");
-    expect(screen.queryByText(/fica o que já está gravado/)).toBeNull();
+    expect(custo()).toBeEnabled();
+    expect(screen.queryByText(/Fica o que já está gravado/)).toBeNull();
     await user.clear(custo());
     await user.click(salvar());
     await waitFor(() => expect(atualizarPeca).toHaveBeenCalledTimes(1));

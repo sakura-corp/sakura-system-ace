@@ -30,7 +30,7 @@ import { Selo } from "@/components/Selo";
 import { AvisoDeErro } from "@/components/Aviso";
 import { useConfirmar } from "@/components/JanelaDeConfirmar";
 import { LinhaDeLista } from "@/components/molde/LinhaDeLista";
-import { semApagarCustoEscondido } from "@/types/operador";
+import { semMexerNoCustoEscondido } from "@/types/operador";
 import { MoldeLista } from "@/components/molde/MoldeLista";
 
 // "Importar por foto/PDF" desligado a pedido dela (25/09/2026), até ela
@@ -210,7 +210,7 @@ export function ProdutosSection({
     setErro(null);
     onAvisoEstoqueInicial(null);
     if (pecaEmEdicao) {
-      await atualizarPeca(pecaEmEdicao.id, semApagarCustoEscondido(peca, "preco_custo", verCusto));
+      await atualizarPeca(pecaEmEdicao.id, semMexerNoCustoEscondido(peca, "preco_custo", verCusto));
     } else {
       // Se a peça não foi criada, o erro sobe e o formulário fica aberto.
       const pecaCriada = await criarPeca(peca);
