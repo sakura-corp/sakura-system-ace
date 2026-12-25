@@ -17695,7 +17695,8 @@ revoke all on function trava_conferencia_ao_encerrar() from public, anon, authen
 insert into schema_versao (versao) values (121) on conflict do nothing;
 
 -- O que aparece no SQL Editor depois do Run: quantos itens a R$ 0,00 há em OS e
--- orçamentos não faturados (só contagem; nada foi mudado).
+-- orçamentos não faturados, e quais são (decisão da dona, 25/12/2026: só os IDs
+-- da OS e do item, sem nome de cliente, pra dar pra corrigir; nada foi mudado).
 select o.status as situacao_da_os, count(*) as itens_a_zero, count(distinct o.id) as ordens
   from ordens_servico_itens i
   join ordens_servico o on o.id = i.ordem_servico_id
@@ -17704,3 +17705,11 @@ select o.status as situacao_da_os, count(*) as itens_a_zero, count(distinct o.id
    and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0
  group by o.status
  order by o.status;
+
+select o.id as ordem_servico_id, i.id as item_id, o.status as situacao_da_os
+  from ordens_servico_itens i
+  join ordens_servico o on o.id = i.ordem_servico_id
+ where o.status not in ('faturada', 'recusado')
+   and coalesce(o.tipo, 'os') <> 'venda_balcao'
+   and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0
+ order by o.status, o.id, i.id;

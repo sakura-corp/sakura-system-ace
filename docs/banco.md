@@ -922,7 +922,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   dona, 24/12/2026). A liberação que não
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
-  "Conferir e liberar" na OS já concluída. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+  "Conferir e liberar" na OS já concluída. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

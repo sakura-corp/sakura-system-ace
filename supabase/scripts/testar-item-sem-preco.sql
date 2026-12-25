@@ -315,6 +315,28 @@ select pg_temp.t1322_espera('8e de fora da loja',
   liberacao_vale('item_zerado', '13224444-0000-0000-0000-000000000001', '{}')::text, 'false');
 reset role;
 
+-- 9. A lista do fim da migration (decisão da dona, 25/12/2026): além da
+-- contagem, os IDs da OS e do item a R$ 0,00, sem nome de cliente.
+do $$
+declare
+  os9 uuid := '13224444-0000-0000-0000-00000000000a';
+  item9 uuid; n int;
+begin
+  insert into ordens_servico (id, loja_id, cliente_id, veiculo_id, km_entrada, status)
+    values (os9, '13220000-0000-0000-0000-00000000000a',
+            '13222222-0000-0000-0000-000000000001',
+            '13223333-0000-0000-0000-000000000001', 100, 'em_andamento');
+  item9 := pg_temp.t1322_item(os9, 'Cortesia da lista', 0);
+  select count(*) into n
+    from ordens_servico_itens i
+    join ordens_servico o on o.id = i.ordem_servico_id
+   where o.id = os9 and i.id = item9
+     and o.status not in ('faturada', 'recusado')
+     and coalesce(o.tipo, 'os') <> 'venda_balcao'
+     and round((i.quantidade * i.preco_unitario - i.desconto) * 100) <= 0;
+  perform pg_temp.t1322_espera('9 lista traz os IDs', n::text, '1');
+end $$;
+
 rollback;
 
 \echo TODAS AS CHECAGENS PASSARAM
