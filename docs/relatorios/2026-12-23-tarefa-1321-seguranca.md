@@ -7,7 +7,7 @@
 - **Jeito**: com ajudantes
 
 ## O que cada agente fez
-- **Sessão mãe**: partiu do #1383 (parado numa `main` antiga), trouxe os 2 commits dele, renumerou pra `0109`, adaptou à `0105` nova e às `0106` a `0108`, consertou os defeitos abaixo, fez as quebras de propósito e este relatório.
+- **Sessão mãe**: partiu do #1383 (parado numa `main` antiga), trouxe os 2 commits dele, renumerou pra `0109` (hoje `0113`), adaptou à `0105` nova e às `0106` a `0108`, consertou os defeitos abaixo, fez as quebras de propósito e este relatório.
 - **Ajudante revisor** (só leu): leu o diff do zero e trouxe 5 achados. Leu a primeira versão; o que mudou depois foi conferido pela mãe e pelo CI, sem segunda leitura.
 - As etapas "achar os arquivos", "migration" e "ajustar o PC" não foram pra ajudante: a mãe fez. O tester e o backend do cabeçalho também não tiveram ajudante próprio.
 
@@ -17,7 +17,7 @@
 | Alta | Sem a permissão sumia também o botão "Nova ordem de serviço" (vinha do #1383) | mecânico abre Ordens de Serviço e não consegue abrir OS | consertado, com teste |
 | Média | A `0105` deu `os_faturar` também a quem só tem Caixa; a porta nova só olhava a chave | operador só de Caixa criaria, pela API, conta a receber de uma OS | consertado: as 4 policies exigem o módulo OS **e** a chave (I1) |
 | Média | Venda de balcão gravada direto, sem orçamento, não era barrada | baixava o estoque e o faturar era recusado depois | consertado no gatilho (F6) |
-| Média | Quem não tem a chave perde a entrada do orçamento de balcão na tela | o botão "Venda de balcão" é o único caminho pra "Salvar como orçamento" | decisão da dona (abaixo) |
+| Média | Quem não tem a chave perde a entrada do orçamento de balcão na tela | o botão "Venda de balcão" é o único caminho pra "Salvar como orçamento" | a dona decidiu em 24/12: pode fazer orçamento; feito no #1414 |
 | Baixa | O botão continua "Encerrar e receber" pra quem não recebe | a tela é a `OrdemServicoForm.tsx`, fora da lista da issue | de fora; ao encerrar, um aviso diz quem termina |
 
 ## Modelos usados
@@ -36,7 +36,7 @@
 
 ## O que testei e VI reprovar
 - **Botão "Nova ordem de serviço"**: o teste reprovou com a tela do #1383 e passou com o conserto.
-- **Matriz de RLS** contra o banco sem a `0109` ([rodada 51491817847](https://github.com/sakura-corp/sakura-system-ace/actions/runs/51491817847)): `mecanico_a` e `consulta_a` inseriam em `caixa_movimentos` e `contas_receber` (1, e o esperado é 0).
+- **Matriz de RLS** contra o banco sem a migration (na época `0109`) ([rodada 51491817847](https://github.com/sakura-corp/sakura-system-ace/actions/runs/51491817847)): `mecanico_a` e `consulta_a` inseriam em `caixa_movimentos` e `contas_receber` (1, e o esperado é 0).
 - **Banco, 10 quebras de propósito** ([rodada 51492939089](https://github.com/sakura-corp/sakura-system-ace/actions/runs/51492939089)), cada uma estraga uma regra e roda o teste inteiro. As 10 reprovaram:
 
 | Quebra | Reprovou em |
@@ -54,20 +54,25 @@
 
 ## O que passou sem eu ter visto reprovar
 - O aviso ao encerrar a OS sem a permissão (teste novo, escrito depois do código).
-- O operador inativo não faturar (D1), o administrador faturar (C2) e o aviso com a contagem de operadores no fim da `0109`.
+- O operador inativo não faturar (D1), o administrador faturar (C2) e o aviso com a contagem de operadores no fim da migration.
 
 ## O que ficou de fora
-- Ensaio no programa com o Supabase de teste: a `0109` precisa ser aplicada lá pela dona. Não abri o programa; as telas foram conferidas pelos testes de componente e pelos jobs de contraste e largura do CI.
+- Ensaio no programa com o Supabase de teste: a `0113` precisa ser aplicada lá pela dona. Não abri o programa; as telas foram conferidas pelos testes de componente e pelos jobs de contraste e largura do CI.
 - O rótulo "Encerrar e receber" (achado baixo).
-- Um ponto de permissão que já existia antes desta tarefa: vai em privado pra dona, sem detalhe aqui.
+- O resto da #1325 (trava de status): só a parte "faturada não volta" entrou aqui.
 
 ## O que depende de alguém
-- **A dona**: revisar e mesclar; aplicar a `0109` (depois da `0108`); antes de ligar, conferir em Configurações quem está sem "Faturar e receber", porque quem foi cadastrado depois da `0105` só tem a permissão se alguém marcou a caixinha.
-- **A dona decide**: quem não tem a permissão pode continuar fazendo **orçamento de balcão**? Hoje a tela esconde (como no #1383); o banco deixa.
-- **O #1383** foi substituído por este PR e pode ser fechado. O #1382 passa a ser a `0110` se entrar depois.
+- **A dona**: revisar e mesclar; aplicar a `0113` (depois da `0112`); antes de ligar, conferir em Configurações quem está sem "Faturar e receber", porque quem foi cadastrado depois da `0105` só tem a permissão se alguém marcou a caixinha.
+
+## Depois da revisão (24 e 25/12)
+A dona devolveu com dois ajustes. Outra sessão fez os dois no #1414; esta sessão leu o código dele, juntou na branch com a `main` do dia e conferiu de novo.
+- **OS faturada não volta** por nenhuma conta de API, nem a do admin (casos J1 a J3). Não havia trava; o teste do #1414 reprovou antes do conserto, segundo o PR dele. Não repeti essa quebra.
+- **Orçamento de balcão sem a permissão**: a tela cria, abre, edita e salva, sem pagamento e sem "Virar venda".
+- **O aviso da migration** conta só quem tem Ordens de Serviço.
+- **Número**: a migration virou `0113`, porque `0109` a `0112` entraram na `main` antes. As provas acima são da versão antiga, com o número antigo.
 
 ## Onde parou
-Terminei.
+Terminei; falta a dona revisar.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a exigência de seguir o caminho real até a falha levou ao botão perdido e à porta de Contas a Receber.
