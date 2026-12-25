@@ -53,8 +53,14 @@ node scripts/diagnosticar-cadeia-sefaz.mjs
 ```
 
 Só abre e fecha a conexão segura: não usa certificado da loja, não faz login, não manda nota.
-**Deve aparecer:** `Sem a raiz da ICP-Brasil: NÃO fecha` e `Com a raiz da ICP-Brasil: fecha`. Se a
-segunda linha não fechar, **não rode o H1**: copie o texto inteiro e mande de volta.
+**Deve aparecer:** `Sem a raiz da ICP-Brasil: NÃO fecha`, `Com a raiz da ICP-Brasil: fecha`, `Só com a
+raiz da ICP-Brasil: fecha` e, no fim, `Pode rodar o H1`. Sem essa última frase, **não rode o H1**: copie
+o texto inteiro e mande de volta.
+
+**Tem que ser no PC.** Na nuvem, ou em PC com antivírus que inspeciona a internet, um intermediário
+responde no lugar da SEFAZ. Se o Node confia nele, a conexão "fecha" e o script diz que isso **não
+prova nada** (código de saída 2); se não confia, diz que o certificado não foi aceito (código 1) e o
+"emitido por" traz o nome dele. Pelo mesmo motivo, H1 a H5 e P1 a P6 não rodam da nuvem.
 
 ## 2. Rodada de verdade (homologação)
 

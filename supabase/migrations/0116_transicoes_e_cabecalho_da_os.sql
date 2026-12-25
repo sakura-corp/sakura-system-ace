@@ -209,7 +209,7 @@ revoke all on function ordens_servico_itens_so_em_os_aberta() from public, anon,
 -- Sem `desconto_por` na lista (operador apagado).
 drop trigger if exists trigger_z_itens_so_em_os_aberta on ordens_servico_itens;
 create trigger trigger_z_itens_so_em_os_aberta
-  before insert or delete or update of ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
+  before insert or delete or update of id, ordem_servico_id, tipo, descricao, quantidade, preco_unitario,
                                        desconto, desconto_motivo, servico_id, tecnico_id, custo_unitario,
                                        peca_id
   on ordens_servico_itens
