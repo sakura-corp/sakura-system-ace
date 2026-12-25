@@ -7,10 +7,49 @@
 // uma cadeia quebrada) e por isso mora aqui, separada do envio de nota, que
 // nunca desliga a conferência.
 //
+// "Fecha" sozinho não basta: na nuvem, ou com antivírus que inspeciona a
+// internet, um intermediário responde no lugar da SEFAZ com o certificado dele,
+// e o Node confia. Por isso a última conferência usa SÓ a raiz da ICP-Brasil.
+//
 // Como rodar:  node scripts/diagnosticar-cadeia-sefaz.mjs
 
+import path from "node:path";
 import tls from "node:tls";
-import { HOSTS_ICP_BRASIL, autoridadesDoHost } from "./rodar-homologacao-emissor-proprio.mjs";
+import { fileURLToPath } from "node:url";
+import { HOSTS_ICP_BRASIL, RAIZ_ICP_BRASIL, autoridadesDoHost } from "./rodar-homologacao-emissor-proprio.mjs";
+
+const REDE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|ENETUNREACH|EAI_AGAIN|sem resposta/;
+const caiuPorRede = (r) => !r.ok && REDE.test(r.erro);
+
+/** O que concluir das quatro conexões. Código: 0 pode rodar, 1 não pode, 2 não prova nada. */
+export function veredito({ leitura, sem, com, soIcp }) {
+  if (com.ok && soIcp.ok) {
+    return { codigo: 0, texto: "Resultado: a conexão com a SEFAZ está certa. Pode rodar o H1." };
+  }
+  if (com.ok && caiuPorRede(soIcp)) {
+    return { codigo: 1, texto: "Resultado: a internet falhou no meio da conferência; tente de novo antes do H1." };
+  }
+  if (com.ok) {
+    return {
+      codigo: 2,
+      texto:
+        "Resultado: a conexão fechou, mas com um certificado que NÃO é da ICP-Brasil. Quem respondeu deve ser um " +
+        'intermediário (a nuvem, um antivírus ou a rede da empresa): olhe o "emitido por" acima. Isto não prova ' +
+        "nada sobre a SEFAZ; não rode o H1 daqui. Rode num PC sem esse intermediário.",
+    };
+  }
+  if ([leitura, sem, com].every(caiuPorRede)) {
+    return {
+      codigo: 1,
+      texto:
+        "Resultado: não cheguei no servidor (internet, bloqueio da rede ou SEFAZ fora do ar). Isto não diz nada sobre o certificado; tente de novo.",
+    };
+  }
+  return {
+    codigo: 1,
+    texto: "Resultado: a raiz v10 sozinha não resolve. Copie este texto inteiro e mande de volta; não rode o H1.",
+  };
+}
 
 const host = HOSTS_ICP_BRASIL[0];
 
@@ -27,30 +66,30 @@ function conectar(opcoes) {
   });
 }
 
-console.log(`Servidor: ${host}\nNode: ${process.version}\n`);
+async function principal() {
+  console.log(`Servidor: ${host}\nNode: ${process.version}\n`);
 
-const leitura = await conectar({ rejectUnauthorized: false });
-if (leitura.ok) {
-  console.log("Cadeia que o servidor mandou:");
-  const vistos = new Set();
-  for (let c = leitura.certificado; c?.fingerprint256 && !vistos.has(c.fingerprint256); c = c.issuerCertificate) {
-    vistos.add(c.fingerprint256);
-    console.log(`- ${c.subject?.CN}\n    emitido por: ${c.issuer?.CN}\n    vale até: ${c.valid_to}`);
+  const leitura = await conectar({ rejectUnauthorized: false });
+  if (leitura.ok) {
+    console.log("Cadeia que o servidor mandou:");
+    const vistos = new Set();
+    for (let c = leitura.certificado; c?.fingerprint256 && !vistos.has(c.fingerprint256); c = c.issuerCertificate) {
+      vistos.add(c.fingerprint256);
+      console.log(`- ${c.subject?.CN}\n    emitido por: ${c.issuer?.CN}\n    vale até: ${c.valid_to}`);
+    }
+  } else {
+    console.log(`Não deu pra ler a cadeia: ${leitura.erro}`);
   }
-} else {
-  console.log(`Não deu pra ler a cadeia: ${leitura.erro}`);
+
+  const sem = await conectar({});
+  const com = await conectar({ ca: autoridadesDoHost(host) });
+  const soIcp = await conectar({ ca: [RAIZ_ICP_BRASIL.pem] });
+  console.log(`\nSem a raiz da ICP-Brasil: ${sem.ok ? "fecha" : `NÃO fecha: ${sem.erro}`}`);
+  console.log(`Com a raiz da ICP-Brasil: ${com.ok ? "fecha" : `NÃO fecha: ${com.erro}`}`);
+  console.log(`Só com a raiz da ICP-Brasil: ${soIcp.ok ? "fecha" : `NÃO fecha: ${soIcp.erro}`}`);
+  const { codigo, texto } = veredito({ leitura, sem, com, soIcp });
+  console.log(`\n${texto}`);
+  process.exitCode = codigo;
 }
 
-const sem = await conectar({});
-const com = await conectar({ ca: autoridadesDoHost(host) });
-console.log(`\nSem a raiz da ICP-Brasil: ${sem.ok ? "fecha" : `NÃO fecha: ${sem.erro}`}`);
-console.log(`Com a raiz da ICP-Brasil: ${com.ok ? "fecha" : `NÃO fecha: ${com.erro}`}`);
-const semRede = [leitura, sem, com].every((r) => !r.ok && /ENOTFOUND|ECONNREFUSED|ENETUNREACH|EAI_AGAIN|sem resposta/.test(r.erro));
-console.log(
-  com.ok
-    ? "\nResultado: a conexão com a SEFAZ está certa. Pode rodar o H1."
-    : semRede
-      ? "\nResultado: não cheguei no servidor (internet, bloqueio da rede ou SEFAZ fora do ar). Isto não diz nada sobre o certificado; tente de novo."
-      : "\nResultado: a raiz v10 sozinha não resolve. Copie este texto inteiro e mande de volta; não rode o H1.",
-);
-process.exitCode = com.ok ? 0 : 1;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await principal();
