@@ -246,6 +246,25 @@ function gravar(
   return devolver(alvo, 200);
 }
 
+// `criar_ordem` (0114, #1326): a ordem nasce na memória já com os itens, como
+// o banco devolve. Sem isto, criar OS na demonstração responderia nada.
+function criarOrdemNaMemoria({ p_ordem, p_itens }: { p_ordem: Linha; p_itens: Linha[] }) {
+  const lista = (tabelas.ordens_servico ??= []);
+  const campo = p_ordem.status === "orcamento" ? "numero_orcamento" : "numero";
+  const numero = Math.max(0, ...lista.map((o) => Number(o[campo] ?? 0))) + 1;
+  const ordem: Linha = {
+    numero: null,
+    numero_orcamento: null,
+    data_abertura: new Date().toISOString(),
+    ...p_ordem,
+    [campo]: numero,
+    itens: p_itens.map((i) => ({ ...i, id: crypto.randomUUID(), ordem_servico_id: p_ordem.id })),
+  };
+  embutir(ordem, "cliente:clientes(nome),veiculo:veiculos(placa)");
+  lista.push(ordem);
+  return ordem;
+}
+
 export function responderComoSupabase(pedido: PedidoDemo): RespostaDemo {
   const metodo = pedido.metodo.toUpperCase();
   const url = new URL(pedido.url);
@@ -275,6 +294,7 @@ export function responderComoSupabase(pedido: PedidoDemo): RespostaDemo {
   // --- funções do banco (supabase.rpc) ---
   if (caminho.startsWith("/rest/v1/rpc/")) {
     const nome = caminho.replace("/rest/v1/rpc/", "");
+    if (nome === "criar_ordem") return json(200, criarOrdemNaMemoria(lerJson(pedido.corpo) as never));
     if (!(nome in funcoes)) faltando.add(`rpc/${nome}`);
     const f = funcoes[nome];
     const resposta = typeof f === "function" ? f((lerJson(pedido.corpo) as object) ?? {}) : f;

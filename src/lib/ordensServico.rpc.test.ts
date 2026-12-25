@@ -383,11 +383,7 @@ describe("faturarOrdem", () => {
 describe("registrarVendaBalcao", () => {
   it("fatura mandando o total dos itens da venda (a ordem nova não tem itens carregados)", async () => {
     const nova = { id: "venda-1", loja_id: "loja-1", cliente_id: "cli-1", numero: 5, tipo: "venda_balcao" };
-    const single = vi.fn().mockResolvedValue({ data: nova, error: null });
-    sb.from.mockImplementation(() => ({
-      insert: () => ({ select: () => ({ single }) }),
-    }));
-    sb.rpc.mockResolvedValue({ data: null, error: null });
+    sb.rpc.mockImplementation(async (nome: string) => ({ data: nome === "criar_ordem" ? nova : null, error: null }));
     await registrarVendaBalcao(
       { cliente_id: "cli-1", vendedor_id: null },
       [pneu],

@@ -857,7 +857,6 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   `confirmar_competencia_fiscal()`, que recusa mês que não começou. Sem versão mínima: no 0.9.69 o operador
   comum recebe erro ao confirmar, e nada se apaga. Teste em `supabase/scripts/testar-notas-e-configuracoes.sql`.
 - `0111`: **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
-- `0111` (número provisório): **higiene das funções `security definer`** (#1396). Tira o `EXECUTE`
   de `anon` e `authenticated` das duas funções **de gatilho** que sobravam
   (`sincroniza_funcionario_operador` e `registrar_auditoria`); os gatilhos seguem disparando. As 6
   que as policies `to public` chamam **ficam abertas de propósito**: sem login respondem `false`, e
@@ -872,6 +871,23 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   que a pessoa esteja em outra também. A policy de `UPDATE` sai (o programa só insere e apaga); o
   `INSERT` não muda. Sem `versao-minima-do-programa`: a versão antiga confere quantas linhas apagou
   e dá erro. Teste em `supabase/scripts/testar-vinculo-de-loja.sql`.
+- `0114`: **criar a ordem numa transação só** (#1326, parte 1). Função nova
+  `criar_ordem(ordem, itens)` (`security invoker`): grava o cabeçalho e chama `adicionar_itens_ordem`
+  pros itens e a baixa, então a OS, o orçamento e a venda de balcão entram inteiros ou não entram (o
+  "desfazer pela metade" do programa saiu). O `id` vem do programa, um por janela: repetir depois de
+  resposta perdida recusa com `SKJAG` em vez de duplicar. Só acrescenta, sem versão mínima; mas o
+  programa novo **não cria OS** em banco sem ela: publicar só depois de todos os bancos com a 0114.
+  Teste em `supabase/scripts/testar-criar-ordem.sql`.
+- `0115`: **apagar OS só o dono da empresa** (#1326, parte 2). A policy
+  `ordens_servico_exclusao` passa a perguntar à `ordem_servico_pode_apagar(id)`: pela API ninguém
+  apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; só o dono, ligado à loja,
+  apaga o resto (outro administrador não; decisão de 24/12/2026).
+  Exceção pro programa até a 0.9.69, que desfaz com `delete` o orçamento e a venda que falharam no
+  meio: quem criou, em 10 minutos (hora da auditoria), sem baixa de estoque e sem alteração depois de
+  criada. Um gatilho reconfere com a linha presa, pra quem apaga enquanto outro computador fatura
+  (`testar-corridas-da-os.sql`). Por isso não há versão
+  mínima; a exceção sai quando todas as lojas estiverem em `criar_ordem`. SQL direto continua
+  apagando. Teste em `supabase/scripts/testar-apagar-ordem.sql`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido

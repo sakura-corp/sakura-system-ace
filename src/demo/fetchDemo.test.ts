@@ -170,3 +170,18 @@ describe("fetch de demonstração", () => {
     expect(fetchDeVerdade).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("criar_ordem no modo demonstração (#1326)", () => {
+  it("devolve a ordem com número e ela aparece na lista com os itens", async () => {
+    const cliente = novoCliente();
+    const { data, error } = await cliente.rpc("criar_ordem", {
+      p_ordem: { id: "chave-demo", loja_id: "loja-demo", cliente_id: "c", status: "em_andamento" },
+      p_itens: [{ tipo: "servico", descricao: "Serviço", quantidade: 1, preco_unitario: 10, desconto: 0 }],
+    });
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ id: "chave-demo", status: "em_andamento" });
+    expect((data as { numero: number }).numero).toBeGreaterThan(0);
+    const lista = await cliente.from("ordens_servico").select("*").eq("id", "chave-demo");
+    expect(lista.data?.[0]?.itens).toHaveLength(1);
+  });
+});
