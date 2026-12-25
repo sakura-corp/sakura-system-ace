@@ -846,7 +846,8 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   Caixa; faturada não muda cliente, veículo, número, datas nem pagamento, e o vendedor (comissão) só
   o administrador da loja corrige; recusada fica como está;
   itens não mudam em recusada, em OS com nota não cancelada e em faturada (só pelas funções de
-  correção). Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
+  correção; a ligação com o cadastro, só por `cadastrar_peca_do_item` e `juntar_pecas`). O gatilho dos
+  itens trava a OS (`for share`), pra não entrar item por baixo de um faturamento em andamento. Nenhuma policy muda. Teste em `supabase/scripts/testar-transicoes-os.sql`.
 
 - `0109`: **só o dono da empresa exclui loja** (#1418). A policy de excluir
   `lojas` pede o dono (`operador_e_dono()`) **ligado à loja**; inativar continua igual. Como o programa até
@@ -891,7 +892,9 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   apaga ordem faturada nem com lançamento no Caixa, conta a receber ou nota; só o dono, ligado à loja,
   apaga o resto (outro administrador não; decisão de 24/12/2026).
   Exceção pro programa até a 0.9.69, que desfaz com `delete` o orçamento e a venda que falharam no
-  meio: quem criou, em 10 minutos (hora da auditoria) e sem baixa de estoque. Por isso não há versão
+  meio: quem criou, em 10 minutos (hora da auditoria), sem baixa de estoque e sem alteração depois de
+  criada. Um gatilho reconfere com a linha presa, pra quem apaga enquanto outro computador fatura
+  (`testar-corridas-da-os.sql`). Por isso não há versão
   mínima; a exceção sai quando todas as lojas estiverem em `criar_ordem`. SQL direto continua
   apagando. Teste em `supabase/scripts/testar-apagar-ordem.sql`.
 
