@@ -132,6 +132,6 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 - **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
 - **Entraram hoje**: #1407, #1412, #1416, #1420, #1421 (0109), #1422 (0110), #1424 (0111) e #1426 (0112).
 - **Lojas na 0107**: 2 computadores abaixo da 0.9.69 seguram a 0108 e tudo que vem atrás.
-- **Fila, nesta ordem**: #1411 (o #1414 já traz tudo resolvido), #1326, #1325, #1322 (#1427) e #1327.
-- **Esperam o sim dela**: #1325, #1326 e #1327, prontas em branch, com as decisões escritas nas tarefas.
+- **Fila, nesta ordem**: #1411 (o #1414 já traz tudo resolvido), #1326, #1325, #1322 (#1427), #1327 e #1328.
+- **Esperam o sim dela**: #1325, #1326, #1327 e #1328, prontas em branch, com as decisões escritas nas tarefas.
 - **Depende dela**: atualizar os 2 computadores; conferir quem está sem "Faturar e receber" antes do #1411.
