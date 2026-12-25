@@ -911,6 +911,13 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   própria migration (e entrar em `src/lib/custoDoCadastro.ts`). A escrita em `servicos` só com o módulo já
   vale desde a `0102`. Teste: `testar-custo-pecas-servicos.sql`.
 
+- `0121`: **a liberação de "item por R$ 0,00" vale só pros itens daquela hora** (#1322).
+  `liberacoes.cobre` guarda, pelo banco, a foto dos itens zerados; item zerado novo, com mais quantidade ou
+  trocado faz a liberação deixar de valer (`liberacao_vale()`), e pôr o preço faz voltar. A liberação que não
+  vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
+  `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. **Espera a 0.9.70**, que põe o
+  "Conferir e liberar" na OS já concluída. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
 do guia de melhorias (TR-05.3 e TR-05.5):

@@ -265,6 +265,26 @@ describe("Conferencia — a trava e o liberar (#1108)", () => {
     );
   });
 
+  it("falta preço trava e não se libera: nem quem pode vê o link, e a cortesia ao lado se libera sem ela", async () => {
+    const faltaPreco: Ocorrencia = {
+      regra: "falta_preco", nivel: "bloqueia", campo: "itens.preco_unitario", conserto: true, itemId: "i9",
+      frase: '"Peça da oficina" não tem cadastro nem preço. Ponha o preço: esta não dá pra liberar.',
+    };
+    const aoLiberar = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = montar(resultado({ precisa: [faltaPreco] }), { liberacao: liberacao({ aoLiberar }) });
+    expect(screen.getByRole("button", { name: "Salvar e continuar" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Liberar mesmo assim|Pedir liberação/ })).toBeNull();
+    expect(within(janela()).getByText('Resolva o que está em "Precisa" pra continuar.')).toBeInTheDocument();
+    unmount();
+
+    const { user } = montar(resultado({ precisa: [faltaPreco, zerado] }), { liberacao: liberacao({ aoLiberar }) });
+    await user.click(screen.getByRole("button", { name: "Liberar mesmo assim" }));
+    const janelaDeLiberar = await screen.findByRole("dialog", { name: "Liberar mesmo assim?" });
+    await user.click(within(janelaDeLiberar).getByRole("button", { name: "cortesia" }));
+    await user.click(within(janelaDeLiberar).getByRole("button", { name: "Liberar" }));
+    await waitFor(() => expect(aoLiberar).toHaveBeenCalledWith(["item_zerado"], "cortesia"));
+  });
+
   it("o já liberado vira 'Liberado: motivo, por quem' e não trava: o botão liga", async () => {
     const { user, onContinuar } = montar(resultado({ precisa: [kmFaltando] }), {
       liberacao: liberacao({ liberadas: [liberada("km_faltando", "odômetro quebrado")] }),

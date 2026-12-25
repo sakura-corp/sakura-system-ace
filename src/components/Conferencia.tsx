@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { mensagemDeErro } from "@/lib/errors";
 import {
   ehBloqueioDoBanco,
+  ehTravaDoBanco,
+  ocorrenciaLiberada,
   type IdBloqueio,
   type IdRegra,
   type Ocorrencia,
@@ -35,6 +37,7 @@ const O_QUE_E: Record<IdRegra, string> = {
   // A frase destas duas já começa dizendo o que falta: a linha forte diz o campo.
   km_faltando: "KM de entrada",
   os_sem_veiculo: "Veículo",
+  falta_preco: "Falta preço",
   item_zerado: "Item por R$ 0,00",
   dado_fiscal_nota: "Falta dado pra nota fiscal",
   garantia_sem_prazo: "Item sem prazo de garantia",
@@ -58,7 +61,7 @@ function resumoDaConferencia(precisa: number, resultado: ResultadoConferencia, l
  * O "liberar mesmo assim" da lista (#1108). Sem isto, a lista é a de antes:
  * quem trava (ou não) é o `travarComPrecisa`.
  *
- * Com isto, só trava o que o banco também trava (`BLOQUEIOS_DO_BANCO`) e
+ * Com isto, só trava o que o banco também trava (`TRAVAS_DO_BANCO`) e
  * ainda não foi liberado nesta OS; o resto de "Precisa" avisa e deixa seguir
  * (item 33 de `docs/licoes.md`: validação sem saída é tranca). O que já foi
  * liberado sai de "Precisa" e vai pra "Liberado", com o motivo.
@@ -66,6 +69,8 @@ function resumoDaConferencia(precisa: number, resultado: ResultadoConferencia, l
 export interface LiberacaoDaConferencia {
   /** O que já foi liberado nesta OS. */
   liberadas: readonly LiberacaoDaOrdem[];
+  /** Os itens da OS, pra saber o que a liberação de "item por R$ 0,00" cobre (#1322). */
+  itens?: Parameters<typeof ocorrenciaLiberada>[2];
   /** Quem está logado tem `liberar_conferencia`: vê o link; senão, o "Pedir liberação". */
   podeLiberar: boolean;
   /** Grava a liberação (com o motivo) e recarrega o que já foi liberado. Lança com a frase do erro. */
@@ -136,10 +141,11 @@ export function Conferencia({
     }
   }
 
-  // O que já foi liberado sai de "Precisa" (a regra é da OS inteira: liberar
-  // "item por R$ 0,00" vale pra todos os itens zerados dela).
+  // O que já foi liberado sai de "Precisa". "Item por R$ 0,00" vale só pros
+  // itens que a liberação cobriu (#1322); km e veículo, pra OS.
   const liberadaPorRegra = new Map(liberacao?.liberadas.map((l) => [l.regra as string, l]));
-  const estaLiberada = (oc: Ocorrencia) => ehBloqueioDoBanco(oc.regra) && liberadaPorRegra.has(oc.regra);
+  const estaLiberada = (oc: Ocorrencia) =>
+    ocorrenciaLiberada(oc, liberacao?.liberadas ?? [], liberacao?.itens);
   const precisaAberta = liberacao ? resultado.precisa.filter((oc) => !estaLiberada(oc)) : resultado.precisa;
   const regrasLiberadas = [
     ...new Set(resultado.precisa.filter(estaLiberada).map((oc) => oc.regra as IdBloqueio)),
@@ -155,7 +161,10 @@ export function Conferencia({
     regrasLiberadas.length === 0 &&
     resultado.valeConferir.length === 0 &&
     resultado.maisValeConferir === 0;
-  const travado = liberacao ? bloqueiosAbertos.length > 0 : travarComPrecisa && temPrecisa;
+  // "Falta preço" trava e não se libera (#1322): some do "Liberar", mas segura o botão.
+  const travado = liberacao
+    ? precisaAberta.some((oc) => ehTravaDoBanco(oc.regra))
+    : travarComPrecisa && temPrecisa;
 
   async function pedirLiberacao() {
     if (!liberacao) return;
@@ -204,7 +213,7 @@ export function Conferencia({
       }}
       notaDoRodape={
         travado
-          ? liberacao
+          ? liberacao && bloqueiosAbertos.length > 0
             ? 'Resolva ou libere o que está em "Precisa" pra continuar.'
             : 'Resolva o que está em "Precisa" pra continuar.'
           : undefined
