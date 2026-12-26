@@ -18,16 +18,17 @@ insert into depositos (loja_id, nome, ativo) values
   ('c0000000-0000-4000-8000-00000000000b', 'Principal', true);
 insert into configuracoes_garantia (loja_id, texto) values ('c0000000-0000-4000-8000-00000000000b', 'Garantia exemplo') on conflict do nothing;
 
-insert into auth.users (id) select ('c1000000-0000-4000-8000-00000000000' || n)::uuid from generate_series(1, 6) n;
+insert into auth.users (id) select ('c1000000-0000-4000-8000-00000000000' || n)::uuid from generate_series(1, 7) n;
 insert into operadores (id, usuario, nome, admin, dono, permissoes, permissoes_finas, ativo) values
   ('c1000000-0000-4000-8000-000000000001', 'ct_dono',   'Dona Exemplo',        true,  true,  array['painel'], '{}', true),
   ('c1000000-0000-4000-8000-000000000002', 'ct_gerente','Gerente Exemplo',     true,  false, array['painel'], '{}', true),
-  ('c1000000-0000-4000-8000-000000000003', 'ct_balcao', 'Operadora Exemplo',   false, false, array['painel','ordens_servico','caixa'], array['os_faturar'], true),
+  ('c1000000-0000-4000-8000-000000000003', 'ct_balcao', 'Operadora Exemplo',   false, false, array['painel','ordens_servico','caixa'], array['os_faturar','os_comercial'], true),
   ('c1000000-0000-4000-8000-000000000004', 'ct_estoque','Estoquista Exemplo',  false, false, array['painel','estoque','servicos','fornecedores'], '{}', true),
   ('c1000000-0000-4000-8000-000000000005', 'ct_rh',     'Funcionários Exemplo',false, false, array['painel','funcionarios'], '{}', true),
-  ('c1000000-0000-4000-8000-000000000006', 'ct_mec',    'Mecânico Exemplo',    false, false, array['painel','ordens_servico'], '{}', true);
+  ('c1000000-0000-4000-8000-000000000006', 'ct_mec',    'Mecânico Exemplo',    false, false, array['painel','ordens_servico'], array['os_comercial'], true),
+  ('c1000000-0000-4000-8000-000000000007', 'ct_auxiliar','Auxiliar Exemplo',   false, false, array['painel','ordens_servico'], '{}', true);
 insert into operador_lojas (operador_id, loja_id)
-  select ('c1000000-0000-4000-8000-00000000000' || n)::uuid, 'c0000000-0000-4000-8000-00000000000a' from generate_series(1, 6) n;
+  select ('c1000000-0000-4000-8000-00000000000' || n)::uuid, 'c0000000-0000-4000-8000-00000000000a' from generate_series(1, 7) n;
 insert into operador_lojas (operador_id, loja_id) values
   ('c1000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-00000000000b'),
   ('c1000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-00000000000b');

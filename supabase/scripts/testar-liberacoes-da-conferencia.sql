@@ -97,6 +97,9 @@ begin
     (o_cx,  't1108_cx',  'Só Caixa (teste #1108)',        false, array['painel', 'caixa'], true),
     (o_ab,  't1108_ab',  'Libera nas duas (teste #1108)', false, array['painel', 'liberar_conferencia'], true)
     on conflict (id) do nothing;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_adm, loja_a), (o_lib, loja_a), (o_os, loja_a), (o_cx, loja_a), (o_ab, loja_a), (o_ab, loja_b)
     on conflict do nothing;

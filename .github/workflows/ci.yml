@@ -291,7 +291,8 @@ jobs:
 
   matriz-rls:
     name: Matriz de RLS
-    runs-on: ubuntu-latest
+    # Fixa, não "latest": o Postgres 16 usado abaixo é o que vem nesta máquina.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     needs: mudancas
     if: needs.mudancas.outputs.codigo == 'true'
@@ -302,20 +303,6 @@ jobs:
     # (PROJETO_STATUS.md, seção 6, item 15). Este job monta um banco do zero,
     # simula cinco papéis e confere as 640 combinações de
     # tabela × comando × papel contra supabase/testes-rls/expectativas.csv.
-    services:
-      postgres:
-        # Espelho público da AWS: o Docker Hub está recusando o pull anônimo (limite/oauth).
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -323,13 +310,17 @@ jobs:
         with:
           node-version: 22
 
-      - name: Cliente psql
+      # O Postgres que já vem na máquina do GitHub, sem baixar imagem: o Docker Hub e
+      # depois o espelho da AWS recusaram o download por limite (26/12/2026, #1441).
+      - name: Postgres 16
         run: |
-          command -v psql >/dev/null 2>&1 || {
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends postgresql-client
-          }
-          psql --version
+          set -euo pipefail
+          sudo systemctl start postgresql.service
+          timeout 60 sh -c 'until pg_isready -h 127.0.0.1; do sleep 1; done'
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "alter user postgres password 'postgres'"
+          versao=$(psql postgres://postgres:postgres@127.0.0.1:5432/postgres -Atc 'show server_version')
+          echo "Postgres $versao"
+          case "$versao" in 16.*) ;; *) echo "::error::Esperava o Postgres 16, veio o $versao."; exit 1 ;; esac
 
       - name: Matriz de RLS
         run: npm run test:rls

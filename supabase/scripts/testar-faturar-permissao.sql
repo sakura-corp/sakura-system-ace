@@ -60,6 +60,9 @@ begin
   update operadores set permissoes_finas = array['os_faturar'] where id in (atend, inat);
   -- O backfill da 0105 deu a chave também a quem só tem Caixa ou Contas a Receber.
   update operadores set permissoes_finas = array['os_faturar'] where id in (cx, rec);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id)
     select o, loja_a from unnest(array[mec,atend,cx,rec,adm,inat]) o;
 
@@ -352,7 +355,7 @@ begin
   end;
 
   -- ---- 7. a migration não deu nem tirou permissão de ninguém ------------------------------
-  if exists (select 1 from operadores where id = mec and permissoes_finas <> '{}') then
+  if exists (select 1 from operadores where id = mec and permissoes_finas <> array['os_comercial']) then
     raise exception 'FALHOU (H1): o mecânico ganhou permissão fina';
   end if;
 
