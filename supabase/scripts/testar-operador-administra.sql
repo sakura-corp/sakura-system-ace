@@ -3,16 +3,19 @@
 -- conserto é a migration 0102, com a regra do dono explícito). NÃO é migration, e
 -- NUNCA deve ser rodado no Supabase de verdade — grava e apaga dado de teste.
 --
--- O testar-quem-administra-quem confere a FUNÇÃO `operador_administra()`; aqui cada
--- caso da tarefa é gravado de verdade, pela conta de API, porque é a policy de
--- UPDATE/DELETE que segura a gravação. A promessa:
+-- O testar-quem-administra-quem confere a função `operador_administra()` e alguns casos
+-- gravados; aqui TODO par da tarefa é gravado de verdade, pela conta de API, porque é a
+-- policy de UPDATE/DELETE que segura a gravação. A promessa:
 --   1. admin só da A não altera o dono, nem outro admin, nem quem também é da B,
---      nem quem não tem loja;
+--      nem quem não tem loja (direto: ligar antes a pessoa à loja A é outro caminho,
+--      anotado no relatório da #1370);
 --   2. admin só da A altera, inativa, religa e apaga o balconista só da A;
 --   3. o dono faz tudo isso com o admin só da A;
 --   4. admin desligado e balconista não mexem em ninguém;
 --   5. loja única: o dono e o admin cuidam da equipe, e ninguém tira o dono;
---   6. ninguém muda os próprios poderes, mas o admin muda o próprio nome.
+--   6. o dono e o admin não mudam o próprio admin, ativo nem permissoes, mas mudam o
+--      próprio nome; balconista e admin desligado não mudam nem a própria linha;
+--   7. ninguém troca o id de uma linha pelo de outro login.
 --
 -- Como rodar: `npm run test:sql -- testar-operador-administra`. Terminou
 -- imprimindo "TODAS AS CHECAGENS PASSARAM", passou.
@@ -56,14 +59,15 @@ declare
   r record;
   g record;
   eu uuid;
+  vago uuid := '13701111-0000-0000-0000-00000000000b';   -- login sem linha em operadores
   n bigint;
 begin
   insert into lojas (id, nome, cidade, uf) values
-    (loja_a, 'Loja A (1370)', 'Araraquara', 'SP'),
-    (loja_b, 'Loja B (1370)', 'Araraquara', 'SP'),
-    (loja_u, 'Loja U (1370)', 'Araraquara', 'SP');
+    (loja_a, 'Loja A (1370)', 'Cidade Teste', 'SP'),
+    (loja_b, 'Loja B (1370)', 'Cidade Teste', 'SP'),
+    (loja_u, 'Loja U (1370)', 'Cidade Teste', 'SP');
   insert into auth.users (id) values
-    (o_dono), (adm_a), (adm_a2), (op_a), (op_ab), (solto), (adm_u), (op_u), (op_ina), (adm_i);
+    (o_dono), (adm_a), (adm_a2), (op_a), (op_ab), (solto), (adm_u), (op_u), (op_ina), (adm_i), (vago);
   insert into operadores (id, usuario, nome, admin, permissoes, ativo, dono) values
     (o_dono, 't1370_dono',   'Dono',           true,  array['painel'], true,  true),
     (adm_a,  't1370_adm_a',  'Admin A',        true,  array['painel'], true,  false),
@@ -131,15 +135,24 @@ begin
     end if;
   end loop;
 
+  foreach eu in array array[op_a, adm_i] loop
+    if pg_temp.alcanca(eu, format('update operadores set nome = ''Eu'' where id = %L', eu)) <> 0 then
+      raise exception 'FALHOU (B3): balconista ou admin desligado (%) editou a própria linha', eu;
+    end if;
+  end loop;
+  if pg_temp.alcanca(adm_a, format('update operadores set id = %L where id = %L', vago, op_a)) <> 0 then
+    raise exception 'FALHOU (B4): o admin da A trocou o login de um operador por outro';
+  end if;
+
   -- ---- 7. um comando só pra todo mundo também não passa por cima ---------------
   -- O admin da A alcança ele mesmo, o balconista da A e o desligado da A. Só.
   n := pg_temp.alcanca(adm_a, 'update operadores set nome = nome || ''!'' where usuario like ''t1370%''');
   if n <> 3 then
-    raise exception 'FALHOU (C1): update sem filtro do admin da A alcançou % linha(s), esperado 3', n;
+    raise exception 'FALHOU (C1): update de todos pelo admin da A alcançou % linha(s), esperado 3', n;
   end if;
   n := pg_temp.alcanca(adm_a, 'delete from operadores where usuario like ''t1370%''');
   if n <> 2 then
-    raise exception 'FALHOU (C2): delete sem filtro do admin da A alcançou % linha(s), esperado 2', n;
+    raise exception 'FALHOU (C2): delete de todos pelo admin da A alcançou % linha(s), esperado 2', n;
   end if;
 
   raise notice 'TODAS AS CHECAGENS PASSARAM';
