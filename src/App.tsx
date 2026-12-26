@@ -146,8 +146,10 @@ function AppSemFaixa() {
   }
 
   // Login feito, mas sem o perfil (erro ao carregar, ou sem cadastro): uma
-  // tela com o "Sair", em vez do programa sem barra de saída (#752).
-  if (!operador) {
+  // tela com o "Sair", em vez do programa sem barra de saída (#752). O
+  // desativado também para aqui: ele lê o próprio perfil, mas o banco não
+  // entrega mais nada (0102), e as telas ficariam vazias ou carregando.
+  if (!operador || operador.ativo === false) {
     return (
       <>
         <PerfilNaoCarregou />
