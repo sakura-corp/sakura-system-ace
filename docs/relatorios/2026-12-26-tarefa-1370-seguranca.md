@@ -3,7 +3,7 @@
 - **Tarefa**: #1370, admin de uma loja altera, inativa ou apaga operador de outras lojas
 - **Chefe**: seguranca
 - **Data**: 2026-12-26
-- **PR**: LINK_DO_PR
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1452
 - **Jeito**: com ajudantes
 
 ## O que mudou
