@@ -297,8 +297,15 @@ export function responderComoSupabase(pedido: PedidoDemo): RespostaDemo {
     if (nome === "criar_ordem") return json(200, criarOrdemNaMemoria(lerJson(pedido.corpo) as never));
     if (!(nome in funcoes)) faltando.add(`rpc/${nome}`);
     const f = funcoes[nome];
-    const resposta = typeof f === "function" ? f((lerJson(pedido.corpo) as object) ?? {}) : f;
-    return json(200, resposta ?? null);
+    try {
+      const resposta = typeof f === "function" ? f((lerJson(pedido.corpo) as object) ?? {}) : f;
+      return json(200, resposta ?? null);
+    } catch (erro) {
+      // Recusa da função (OS já faturada, item sumiu): erro no formato do
+      // PostgREST, pra tela mostrar a mensagem em vez de fingir que gravou.
+      const mensagem = erro instanceof Error ? erro.message : String(erro);
+      return json(400, { code: "P0001", message: mensagem, details: null, hint: null });
+    }
   }
 
   // --- dados (PostgREST) ---
