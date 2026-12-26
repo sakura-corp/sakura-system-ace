@@ -132,10 +132,10 @@ pode ter várias lojas). Fase atual: preparar a venda pra outras empresas (fase 
 
 ## 4. Onde parou (no máximo 8 linhas; os anteriores estão em `docs/historico.md`)
 
-### 24/12/2026, 23h30: Leva 9, a fila toda em PRs empilhados e revisados
-- **Handoff completo**: `docs/relatorios/2026-12-24-leva-9-handoff.md`. Ler antes de mexer na fila.
-- **Nada da fila entrou na `main`.** Ela está na migration 0112; as lojas, na 0107.
-- **Ordem**: #1411 (com o #1414), #1431 (#1326), #1432 (#1325), #1433 (#1327), #1434 (#1328) e #1427 (#1322, por último).
-- **Merge, migration e versão só com o sim dela, pelo nome, com ela presente.**
-- **Depende dela**: a contagem na loja de quem está sem "Faturar e receber"; fechar e abrir o programa nos 2 computadores na 0.9.68.
-- **Depende de quem fez o #1411**: aproveitar o #1414.
+### 25/12/2026: o banco não espera mais computador, e a fila entrou
+- **Handoff da 0.9.70**: `docs/relatorios/2026-12-25-handoff-0.9.70.md`. Ler antes de publicar.
+- **#1440 mesclado; lojas na 0121** (da 0107, numa rodada só). Programa liberado: 0.9.69.
+- **Até a 0.9.70**: custo do cadastro vazio na tela; Lucratividade, DRE e comissão sem esse custo; pagamento de comissão pode ser recusado. Nenhum custo se perdeu.
+- **Próximo**: publicar e liberar a 0.9.70 (#1445); depois, trocar `supabase/contratos/janela.json`.
+- **Depende dela**: o sim da 0.9.70 (#1445), o banco de teste na 0121 (#1446) e o balcão (#1413, L2 e L7).
+- **Aberto**: a tela da fila de descontos sem motivo (#1447).

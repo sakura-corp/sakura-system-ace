@@ -1,15 +1,13 @@
 -- Sakura System — AutoCenter Edition
--- Migration 0122: "Só consulta" vê e não grava (Leva 9 · onda 0 · 0.14, #1329)
+-- Migration 0123: "Só consulta" vê e não grava (Leva 9 · onda 0 · 0.14, #1329)
 --
 -- classe: apertar
 -- compativel-com: 0.9.68
 -- degradacao-no-anterior: os botões de gravar continuam ligados pra quem é só consulta; ao salvar, aparece a recusa em português (em algumas funções da OS, "não foi encontrada") e nada é gravado
 -- contrato-do-anterior: so-consulta-ve-e-nao-grava, os-nova, encerrar-os, faturar-os, estoque-le-e-grava, nota-gravada-por-quem-tem-os
 --
--- NUMERAÇÃO. Provisória: pega o próximo número livre na hora do merge (decisão
--- da dona, 11/12/2026). A do #1324 também é 0122 e tem que entrar ANTES: ela recria
--- policies de `ordens_servico`, e a parte 2 daqui lê a regra que está no banco e
--- troca só a função. Na ordem contrária, essas duas voltariam à pergunta antiga.
+-- ORDEM. Vem depois da 0122 (#1324), que recria policies de `ordens_servico`: a
+-- parte 2 daqui lê a regra que está no banco e troca só a função.
 --
 -- A REGRA. Quem tem a permissão fina `so_consulta` lê o que os módulos dele
 -- deixam e não grava nada, nem pela API. Administrador passa, como nas outras
@@ -56,7 +54,7 @@ as $$
 $$;
 
 comment on function operador_so_consulta() is
-  'Leva 9 / 0.14 (0122, #1329). Verdadeiro se quem está logado tem a permissão fina so_consulta e não é administrador.';
+  'Leva 9 / 0.14 (0123, #1329). Verdadeiro se quem está logado tem a permissão fina so_consulta e não é administrador.';
 
 revoke all on function operador_so_consulta() from public, anon;
 grant execute on function operador_so_consulta() to authenticated;
@@ -72,7 +70,7 @@ as $$
 $$;
 
 comment on function operador_pode_alterar(text) is
-  'Leva 9 / 0.14 (0122, #1329). Tem o módulo (ou a permissão fina) E não é só consulta. É a pergunta de toda policy de ESCRITA; a de leitura continua em operador_tem_permissao(). Usar como (select operador_pode_alterar(...)).';
+  'Leva 9 / 0.14 (0123, #1329). Tem o módulo (ou a permissão fina) E não é só consulta. É a pergunta de toda policy de ESCRITA; a de leitura continua em operador_tem_permissao(). Usar como (select operador_pode_alterar(...)).';
 
 revoke all on function operador_pode_alterar(text) from public, anon;
 grant execute on function operador_pode_alterar(text) to authenticated;
@@ -233,7 +231,7 @@ end;
 $$;
 
 comment on function so_consulta_nao_grava() is
-  'Leva 9 / 0.14 (0122, #1329). Gatilho por comando em toda tabela (menos auditoria, computadores, operadores e schema_versao): quem é só consulta não grava, nem por função security definer.';
+  'Leva 9 / 0.14 (0123, #1329). Gatilho por comando em toda tabela (menos auditoria, computadores, operadores e schema_versao): quem é só consulta não grava, nem por função security definer.';
 
 revoke all on function so_consulta_nao_grava() from public, anon, authenticated;
 
@@ -295,4 +293,4 @@ begin
 end;
 $$;
 
-insert into schema_versao (versao) values (122) on conflict do nothing;
+insert into schema_versao (versao) values (123) on conflict do nothing;

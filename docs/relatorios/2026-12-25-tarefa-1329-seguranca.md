@@ -9,7 +9,7 @@
 ## O que mudou
 Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não grava nada, nem pela API. O administrador passa sempre.
 
-- **Banco (`0122`, número provisório)**, em três camadas:
+- **Banco (`0123`)**, em três camadas:
   1. as regras de escrita perguntam `operador_pode_alterar(modulo)`;
   2. um gatilho em cada tabela segura também as funções que passam por cima dessas regras;
   3. emitir e cancelar nota são recusados antes de chegar à função da internet.
@@ -56,7 +56,7 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 ## O que passou sem eu ter visto reprovar
 - Matriz de RLS: 2.860 células, 0 divergentes (já com o #1440).
 - Comparação de quem não é só consulta: 4.095 combinações, iguais, fora o texto de erro do `anon`.
-- A `0122` por cima dos PRs #1441 e #1440.
+- A regra por cima dos PRs #1441 e #1440.
 - 13 telas e uma OS aberta, olhadas na demonstração com um operador só consulta.
 
 ## O que ficou de fora
@@ -69,8 +69,7 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 
 ## O que depende de alguém
 - **A dona, antes de mesclar**: ver em Configurações quem está com "Só consulta" marcada. Essa pessoa para de gravar quando a migration chegar.
-- **A dona**: a ordem. O #1441 (também `0122`) entra **antes**, e esta vira `0123`. Na ordem contrária, duas regras de `ordens_servico` perdem a primeira camada.
-- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a `0122` ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI: passou na 0.9.68 e na 0.9.69, e a contraprova reprovou como devia.
+- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a migration ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI: passou na 0.9.68 e na 0.9.69, e a contraprova reprovou como devia.
 - **A dona**: aplicar no `ssace-teste`, e depois o ensaio com o login de cada papel (roteiro no PR).
 
 ## Onde parou
@@ -85,3 +84,10 @@ Terminei.
   - não avisei a Recepção: a ferramenta não existe nesta sessão.
 - **O que faltou na skill**: o que fazer quando dois PRs abertos querem o mesmo número de migration.
 - **Sugestão de ajuste (opcional)**: usar sempre o próximo número livre da `main`, pra o CI rodar, e escrever a ordem no PR.
+
+## Atualização de 26/12/2026: virou `0123`
+A `0122` (#1324) entrou na `main`; esta foi renumerada e a `main` veio junto.
+- **As duas regras juntas**: matriz com 2.860 células, 0 divergentes. Sem a `0123`, 33 reprovam. Com as duas na ordem trocada, 2 reprovam.
+- **Programa anterior**: 30 de 30 contratos na 0.9.68, na 0.9.69 e na 0.9.70 (a 0.9.70 à parte: a janela do repositório ainda é 0.9.68 e 0.9.69). A contraprova `0123-sem-gatilho` reprova como deve.
+- **Furo de teste achado e fechado**: `testar-comercial.sql` reaplicava a `0122` por cima da `0123` e media um banco que loja nenhuma tem. Agora reaplica a `0123` em seguida. Com a `0123` estragada de propósito, o teste antigo passava e o novo reprova.
+- **Os 5 testes SQL que não rodavam no PC** rodaram aqui: 67 de 67. Programa: 5.822 de 5.822.
