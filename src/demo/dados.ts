@@ -408,12 +408,14 @@ export const contasPagar = [
   { id: "cp3", loja_id: LOJA, descricao: "Fornecedor de pneus", valor: 4750, vencimento: diaCurto(-2), categoria_id: "cc4", categoria: { nome: "Compra de peças" }, recorrente: false, recorrente_ate: null, status: "pendente", data_pagamento: null, caixa_movimento_id: null, operador_id: OP, criado_em: dia(-20) },
 ];
 
+// CEST de verdade pra cada NCM (pneu 16.001.00, autopeça 01.075.00, bateria
+// 01.053.00): vazio, o formulário de produto recusava salvar qualquer edição.
 export const pecas = [
-  { id: "p1", codigo_interno: "PN-17570R14", codigo_barras: "7891234567890", descricao: "Pneu 175/70 R14", marca: "Rovelo", modelo: "RHP-A68", aplicacao: "Gol, Onix, HB20", unidade: "UN", preco_custo: 245, preco_venda: 389.9, ncm: "40111000", cest: "", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat1", prazo_garantia_dias: 90, estoque_minimo: 8, medida: "175/70 R14", indice_carga_velocidade: "84T", dot: "3823", ativo: true, criado_em: dia(-200) },
-  { id: "p2", codigo_interno: "PN-20560R16", codigo_barras: "7891234567891", descricao: "Pneu 205/60 R16", marca: "Pirelli", modelo: "Cinturato P1", aplicacao: "Corolla, Civic, Cruze", unidade: "UN", preco_custo: 410, preco_venda: 612, ncm: "40111000", cest: "", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat1", prazo_garantia_dias: 90, estoque_minimo: 4, medida: "205/60 R16", indice_carga_velocidade: "92V", dot: "1224", ativo: true, criado_em: dia(-200) },
-  { id: "p3", codigo_interno: "AM-DIA-001", codigo_barras: "7891234567892", descricao: "Amortecedor dianteiro", marca: "Cofap", modelo: "GP32812", aplicacao: "Renegade, Compass", unidade: "UN", preco_custo: 298, preco_venda: 445, ncm: "87088000", cest: "", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat2", prazo_garantia_dias: 180, estoque_minimo: null, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-150) },
-  { id: "p4", codigo_interno: "PF-DIA-220", codigo_barras: "7891234567893", descricao: "Pastilha de freio dianteira", marca: "Bosch", modelo: "BN1234", aplicacao: "Onix, Prisma", unidade: "JG", preco_custo: 121, preco_venda: 189.5, ncm: "87083090", cest: "", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat3", prazo_garantia_dias: 90, estoque_minimo: 2, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-140) },
-  { id: "p5", codigo_interno: "BT-60AH", codigo_barras: "7891234567894", descricao: "Bateria 60Ah", marca: "Moura", modelo: "M60GD", aplicacao: "Uso geral", unidade: "UN", preco_custo: 372, preco_venda: 549, ncm: "85071000", cest: "", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat4", prazo_garantia_dias: 365, estoque_minimo: 1, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-90) },
+  { id: "p1", codigo_interno: "PN-17570R14", codigo_barras: "7891234567890", descricao: "Pneu 175/70 R14", marca: "Rovelo", modelo: "RHP-A68", aplicacao: "Gol, Onix, HB20", unidade: "UN", preco_custo: 245, preco_venda: 389.9, ncm: "40111000", cest: "1600100", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat1", prazo_garantia_dias: 90, estoque_minimo: 8, medida: "175/70 R14", indice_carga_velocidade: "84T", dot: "3823", ativo: true, criado_em: dia(-200) },
+  { id: "p2", codigo_interno: "PN-20560R16", codigo_barras: "7891234567891", descricao: "Pneu 205/60 R16", marca: "Pirelli", modelo: "Cinturato P1", aplicacao: "Corolla, Civic, Cruze", unidade: "UN", preco_custo: 410, preco_venda: 612, ncm: "40111000", cest: "1600100", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat1", prazo_garantia_dias: 90, estoque_minimo: 4, medida: "205/60 R16", indice_carga_velocidade: "92V", dot: "1224", ativo: true, criado_em: dia(-200) },
+  { id: "p3", codigo_interno: "AM-DIA-001", codigo_barras: "7891234567892", descricao: "Amortecedor dianteiro", marca: "Cofap", modelo: "GP32812", aplicacao: "Renegade, Compass", unidade: "UN", preco_custo: 298, preco_venda: 445, ncm: "87088000", cest: "0107500", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat2", prazo_garantia_dias: 180, estoque_minimo: null, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-150) },
+  { id: "p4", codigo_interno: "PF-DIA-220", codigo_barras: "7891234567893", descricao: "Pastilha de freio dianteira", marca: "Bosch", modelo: "BN1234", aplicacao: "Onix, Prisma", unidade: "JG", preco_custo: 121, preco_venda: 189.5, ncm: "87083090", cest: "0107500", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat3", prazo_garantia_dias: 90, estoque_minimo: 2, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-140) },
+  { id: "p5", codigo_interno: "BT-60AH", codigo_barras: "7891234567894", descricao: "Bateria 60Ah", marca: "Moura", modelo: "M60GD", aplicacao: "Uso geral", unidade: "UN", preco_custo: 372, preco_venda: 549, ncm: "85071000", cest: "0105300", cfop_padrao: "5405", origem: "0", cst_ou_csosn: "500", aliquota_icms: 18, categoria_id: "cat4", prazo_garantia_dias: 365, estoque_minimo: 1, medida: null, indice_carga_velocidade: null, dot: null, ativo: true, criado_em: dia(-90) },
 ];
 
 export const servicos = [
@@ -1034,6 +1036,343 @@ export const TABELAS = {
   configuracoes_contabilidade: configContabilidade,
   whatsapp_mensagens: whatsappMensagens,
 };
+// ---------------------------------------------------------------------------
+// As RPCs que GRAVAM (editar item, faturar, juntar peças). Sem elas, o banco
+// falso respondia sucesso com null e a tela fingia que gravou: desconto não
+// persistia, OS não faturava e juntar repetidas não tinha prévia (prova de
+// clique na 0.9.70). Cada uma faz na memória o mínimo que a função de verdade
+// faz (migrations 0067, 0106, 0108 e 0117), incluindo acertar as cópias
+// estáticas derivadas (itens achatados e janelas): sem isso, uma tela leria o
+// valor novo e a outra o velho. Recusa é erro lançado; quem traduz pra
+// resposta de erro é o supabaseFalso.
+// ---------------------------------------------------------------------------
+
+let sequenciaDemo = 0;
+const novoIdDemo = (prefixo: Qualquer) => `${prefixo}-demo-${++sequenciaDemo}`;
+const arredondar2 = (n: Qualquer) => Math.round(Number(n) * 100) / 100;
+const nomeDaOrdem = (o: Qualquer) => (o.tipo === "venda_balcao" ? `Venda ${o.numero}` : `OS ${o.numero}`);
+
+// O saldo pronto (`estoque_saldos`) é cópia: movimento novo acerta a linha.
+function ajustarSaldo(peca_id: Qualquer, loja_id: Qualquer, deltaSaldo: Qualquer) {
+  const saldos = TABELAS.estoque_saldos as Qualquer[];
+  const linha = saldos.find((s) => s.peca_id === peca_id && s.loja_id === loja_id);
+  if (linha) linha.saldo = arredondar2(linha.saldo + deltaSaldo);
+  else saldos.push({ peca_id, loja_id, saldo: arredondar2(deltaSaldo) });
+}
+
+// Recopia a ordem pros itens achatados e pras janelas, criando a linha que
+// faltar (OS criada na demonstração nasce só em `ordens_servico`). Orçamento
+// não sai por janela nenhuma, como nas views; comissões só tem faturada e
+// garantias só tem OS fechada.
+function sincronizarDerivadasDaOrdem(ordem: Qualquer) {
+  const clienteNome = ordem.cliente?.nome ?? clientes.find((c) => c.id === ordem.cliente_id)?.nome ?? "";
+  const prazoDaPeca = (peca_id: Qualquer) =>
+    pecas.find((p) => p.id === peca_id)?.prazo_garantia_dias ?? 90;
+  const por = (lista: Qualquer[], linha: Qualquer) => {
+    const existente = lista.find((l) => l.id === linha.id);
+    if (existente) Object.assign(existente, linha);
+    else lista.push(linha);
+  };
+
+  for (const i of ordem.itens ?? []) {
+    por(ordensItens, {
+      ...i,
+      ordem_servico_id: ordem.id,
+      ordem: {
+        id: ordem.id,
+        status: ordem.status,
+        data_fechamento: ordem.data_fechamento ?? null,
+        cliente: { nome: clienteNome },
+        veiculo: ordem.veiculo ? { placa: ordem.veiculo.placa } : null,
+      },
+      peca: i.peca_id ? { descricao: i.descricao, prazo_garantia_dias: prazoDaPeca(i.peca_id) } : null,
+    });
+  }
+  if (["orcamento", "recusado"].includes(ordem.status)) return;
+
+  por(janelaOrdensCaixa, {
+    id: ordem.id, loja_id: ordem.loja_id, numero: ordem.numero, tipo: ordem.tipo ?? "os",
+    status: ordem.status, cliente_nome: clienteNome,
+    itens: (ordem.itens ?? []).map((i: Qualquer) => sub(i, ["quantidade", "preco_unitario", "desconto"])),
+  });
+  por(janelaOrdensNotas, {
+    id: ordem.id, loja_id: ordem.loja_id, numero: ordem.numero, tipo: ordem.tipo ?? "os",
+    status: ordem.status, data_abertura: ordem.data_abertura, cliente_nome: clienteNome,
+  });
+  por(janelaOrdensClientes, {
+    id: ordem.id, loja_id: ordem.loja_id, numero: ordem.numero, tipo: ordem.tipo ?? "os",
+    status: ordem.status, data_abertura: ordem.data_abertura,
+    data_fechamento: ordem.data_fechamento ?? null,
+    cliente_id: ordem.cliente_id, cliente_nome: clienteNome,
+    veiculo_id: ordem.veiculo_id ?? null, km_entrada: ordem.km_entrada ?? null,
+    veiculo_placa: ordem.veiculo ? ordem.veiculo.placa : null,
+    veiculo_marca: ordem.veiculo ? ordem.veiculo.marca : null,
+    veiculo_modelo: ordem.veiculo ? ordem.veiculo.modelo : null,
+    itens: (ordem.itens ?? []).map((i: Qualquer) => ({
+      ...sub(i, ["id", "tipo", "peca_id", "servico_id", "descricao", "quantidade", "preco_unitario", "desconto"]),
+      prazo_garantia_dias: i.peca_id ? prazoDaPeca(i.peca_id) : null,
+    })),
+  });
+  if (ordem.status === "faturada") {
+    por(janelaOrdensComissoes, {
+      id: ordem.id, loja_id: ordem.loja_id, numero: ordem.numero, tipo: ordem.tipo ?? "os",
+      status: ordem.status, data_abertura: ordem.data_abertura,
+      data_fechamento: ordem.data_fechamento, vendedor_id: ordem.vendedor_id ?? null,
+      cliente_nome: clienteNome,
+      itens: (ordem.itens ?? []).map((i: Qualquer) =>
+        sub(i, ["id", "tipo", "peca_id", "servico_id", "quantidade", "preco_unitario", "desconto", "custo_unitario", "tecnico_id"]),
+      ),
+    });
+  }
+  if (ordem.data_fechamento != null) {
+    const itensPeca = (ordem.itens ?? []).filter((i: Qualquer) => i.tipo === "peca");
+    for (let n = janelaOrdensGarantias.length - 1; n >= 0; n--) {
+      const linha = janelaOrdensGarantias[n];
+      if (linha.ordem_servico_id === ordem.id && !itensPeca.some((i: Qualquer) => i.id === linha.id)) {
+        janelaOrdensGarantias.splice(n, 1);
+      }
+    }
+    for (const i of itensPeca) {
+      const peca = pecas.find((p) => p.id === i.peca_id);
+      por(janelaOrdensGarantias, {
+        id: i.id, quantidade: i.quantidade, peca_id: i.peca_id,
+        peca_descricao: peca ? peca.descricao : null,
+        prazo_garantia_dias: peca ? (peca.prazo_garantia_dias ?? null) : null,
+        ordem_servico_id: ordem.id, ordem_status: ordem.status,
+        ordem_data_fechamento: ordem.data_fechamento, loja_id: ordem.loja_id,
+        cliente_nome: clienteNome, veiculo_id: ordem.veiculo_id ?? null,
+        veiculo_placa: ordem.veiculo ? ordem.veiculo.placa : null,
+      });
+    }
+  }
+  // O lançamento do caixa carrega a OS embutida: status e itens acompanham.
+  for (const movimento of caixa) {
+    if (movimento.ordem_servico_id === ordem.id && movimento.ordem_servico) {
+      Object.assign(movimento.ordem_servico, ordemNoCaixa(ordem));
+    }
+  }
+}
+
+function acharItem(p_item: Qualquer) {
+  for (const ordem of todasAsOrdens) {
+    const item = (ordem.itens ?? []).find((i: Qualquer) => i.id === p_item);
+    if (item) return { ordem, item };
+  }
+  return null;
+}
+
+// `editar_item_ordem` (0108): grava o patch e lança só a diferença de estoque.
+// Custo vazio no patch quer dizer "não mexa" (0118); apagar é a RPC abaixo.
+function editarItemNaMemoria({ p_item, p_patch, p_operador }: Qualquer) {
+  const achado = acharItem(p_item);
+  if (!achado) throw new Error("Este item não foi encontrado (talvez tenha sido apagado em outro computador). Atualize a OS.");
+  const { ordem, item } = achado;
+  if (ordem.status === "faturada") {
+    throw new Error("Esta OS já foi faturada (talvez em outro computador): não dá mais pra acrescentar ou corrigir peça ou serviço nela. Atualize a OS.");
+  }
+  const patch = p_patch ?? {};
+  const antes = { tipo: item.tipo, peca_id: item.peca_id, quantidade: Number(item.quantidade) };
+  for (const campo of ["tipo", "peca_id", "servico_id", "tecnico_id", "descricao", "quantidade", "preco_unitario", "desconto"]) {
+    if (campo in patch) item[campo] = patch[campo];
+  }
+  if (patch.custo_unitario != null) item.custo_unitario = patch.custo_unitario;
+  if ("desconto_motivo" in patch) item.desconto_motivo = String(patch.desconto_motivo ?? "").trim() || null;
+  if (!(Number(item.desconto) > 0)) {
+    item.desconto_motivo = null;
+    item.desconto_por = null;
+    item.desconto_por_nome = null;
+  } else if ("desconto_motivo" in patch) {
+    // Quem deu o desconto vem do login; na demonstração, do operador da chamada.
+    item.desconto_por = p_operador ?? OP;
+    item.desconto_por_nome = operadores.find((o) => o.id === item.desconto_por)?.nome ?? operador.nome;
+  }
+  if ("tecnico_id" in patch) {
+    item.tecnico = item.tecnico_id
+      ? { nome: funcionarios.find((f) => f.id === item.tecnico_id)?.nome ?? "" }
+      : null;
+  }
+  item.peca = item.peca_id
+    ? { prazo_garantia_dias: pecas.find((p) => p.id === item.peca_id)?.prazo_garantia_dias ?? 90 }
+    : null;
+  if (p_operador) ordem.atualizado_por_id = p_operador;
+
+  // Já é OS: só a diferença, peça por peça. Saiu mais: "saida"/"uso_em_os";
+  // voltou pra prateleira: "entrada"/"ajuste" (o mesmo da 0071/0108).
+  if (!["orcamento", "recusado"].includes(ordem.status)) {
+    const diferencas = new Map<Qualquer, number>();
+    const somar = (peca_id: Qualquer, quantidade: Qualquer) => {
+      if (peca_id) diferencas.set(peca_id, (diferencas.get(peca_id) ?? 0) + quantidade);
+    };
+    if (item.tipo === "peca") somar(item.peca_id, Number(item.quantidade));
+    if (antes.tipo === "peca") somar(antes.peca_id, -antes.quantidade);
+    for (const [peca_id, diferenca] of diferencas) {
+      if (!diferenca) continue;
+      estoque.push({
+        id: novoIdDemo("e"), loja_id: ordem.loja_id ?? LOJA, deposito_id: "d1", peca_id,
+        tipo: diferenca > 0 ? "saida" : "entrada", quantidade: Math.abs(diferenca),
+        motivo: diferenca > 0 ? "uso_em_os" : "ajuste",
+        referencia: `${nomeDaOrdem(ordem)} (correção de item)`,
+        criado_em: new Date().toISOString(),
+      });
+      ajustarSaldo(peca_id, ordem.loja_id ?? LOJA, -diferenca);
+    }
+  }
+  sincronizarDerivadasDaOrdem(ordem);
+  return null;
+}
+
+// `limpar_custo_do_item` (0117): apaga o custo digitado; OS faturada não mexe.
+function limparCustoDoItemNaMemoria({ p_item }: Qualquer) {
+  const achado = acharItem(p_item);
+  if (!achado || achado.ordem.status === "faturada") return null;
+  achado.item.custo_unitario = null;
+  sincronizarDerivadasDaOrdem(achado.ordem);
+  return null;
+}
+
+// `faturar_ordem` (0106): marca faturada e lança o caixa por forma, ou a conta
+// a receber quando `p_receber_em` vem. Juros do parcelamento pela tabela da
+// loja, como no banco. A taxa da maquininha fica de fora do mínimo da demo.
+function faturarNaMemoria({ p_ordem, p_linhas, p_receber_em, p_total_da_tela, p_forma_resumo, p_operador }: Qualquer) {
+  const ordem = todasAsOrdens.find((o) => o.id === p_ordem);
+  if (!ordem) throw new Error("Esta ordem não foi encontrada (talvez tenha sido apagada em outro computador). Atualize a lista.");
+  if (["orcamento", "recusado"].includes(ordem.status)) {
+    throw new Error("Orçamento não é faturado: aprove o orçamento antes (ele vira OS).");
+  }
+  if (ordem.status === "faturada") throw new Error("Esta OS já foi faturada (talvez em outro computador). Atualize a lista.");
+  const total = arredondar2(totalItens(ordem));
+  if (p_total_da_tela != null && Math.abs(total - Number(p_total_da_tela)) > 0.005) {
+    throw new Error("Esta OS mudou em outro computador. Atualize a tela e fature de novo.");
+  }
+  const linhas = Array.isArray(p_linhas) ? p_linhas : [];
+  if (linhas.length === 0) throw new Error("Informe como a OS foi paga.");
+  const calculadas = linhas.map((linha: Qualquer) => {
+    const parcelas = linha.forma === "cartao_credito" ? Math.max(1, Number(linha.parcelas ?? 1)) : 1;
+    const juros =
+      parcelas > 1
+        ? (jurosParcelas.find((j) => j.loja_id === ordem.loja_id && j.numero_parcelas === parcelas) ??
+            jurosParcelas.find((j) => j.numero_parcelas === parcelas))?.juros_percentual ?? 0
+        : 0;
+    return { ...linha, parcelas, cobrado: arredondar2(Number(linha.valor) * (1 + juros / 100)) };
+  });
+  const somaCobrado = arredondar2(calculadas.reduce((s: Qualquer, l: Qualquer) => s + l.cobrado, 0));
+
+  ordem.status = "faturada";
+  ordem.forma_pagamento = p_forma_resumo ?? ordem.forma_pagamento;
+  ordem.parcelas = Math.max(...calculadas.map((l: Qualquer) => l.parcelas));
+  ordem.data_fechamento = new Date().toISOString();
+  if (p_operador) ordem.atualizado_por_id = p_operador;
+
+  if (p_receber_em) {
+    contasReceber.push({
+      id: novoIdDemo("cr"), loja_id: ordem.loja_id ?? LOJA, cliente_id: ordem.cliente_id,
+      ordem_servico_id: ordem.id, descricao: `Faturamento da ${nomeDaOrdem(ordem)}`,
+      valor: somaCobrado, vencimento: p_receber_em, status: "pendente",
+      data_recebimento: null, caixa_movimento_id: null, operador_id: p_operador ?? OP,
+      criado_em: ordem.data_fechamento,
+      cliente: { nome: ordem.cliente?.nome ?? clientes.find((c) => c.id === ordem.cliente_id)?.nome ?? "" },
+    });
+  } else {
+    for (const linha of calculadas) {
+      caixa.push({
+        id: novoIdDemo("cx"), loja_id: ordem.loja_id ?? LOJA, data: ordem.data_fechamento,
+        ordem_servico_id: ordem.id, tipo: "entrada",
+        forma_pagamento: NOME_DA_FORMA[linha.forma as keyof typeof NOME_DA_FORMA] ?? linha.forma,
+        valor: linha.cobrado, descricao: `Faturamento da ${nomeDaOrdem(ordem)}`,
+        categoria_id: null, ordem_servico: ordemNoCaixa(ordem), categoria: null,
+      });
+    }
+  }
+  sincronizarDerivadasDaOrdem(ordem);
+  return { total_dos_itens: total, valor_cobrado: somaCobrado, juros: arredondar2(somaCobrado - total) };
+}
+
+// `resumo_peca_para_juntar` (0067): o formato que `lerResumo` lê. Na
+// demonstração há uma loja só e quem usa é admin: `lojas_sem_acesso` é 0.
+function resumoPecaParaJuntarNaMemoria({ p_peca }: Qualquer) {
+  const movimentos = estoque.filter((m) => m.peca_id === p_peca);
+  const itensOs = todasAsOrdens.flatMap((o) =>
+    (o.itens ?? []).filter((i: Qualquer) => i.peca_id === p_peca).map(() => o.id),
+  );
+  const itensCompra = (TABELAS.pedidos_compra_itens as Qualquer[]).filter((i) => i.peca_id === p_peca);
+  const saldoPorLoja = new Map<Qualquer, number>();
+  for (const m of movimentos) {
+    const sinal = m.tipo === "entrada" ? 1 : -1;
+    saldoPorLoja.set(m.loja_id, (saldoPorLoja.get(m.loja_id) ?? 0) + sinal * Number(m.quantidade));
+  }
+  return {
+    lojas_sem_acesso: 0,
+    movimentos: movimentos.length,
+    itens_os: itensOs.length,
+    os: new Set(itensOs).size,
+    contagens: contagens.filter((c) => c.peca_id === p_peca).length,
+    itens_compra: itensCompra.length,
+    compras: new Set(itensCompra.map((i) => i.pedido_compra_id)).size,
+    cotacoes: cotacoes.filter((c) => c.peca_id === p_peca).length,
+    estoque: [...saldoPorLoja].map(([loja_id, saldo]) => ({
+      loja_id,
+      loja_nome: lojas.find((l) => l.id === loja_id)?.nome ?? "",
+      saldo: arredondar2(saldo),
+    })),
+  };
+}
+
+// `juntar_pecas` (0067): copia os campos escolhidos da que sai (inclusive o
+// preço de custo), move estoque/contagens/cotações/compras/itens de OS e
+// saldos pra que fica, e a que sai deixa de existir. A conferência do
+// `p_esperado` fica de fora: a demonstração é de uma pessoa só, na memória.
+function juntarPecasNaMemoria({ p_fica, p_sai, p_campos_da_que_sai }: Qualquer) {
+  const fica = pecas.find((p) => p.id === p_fica);
+  const sai = pecas.find((p) => p.id === p_sai);
+  if (!fica || !sai || p_fica === p_sai) throw new Error("Peças não encontradas pra juntar. Atualize a lista.");
+  for (const campo of p_campos_da_que_sai ?? []) {
+    if (campo in sai) (fica as Qualquer)[campo] = (sai as Qualquer)[campo];
+  }
+  fica.ativo = fica.ativo || sai.ativo;
+
+  const mover = (lista: Qualquer[]) => {
+    for (const linha of lista) if (linha.peca_id === p_sai) linha.peca_id = p_fica;
+  };
+  mover(estoque);
+  mover(contagens);
+  mover(cotacoes);
+  for (const item of TABELAS.pedidos_compra_itens as Qualquer[]) {
+    if (item.peca_id !== p_sai) continue;
+    item.peca_id = p_fica;
+    item.peca = { descricao: fica.descricao, unidade: fica.unidade };
+  }
+  for (const ordem of todasAsOrdens) {
+    let mexeu = false;
+    for (const item of ordem.itens ?? []) {
+      if (item.peca_id !== p_sai) continue;
+      item.peca_id = p_fica;
+      item.peca = { prazo_garantia_dias: fica.prazo_garantia_dias ?? 90 };
+      mexeu = true;
+    }
+    if (mexeu) sincronizarDerivadasDaOrdem(ordem);
+  }
+  const saldos = TABELAS.estoque_saldos as Qualquer[];
+  for (let n = saldos.length - 1; n >= 0; n--) {
+    if (saldos[n].peca_id !== p_sai) continue;
+    ajustarSaldo(p_fica, saldos[n].loja_id, saldos[n].saldo);
+    saldos.splice(n, 1);
+  }
+  const janela = TABELAS.pecas_janela as Qualquer[];
+  const linhaFica = janela.find((p) => p.id === p_fica);
+  if (linhaFica) {
+    Object.assign(linhaFica, {
+      codigo_interno: fica.codigo_interno ?? null, codigo_barras: fica.codigo_barras ?? null,
+      descricao: fica.descricao, marca: fica.marca ?? null, modelo: fica.modelo ?? null,
+      medida: fica.medida ?? null, unidade: fica.unidade ?? null,
+      preco_venda: fica.preco_venda ?? null, prazo_garantia_dias: fica.prazo_garantia_dias ?? null,
+      ativo: fica.ativo ?? true, sem_custo: fica.preco_custo == null || fica.preco_custo === 0,
+    });
+  }
+  for (let n = janela.length - 1; n >= 0; n--) if (janela[n].id === p_sai) janela.splice(n, 1);
+  pecas.splice(pecas.indexOf(sai), 1);
+  return resumoPecaParaJuntarNaMemoria({ p_peca: p_fica });
+}
+
 // As funções do banco que o app chama por `supabase.rpc(...)`. Sem resposta
 // aqui, a pergunta "esta loja tem token da Focus NFe?" (TR-04.2) voltaria
 // vazia — e as telas geradas mostrariam a emissão de nota como "token não
@@ -1069,6 +1408,12 @@ export const FUNCOES = {
         id, codigo_interno, codigo_barras, descricao, unidade, ncm, cest, cfop_padrao, origem, cst_ou_csosn, aliquota_icms,
       })),
   cadastrar_peca_rapida: "00000000-0000-0000-0000-0000000d3366",
+  // As que gravam de verdade na memória (ver o bloco acima do FUNCOES).
+  editar_item_ordem: editarItemNaMemoria,
+  limpar_custo_do_item: limparCustoDoItemNaMemoria,
+  faturar_ordem: faturarNaMemoria,
+  resumo_peca_para_juntar: resumoPecaParaJuntarNaMemoria,
+  juntar_pecas: juntarPecasNaMemoria,
   loja_tem_token_focus_nfe: true,
   definir_token_focus_nfe: null,
   // #1400: na demonstração não há outro aparelho; o botão só volta pra entrada.
