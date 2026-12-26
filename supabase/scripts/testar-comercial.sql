@@ -19,6 +19,8 @@
 -- Como rodar: `npm run test:sql -- testar-comercial`.
 
 \ir ../migrations/0122_preco_e_orcamento_so_com_a_permissao.sql
+-- A ordem das lojas: a 0123 (#1329) reescreve as policies de escrita por cima da 0122.
+\ir ../migrations/0123_so_consulta_nao_grava.sql
 
 -- Roda UM comando como conta de API e DESFAZ: 'ok', 'nada' (zero linha) ou a recusa.
 create or replace function pg_temp.tenta(p_quem uuid, p_sql text) returns text

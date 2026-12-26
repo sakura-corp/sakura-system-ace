@@ -5,6 +5,7 @@ import { AvisosQueSomem } from "./components/AvisoQueSome";
 import { AvisoVersaoBanco } from "./components/AvisoVersaoBanco";
 import { BuscaGlobal } from "./components/BuscaGlobal";
 import { FaixaSemConexao } from "./components/FaixaSemConexao";
+import { FaixaSoConsulta } from "./components/FaixaSoConsulta";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PerfilNaoCarregou } from "./components/PerfilNaoCarregou";
 import { AdminRoute, NenhumModuloLiberado, PermissaoRoute } from "./components/PermissaoRoute";
@@ -177,6 +178,7 @@ function AppSemFaixa() {
         <AreaRolavel className="p-4">
           <BuscaGlobal />
           <FaixaSemConexao />
+          <FaixaSoConsulta />
           <AvisoVersaoBanco situacao={situacaoDoEsquema} />
           <ErrorBoundary>
             {/* Trocar de tela (tarefa 5): o `key` refaz o invólucro a cada rota, e

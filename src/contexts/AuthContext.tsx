@@ -8,6 +8,8 @@ import { sairDeTodosOsAparelhos } from "@/lib/operadores";
 import { sessaoFoiEncerrada } from "@/lib/sessaoEncerrada";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { Loja } from "@/types/loja";
+import { PodeGravarContext } from "@/hooks/usePodeGravar";
+import { ehSoConsulta } from "@/types/operador";
 import type { Operador } from "@/types/operador";
 
 const CHAVE_LOJA_ATIVA = "sakura_loja_ativa_id";
@@ -245,7 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         recarregarOperador,
       }}
     >
-      {children}
+      <PodeGravarContext.Provider value={!ehSoConsulta(operador)}>{children}</PodeGravarContext.Provider>
     </AuthContext.Provider>
   );
 }

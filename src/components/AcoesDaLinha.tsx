@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 import { Dica } from "./Dica";
 
 /**
@@ -11,7 +13,16 @@ import { Dica } from "./Dica";
  *   desfazer: excluir cadastro de cliente fica a dois gestos de distância, não
  *   a um clique torto do botão de editar.
  */
-export type AcaoDaLinha =
+export type AcaoDaLinha = AcaoSemGrava & {
+  /**
+   * O clique grava (#1329): desligado, com a frase, pra quem é "Só consulta".
+   * "inativar" e "reativar" já são; "editar" abre a ficha, e lá o Salvar é que
+   * fica desligado.
+   */
+  grava?: boolean;
+};
+
+type AcaoSemGrava =
   | { tipo: "editar"; aoClicar: () => void; desabilitada?: boolean }
   | { tipo: "inativar" | "reativar"; aoClicar: () => void; desabilitada?: boolean }
   | {
@@ -94,6 +105,12 @@ function IconeTresPontinhos() {
   );
 }
 
+/** As ações com a trava de "Só consulta" (#1329) já aplicada. */
+function useTravada(): (acao: AcaoDaLinha) => boolean {
+  const podeGravar = usePodeGravar();
+  return (acao) => !podeGravar && (acao.grava ?? (acao.tipo === "inativar" || acao.tipo === "reativar"));
+}
+
 function rotuloEIcone(acao: AcaoDaLinha, descricao: string) {
   switch (acao.tipo) {
     case "editar":
@@ -129,6 +146,7 @@ function ehPerigosa(acao: AcaoDaLinha) {
 }
 
 function MenuDeAcoes({ acoes, descricao }: { acoes: AcaoDaLinha[]; descricao: string }) {
+  const travada = useTravada();
   const [aberto, setAberto] = useState(false);
   const [posicao, setPosicao] = useState({ top: 0, right: 0 });
   const botaoRef = useRef<HTMLButtonElement>(null);
@@ -272,7 +290,8 @@ function MenuDeAcoes({ acoes, descricao }: { acoes: AcaoDaLinha[]; descricao: st
                   key={acao.rotulo}
                   type="button"
                   role="menuitem"
-                  disabled={acao.desabilitada}
+                  disabled={acao.desabilitada || travada(acao)}
+                  title={travada(acao) ? TEXTO_SO_CONSULTA : undefined}
                   onMouseDown={(evento) => {
                     evento.preventDefault();
                     escolher(acao);
@@ -309,6 +328,7 @@ function MenuDeAcoes({ acoes, descricao }: { acoes: AcaoDaLinha[]; descricao: st
 export function AcoesDaLinha({ descricao, acoes }: AcoesDaLinhaProps) {
   const naLinha = acoes.filter((acao) => acao.tipo !== "menu");
   const noMenu = acoes.filter((acao) => acao.tipo === "menu");
+  const travada = useTravada();
 
   return (
     <div className="flex items-center justify-end gap-2">
@@ -320,9 +340,9 @@ export function AcoesDaLinha({ descricao, acoes }: AcoesDaLinhaProps) {
             key={acao.tipo === "icone" || ehTexto ? acao.rotulo : acao.tipo}
             type="button"
             onClick={acao.aoClicar}
-            disabled={acao.desabilitada}
+            disabled={acao.desabilitada || travada(acao)}
             aria-label={rotulo}
-            title={rotulo}
+            title={travada(acao) ? TEXTO_SO_CONSULTA : rotulo}
             className={ehTexto ? CLASSE_BOTAO_TEXTO : CLASSE_BOTAO_ICONE}
           >
             {ehTexto ? acao.rotulo : acao.tipo === "icone" ? acao.icone : icone}

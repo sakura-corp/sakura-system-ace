@@ -130,7 +130,7 @@ function FormularioDaReposicao({ peca, lojaId, ajuste }: { peca: Peca; lojaId: s
         Não repor
         <span className="text-rotulo text-texto-2">: sai da sugestão de compra; continua vendendo.</span>
       </label>
-      <Botao variante="secundario" ocupado={isSubmitting} onClick={() => void handleSubmit(salvar)()}>
+      <Botao grava variante="secundario" ocupado={isSubmitting} onClick={() => void handleSubmit(salvar)()}>
         Salvar reposição
       </Botao>
     </div>

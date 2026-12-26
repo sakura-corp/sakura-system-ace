@@ -9,6 +9,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Botao, LinkBotao } from "./Botao";
+import { PodeGravarContext } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 afterEach(cleanup);
 
@@ -123,5 +125,39 @@ describe("LinkBotao", () => {
     expect(link.getAttribute("href")).toBe("/ordens-servico/nova");
     expect(classesDe(link)).toContain("bg-acao");
     expect(classesDe(link)).toContain("text-sobre-acao");
+  });
+});
+
+describe("Botao — Só consulta (#1329)", () => {
+  function montar(podeGravar: boolean) {
+    render(
+      <PodeGravarContext.Provider value={podeGravar}>
+        <Botao type="submit">Salvar</Botao>
+        <Botao grava>Excluir</Botao>
+        <Botao>Imprimir</Botao>
+        <Botao type="submit" grava={false}>
+          Entrar
+        </Botao>
+      </PodeGravarContext.Provider>,
+    );
+  }
+  const botao = (nome: string) => screen.getByRole("button", { name: nome }) as HTMLButtonElement;
+
+  it("desliga o enviar e o que grava, com a frase", () => {
+    montar(false);
+    for (const nome of ["Salvar", "Excluir"]) {
+      expect(botao(nome).disabled).toBe(true);
+      expect(botao(nome).title).toBe(TEXTO_SO_CONSULTA);
+    }
+    expect(botao("Imprimir").disabled).toBe(false);
+    expect(botao("Entrar").disabled).toBe(false);
+  });
+
+  it("quem pode gravar não vê diferença", () => {
+    montar(true);
+    for (const nome of ["Salvar", "Excluir", "Imprimir", "Entrar"]) {
+      expect(botao(nome).disabled).toBe(false);
+      expect(botao(nome).title).toBe("");
+    }
   });
 });

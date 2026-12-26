@@ -508,7 +508,7 @@ export function CentralDoDia({
           tipoDaNota: p.nota.tipo,
         } satisfies PedidoVerNota);
       case "caixa_sem_fechar":
-        return ir("/caixa", "Fechar o caixa", { fecharCaixaDia: p.dia } satisfies PedidoFecharCaixa);
+        return ir("/caixa", "Fechar o caixa", { fecharCaixaDia: p.dia } satisfies PedidoFecharCaixa, true);
       case "conta_receber_vencida":
         return (
           <>
@@ -536,7 +536,7 @@ export function CentralDoDia({
                 }}
               />
             )}
-            {ir("/contas-receber", "Receber", { receberContaId: p.conta.id } satisfies PedidoReceberConta)}
+            {ir("/contas-receber", "Receber", { receberContaId: p.conta.id } satisfies PedidoReceberConta, true)}
           </>
         );
       case "carro_pronto":
@@ -569,7 +569,7 @@ export function CentralDoDia({
           </>
         );
       case "conta_pagar_vencendo":
-        return ir("/contas-pagar", "Pagar", { pagarContaId: p.conta.id } satisfies PedidoPagarConta);
+        return ir("/contas-pagar", "Pagar", { pagarContaId: p.conta.id } satisfies PedidoPagarConta, true);
       case "os_parada":
         return (
           <Botao tamanho="pequeno" onClick={() => abrirOS(p.ordem)}>
@@ -642,9 +642,9 @@ export function CentralDoDia({
 
   // `state`: o pedido pra a tela de destino abrir o item exato (#856); o
   // formato de cada um mora em schemas/centralDoDia.ts.
-  function ir(para: string, rotulo: string, state?: object) {
+  function ir(para: string, rotulo: string, state?: object, grava = false) {
     return (
-      <Botao tamanho="pequeno" onClick={() => navigate(para, { state })}>
+      <Botao tamanho="pequeno" grava={grava} onClick={() => navigate(para, { state })}>
         {rotulo}
       </Botao>
     );

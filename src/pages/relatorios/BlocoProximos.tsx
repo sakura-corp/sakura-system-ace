@@ -133,11 +133,11 @@ export function BlocoProximos({
           </p>
           {podeEditar && (
             <span className="flex flex-wrap items-center gap-1">
-              <Botao variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
+              <Botao grava variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
                 Mudar o valor
               </Botao>
               {aoApagarSaldo && (
-                <Botao variante="fantasma" tamanho="pequeno" onClick={apagar} ocupado={apagando}>
+                <Botao grava variante="fantasma" tamanho="pequeno" onClick={apagar} ocupado={apagando}>
                   Apagar o valor
                 </Botao>
               )}
@@ -146,7 +146,7 @@ export function BlocoProximos({
         </div>
       ) : podeEditar ? (
         <div>
-          <Botao variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
+          <Botao grava variante="fantasma" tamanho="pequeno" onClick={() => setEditando(true)}>
             Informar quanto tenho hoje
           </Botao>
         </div>

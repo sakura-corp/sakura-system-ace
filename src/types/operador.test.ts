@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { primeiraRotaPermitida } from "@/schemas/primeiraRota";
 import {
+  ehSoConsulta,
   MODULOS,
   PERMISSOES_EXTRAS,
   PERMISSOES_FINAS,
@@ -128,5 +129,23 @@ describe("PERMISSOES_EXTRAS", () => {
 
   it("tem a chave que o banco lê na policy de liberacoes (0101)", () => {
     expect(PERMISSOES_EXTRAS.map((p) => p.chave)).toContain("liberar_conferencia");
+  });
+});
+
+describe("ehSoConsulta (#1329)", () => {
+  it("vale a chave na coluna nova e na lista antiga", () => {
+    expect(ehSoConsulta(operadorCom(["painel"], false, ["so_consulta"]))).toBe(true);
+    expect(ehSoConsulta(operadorCom(["painel", "so_consulta"]))).toBe(true);
+    expect(ehSoConsulta(operadorCom(["painel"], false, []))).toBe(false);
+  });
+
+  it("o administrador nunca é só consulta, nem com a chave", () => {
+    expect(ehSoConsulta(operadorCom(["so_consulta"], true, ["so_consulta"]))).toBe(false);
+  });
+
+  it("sem operador, não é", () => {
+    expect(ehSoConsulta(null)).toBe(false);
+    // Perfil que veio sem as listas: não é só consulta, e não derruba a tela.
+    expect(ehSoConsulta({ admin: false } as unknown as Operador)).toBe(false);
   });
 });

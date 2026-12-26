@@ -201,7 +201,7 @@ export function EstoquePage() {
               <Botao icone={<ArrowLeftRight />} onClick={() => setVista({ tipo: "movimentacoes" })}>
                 Movimentações
               </Botao>
-              <Botao icone={<ClipboardCheck />} onClick={() => setVista({ tipo: "contagem" })}>
+              <Botao grava icone={<ClipboardCheck />} onClick={() => setVista({ tipo: "contagem" })}>
                 Contagem
               </Botao>
               <Botao icone={<FileBarChart />} onClick={() => setVista({ tipo: "relatorios" })}>
@@ -215,7 +215,7 @@ export function EstoquePage() {
               {operador?.admin === true && (
                 <AcoesDaLinha
                   descricao="o estoque"
-                  acoes={[{ tipo: "menu", rotulo: "Juntar peças repetidas", aoClicar: () => setJuntando(true) }]}
+                  acoes={[{ tipo: "menu", rotulo: "Juntar peças repetidas", grava: true, aoClicar: () => setJuntando(true) }]}
                 />
               )}
             </nav>

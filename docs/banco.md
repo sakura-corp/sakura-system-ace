@@ -930,7 +930,7 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. O "Conferir e liberar" na OS já concluída vem na 0.9.70. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
 - `0122`: **preço, desconto e resposta do orçamento só com "Preço, desconto e aprovar orçamento"** (#1324,
-  item 0.9 da Leva 9; número provisório até o merge). Só pra conta de API sem `os_comercial`: o item entra
+  item 0.9 da Leva 9). Só pra conta de API sem `os_comercial`: o item entra
   pelo preço do cadastro (sem cadastro, a R$ 0,00) e sem desconto; ao editar, o preço só é comparado quando
   muda ou quando o item vira outra peça ou serviço, então cadastro que subiu depois não trava a quantidade.
   Com desconto no item, a quantidade não diminui (aumentar, manter e tirar o desconto passam). No fim, a
@@ -941,6 +941,15 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   nem a chave nasce sem preço de venda. `cadastrar_peca_do_item` é reconhecida pela pilha, como na `0116`: renomear exige
   mudar o gatilho. Classe `apertar`: o programa anterior mostra a recusa em português. Teste em
   `supabase/scripts/testar-comercial.sql`; contrato `sem-permissao-comercial`.
+- `0123`: **"Só consulta" vê e não grava** (#1329, item 0.14 da Leva 9). `operador_so_consulta()`
+  (tem a chave e não é admin) e `operador_pode_alterar(modulo)` (tem o módulo e não é só consulta).
+  **Policy de escrita nova pergunta `operador_pode_alterar`; a de leitura, `operador_tem_permissao`; nunca `for all`**.
+  **Tabela nova precisa do gatilho `trigger_so_consulta_nao_grava`** (por comando) na migration dela: é ele que pega as
+  funções `security definer` e dá a frase, em vez de zero linhas caladas (função que começa com `select ... for update`
+  para antes, na RLS, e responde "não foi encontrada" ou falso: não grava, mas sem a frase). `testar-so-consulta.sql` reprova se faltar um dos
+  dois. Fora do gatilho: `auditoria`, `computadores`, `operadores` (a própria sessão) e `schema_versao`. Função da internet
+  grava com a chave de serviço, que não passa por policy nem gatilho: quem decide é a pergunta que ela faz antes
+  (`pode_usar_focus_nfe` já recusa emitir e cancelar; **`pode_usar_emissor_proprio`, quando nascer, tem que recusar também**).
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
