@@ -65,6 +65,7 @@ const lojas = await import("@/lib/lojas");
 const notas = await import("@/lib/notasFiscais");
 const configuracoes = await import("@/lib/configuracoes");
 const comissoes = await import("@/lib/comissoesFechamentos");
+const operador = await import("@/types/operador");
 const { mensagemDeErro } = await import("@/lib/errors");
 const { pecaVista } = await import("@/schemas/juntarPecas");
 const { hojeLocal } = await import("@/lib/datas");
@@ -84,6 +85,15 @@ const noBanco = (sql: string) =>
 
 /** A versão deste programa já tem o campo do motivo do desconto (0.9.69 em diante)? */
 const temMotivo = !["0.9.68"].includes(versao);
+/** Já lê o custo no lugar novo, e confirma a alíquota pela função do banco (0.9.70 em diante)? */
+const leCustoNoLugarNovo = !["0.9.68", "0.9.69"].includes(versao);
+/**
+ * A ficha como a TELA desta versão grava. Da 0.9.70 em diante, custo vazio é pedido de
+ * apagar, e quem não vê o custo não manda o campo; antes, ele ia vazio e o banco guardava.
+ */
+function daTela<T extends object>(ficha: T, campo: keyof T, veCusto: boolean): T {
+  return leCustoNoLugarNovo ? (operador.semMexerNoCustoEscondido(ficha, campo, veCusto) as T) : ficha;
+}
 
 type Item = Parameters<typeof os.adicionarItensOrdem>[1][number];
 const servico = (mais: Partial<Item> = {}): Item =>
@@ -340,9 +350,11 @@ contrato("estoque-le-e-grava", async () => {
     como(quem);
     const lida = (await pecas.listarPecas()).find((p) => p.id === PNEU)!;
     expect(lida.descricao).toMatch(/^Pneu Exemplo/);
-    expect(lida.preco_custo).toBeNull(); // não vaza, e não derruba a tela
-    // Salvar a ficha manda o custo vazio de volta: o guardado fica.
-    const ficha = semId(lida);
+    // Não vaza pra quem não vê, e não derruba a tela. Quem vê lê o de verdade, se a versão sabe onde.
+    const veCusto = leCustoNoLugarNovo && quem === GERENTE;
+    expect(lida.preco_custo).toBe(veCusto ? 60 : null);
+    // Salvar a ficha sem mexer no custo: o guardado fica.
+    const ficha = daTela(semId(lida), "preco_custo", veCusto);
     await pecas.atualizarPeca(PNEU, { ...ficha, descricao: "Pneu Exemplo 2" });
     expect(noBanco(`select preco_custo from pecas_custos where peca_id = '${PNEU}'`)).toBe("60.00");
   }
@@ -355,7 +367,7 @@ contrato("servicos-le-e-grava", async () => {
   const lido = (await servicos.listarServicos()).find((s) => s.id === ALINHAMENTO)!;
   expect(lido.custo).toBeNull();
   const ficha = semId(lido);
-  await servicos.atualizarServico(ALINHAMENTO, { ...ficha, preco_padrao: 85 });
+  await servicos.atualizarServico(ALINHAMENTO, { ...daTela(ficha, "custo", false), preco_padrao: 85 });
   expect(noBanco(`select custo from servicos_custos where servico_id = '${ALINHAMENTO}'`)).toBe("12.00");
   await servicos.criarServico({ ...ficha, descricao: "Rodízio Exemplo", custo: 9 });
   expect(noBanco("select c.custo from servicos_custos c join servicos s on s.id = c.servico_id where s.descricao = 'Rodízio Exemplo'")).toBe("9.00");
@@ -412,17 +424,29 @@ contrato("nota-gravada-por-quem-tem-os", async () => {
 
 contrato("aliquota-recusa-com-erro", async () => {
   const mes = `${hojeLocal().slice(0, 7)}-01`;
-  como(BALCAO); // erro que a emissão engole (a nota já saiu), nunca silêncio
-  await expect(configuracoes.confirmarAliquotaCompetencia(LOJA, mes)).rejects.toMatchObject({ code: "42501" });
+  const confirmada = () => noBanco(`select competencia_aliquota_confirmada from configuracoes_fiscais_loja where loja_id = '${LOJA}'`);
+  como(BALCAO);
+  if (leCustoNoLugarNovo) {
+    // Confirma pela função do banco, que grava só isso.
+    await configuracoes.confirmarAliquotaCompetencia(LOJA, mes);
+    expect(confirmada()).toBe(mes);
+    noBanco(`update configuracoes_fiscais_loja set competencia_aliquota_confirmada = null where loja_id = '${LOJA}'`);
+  } else {
+    // Erro que a emissão engole (a nota já saiu), nunca silêncio.
+    await expect(configuracoes.confirmarAliquotaCompetencia(LOJA, mes)).rejects.toMatchObject({ code: "42501" });
+    expect(confirmada()).not.toBe(mes);
+  }
   como(GERENTE);
   await configuracoes.confirmarAliquotaCompetencia(LOJA, mes);
+  expect(confirmada()).toBe(mes);
 });
 
 contrato("vinculo-do-balconista", async () => {
   noBanco(`insert into operador_lojas (operador_id, loja_id) values ('${MECANICO}', '${LOJA_VAZIA}')`);
   como(GERENTE);
   await lojas.definirLojasDoOperador(MECANICO, [LOJA]);
-  await expect(lojas.definirLojasDoOperador(DONA, [LOJA])).rejects.toThrow(/não pode tirar/);
+  await expect(lojas.definirLojasDoOperador(DONA, [LOJA])).rejects.toThrow(/não pode tirar|Não deu pra tirar este operador da loja/);
+  expect(noBanco(`select count(*) from operador_lojas where operador_id = '${DONA}'`)).toBe("2"); // recusou de verdade
   expect(noBanco(`select count(*) from operador_lojas where loja_id = '${LOJA_VAZIA}'`)).toBe("2");
 });
 
