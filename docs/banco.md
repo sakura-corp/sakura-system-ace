@@ -929,6 +929,18 @@ das seguintes trouxe, e as decisões que valem saber antes de mexer:
   dona, 24/12/2026). A liberação que não
   vale some da leitura, então o programa velho oferece "Liberar" de novo; motivo e autor anteriores ficam em
   `anteriores`. Nenhum item é mudado, e a venda de balcão segue fora da trava. O "Conferir e liberar" na OS já concluída vem na 0.9.70. No fim, a migration mostra a contagem e os IDs da OS e do item a R$ 0,00 (sem nome de cliente), pra dar pra corrigir. Teste em `supabase/scripts/testar-item-sem-preco.sql`.
+- `0122`: **preço, desconto e resposta do orçamento só com "Preço, desconto e aprovar orçamento"** (#1324,
+  item 0.9 da Leva 9; número provisório até o merge). Só pra conta de API sem `os_comercial`: o item entra
+  pelo preço do cadastro (sem cadastro, a R$ 0,00) e sem desconto; ao editar, o preço só é comparado quando
+  muda ou quando o item vira outra peça ou serviço, então cadastro que subiu depois não trava a quantidade.
+  Com desconto no item, a quantidade não diminui (aumentar, manter e tirar o desconto passam). No fim, a
+  migration só avisa quantos usam OS sem a chave, sem nome, e nunca segura a loja (decisões da dona, 25/12/2026).
+  Aprovar e reabrir são conferidos por gatilho na tabela (vale pras funções e pro `update` direto). Recusar
+  ganhou a função `recusar_orcamento()` (decisão da dona), e a policy de alteração não aceita gravar
+  `recusado` sem a chave. Peça cadastrada na hora (`cadastrar_peca_rapida`) por quem não tem Estoque, Fornecedores
+  nem a chave nasce sem preço de venda. `cadastrar_peca_do_item` é reconhecida pela pilha, como na `0116`: renomear exige
+  mudar o gatilho. Classe `apertar`: o programa anterior mostra a recusa em português. Teste em
+  `supabase/scripts/testar-comercial.sql`; contrato `sem-permissao-comercial`.
 
 **Inventário de tipos de coluna (conferido em 11/09/2026 — não precisa checar de novo)**. Feito
 rodando a instalação completa num Postgres local e consultando o `information_schema`, a pedido
