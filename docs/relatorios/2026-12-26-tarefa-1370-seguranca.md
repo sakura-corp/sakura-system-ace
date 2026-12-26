@@ -38,10 +38,23 @@ Não achamos caminho do admin só da A até o dono, outro admin ou quem também 
 
 ## "Pronto quando" (no PR)
 - [x] Os 6 casos da issue no banco, com a regra que a dona escolheu em 19/12 (dono explícito, no lugar de "lojas a mais")
-- [ ] A tela de Operadores para o dono e para o admin de loja única: **falta** (ver "O que ficou de fora")
+- [ ] A tela de Operadores: **conferida em parte** com um administrador que não é o dono (ver "Conferência na tela"); falta com o login do dono
 - [x] `typecheck` e `lint` limpos aqui; o CI está no PR
 
 As linhas da matriz de RLS já tinham entrado no #1377 e no #1395.
+
+## Conferência na tela (`ssace-teste`, versão 122 do banco, 26/12)
+Com o programa desta branch e o login de um administrador que **não** é o dono:
+
+| Caso | Resultado |
+|---|---|
+| salvar o dono | recusado, com a frase "Você não pode alterar este operador: só o dono altera outro administrador…" |
+| salvar outro administrador | recusado, com a mesma frase |
+| desligar e religar um balconista das lojas dele | funcionou |
+| alterar quem também é de outra loja | **não deu**: no banco de teste todos os operadores estão nas mesmas 2 lojas |
+| o dono altera um administrador | **não deu**: precisa do login do dono |
+
+Nas duas recusas salvei sem mudar nenhum campo, pra não arriscar o login de ninguém. No fim, os 18 operadores e os vínculos ficaram iguais ao começo. Os dois casos que faltam na tela estão provados no banco pelo teste novo.
 
 ## O que testei e VI reprovar
 - **20 quebras de propósito**, em cópias descartáveis do banco. O teste novo reprova 17, entre elas a regra de antes da 0102 ("admin só da A x dono").
@@ -54,15 +67,15 @@ As linhas da matriz de RLS já tinham entrado no #1377 e no #1395.
 - Testes SQL: 62 de 66 neste PC. Os 4 restantes (`busca-global`, `criar-ordem`, `faturar-ordem-transacao`, `porteiro-focus-nfe`) dependem do que o banco local daqui não tem. Quem decide é o CI.
 
 ## O que ficou de fora
-- **A conferência na tela, com login de verdade no `ssace-teste`.** O banco de teste já tem a função da 0112. O programa foi aberto e parou na tela de login: a senha é digitada por quem está no PC.
+- **Dois dos cinco casos da tela** (tabela acima).
 - A suíte inteira de testes do programa não rodou aqui; roda no CI.
 
 ## O que depende de alguém
-- **Quem está no PC**: digitar o login. Um login de administrador que não é o dono cobre 3 dos 4 casos pedidos; o caso "dono altera admin só da A" precisa do login do dono.
+- **A dona**: conferir os 2 casos que faltam, ou aceitar a prova do banco, e aí fechar a #1370. Roteiro: entrar como dono e tirar um administrador da Loja 1 (se salvar, o caso do dono passou); esse administrador tenta salvar um balconista das 2 lojas e tem que ser recusado; o dono devolve a loja.
 - **A dona**: aprovar o PR e decidir se os dois achados novos viram tarefa.
 
 ## Onde parou
-A parte do banco terminou. Falta a conferência na tela e, passando, fechar a #1370.
+Falta só o que depende do login do dono (acima).
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: conferir o caminho real em vez de repetir um conserto que já existia.
