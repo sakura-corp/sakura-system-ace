@@ -77,6 +77,9 @@ begin
     (o_b, 't803f_b', 'Balconista B (teste #803 faturar)', false, array['painel', 'ordens_servico', 'os_faturar'], true),
     (o_r, 't803f_r', 'Só relatórios (teste #803 faturar)', false, array['painel', 'relatorios'], true)
     on conflict (id) do nothing;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_a, loja_a), (o_b, loja_b), (o_r, loja_a)
     on conflict do nothing;

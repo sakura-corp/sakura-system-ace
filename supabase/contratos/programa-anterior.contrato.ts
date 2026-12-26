@@ -48,6 +48,8 @@ const BALCAO = "c1000000-0000-4000-8000-000000000003";
 const ESTOQUE = "c1000000-0000-4000-8000-000000000004";
 const RH = "c1000000-0000-4000-8000-000000000005";
 const MECANICO = "c1000000-0000-4000-8000-000000000006";
+/** Tem Ordens de Serviço, mas não "Preço, desconto e aprovar orçamento". */
+const AUXILIAR = "c1000000-0000-4000-8000-000000000007";
 const CLIENTE = "c2000000-0000-4000-8000-000000000001";
 const CARRO = "c3000000-0000-4000-8000-000000000001";
 const OUTRO_CARRO = "c3000000-0000-4000-8000-000000000002";
@@ -199,6 +201,43 @@ contrato("orcamento-aprovado", async () => {
   await os.recusarOrcamento(recusado.id, "preco" as never, MECANICO);
   await os.reabrirOrcamento(recusado, "Motivo da recusa: preço. Voltou.", "2030-02-01", MECANICO);
   expect(noBanco(`select status from ordens_servico where id = '${recusado.id}'`)).toBe("orcamento");
+});
+
+contrato("sem-permissao-comercial", async () => {
+  const frase = /Preço, desconto e aprovar orçamento/;
+  const erroDe = (feito: Promise<unknown>) => feito.then(() => "passou", mensagemDeErro);
+  // Pelo preço do cadastro, o balcão continua: abre a OS, muda a quantidade e encerra.
+  const o = await novaOs([pneu()], AUXILIAR);
+  const [item] = await itensDe(o.id);
+  await os.editarItemOrdem(item, pneu({ quantidade: 2 }), AUXILIAR);
+  // Outro preço e desconto: recusa com a frase, e nada muda.
+  expect(await erroDe(os.adicionarItensOrdem(o.id, [pneu({ preco_unitario: 90 })], AUXILIAR))).toMatch(frase);
+  expect(await erroDe(os.editarItemOrdem(item, pneu({ quantidade: 2, ...comDesconto(5) }), AUXILIAR))).toMatch(frase);
+  expect(noBanco(`select quantidade::int, preco_unitario, desconto from ordens_servico_itens where ordem_servico_id = '${o.id}'`)).toBe("2|100.00|0.00");
+  await os.concluirOrdem(o.id, AUXILIAR);
+  // Item com o desconto de outra pessoa: aumentar passa; diminuir recusa com a frase, e o resto da OS segue.
+  const outra = await novaOs([pneu({ quantidade: 2 })]);
+  noBanco(`update ordens_servico_itens set desconto = 10, desconto_motivo = 'cliente antigo' where ordem_servico_id = '${outra.id}'`);
+  como(AUXILIAR);
+  const [descontado] = await itensDe(outra.id);
+  await os.editarItemOrdem(descontado, pneu({ quantidade: 3, ...comDesconto(10) }), AUXILIAR);
+  expect(await erroDe(os.editarItemOrdem(descontado, pneu({ quantidade: 1, ...comDesconto(10) }), AUXILIAR))).toMatch(/Preço, desconto e aprovar orçamento.*diminuir a quantidade/);
+  expect(noBanco(`select quantidade::int, preco_unitario, desconto from ordens_servico_itens where id = '${descontado.id}'`)).toBe("3|100.00|10.00");
+  await os.adicionarItensOrdem(outra.id, [pneu()], AUXILIAR);
+  await os.concluirOrdem(outra.id, AUXILIAR);
+  expect(noBanco(`select status from ordens_servico where id = '${outra.id}'`)).toBe("concluida");
+
+  const orcamento = await os.criarOrcamento(cabecalho, [pneu()], "2030-01-01", AUXILIAR, LOJA);
+  const status = () => noBanco(`select status from ordens_servico where id = '${orcamento.id}'`);
+  expect(await erroDe(os.aprovarOrcamento(orcamento, "Cliente Exemplo", AUXILIAR))).toMatch(frase);
+  // Esta versão recusa gravando direto na tabela: a frase é a geral, também em português.
+  expect(await erroDe(os.recusarOrcamento(orcamento.id, "preco" as never, AUXILIAR))).toMatch(/permissão/i);
+  expect(status()).toBe("orcamento");
+  como(BALCAO);
+  await os.recusarOrcamento(orcamento.id, "preco" as never, BALCAO);
+  como(AUXILIAR);
+  expect(await erroDe(os.reabrirOrcamento(orcamento, "Voltou.", "2030-02-01", AUXILIAR))).toMatch(frase);
+  expect(status()).toBe("recusado");
 });
 
 contrato("desfazer-orcamento", async () => {

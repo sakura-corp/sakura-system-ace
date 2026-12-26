@@ -87,6 +87,9 @@ begin
   -- Estoque vê o custo (Relações e Funcionários já implicam).
   update operadores set permissoes_finas = array['ver_custo']
    where id in (o_os, o_caixa, o_est, o_orfao, o_inativo);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_os, loja_a), (o_caixa, loja_a), (o_painel, loja_a), (o_forn, loja_a),
     (o_rel, loja_a), (o_func, loja_a), (o_est, loja_a), (o_notas, loja_a), (o_inativo, loja_a)

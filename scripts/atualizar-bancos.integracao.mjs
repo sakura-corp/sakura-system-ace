@@ -288,6 +288,33 @@ try {
   } finally {
     rmSync(pastaVersao, { recursive: true, force: true });
   }
+
+  // Decisão da dona (25/12/2026): a migration da permissão comercial conta quem usa
+  // Ordens de Serviço sem ela e segue. Não segura a loja, e não diz nome.
+  console.log("\n9. O pré-voo da permissão comercial avisa e não segura a loja");
+  const comercial = reais.find((m) => /preco_e_orcamento_so_com_a_permissao/.test(m.arquivo)).numero;
+  const semPermissao = /SEM "Preço, desconto e aprovar orçamento"/;
+  const e = { ...criarBanco("e", comercial - 1), rotulo: "empresa-e" };
+  const f = { ...criarBanco("f", comercial - 1), rotulo: "empresa-f" };
+  criados.push(e, f);
+  // Só os dois primeiros contam; os outros têm a permissão, são administrador, inativo ou não usam OS.
+  const comPermissao = `
+    insert into auth.users (id) select ('e0000000-0000-4000-8000-00000000000' || n)::uuid from generate_series(1, 6) n;
+    insert into operadores (id, usuario, nome, admin, permissoes, permissoes_finas, ativo) values
+      ('e0000000-0000-4000-8000-000000000003', 'usuario-tres', 'Operadora Três', false, array['ordens_servico'], array['os_comercial'], true),
+      ('e0000000-0000-4000-8000-000000000004', 'usuario-quatro', 'Operadora Quatro', true, array['ordens_servico'], '{}', true),
+      ('e0000000-0000-4000-8000-000000000005', 'usuario-cinco', 'Operadora Cinco', false, array['ordens_servico'], '{}', false),
+      ('e0000000-0000-4000-8000-000000000006', 'usuario-seis', 'Operadora Seis', false, array['caixa'], '{}', true);`;
+  psql(e.banco, ["-c", `${comPermissao}
+    insert into operadores (id, usuario, nome, admin, permissoes, permissoes_finas, ativo) values
+      ('e0000000-0000-4000-8000-000000000001', 'usuario-um', 'Operadora Um', false, array['ordens_servico'], '{}', true),
+      ('e0000000-0000-4000-8000-000000000002', 'usuario-dois', 'Operadora Dois', false, array['ordens_servico', 'caixa'], array['os_faturar'], true);`]);
+  psql(f.banco, ["-c", comPermissao]);
+  r = rodarBotao("aplicar", [e, f], PASTA_REAL);
+  conferir(r.codigo === 0 && [e, f].every((x) => versao(x.banco) === ULTIMA_REAL), "aplica inteira nas duas, com e sem gente sem a permissão");
+  conferir(/- empresa-e: 2 operador\(es\) ativo\(s\) com Ordens de Serviço/.test(r.texto) && semPermissao.test(r.texto), "avisa a contagem certa (2) na página da rodada");
+  conferir(!r.texto.split("\n").some((l) => l.includes("empresa-f") && semPermissao.test(l)), "sem ninguém nessa situação, não inventa aviso");
+  conferir(!/Operadora (Um|Dois|Três|Quatro|Cinco|Seis)|usuario-/.test(r.texto), "e não diz o nome de ninguém");
 } catch (erro) {
   falhas++;
   console.error("\nO teste quebrou antes de terminar:");
