@@ -98,7 +98,7 @@ insert into operadores (id, usuario, nome, admin, permissoes, ativo) values
   ('aaaaaaaa-4444-4444-4444-444444444444', 'orfao',    'Operador sem loja',   false, array['painel','caixa'],  true),
   -- Os cinco papéis da oficina (Leva 9, onda 0, item 0.1). Todos da loja A.
   -- `so_consulta` mora na coluna `permissoes_finas` (0105, update logo abaixo)
-  -- e trava toda escrita (0122, item 0.14).
+  -- e trava toda escrita (0123, item 0.14).
   ('aaaaaaaa-5555-5555-5555-555555555555', 'mecanico_a',     'Mecânico da loja A',     false, array['painel','ordens_servico'],                                 true),
   ('aaaaaaaa-6666-6666-6666-666666666666', 'atendimento_a',  'Atendimento da loja A',  false, array['painel','clientes','ordens_servico','garantias'],          true),
   ('aaaaaaaa-7777-7777-7777-777777777777', 'pecas_a',        'Peças da loja A',        false, array['painel','estoque','fornecedores'],                         true),
@@ -117,8 +117,9 @@ update operadores set sessoes_validas_desde = timestamptz '2026-12-20 10:00:00+0
 update operadores set permissoes_finas = array['so_consulta']
   where id = 'aaaaaaaa-8888-8888-8888-888888888888';
 
--- "Faturar e receber" (0.6, migration 0113): o atendimento tem, o mecânico não.
-update operadores set permissoes_finas = array['os_faturar']
+-- "Faturar e receber" (0.6, migration 0113) e "Preço, desconto e aprovar orçamento"
+-- (0.9, migration 0122): o atendimento tem, o mecânico não.
+update operadores set permissoes_finas = array['os_faturar', 'os_comercial']
   where id = 'aaaaaaaa-6666-6666-6666-666666666666';
 
 insert into operador_lojas (operador_id, loja_id) values

@@ -4,6 +4,7 @@ O diário de sessões (o histórico completo, dia a dia) foi movido para o
 repositório privado do escritório. Aqui fica só a lista curta de marcos:
 data + versão, sem nomes nem decisões.
 
+- **25/12/2026:** o banco deixa de esperar computador; fila da leva 9 na main e lojas na 0121.
 - **24/12/2026:** leva 9, migrations 0109 a 0112 na main; a fila da OS e do custo em PRs revisados.
 - **08/12/2026:** leva 8 em 78 de 91; #1304 aprovado; NFS-e travada na Focus (E1235).
 - **24/11/2026:** os 3 socorros da tela da OS planejados.

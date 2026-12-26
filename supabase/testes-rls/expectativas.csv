@@ -20,7 +20,7 @@
 #   pecas_a        Estoque e Fornecedores
 #   consulta_a     Clientes, OS e Estoque + a chave `so_consulta` na coluna
 #                  `permissoes_finas` (0105): lê igual a quem tem os módulos e
-#                  não grava nada (0.14, migration 0122)
+#                  não grava nada (0.14, migration 0123)
 #   inativo_a      permissões de OS e Caixa, mas com `ativo = false`
 #
 # FUROS ESCRITOS COMO ESTÃO HOJE (cada issue seguinte muda o número e o diff
@@ -32,7 +32,7 @@
 #                              ativo COM loja (#1366); a escrita dos catálogos, o módulo dono
 #   servicos: a escrita passou a exigir o módulo Serviços (0102); o CUSTO do
 #                              serviço ainda é lido por quem lê a tabela (0.13)
-#   consulta_a (0.14, migration 0122): zerou em toda escrita; a leitura não mudou. O mesmo
+#   consulta_a (0.14, migration 0123): zerou em toda escrita; a leitura não mudou. O mesmo
 #                              operador com TODOS os módulos: testar-so-consulta.sql
 #
 # Como ler os padrões que se repetem:
@@ -158,11 +158,11 @@ cotacoes_pecas,delete,2,2,0,0,0,0,0,2,0,0,0,
 # testadas em testar-os-permissao.sql.
 ordens_servico,select,2,1,0,0,0,1,1,0,1,0,0,só com o módulo OS, ou Relações (só leitura)
 ordens_servico,insert,1,1,0,0,0,1,1,0,0,0,0,só com o módulo OS
-ordens_servico,update,2,1,0,0,0,1,1,0,0,0,0,
+ordens_servico,update,2,1,0,0,0,1,1,0,0,0,0,desde a 0122 (#1324) gravar status recusado exige os_comercial; a OS do cenário é faturada e a sonda não troca o status: provado em testar-comercial.sql
 ordens_servico,delete,0,0,0,0,0,0,0,0,0,0,0,0115 (#1326): a OS do cenário é faturada e faturada não sai pela API; o dono apagar as outras e o desfazer do programa velho estão em testar-apagar-ordem.sql
 ordens_servico_itens,select,2,1,0,0,0,1,1,0,1,0,0,não tem loja_id próprio: herda pela OS; só com OS ou Relações
 ordens_servico_itens,insert,1,1,0,0,0,1,1,0,0,0,0,só com o módulo OS
-ordens_servico_itens,update,2,1,0,0,0,1,1,0,0,0,0,
+ordens_servico_itens,update,2,1,0,0,0,1,1,0,0,0,0,o preço e o desconto (0122) são de um gatilho e a matriz desliga os gatilhos: provado em testar-comercial.sql
 ordens_servico_itens,delete,2,1,0,0,0,1,1,0,0,0,0,
 ordens_servico_itens_custos,select,0,0,0,0,0,0,0,0,0,0,0,o custo (0118): sem porta nenhuma pela API; só as funções de custo leem
 ordens_servico_itens_custos,insert,0,0,0,0,0,0,0,0,0,0,0,

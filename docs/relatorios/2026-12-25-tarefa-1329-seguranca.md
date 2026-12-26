@@ -9,7 +9,7 @@
 ## O que mudou
 Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não grava nada, nem pela API. O administrador passa sempre.
 
-- **Banco (`0122`, número provisório)**, em três camadas:
+- **Banco (`0123`, renumerada depois do #1441)**, em três camadas:
   1. as regras de escrita perguntam `operador_pode_alterar(modulo)`;
   2. um gatilho em cada tabela segura também as funções que passam por cima dessas regras;
   3. emitir e cancelar nota são recusados antes de chegar à função da internet.
@@ -56,7 +56,7 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 ## O que passou sem eu ter visto reprovar
 - Matriz de RLS: 2.860 células, 0 divergentes (já com o #1440).
 - Comparação de quem não é só consulta: 4.095 combinações, iguais, fora o texto de erro do `anon`.
-- A `0122` por cima dos PRs #1441 e #1440.
+- A `0123` por cima dos PRs #1441 e #1440.
 - 13 telas e uma OS aberta, olhadas na demonstração com um operador só consulta.
 
 ## O que ficou de fora
@@ -69,8 +69,8 @@ Quem tem a caixinha **"Só consulta"** vê o que os módulos dele deixam e não 
 
 ## O que depende de alguém
 - **A dona, antes de mesclar**: ver em Configurações quem está com "Só consulta" marcada. Essa pessoa para de gravar quando a migration chegar.
-- **A dona**: a ordem. O #1441 (também `0122`) entra **antes**, e esta vira `0123`. Na ordem contrária, duas regras de `ordens_servico` perdem a primeira camada.
-- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a `0122` ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI: passou na 0.9.68 e na 0.9.69, e a contraprova reprovou como devia.
+- **A dona**: a ordem. O #1441 (a `0122`) entrou **antes**, e esta virou `0123`. Na ordem contrária, duas regras de `ordens_servico` perdem a primeira camada.
+- **Quem mescla**: desde o #1440, mesclar com migration já aplica nas lojas, sem esperar computador. O #1440 entrou depois de este PR abrir; a migration ganhou o cabeçalho novo (classe `apertar`), o contrato `so-consulta-ve-e-nao-grava` e a contraprova dele. O contrato só roda no CI: passou na 0.9.68 e na 0.9.69, e a contraprova reprovou como devia.
 - **A dona**: aplicar no `ssace-teste`, e depois o ensaio com o login de cada papel (roteiro no PR).
 
 ## Onde parou

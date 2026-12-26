@@ -1923,3 +1923,11 @@
     versão "só letras e números" dos dois lados e, com termo só de números (5 ou mais dígitos), a
     versão "só números", numa função só (`pecaCasaComBusca`, `src/schemas/estoque.ts`) usada por
     todas as telas. A busca do topo roda no banco e precisa da mesma regra (#1186).
+
+105. **Esvaziar uma coluna que o programa antigo lê não dá erro: muda conta de dinheiro (25/12/2026, #1440).**
+    A `0120` tirou o custo da linha da peça e do serviço, e a coluna ficou vazia pro programa anterior.
+    Nenhuma tela quebrou, e os contratos passaram. Mesmo assim, a revisão do zero achou dois erros: a peça
+    avulsa cadastrada pelo gerente perdia o custo, com a OS dita completa; e a comissão era gravada **a
+    menos**, porque o programa tira da conta o serviço sem custo e a OS some do retrato. **Regra**: em ponte
+    que esconde dado, listar quem usa a coluna em **conta** no programa anterior, e o contrato confere o
+    **valor** que ficou no banco, com quem vê e com quem não vê o dado. "A tela abriu" não é prova.

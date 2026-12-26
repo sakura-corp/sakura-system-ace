@@ -1,5 +1,5 @@
 -- Sakura System — AutoCenter Edition
--- TESTE da migration 0122 (#1329): "Só consulta" vê e não grava. NÃO é
+-- TESTE da migration 0123 (#1329): "Só consulta" vê e não grava. NÃO é
 -- migration e NUNCA deve ser rodado no Supabase de verdade: usa o cenário da
 -- matriz de RLS, que começa apagando tudo.
 --
@@ -25,8 +25,8 @@
 drop policy if exists "clientes_alteracao" on clientes;
 create policy "clientes_alteracao" on clientes for update to authenticated
   using ((select operador_tem_permissao('clientes'))) with check ((select operador_tem_permissao('clientes')));
-\ir ../migrations/0122_so_consulta_nao_grava.sql
-\ir ../migrations/0122_so_consulta_nao_grava.sql
+\ir ../migrations/0123_so_consulta_nao_grava.sql
+\ir ../migrations/0123_so_consulta_nao_grava.sql
 
 -- ---- A. a estrutura -----------------------------------------------------
 do $$
@@ -34,7 +34,7 @@ declare
   quais text;
 begin
   if not exists (select 1 from schema_versao where versao = 122) then
-    raise exception 'FALHOU A1: a 0122 não gravou a versão';
+    raise exception 'FALHOU A1: a 0123 não gravou a versão';
   end if;
 
   select string_agg(tablename || '.' || policyname, ', ') into quais

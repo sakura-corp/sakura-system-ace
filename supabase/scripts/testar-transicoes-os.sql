@@ -119,6 +119,9 @@ begin
     (atend, 't115_atend', 'Atendimento', false, array['painel','ordens_servico'], true),
     (mec,   't115_mec',   'Mecânico',    false, array['painel','ordens_servico'], true);
   update operadores set permissoes_finas = array['os_faturar'] where id = atend;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id)
     select o, l from unnest(array[adm]) o, unnest(array[loja, loja_b]) l
     union all select o, loja from unnest(array[atend, mec]) o;

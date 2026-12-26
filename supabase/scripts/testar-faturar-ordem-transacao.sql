@@ -56,6 +56,9 @@ begin
     (o_lib,   't104_lib',   'Quem libera', false, array['painel','ordens_servico','os_faturar','liberar_conferencia'], true),
     (o_adm,   't104_adm',   'Gerente',  true,  array['painel'], true)
     on conflict (id) do nothing;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_os, loja_a), (o_caixa, loja_a), (o_lib, loja_a), (o_adm, loja_a)
     on conflict do nothing;

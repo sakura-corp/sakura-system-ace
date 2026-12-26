@@ -1,5 +1,8 @@
 # Handoff da Leva 9 (24/12/2026, 23h30)
 
+> **Superado em 25/12/2026.** A fila inteira entrou na `main` e nas lojas (0121), e o banco não espera mais
+> computador (#1440). Vale só como história. O atual: `2026-12-25-handoff-0.9.70.md`.
+
 Pra quem abrir a sessão dos merges. Ler inteiro antes de mexer na fila. Substitui o das 21h20.
 
 ## Em uma frase
