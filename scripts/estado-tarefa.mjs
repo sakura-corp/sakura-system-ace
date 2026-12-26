@@ -582,7 +582,7 @@ ${USO}`);
     retomar: { estado: "andamento", bola: minhaBola, passo: op.passo ?? "seguir de onde parou" },
     travar: { estado: "travada", bola: op.decidir ? "dona" : op.bola ?? minhaBola, passo: `destravar: ${op.destrava}` },
     largar: { estado: "livre", bola: "quem_pegar", passo: op.falta },
-    entregar: { estado: "conferencia", bola: op.ensaio ? minhaBola : "bibi-revisora-sakura", passo: op.ensaio ? `ensaio: ${op.ensaio}` : "parecer da Revisora" }
+    entregar: { estado: "conferencia", bola: "dona", passo: op.ensaio ? `ensaio (${op.ensaio}), revisão e junção` : "revisão e junção" }
   }[verbo];
   const postar = (c) => {
     const corpo = montarBloco({ tarefa: n, acao, ia, ...porVerbo, pr: pr?.numero, commit: pr?.head_sha ?? void 0, bloqueio: op.motivo, destrava: op.destrava, falta: op.falta, onde: op.onde, atos, ...c });
