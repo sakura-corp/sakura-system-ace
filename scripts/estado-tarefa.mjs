@@ -292,44 +292,51 @@ var ms = (x) => x ? Date.parse(x) || 0 : 0;
 function lerPosse(e) {
   const passos = [];
   const avisos = [];
+  const recusados = [];
   for (const c of e.comentarios ?? []) {
     if (!/<!--\s*twin:estado/.test(c.corpo ?? "")) continue;
     const { bloco: b, erros } = lerBloco(c.corpo);
     const acao = b?.acao;
     if (!b || !acao || b.tarefa != null && b.tarefa !== e.issue.numero) continue;
     const nao = (texto2) => avisos.push({ texto: `o registro '${acao}' não vale: ${texto2}`, url: c.url });
+    const quem = donoDe(c.autor, b.ia);
+    const recusa = (texto2) => {
+      nao(texto2);
+      recusados.push({ url: c.url, quem: quem ?? (daDona(semRobo(c.autor)) ? "claude-da-dona" : semRobo(c.autor)) });
+    };
     if (b.tarefa == null) {
-      nao("não diz de que tarefa é");
+      recusa("não diz de que tarefa é");
       continue;
     }
     if (erros.length) {
-      nao("está fora do formato combinado");
+      recusa("está fora do formato combinado");
+      continue;
+    }
+    if (!quem) {
+      recusa("não dá para saber de quem é");
       continue;
     }
     if (c.editado_em && ms(c.editado_em) !== ms(c.criado_em)) {
-      nao("foi editado depois de postado");
-      continue;
-    }
-    const quem = donoDe(c.autor, b.ia);
-    if (!quem) {
-      nao("não dá para saber de quem é");
+      recusa("foi editado depois de postado");
       continue;
     }
     if (acao === "travou" && !(b.bloqueio && b.destrava)) {
-      nao("faltou o motivo ou o que destrava");
+      recusa("faltou o motivo ou o que destrava");
       continue;
     }
     if (acao === "largou" && !(b.falta && b.onde)) {
-      nao("faltou escrever o que falta ou onde parou");
+      recusa("faltou escrever o que falta ou onde parou");
       continue;
     }
-    passos.push({ em: c.criado_em, url: c.url, quem, ia: quem === "bibi" ? "bibi" : "claude", acao, bloqueio: b.bloqueio, destrava: b.destrava, bola: b.bola_com, falta: b.falta, onde: b.onde });
+    passos.push({ em: c.criado_em, url: c.url, quem, ia: quem === "bibi" ? "bibi" : "claude", acao, bloqueio: b.bloqueio, destrava: b.destrava, bola: b.bola_com, falta: b.falta, onde: b.onde, pede: b.esperando_sofia?.length });
   }
-  if (!passos.length) return avisos.length ? { quem: null, largada: false, avisos, valem: [] } : null;
+  const daTarefa = (quem, comRegistro2) => quem === "claude-da-dona" || quem === "bibi" || comRegistro2.has(quem) || e.issue.responsaveis.some((l) => l.toLowerCase() === quem) || Boolean(e.issue.responsaveis_historico?.some((l) => l.login.toLowerCase() === quem)) || e.prs.some((x) => x.autor?.toLowerCase() === quem);
+  if (!passos.length) return avisos.length ? { quem: null, largada: false, avisos, valem: [], recusados: recusados.filter((x) => daTarefa(x.quem, /* @__PURE__ */ new Set())).map((x) => x.url) } : null;
   const linha = e.issue.responsaveis_historico ?? e.issue.responsaveis.map((login) => ({ login, posta: true, em: e.issue.responsaveis_desde?.[login] ?? "1970-01-01T00:00:00Z" }));
   for (const l of linha) passos.push({ em: l.em, url: e.issue.url, quem: daDona(l.login) ? "claude-da-dona" : l.login.toLowerCase(), acao: l.posta ? "posta" : "tirada" });
   passos.sort((a, b) => ms(a.em) - ms(b.em) || idDoComentario(a.url) - idDoComentario(b.url));
-  const p = { quem: null, largada: false, avisos: [], valem: [] };
+  const p = { quem: null, largada: false, avisos: [], valem: [], recusados: [] };
+  const comRegistro = /* @__PURE__ */ new Set();
   const la = /* @__PURE__ */ new Set();
   const outraPessoa = (menos) => [...la].find((l) => l !== menos && l !== "claude-da-dona");
   let saiu = "";
@@ -365,6 +372,7 @@ function lerPosse(e) {
     if (x.acao === "pegou" || x.acao === "retomou") {
       if (p.quem && p.quem !== x.quem && (p.ia || !la.has(x.quem))) {
         disputas.set(x.quem, { texto: `duas pessoas pegaram: vale quem pegou primeiro (${p.quem}); ${x.quem} registrou depois`, url: x.url });
+        recusados.push({ url: x.url, quem: x.quem });
         continue;
       }
       const antes = p.quem === x.quem ? { desde: p.desde, url: p.url } : null;
@@ -376,7 +384,8 @@ function lerPosse(e) {
       }
     } else if (p.quem !== x.quem) {
       if (x.acao === "largou") disputas.delete(x.quem);
-      else avisos.push({ texto: `o registro '${x.acao}' não vale: a tarefa não está com quem escreveu`, url: x.url });
+      if (x.acao !== "largou" || x.pede) avisos.push({ texto: `o registro '${x.acao}' não vale: a tarefa não está com quem escreveu`, url: x.url });
+      if (x.acao !== "largou" || x.pede !== void 0) recusados.push({ url: x.url, quem: x.quem });
       continue;
     } else if (x.acao === "travou") p.travada = { motivo: x.bloqueio, destrava: x.destrava, bola: x.bola, em: x.em, url: x.url };
     else if (x.acao === "entregou") {
@@ -394,6 +403,7 @@ function lerPosse(e) {
       if (outro) assumir({ ...x, quem: outro, ia: void 0 });
     }
     p.valem.push(x.url);
+    comRegistro.add(x.quem);
     if (x.acao === "travou") {
       p.inacabado = x.em;
       p.ia = x.ia;
@@ -404,6 +414,7 @@ function lerPosse(e) {
   const dela = p.largada ? e.prs.find((x) => x.estado === "OPEN" && x.autor && !daDona(x.autor) && semRobo(x.autor) !== CONTA_DA_BIBI && x.autor.toLowerCase() !== saiu) : void 0;
   if (dela) Object.assign(p, { quem: dela.autor.toLowerCase(), largada: false, url: dela.url });
   p.avisos = [...avisos, ...disputas.values()];
+  p.recusados = recusados.filter((x) => daTarefa(x.quem, comRegistro)).map((x) => x.url);
   return p;
 }
 
