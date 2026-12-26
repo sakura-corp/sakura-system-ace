@@ -15,7 +15,7 @@
 | Gravidade | O que era | Caminho até a falha | Onde ficou |
 |---|---|---|---|
 | Alta | Quem só tem OS escolhia o preço criando a própria peça | `cadastrar_peca_rapida` gravava o preço que viesse; depois era só lançar "pelo cadastro" | consertado: a peça nasce sem preço. Com teste |
-| Média | Diminuir a quantidade aumenta, na proporção, o desconto que outra pessoa deu | 10 unidades com desconto fixo viram 3, e a linha fica quase a zero | **a dona decide**: a issue manda deixar mudar a quantidade. Já era assim |
+| Média | Diminuir a quantidade aumenta, na proporção, o desconto que outra pessoa deu | 10 unidades com desconto fixo viram 3, e a linha fica quase a zero | consertado: **a dona decidiu** em 25/12/2026 22:38 que diminuir recusa. Com teste |
 | Baixa | O mecânico trocava o motivo do desconto de outra pessoa, e o autor virava ele | `update` direto na tabela | consertado, com teste |
 | Baixa | Dava pra criar uma ordem já recusada sem a permissão | `insert` direto ou `criar_ordem` | consertado, com teste |
 | Baixa | Quem recusou vinha da tela | `recusar_orcamento` com o id de outro | consertado: vale o login. Com teste |
@@ -59,15 +59,23 @@
 - **Teste clicando no programa**: a `0122` ainda não está em banco nenhum.
 
 ## O que depende de alguém
-- **A dona decide**: a quantidade menor com o desconto de outra pessoa (achado médio).
-- **A dona aplica** a `0122` no banco de teste e nas lojas. Antes, conferir em Configurações quem está sem a permissão; a migration conta quantos são.
-- **Mesclar aplica a `0122` nas lojas em minutos** (regra do #1440, que entrou na `main` antes desta). Conferir **antes de mesclar** quem está sem a permissão.
+- **A dona aplica** a `0122` no banco de teste e nas lojas. A migration avisa quantos estão sem a permissão e segue.
+- **Mesclar aplica a `0122` nas lojas em minutos** (regra do #1440, que entrou na `main` antes desta).
 
 ## Onde parou
 Terminei a parte do PR. Falta o ensaio no banco de teste.
 
 ## Depois que o #1440 entrou
 A `main` foi trazida pra esta branch. A `0122` trocou a espera por computador pelo cabeçalho novo (classe `apertar`), o balcão e o mecânico dos contratos ganharam a permissão, e nasceu o contrato `sem-permissao-comercial`. No PC: 62 de 66 testes SQL (os 4 de sempre, do ambiente), matriz com 2860 células sem divergência. Os contratos não rodam neste PC: quem prova é o CI. Ensaiei no banco local as recusas que o contrato novo espera.
+
+## Decisões da dona em 25/12/2026 22:38
+As duas perguntas que o PR deixava abertas:
+- **O pré-voo avisa sem segurar a loja.** A `0122` já fazia isso; faltava a prova. O passo 9 do `test:atualizar-bancos` roda o botão de verdade em dois bancos: com 2 pessoas sem a permissão, aplica inteira e mostra "2 operador(es)" na página da rodada, sem nome; sem ninguém, aplica e não avisa nada.
+- **Diminuir a quantidade de item com desconto recusa** pra quem não tem a permissão. O gatilho nem disparava quando só a quantidade mudava. Teste escrito antes: reprovou em "B mecânico, diminui com desconto: veio ok", e passou depois do conserto. Aumentar, manter, tirar o desconto e diminuir item sem desconto continuam passando.
+- **Quebras de propósito novas**: 6, só da regra da quantidade. As 6 reprovaram.
+- **Provado no terminal (Linux, Postgres 16)**: 66 de 66 testes SQL, matriz de RLS com 2860 células, 29 contratos na 0.9.68 e na 0.9.69 com as contraprovas, `typecheck`, `lint` e a suíte nos dois fusos. Aqui os contratos rodaram fora do CI.
+- **No programa anterior**, a recusa de diminuir chega com a frase inteira; a de recusar orçamento continua com a frase geral.
+- **Não rodado**: o ensaio por papel, clicando. A `0122` não está no banco de teste, e quem aplica lá é a dona.
 
 ## Como eu agi
 - **O que a skill me ajudou a fazer**: a revisão do zero achou o furo alto, que o meu teste não olhava. O teste só cobria o preço lançado, e não de onde vem o preço do cadastro.

@@ -19,7 +19,9 @@
 --      comparado quando ele muda, ou quando o item passa a ser outra peça ou
 --      outro serviço: se o cadastro subiu depois, mudar a quantidade passa. O
 --      desconto que outra pessoa deu fica como está (o motivo também), e pode ser
---      tirado.
+--      tirado. Com desconto no item, a quantidade não diminui (o desconto é um valor
+--      fixo: 10 unidades virando 3 deixavam a linha quase a zero); aumentar e manter
+--      passam. Decisão da dona, 25/12/2026 22:38.
 --      A PEÇA CADASTRADA NA HORA: `cadastrar_peca_rapida` (0073) aceita quem só
 --      tem OS e gravava o preço que viesse; bastava criar uma peça de R$ 1 pra
 --      lançar "pelo cadastro". De quem não tem Estoque, Fornecedores nem a
@@ -44,7 +46,8 @@
 -- O PROGRAMA ANTERIOR continua recusando orçamento por `update` direto: passa pra
 -- quem tem a permissão. O backfill da 0105 deu a permissão a quem já tinha OS.
 --
--- Não muda dado nenhum; no fim, conta quem usa OS e está sem a permissão.
+-- Não muda dado nenhum; no fim, conta (sem nome) quem usa OS e está sem a permissão.
+-- É só aviso, na página da rodada: nunca segura a loja (decisão da dona, 25/12/2026 22:38).
 -- Idempotente: seguro rodar de novo.
 
 -- ---------------------------------------------------------------------------
@@ -93,6 +96,12 @@ begin
       using errcode = 'insufficient_privilege', hint = 'os_comercial';
   end if;
 
+  -- O desconto é um valor fixo: com menos quantidade, ele pesa mais em cada unidade.
+  if tg_op = 'UPDATE' and new.desconto <> 0 and new.quantidade < old.quantidade then
+    raise exception 'Você não tem a permissão "Preço, desconto e aprovar orçamento": não dá pra diminuir a quantidade de um item com desconto. Peça a alguém com essa permissão.'
+      using errcode = 'insufficient_privilege', hint = 'os_comercial';
+  end if;
+
   if v_outro or new.preco_unitario is distinct from old.preco_unitario then
     if new.tipo = 'peca' then
       select preco_venda into v_tabela from pecas where id = new.peca_id;
@@ -114,7 +123,7 @@ $$;
 
 comment on function ordens_servico_itens_preco_de_tabela() is
   '#1324 (0122). Gatilho do item, só pra conta de API sem os_comercial: preço do cadastro (zero se não '
-  'há) e sem desconto. Ao editar, só confere o que mudou.';
+  'há) e sem desconto. Ao editar, só confere o que mudou; item com desconto não diminui de quantidade.';
 
 revoke all on function ordens_servico_itens_preco_de_tabela() from public, anon, authenticated;
 
@@ -122,8 +131,8 @@ revoke all on function ordens_servico_itens_preco_de_tabela() from public, anon,
 -- frase pediria o motivo de um desconto que a pessoa nem pode dar.
 drop trigger if exists trigger_comercial_preco_de_tabela on ordens_servico_itens;
 create trigger trigger_comercial_preco_de_tabela
-  before insert or update of ordem_servico_id, tipo, peca_id, servico_id, preco_unitario, desconto,
-                             desconto_motivo
+  before insert or update of ordem_servico_id, tipo, peca_id, servico_id, quantidade, preco_unitario,
+                             desconto, desconto_motivo
   on ordens_servico_itens
   for each row
   execute function ordens_servico_itens_preco_de_tabela();

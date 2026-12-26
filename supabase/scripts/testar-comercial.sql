@@ -8,6 +8,8 @@
 --     um centavo a mais ou a menos, ou desconto, é recusado, pelas funções E
 --     direto na tabela; sem cadastro, só a R$ 0,00;
 --   • cadastro que mudou de preço depois não trava a edição de quantidade;
+--   • ele não diminui a quantidade de item com desconto (aumentar, manter, ou
+--     diminuir item sem desconto, passa);
 --   • ele não aprova, não recusa e não reabre, pela função nem por update direto;
 --   • atendimento (com a chave) e administrador fazem tudo isso; o inativo, nada;
 --   • peça cadastrada na hora por quem só tem OS nasce sem preço;
@@ -89,6 +91,7 @@ declare
   i_serv  uuid := '13247777-0000-0000-0000-000000000003';  -- serviço a R$ 80, o do cadastro
   i_igual uuid := '13247777-0000-0000-0000-000000000004';
   negado  constant text := '42501 Você não tem a permissão "Preço, desconto e aprovar orçamento"%';
+  menos   constant text := '42501 Você não tem a permissão "Preço, desconto e aprovar orçamento": não dá pra diminuir a quantidade de um item com desconto. Peça a alguém com essa permissão.';
   p jsonb; s jsonb; c record; v text; antes jsonb;
 begin
   insert into lojas (id, nome, cidade, uf) values (loja, 'Loja (teste #1324)', 'Cidade', 'SP'), (loja_b, 'Loja B (teste #1324)', 'Cidade', 'SP');
@@ -184,7 +187,15 @@ begin
       ('do cadastro vira digitada',      i_igual, '{"peca_id":null}', false),
       ('peça vira serviço',              i_avul, jsonb_build_object('tipo', 'servico', 'servico_id', serv), false),
       ('peça vira serviço, preço dele',  i_avul, jsonb_build_object('tipo', 'servico', 'servico_id', serv, 'preco_unitario', 95), true),
-      ('digitada muda de preço',         i_avul, '{"preco_unitario":51}', false)
+      ('digitada muda de preço',         i_avul, '{"preco_unitario":51}', false),
+      -- diminuir a quantidade com o desconto de outra pessoa (decisão da dona, 25/12/2026)
+      ('diminui com desconto',           i_peca, '{"quantidade":1}', false),
+      ('diminui com desconto, com o patch inteiro da tela', i_peca, '{"tipo":"peca","quantidade":1.99,"preco_unitario":90,"desconto":10,"desconto_motivo":"cliente antigo"}'::jsonb
+                                                                || jsonb_build_object('peca_id', peca), false),
+      ('mantém com desconto',            i_peca, '{"quantidade":2}', true),
+      ('aumenta com desconto',           i_peca, '{"quantidade":2.01}', true),
+      ('diminui e tira o desconto',      i_peca, '{"quantidade":1,"desconto":0}', true),
+      ('diminui sem desconto, e o cadastro subiu', i_serv, '{"quantidade":0.5}', true)
     ) as t (nome, item, patch, passa)
   loop
     perform pg_temp.espera('B mecânico, ' || c.nome, pg_temp.tenta(mec, pg_temp.edita(c.item, c.patch)),
@@ -209,6 +220,19 @@ begin
   perform pg_temp.espera('B direto tipo', pg_temp.tenta(mec, format('update ordens_servico_itens set tipo = ''servico'' where id = %L', i_avul)), negado);
   perform pg_temp.espera('B direto outra OS', pg_temp.tenta(mec, format('update ordens_servico_itens set ordem_servico_id = %L where id = %L', orc, i_avul)), negado);
   perform pg_temp.espera('B direto quantidade', pg_temp.tenta(mec, format('update ordens_servico_itens set quantidade = 5 where id = %L', i_peca)), 'ok');
+  for c in
+    select * from (values
+      ('diminui com desconto', i_peca, 1,   false),
+      ('mantém com desconto',  i_peca, 2,   true),
+      ('diminui sem desconto', i_serv, 0.5, true)
+    ) as t (nome, item, quantidade, passa)
+  loop
+    v := format('update ordens_servico_itens set quantidade = %s where id = %L', c.quantidade, c.item);
+    perform pg_temp.espera('B direto, mecânico, ' || c.nome, pg_temp.tenta(mec, v), case when c.passa then 'ok' else menos end);
+    perform pg_temp.espera('B direto, atendimento, ' || c.nome, pg_temp.tenta(atend, v), 'ok');
+    perform pg_temp.espera('B direto, admin, ' || c.nome, pg_temp.tenta(adm, v), 'ok');
+  end loop;
+  perform pg_temp.espera('B a frase de diminuir', pg_temp.tenta(mec, pg_temp.edita(i_peca, '{"quantidade":1}')), menos);
 
   -- ---- C. o vizinho: ligar a peça digitada ao cadastro -------------------------------------------
   perform pg_temp.espera('C ligar peça digitada', pg_temp.tenta(mec, format('select cadastrar_peca_do_item(%L, %L, %L)', i_avul, cara, mec)), 'ok');

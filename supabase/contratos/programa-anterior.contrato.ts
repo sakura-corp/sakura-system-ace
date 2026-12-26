@@ -205,6 +205,17 @@ contrato("sem-permissao-comercial", async () => {
   expect(await erroDe(os.editarItemOrdem(item, pneu({ quantidade: 2, ...comDesconto(5) }), AUXILIAR))).toMatch(frase);
   expect(noBanco(`select quantidade::int, preco_unitario, desconto from ordens_servico_itens where ordem_servico_id = '${o.id}'`)).toBe("2|100.00|0.00");
   await os.concluirOrdem(o.id, AUXILIAR);
+  // Item com o desconto de outra pessoa: aumentar passa; diminuir recusa com a frase, e o resto da OS segue.
+  const outra = await novaOs([pneu({ quantidade: 2 })]);
+  noBanco(`update ordens_servico_itens set desconto = 10, desconto_motivo = 'cliente antigo' where ordem_servico_id = '${outra.id}'`);
+  como(AUXILIAR);
+  const [descontado] = await itensDe(outra.id);
+  await os.editarItemOrdem(descontado, pneu({ quantidade: 3, ...comDesconto(10) }), AUXILIAR);
+  expect(await erroDe(os.editarItemOrdem(descontado, pneu({ quantidade: 1, ...comDesconto(10) }), AUXILIAR))).toMatch(/Preço, desconto e aprovar orçamento.*diminuir a quantidade/);
+  expect(noBanco(`select quantidade::int, preco_unitario, desconto from ordens_servico_itens where id = '${descontado.id}'`)).toBe("3|100.00|10.00");
+  await os.adicionarItensOrdem(outra.id, [pneu()], AUXILIAR);
+  await os.concluirOrdem(outra.id, AUXILIAR);
+  expect(noBanco(`select status from ordens_servico where id = '${outra.id}'`)).toBe("concluida");
 
   const orcamento = await os.criarOrcamento(cabecalho, [pneu()], "2030-01-01", AUXILIAR, LOJA);
   const status = () => noBanco(`select status from ordens_servico where id = '${orcamento.id}'`);
