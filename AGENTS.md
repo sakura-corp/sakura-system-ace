@@ -61,10 +61,11 @@ aplicável e leitura de volta. O merge segue a regra abaixo.
 - **Assunto sensível** (banco, dinheiro, nota fiscal, permissão, segurança, segredo, publicação, preço,
   contrato, dado de cliente): programar e abrir o PR segue normal. **Antes da aprovação e do merge**, explique à
   dona o que o PR muda e espere a confirmação dela.
-- **O merge é um toque da dona.** Quem executa é ela, ou uma sessão com ordem escrita dela, com
-  aprovação no commit atual, CI verde e leitura de volta. A equipe abre o PR e para ali.
+- **O merge só acontece com três coisas juntas:** aprovação formal no commit atual, CI verde e a dona
+  **presente, aprovando o cartão** daquele PR. Um por vez, com leitura de volta. A exceção dos atos de GitHub não
+  cobre o merge. A sessão da equipe nunca mescla: abre o PR, registra `entregar` e acompanha.
 - **Mesclar migration é aplicar nas lojas**, em minutos. Por isso ela pede sempre o "sim" para aquele
-  PR; ordem geral ou repassada por outra sessão não basta.
+  PR. Ordem geral, antiga ou repassada por outra sessão não vale como toque, em nenhum PR.
 - **Nunca se mescla** rascunho, CI vermelho nem dinheiro sem teste, mesmo com ordem.
 - **PR pronto não acumula:** leve cada um à dona conforme fica pronto. Com o toque dela, mescla, um por vez.
 

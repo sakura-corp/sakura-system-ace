@@ -33,9 +33,5 @@ gh api repos/sakura-corp/sakura-system-ace/pulls/N --jq .head.sha
 ## A reserva: revisão de colega
 
 Não é exigida. Só entra quando a dona avisar que está sem cota, e ela diz quem revisa. O colega escreve o que
-testou e o que viu. A revisão dele ajuda, mas não substitui a aprovação formal.
-
-**O plantão:** entre o "plantão ligado" e o "plantão desligado" da dona, a pessoa que ela indicou pode mesclar PR
-**só de documentação** (`.md`), com CI verde e revisão do Claude colada. Programa, banco e workflow, nunca.
- O rótulo `esperando-revisao` marca o PR; "assignee" nunca é usado
+testou e o que viu. A revisão dele ajuda, mas não substitui a aprovação formal. O rótulo `esperando-revisao` marca o PR; "assignee" nunca é usado
 para revisão, porque o painel o usa para dizer com quem está a tarefa.
