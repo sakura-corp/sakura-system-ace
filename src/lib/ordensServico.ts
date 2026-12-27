@@ -459,10 +459,33 @@ export async function cadastrarPecaDoItem(
 }
 
 /**
- * O cliente não quis (#379). Motivo é opcional (um clique). Como na
- * aprovação, só pega a linha se ela ainda for orçamento.
+ * O cliente não quis (#379). Motivo é opcional (um clique). Só pega a linha se
+ * ela ainda for orçamento.
+ *
+ * Uma chamada só (`recusar_orcamento`, migration 0122, #1324), que exige a
+ * permissão "Preço, desconto e aprovar orçamento". Banco que ainda não tem a
+ * função (a 0122 espera os computadores atualizarem) recusa do jeito antigo.
  */
 export async function recusarOrcamento(
+  id: string,
+  motivo: MotivoRecusa | null,
+  operadorId: string,
+): Promise<void> {
+  const { data, error } = await supabase.rpc("recusar_orcamento", {
+    p_ordem: id,
+    p_motivo: motivo,
+    p_operador: operadorId,
+  });
+  if (error && ehObjetoQueFaltaNoBanco(error)) {
+    await recusarSemAFuncao(id, motivo, operadorId);
+    return;
+  }
+  if (error) throw error;
+  if (data !== true) throw new Error(MENSAGEM_JA_RESPONDIDO);
+}
+
+/** Banco sem a 0122. Sai quando nenhuma loja estiver atrás dela. */
+async function recusarSemAFuncao(
   id: string,
   motivo: MotivoRecusa | null,
   operadorId: string,

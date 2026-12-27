@@ -165,6 +165,7 @@ export function PedidosCompraSection({
         // o olho começa; Importar XML e Novo pedido ficam ao lado, sem laranja.
         <div className="flex flex-wrap items-center gap-3">
           <Botao
+            grava
             variante="principal"
             tamanho="grande"
             icone={<PackageCheck />}
@@ -174,10 +175,11 @@ export function PedidosCompraSection({
           >
             Receber
           </Botao>
-          <Botao icone={<FileUp />} onClick={() => setMostrarImportarXml(true)}>
+          <Botao grava icone={<FileUp />} onClick={() => setMostrarImportarXml(true)}>
             Importar XML de nota fiscal
           </Botao>
           <Botao
+            grava
             icone={<Plus />}
             onClick={() => setMostrarFormulario(true)}
             disabled={fornecedores.length === 0 || pecas.length === 0}
@@ -302,6 +304,7 @@ export function PedidosCompraSection({
                             vão pro "⋯". */}
                         {aberto && (
                           <Botao
+                            grava
                             variante="secundario"
                             tamanho="medio"
                             aria-label={`Receber — ${nomePedido(pedido.numero)}`}
@@ -325,6 +328,7 @@ export function PedidosCompraSection({
                                   {
                                     tipo: "menu",
                                     rotulo: "Cancelar pedido",
+                                    grava: true,
                                     perigosa: true,
                                     aoClicar: () => handleCancelar(pedido),
                                   },

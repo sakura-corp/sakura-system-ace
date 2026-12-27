@@ -120,6 +120,9 @@ begin
                   when 'custo' then array['os_faturar','ver_custo','liberar_conferencia']
                   else '{}'::text[] end, true
       from unnest(array['adm','comum','fatura','custo']) q;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id)
     select pg_temp.quem(q), loja from unnest(array['adm','comum','fatura','custo']) q;
   update operadores set dono = true where id = pg_temp.quem('adm');  -- só o dono apaga OS (0115)

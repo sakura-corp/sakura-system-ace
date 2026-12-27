@@ -19,6 +19,8 @@ import { CamposVeiculoRapido } from "./CamposVeiculoRapido";
 import { Campo, inputClasse } from "./campos/FormCompartilhado";
 import { AvisoDeErro } from "@/components/Aviso";
 import { CampoOrigem } from "@/components/CampoOrigem";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 /**
  * Cadastro rápido de cliente e de veículo, sem sair da ordem de serviço
@@ -59,6 +61,7 @@ function BotoesDoModal({
   rotulo: string;
   onFechar: () => void;
 }) {
+  const podeGravar = usePodeGravar();
   return (
     <RodapeDaJanela>
       <button
@@ -71,7 +74,8 @@ function BotoesDoModal({
       <button
         type="submit"
         form={formId}
-        disabled={salvando}
+        disabled={salvando || !podeGravar}
+        title={podeGravar ? undefined : TEXTO_SO_CONSULTA}
         className="rounded-xl bg-acao px-5 py-2 text-corpo font-medium text-sobre-acao hover:opacity-90 disabled:opacity-50"
       >
         {salvando ? "Salvando..." : rotulo}

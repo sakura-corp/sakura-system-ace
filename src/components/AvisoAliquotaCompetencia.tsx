@@ -1,5 +1,7 @@
 import type { AvisoAliquota } from "@/schemas/aliquotaCompetencia";
 import { AvisoDeAtencao } from "@/components/Aviso";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 interface AvisoAliquotaCompetenciaProps {
   aviso: AvisoAliquota;
@@ -21,6 +23,7 @@ export function AvisoAliquotaCompetencia({
   onConfirmar,
   confirmando = false,
 }: AvisoAliquotaCompetenciaProps) {
+  const podeGravar = usePodeGravar();
   if (!aviso.precisa) return null;
 
   return (
@@ -40,7 +43,8 @@ export function AvisoAliquotaCompetencia({
         <button
           type="button"
           onClick={onConfirmar}
-          disabled={confirmando}
+          disabled={confirmando || !podeGravar}
+          title={podeGravar ? undefined : TEXTO_SO_CONSULTA}
           className="mt-3 rounded-xl bg-atencao px-4 py-2 text-rotulo font-semibold text-fundo hover:opacity-90 disabled:opacity-50"
         >
           {confirmando ? "Guardando..." : "Já cadastrei"}

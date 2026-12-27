@@ -265,6 +265,7 @@ export function ContasPagarPage() {
             acao={
               !paga && (
                 <Botao
+                  grava
                   variante="secundario"
                   tamanho="medio"
                   onClick={() => setContaPagando(conta)}
@@ -278,8 +279,8 @@ export function ContasPagarPage() {
         }
         mais={
           paga
-            ? [{ rotulo: "Desfazer pagamento", aoClicar: () => handleDesfazerPagamento(conta) }]
-            : [{ rotulo: "Excluir conta", perigosa: true, aoClicar: () => handleExcluir(conta) }]
+            ? [{ rotulo: "Desfazer pagamento", aoClicar: () => handleDesfazerPagamento(conta), grava: true }]
+            : [{ rotulo: "Excluir conta", grava: true, perigosa: true, aoClicar: () => handleExcluir(conta) }]
         }
       />
     );
@@ -306,7 +307,7 @@ export function ContasPagarPage() {
             </p>
           </div>
         </div>
-        <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)} className="shrink-0">
+        <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)} className="shrink-0">
           Nova conta
         </Botao>
       </header>
@@ -379,7 +380,7 @@ export function ContasPagarPage() {
           aoLimparFiltros={() => setSituacao("todas")}
           vazio={{
             frase: contas.length === 0 ? "Nenhuma conta cadastrada ainda." : "Nenhuma conta neste mês.",
-            acao: { rotulo: "Cadastrar conta", aoClicar: () => setMostrarFormulario(true) },
+            acao: { rotulo: "Cadastrar conta", grava: true, aoClicar: () => setMostrarFormulario(true) },
           }}
           erro={erroDaCarga ? { mensagem: erroDaCarga, tentarDeNovo: carregar } : undefined}
         />

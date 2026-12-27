@@ -107,6 +107,9 @@ begin
     (balcao,  't1181_c', 'Balconista A (teste #1181)', false, array['painel', 'ordens_servico', 'estoque'], true),
     (caixa,   't1181_x', 'Caixa A (teste #1181)', false, array['painel', 'caixa'], true),
     (balcaob, 't1181_b', 'Balconista B (teste #1181)', false, array['painel', 'ordens_servico', 'estoque'], true);
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (gerente, loja_a), (balcao, loja_a), (caixa, loja_a), (balcaob, loja_b);
 

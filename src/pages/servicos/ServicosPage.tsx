@@ -133,7 +133,7 @@ export function ServicosPage() {
             </p>
           </div>
         </div>
-        <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
+        <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setMostrarFormulario(true)}>
           Novo serviço
         </Botao>
       </header>
@@ -195,7 +195,7 @@ export function ServicosPage() {
         aoLimparFiltros={() => setFiltro("todos")}
         vazio={{
           frase: "Nenhum serviço cadastrado ainda.",
-          acao: { rotulo: "Cadastrar o primeiro serviço", aoClicar: () => setMostrarFormulario(true) },
+          acao: { rotulo: "Cadastrar o primeiro serviço", grava: true, aoClicar: () => setMostrarFormulario(true) },
         }}
         erro={{ mensagem: erro ?? "", tentarDeNovo: carregar }}
         linha={(servico) => (
@@ -218,9 +218,11 @@ export function ServicosPage() {
               {
                 rotulo: servico.ativo ? "Inativar" : "Reativar",
                 aoClicar: () => handleAlternarStatus(servico),
+                grava: true,
               },
               {
                 rotulo: "Excluir serviço",
+                grava: true,
                 perigosa: true,
                 aoClicar: () => handleExcluir(servico),
               },

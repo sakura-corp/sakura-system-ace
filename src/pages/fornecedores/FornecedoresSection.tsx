@@ -118,8 +118,9 @@ export function FornecedoresSection({
           {
             rotulo: fornecedor.ativo ? "Inativar" : "Reativar",
             aoClicar: () => void handleAlternarStatus(fornecedor),
+            grava: true,
           },
-          { rotulo: "Excluir fornecedor", perigosa: true, aoClicar: () => void handleExcluir(fornecedor) },
+          { rotulo: "Excluir fornecedor", grava: true, perigosa: true, aoClicar: () => void handleExcluir(fornecedor) },
         ]}
       />
     );
@@ -130,7 +131,7 @@ export function FornecedoresSection({
       {janela}
       {fornecedores.length > 0 && (
         <div className="flex justify-end">
-          <Botao variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
+          <Botao grava variante="principal" tamanho="grande" icone={<Plus />} onClick={() => setFormulario("novo")}>
             Novo fornecedor
           </Botao>
         </div>
@@ -157,7 +158,7 @@ export function FornecedoresSection({
         }
         vazio={{
           frase: "Nenhum fornecedor cadastrado ainda.",
-          acao: { rotulo: "Novo fornecedor", aoClicar: () => setFormulario("novo") },
+          acao: { rotulo: "Novo fornecedor", grava: true, aoClicar: () => setFormulario("novo") },
         }}
       />
 

@@ -76,7 +76,7 @@ export type PropsDoMoldePerfil = {
   /** Em cima do nome: o `BotaoVoltar` da tela. */
   acimaDoNome?: ReactNode;
   /** O próximo passo: o único botão laranja da ficha. */
-  acaoPrincipal?: { rotulo: string; aoClicar: () => void; desabilitada?: boolean };
+  acaoPrincipal?: { rotulo: string; aoClicar: () => void; desabilitada?: boolean; grava?: boolean };
   /** O resto das ações, no "⋯". */
   outrasAcoes?: ItemDoMais[];
   numeroPrincipal: NumeroPrincipalDoPerfil;
@@ -210,6 +210,7 @@ export function MoldePerfil({
                 tamanho="grande"
                 onClick={acaoPrincipal.aoClicar}
                 disabled={acaoPrincipal.desabilitada}
+                grava={acaoPrincipal.grava}
               >
                 {acaoPrincipal.rotulo}
               </Botao>

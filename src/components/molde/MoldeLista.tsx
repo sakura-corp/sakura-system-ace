@@ -83,7 +83,7 @@ export type PropsDoMoldeLista<T> = FiltrosDaLista & {
   /** A lista vazia de verdade: frase + botão pra começar. */
   vazio: {
     frase: string;
-    acao?: { rotulo: string; aoClicar: () => void };
+    acao?: { rotulo: string; aoClicar: () => void; grava?: boolean };
   };
   /** O erro ao carregar. */
   erro?: {
@@ -250,7 +250,7 @@ export function MoldeLista<T>(props: PropsDoMoldeLista<T>) {
       <div className="flex flex-col items-center gap-4 px-4 py-8 text-center">
         <p className="text-corpo text-texto-2">{vazio.frase}</p>
         {vazio.acao && (
-          <Botao variante="secundario" onClick={vazio.acao.aoClicar}>
+          <Botao variante="secundario" onClick={vazio.acao.aoClicar} grava={vazio.acao.grava}>
             {vazio.acao.rotulo}
           </Botao>
         )}

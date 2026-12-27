@@ -440,6 +440,7 @@ export function ContasReceberPage() {
               acao={
                 !recebida && (
                   <Botao
+                    grava
                     variante="secundario"
                     tamanho="medio"
                     onClick={() => setContaRecebendo(conta)}
@@ -480,6 +481,7 @@ export function ContasReceberPage() {
           </div>
         </div>
         <Botao
+          grava
           variante="principal"
           tamanho="grande"
           icone={<Plus />}
@@ -589,6 +591,7 @@ export function ContasReceberPage() {
                 : "Nenhuma conta neste mês.",
             acao: {
               rotulo: "Cadastrar conta",
+              grava: true,
               aoClicar: () => setMostrarFormulario(true),
             },
           }}

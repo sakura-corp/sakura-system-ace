@@ -62,6 +62,8 @@ import { totalPorTipo } from "@/types/os";
 import type { PecaDadosFiscais, PecaJanela } from "@/types/peca";
 import { CadastroPecaAvulsaModal } from "./CadastroPecaAvulsaModal";
 import { AvisoDeAtencao, AvisoDeCerto, AvisoDeErro } from "@/components/Aviso";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 interface EmitirNotaFiscalModalProps {
   ordem: OrdemServico;
@@ -149,6 +151,8 @@ export function EmitirNotaFiscalModal({
   onEmitido,
   onItensMudaram,
 }: EmitirNotaFiscalModalProps) {
+  const podeGravar = usePodeGravar();
+  const motivoTravado = podeGravar ? undefined : TEXTO_SO_CONSULTA;
   // #374: aviso perto do botão; o botão continua clicável (aviso, nunca tranca).
   const { semConexao } = useConexao();
   const { operador, lojaAtual } = useAuth();
@@ -748,6 +752,8 @@ export function EmitirNotaFiscalModal({
               <button
                 type="button"
                 onClick={() => setItemCadastrando(item)}
+                disabled={!podeGravar}
+                title={motivoTravado}
                 className="rounded-lg border border-atencao/50 px-3 py-1 font-medium text-atencao hover:bg-atencao/[0.2]"
               >
                 Cadastrar agora
@@ -1062,7 +1068,8 @@ export function EmitirNotaFiscalModal({
                     <button
                       type="button"
                       onClick={handleRegistrarPorRef}
-                      disabled={conferindo || !refDigitada.trim()}
+                      disabled={conferindo || !refDigitada.trim() || !podeGravar}
+                      title={motivoTravado}
                       className="rounded-xl border border-linha-forte px-4 py-2 text-corpo font-medium text-texto hover:bg-passar disabled:opacity-50"
                     >
                       {conferindo ? "Conferindo..." : "Registrar esta nota"}
@@ -1087,7 +1094,8 @@ export function EmitirNotaFiscalModal({
               <button
                 type="button"
                 onClick={() => conferirNota(refPendente)}
-                disabled={conferindo}
+                disabled={conferindo || !podeGravar}
+                title={motivoTravado}
                 className="rounded-xl bg-acao px-5 py-2 text-corpo font-medium text-sobre-acao hover:opacity-90 disabled:opacity-50"
               >
                 {conferindo ? "Conferindo..." : "Conferir de novo"}
@@ -1097,7 +1105,8 @@ export function EmitirNotaFiscalModal({
               <button
                 type="button"
                 onClick={() => handleEmitir({ semDestinatario: true })}
-                disabled={emitindo || conferindo || itensQueImpedem.length > 0}
+                disabled={emitindo || conferindo || itensQueImpedem.length > 0 || !podeGravar}
+                title={motivoTravado}
                 className="min-h-12 rounded-xl bg-acao px-5 py-2 text-corpo font-medium text-sobre-acao hover:opacity-90 disabled:opacity-50"
               >
                 {emitindo ? "Emitindo..." : "Emitir sem identificar o cliente"}
@@ -1106,7 +1115,8 @@ export function EmitirNotaFiscalModal({
               <button
                 type="button"
                 onClick={() => handleEmitir()}
-                disabled={emitindo || conferindo || itensQueImpedem.length > 0}
+                disabled={emitindo || conferindo || itensQueImpedem.length > 0 || !podeGravar}
+                title={motivoTravado}
                 className="rounded-xl bg-acao px-5 py-2 text-corpo font-medium text-sobre-acao hover:opacity-90 disabled:opacity-50"
               >
                 {emitindo ? "Emitindo..." : "Confirmar emissão"}

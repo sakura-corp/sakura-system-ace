@@ -4,6 +4,8 @@ import { MOTIVOS_PRONTOS_DA_LIBERACAO, problemaDoMotivoDaLiberacao } from "@/sch
 import { AvisoDeErro } from "./Aviso";
 import { Botao } from "./Botao";
 import { Modal } from "./Modal";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 /**
  * O "Liberar mesmo assim" (#1108): o link discreto, na lista de conferências,
@@ -30,11 +32,14 @@ export function LiberarMesmoAssim({
   aoLiberar: (motivo: string) => Promise<void>;
 }) {
   const [aberta, setAberta] = useState(false);
+  const podeGravar = usePodeGravar();
   return (
     <>
       <button
         type="button"
         onClick={() => setAberta(true)}
+        disabled={!podeGravar}
+        title={podeGravar ? undefined : TEXTO_SO_CONSULTA}
         className="rounded text-rotulo text-texto-2 underline underline-offset-2 transition-colors hover:text-texto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-acao-clara"
       >
         Liberar mesmo assim

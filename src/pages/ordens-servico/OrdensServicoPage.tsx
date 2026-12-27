@@ -1059,13 +1059,14 @@ export function OrdensServicoPage() {
     if (proximo === "faturar") {
       acao = {
         rotulo: "Faturar",
+        grava: true,
         aoClicar: () => {
           fecharPaineis();
           setOrdemFaturando(ordem);
         },
       };
     } else if (proximo === "emitir") {
-      acao = { rotulo: "Emitir nota", aoClicar: () => abrirOrdem(ordem, "fechamento") };
+      acao = { rotulo: "Emitir nota", grava: true, aoClicar: () => abrirOrdem(ordem, "fechamento") };
     } else if (proximo === "nota") {
       acao = {
         rotulo: "Nota do cliente",
@@ -1167,6 +1168,7 @@ export function OrdensServicoPage() {
           <div className="flex gap-3">
             {/* Sem "Faturar e receber" o balcão é só orçamento (#1321). */}
             <Botao
+              grava
               icone={<Plus />}
               onClick={() => {
                 fecharPaineis();
@@ -1177,6 +1179,7 @@ export function OrdensServicoPage() {
             </Botao>
             {clientes.length > 0 && (
               <Botao
+                grava
                 variante="principal"
                 icone={<Plus />}
                 onClick={() => {
@@ -1454,14 +1457,14 @@ export function OrdensServicoPage() {
                     frase: "Nenhuma venda de balcão ainda. A venda de uma peça sem carro aparece aqui.",
                     acao:
                       nadaAberto && operador && podeFaturar
-                        ? { rotulo: "Venda de balcão", aoClicar: () => setMostrarVenda(true) }
+                        ? { rotulo: "Venda de balcão", grava: true, aoClicar: () => setMostrarVenda(true) }
                         : undefined,
                   }
                 : {
                     frase: "Nenhuma ordem de serviço ainda. Cada carro atendido aparece aqui.",
                     acao:
                       nadaAberto && operador && clientes.length > 0
-                        ? { rotulo: "Nova OS", aoClicar: () => setMostrarFormulario(true) }
+                        ? { rotulo: "Nova OS", grava: true, aoClicar: () => setMostrarFormulario(true) }
                         : undefined,
                   }
             }

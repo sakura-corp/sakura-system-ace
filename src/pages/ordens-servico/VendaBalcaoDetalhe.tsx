@@ -108,7 +108,7 @@ export function VendaBalcaoDetalhe({
             />
           )}
           {ordem.status !== "faturada" && onFaturar && (
-            <Botao variante="principal" onClick={onFaturar}>
+            <Botao grava variante="principal" onClick={onFaturar}>
               Faturar
             </Botao>
           )}
@@ -129,12 +129,12 @@ export function VendaBalcaoDetalhe({
             {porQueNaoCorrige ?? "Precisa corrigir? Peça, serviço ou valor"}
           </p>
           {porQueNaoCorrige === null && (
-            <Botao tamanho="pequeno" onClick={() => setJanelaCorrecao(true)}>
+            <Botao grava tamanho="pequeno" onClick={() => setJanelaCorrecao(true)}>
               Corrigir a OS
             </Botao>
           )}
           {temNota && correcao.gerente && notaParaCancelar && (
-            <Botao tamanho="pequeno" onClick={() => setCancelandoNota(true)}>
+            <Botao grava tamanho="pequeno" onClick={() => setCancelandoNota(true)}>
               Cancelar a nota
             </Botao>
           )}

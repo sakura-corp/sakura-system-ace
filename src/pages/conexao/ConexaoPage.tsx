@@ -185,6 +185,8 @@ export function ConexaoPage({ onCancelar }: ConexaoPageProps) {
             )}
             <Botao
               type="submit"
+              // Conexão não grava no banco: fica ligada pra "Só consulta" (#1329).
+              grava={false}
               variante="principal"
               disabled={!dadosPreenchidos || testando || salvando}
             >

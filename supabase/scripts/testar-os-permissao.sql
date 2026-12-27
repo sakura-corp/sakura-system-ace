@@ -102,6 +102,9 @@ begin
     (o_os_ab,   't367_os_ab',   'OS nas duas',         false, array['painel','ordens_servico','os_faturar'], true),
     (o_rec_ab,  't367_rec_ab',  'Receber nas duas',    false, array['painel','contas_receber'], true)
     on conflict (id) do nothing;
+  -- "Preço, desconto e aprovar orçamento" (0122, #1324): a 0105 deu a chave a quem já tinha OS.
+  update operadores set permissoes_finas = array_append(permissoes_finas, 'os_comercial')
+   where 'ordens_servico' = any (permissoes) and not admin;
   insert into operador_lojas (operador_id, loja_id) values
     (o_os, loja_a), (o_caixa, loja_a), (o_gar, loja_a), (o_rel, loja_a), (o_notas, loja_a),
     (o_func, loja_a), (o_cli, loja_a), (o_receber, loja_a), (o_painel, loja_a),
@@ -263,7 +266,7 @@ begin
     end;
     begin
       insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
-        values (os_aberta, 'servico', 'Item de fora', 1, 1.00);
+        values (os_aberta, 'servico', 'Item de fora', 1, 0);
       raise exception 'FALHOU (B4): % sem OS acrescentou item', nova_os;
     exception when insufficient_privilege then
       if sqlerrm not like '%row-level security%' then raise; end if;
@@ -309,7 +312,7 @@ begin
   end;
   begin
     insert into ordens_servico_itens (ordem_servico_id, tipo, descricao, quantidade, preco_unitario)
-      values (os_aberta, 'servico', 'Item de Relações', 1, 1.00);
+      values (os_aberta, 'servico', 'Item de Relações', 1, 0);
     raise exception 'FALHOU (B10): Relações acrescentou item';
   exception when insufficient_privilege then
     if sqlerrm not like '%row-level security%' then raise; end if;
