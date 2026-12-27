@@ -38,6 +38,12 @@ Quem registra é a IA, nunca a pessoa. Não registram: ajudante, sessão filha (
 sessão que só lê, revisa ou responde. Os textos são públicos (seção 3). O de `--decidir` descreve a decisão em
 até 120 letras, sem se dirigir a ninguém ("a dona", "você") e sem número de versão ou de migration.
 
+**Quem manda no estado, nesta ordem:**
+1. **O GitHub é a fonte.** Vale o que está nele: a tarefa, o registro, o PR, a revisão e o CI.
+2. **O Twin lê o GitHub e mostra.** Se os dois não baterem, vale o GitHub, e a diferença é defeito a consertar.
+3. **A Recepção só avisa.** Ela não guarda estado, não muda a bola e não devolve PR. Aviso sem registro no
+   GitHub não conta como estado.
+
 ## 2. Travas duras
 
 **Dupla Trava:** nada que sai para fora ou não tem volta acontece sem o "sim" da dona para aquele ato.
@@ -97,6 +103,8 @@ de verdade na loja vai para o lugar privado.
   por vez e espere a pessoa confirmar.
 - **A bola** é de quem age agora, e isso não é o mesmo que o autor. A fotinha mostra quem fez. PR pronto
   aguardando revisão está esperando pela dona.
+- **Referência nova** (vídeo, print, repositório, produto) entra no arquivo da frente com caminho visível, na
+  ficha de `docs/jeito-de-trabalhar.md`, "Referência nova". Sem gatilho que dê para observar, ela não começa.
 - **Sessão nova para tarefa nova.** Faça o handoff antes de lotar o contexto, e não arquive nenhuma
   sessão sem leitura inteira.
 

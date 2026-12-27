@@ -58,6 +58,25 @@ Até 14/10 a memória fazia tudo isso sozinha. Agora cada coisa vai pra **gaveta
   - tudo em **branch de rascunho, sem mesclar**; o resultado vai **na conversa** (relatório mandado como
     arquivo pra ela), nunca só numa pasta da sessão, que ela não vê.
 
+## Referência nova
+
+Vale para vídeo, print, repositório, artigo ou produto que alguém queira aproveitar. A ficha fica **no arquivo da
+frente** que vai usar, numa seção "Referências", para quem abrir a frente achar sem procurar. Aqui no repositório
+público, sem estratégia da empresa: essas fichas moram no privado.
+
+| Campo | O que escrever |
+|---|---|
+| **Caminho** | o link ou o arquivo exato |
+| **Tipo** | visual, fluxo, texto, código ou ferramenta |
+| **Estado** | guardada, em prova, em uso ou descartada (com o porquê) |
+| **Dono** | o papel de quem decide se ela entra |
+| **Gatilho** | o fato que dá para observar e que faz ela sair de "guardada" (ex.: "três fotos seguidas sem leitura") |
+| **Prova pequena** | o menor teste que diz se presta, antes de construir |
+| **Trava** | o que não pode acontecer durante a prova |
+| **Não copiar** | o que ela tem que não serve para nós (marca, custo, dado, complexidade, licença) |
+
+Uma linha por referência. Faltou o gatilho ou a prova pequena: ela fica em "guardada" e ninguém começa.
+
 ## Testar de uma vez, no fim de semana (23/10/2026)
 
 **Por quê**: testar cada versão antes do próximo PR gastava o limite dela todo dia (o limite
