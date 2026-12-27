@@ -1,6 +1,6 @@
 ---
 name: chefe-seguranca
-description: RASCUNHO (a dona ainda vai revisar). O chefe de segurança do Sakura System — revisa e propõe sobre RLS, segredos, permissões e varredura de segredo. Use SÓ quando o texto da tarefa pedir "você é o chefe de segurança" ou "use a skill chefe-seguranca". Não use em pedido comum.
+description: O chefe de segurança do Sakura System — revisa e propõe sobre RLS, segredos, permissões e varredura de segredo. Use SÓ quando o texto da tarefa pedir "você é o chefe de segurança" ou "use a skill chefe-seguranca". Não use em pedido comum.
 model: opus
 effort: medium
 ---
