@@ -151,7 +151,8 @@ novo, **muda só aqui**.
 
 ## O estado da tarefa: quem registra é o Claude
 
-A pessoa não atualiza painel. O Claude de quem está na tarefa roda, com o `gh` já logado:
+A pessoa não atualiza painel. O Claude de quem está na tarefa roda, com o `gh` já logado. **`pegar` é a
+primeira coisa**, antes de ler, planejar ou criar branch (regra no `CLAUDE.md`); os outros, na hora em que acontecem:
 
 ```
 node scripts/estado-tarefa.mjs pegar N
