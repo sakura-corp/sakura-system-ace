@@ -6,7 +6,7 @@ description: Guarda uma ideia solta (um vídeo, um print, um "e se…") numa iss
 # Guardar uma ideia — Sakura System
 
 Fale **sempre em português simples**. Esta é a **porta 1** das três (as outras: planejar com a
-`nova-tarefa`, só a Sofia; e fazer, pelo botão "Começar com o Claude" do painel). Qualquer pessoa
+`nova-tarefa`, só a Sofia; e fazer, copiando o texto da tarefa no painel). Qualquer pessoa
 da equipe pode guardar ideia: é só uma issue, não mexe em código nem em banco.
 
 **Só guarda.** Não planeja, não estima, não escreve etapas, não abre branch, não começa nada. As

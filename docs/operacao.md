@@ -18,7 +18,7 @@ npm run dev            # abre o programa no Electron, com DevTools
 ```
 
 O `.env` só vale no `npm run dev`; o programa instalado pede a conexão na primeira abertura (seção
-7). **Quem é da equipe não usa o banco de verdade** (ver `EQUIPE.md` no privado); o painel nem
+7). **Quem é da equipe não usa o banco de verdade** (`docs/supabase-de-teste.md`); o painel nem
 usa banco.
 
 ### Mostrar o sistema a um cliente: o modo demonstração (FN-14, #384)
@@ -56,7 +56,7 @@ que só existe depois da migration). Desde 25/12/2026 não há exceção: **nenh
 computador**. O banco se atualiza minutos depois do merge, e o programa anterior continua funcionando
 porque o CI provou isso antes (`docs/estrutura.md`, "Migration").
 
-**Mesclar um PR com migration é aplicar nas lojas.** Quem mescla confere antes se há ordem pra isso.
+**Mesclar um PR com migration é aplicar nas lojas.** Ela pede o "sim" da dona para aquele PR (`AGENTS.md`, seção 2).
 
 **Se um dia precisar colar algo à mão** (migration antiga num banco anterior à `0055`, ou uma Edge
 Function): mandar o link `raw.githubusercontent.com/...` e pedir pra ela conferir a **última

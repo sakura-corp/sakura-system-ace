@@ -45,7 +45,7 @@ faltam viraram tarefa `sofia`):
 
 **A equipe no programa das lojas** (decidido em 13/10; o plano até começar, aprovado em 14/10, é
 a [#474](https://github.com/sakura-corp/sakura-system-ace/issues/474); o que é da empresa fica no
-privado, `EQUIPE.md`). Um no painel (o Gustavo) e dois no programa das lojas. A ordem:
+privado). Um no painel (o Gustavo) e dois no programa das lojas. A ordem:
 1. **já**: a mensagem pros três (nome do e-mail, usuário do GitHub, Windows ou Mac, horas por
    semana), a cessão dela e a #470 (segredo barrado antes de sair do computador), **pronta antes
    de os novos começarem**;
@@ -63,7 +63,7 @@ privado, `EQUIPE.md`). Um no painel (o Gustavo) e dois no programa das lojas. A 
 sem dinheiro, nota nem migration (#455 e #459); depois, a **1ª parte da #457**: importar clientes
 de uma planilha qualquer, com a pessoa escolhendo qual coluna é o quê. Essa parte não depende do
 cabeçalho do sistema antigo das lojas, que ainda não chegou. **Cuidado**: o tamanho das levas tem que caber
-no tempo dela de revisar (a aprovação é dela em todo PR; revisão de colega não é exigida, `docs/revisao-cruzada.md`).
+no tempo dela de revisar (quem aprova e quem mescla: `AGENTS.md`, seção 2).
 
 **O que falta do guia de melhorias e as outras funções novas viraram tarefa no GitHub** (30/09,
 etiqueta `guia`, #365 a #385 e #386 a #412), cada uma com o que fazer, onde, "Pronto quando", o

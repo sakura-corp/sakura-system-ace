@@ -1,9 +1,12 @@
 # Painel da equipe
 
-**O painel mora no `sakura-corp/escritorio`**: o código na pasta `painel/` de lá, e o manual (as
-decisões, como rodar no PC, o andamento) no `docs/painel.md` de lá. Ele saiu daqui com o histórico
-(escritorio#7) e é publicado de lá (escritorio#8). A pasta `painel/` deste
-repositório foi apagada na #814.
+**O painel da equipe é o Twin**, desde dezembro de 2026. Ele lê as tarefas, os PRs, o CI e os registros
+que a IA faz com `scripts/estado-tarefa.mjs` (`AGENTS.md`, seção 1). A pessoa não atualiza painel. Se o painel e o GitHub
+não baterem, vale o GitHub. O código
+mora no repositório privado `twin-office`, e o comando deste repositório é montado lá: não edite à mão.
 
-Mudança no painel: tarefa e PR no `escritorio`. O manual antigo, como estava aqui, continua no
-histórico do Git deste repositório.
+**Para começar uma tarefa**, a pessoa abre a tarefa no Twin, copia o texto e cola no Claude dela. O texto já
+começa mandando registrar que pegou.
+
+**O painel antigo**, em `sakura-corp/escritorio`, só continua para o que ainda não mudou de casa, como a agenda
+e o financeiro. Estado de tarefa que apareça lá não vale. A pasta `painel/` daqui foi apagada na #814.

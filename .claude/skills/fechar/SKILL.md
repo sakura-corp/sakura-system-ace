@@ -1,6 +1,6 @@
 ---
 name: fechar
-description: Fecha uma sessão do jeito certo — junta o que foi decidido, o que ficou aberto e o que vai ser anotado (e onde), espera a Sofia conferir, grava na memória do projeto e no caderno de quem trabalha, atualiza o "Onde parou", faz commit/PR e entrega a frase pra abrir a próxima sessão. Use quando ela digitar /fechar, disser "vamos fechar", "encerrar a sessão", "acabou o assunto", ou quando o aviso de conversa comprida aparecer e ela concordar.
+description: Fecha uma sessão do jeito certo — junta o que foi decidido, o que ficou aberto e o que vai ser anotado (e onde), espera a pessoa conferir, grava na memória do projeto e no caderno de quem trabalha, atualiza o "Onde parou", faz commit/PR e entrega a frase pra abrir a próxima sessão. Use quando ela digitar /fechar, disser "vamos fechar", "encerrar a sessão", "acabou o assunto", ou quando o aviso de conversa comprida aparecer e ela concordar.
 ---
 
 # Fechar a sessão — Sakura System
@@ -14,11 +14,11 @@ Se ela pedir ajuste, ajuste e mostre de novo. Silêncio não é "pode".
 
 ## 0. Quem está fechando?
 
-Conferir como na seção 0 do `PROJETO_STATUS.md` (`mcp__github__get_me` ou `git config user.email`).
-Se a sessão ainda não avisou a Recepção ao abrir, não precisa agora: só o aviso do fim (passo 3.4).
-- **Sofia** (`caranovavidanova`): fluxo completo abaixo.
-- **Equipe**: não mexe no "Onde parou" (é da Sofia), não mescla. O andamento vai na descrição do PR
-  (o do painel, no `docs/painel.md` do `sakura-corp/escritorio`). Pular os passos 2.3 e 3 (mesclar) e dizer isso a ela.
+Conferir como em "Quem está na tela", no `CLAUDE.md` (`gh api user --jq .login`).
+- **A dona** (`caranovavidanova`): fluxo completo abaixo.
+- **Equipe**: não mexe no "Onde parou" (é da dona) e não mescla. O andamento vai na descrição do PR. Pular os
+  passos 2.3 e 3.3 e dizer isso à pessoa.
+- **Tarefa que não terminou**: registrar antes de fechar, com `largar` ou `travar` (`AGENTS.md`, seção 1).
   O caderno (lista 4 e passo 2.5) vale pra todos: cada um grava no seu.
 
 ## 1. Juntar e mostrar — e PARAR pra ela conferir
@@ -31,13 +31,13 @@ Montar, em linguagem simples e curto, quatro listas:
    - decisão técnica → `docs/decisoes.md`; pasta/padrão de código → `docs/estrutura.md`;
    - banco/migration → `docs/banco.md`; bug novo ou lição → `docs/licoes.md`;
    - estado de uma tela → `docs/modulos.md`; método de trabalho → `docs/jeito-de-trabalhar.md`;
-   - publicar/rodar/instalar → `docs/operacao.md`; painel → `docs/painel.md` do `sakura-corp/escritorio`;
+   - publicar/rodar/instalar → `docs/operacao.md`; painel → tarefa no repositório do Twin;
    - preferência da pessoa sobre *como* trabalhar → a lista 4, nunca o projeto;
    - **o que depende dela** → as tarefas com a etiqueta `sofia` (ver `docs/pendencias-e-futuro.md`);
    - assunto da empresa (sócios, dinheiro, contrato, preço) → **nunca neste repositório**, que é
      público: fica no privado `caranovavidanova/sakura-corp`, e só se ela autorizar adicioná-lo.
    - **nenhuma senha, token, chave ou dado pessoal em lugar nenhum.**
-4. **Vai pro caderno de quem está trabalhando** (`<usuário>/segundo-cerebro`, seção 0 do índice):
+4. **Vai pro caderno de quem está trabalhando** (`<usuário>/segundo-cerebro`):
    o que mudou no jeito da pessoa nesta sessão (preferência nova, regra que ela corrigiu) e o que
    ficou velho ou repetido no caderno e sai. Cada item com o arquivo do caderno (a tabela do
    `CLAUDE.md` de lá diz qual). "Nada" quando não mudou. Se o caderno não abriu, ou a tarefa disse
@@ -48,12 +48,12 @@ Terminar com a pergunta: **"Confere? Posso gravar assim?"** — e **esperar a re
 ## 2. Gravar (só depois do "confere")
 
 1. Anotar cada item no arquivo combinado. Detalhe de módulo, migration ou bug vai pro `docs/` certo,
-   **nunca** pro `PROJETO_STATUS.md`.
+   **nunca** pro `PROJETO_STATUS.md`; regra nova vai pro `AGENTS.md`, num lugar só.
 2. O que depende dela vira tarefa no GitHub com a etiqueta `sofia` (procurar duplicata antes com
    `search_issues`).
-3. **Só a Sofia**: substituir o bloco "Onde parou" (seção 4 do `PROJETO_STATUS.md`) pelo novo, de **no
-   máximo 8 linhas** (estado do código, o que foi feito, o que depende dela, o próximo passo), e mover o
-   antigo pro **topo** dos marcos em `docs/historico.md`. O detalhe vai pra tarefa ou pro `docs/` certo.
+3. **Só na sessão da dona**: trocar o conteúdo do `docs/onde-parou.md` pelo estado novo, conferido no GitHub,
+   com a data e a hora, em **no máximo 8 linhas** (código, o que foi feito, o que depende dela, o próximo
+   passo). O marco antigo vai em **uma linha** pro topo do `docs/historico.md`. O detalhe vai pra tarefa.
 4. Medir o índice (`wc -c PROJETO_STATUS.md`): **até 15 KB** (15360 bytes). Passou, enxugar antes do
    commit (o CI também avisa). Preferência nova vai pro caderno da pessoa, não pro índice.
 5. **O caderno** (a lista 4, se não for "nada"): gravar **direto** no `<usuário>/segundo-cerebro`
@@ -66,11 +66,10 @@ Terminar com a pergunta: **"Confere? Posso gravar assim?"** — e **esperar a re
 ## 3. Entregar
 
 1. Validar o que mudou (`npm run typecheck` e `npm run lint` se mexeu em código; só texto não precisa).
-2. Commit em branch de trabalho (nunca direto na `main`) e PR. Só a Sofia mescla; a equipe para no PR.
-3. Se a pessoa é a Sofia e pediu pra mesclar, mesclar; depois dizer a ela, em português simples, o que
-   mudou e o que ela precisa fazer.
-4. **Avisar a Recepção**: uma linha ("Feito: <link do PR>; falta <o quê, de quem>"), seção "Avisar a
-   Recepção" do `CLAUDE.md` (detalhe: `docs/recepcao.md`).
+2. Commit em branch de trabalho (nunca direto na `main`) e PR. Quem aprova e quem mescla: `AGENTS.md`, seção 2.
+3. Com ordem da dona pra mesclar, seguir essa regra, ler o merge de volta e dizer a ela, em português
+   simples, o que mudou e o que ela precisa fazer.
+4. Só arquivar a sessão depois de ler ela inteira e ver que nada ficou sem registro.
 
 ## 4. Terminar com a frase pronta
 

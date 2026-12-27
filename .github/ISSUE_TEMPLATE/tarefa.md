@@ -1,6 +1,6 @@
 ---
 name: Tarefa (modelo único)
-about: Tarefa pra um chefe fazer. Formato e regras em docs/tarefas.md. Só a Sofia cria.
+about: Tarefa pra um chefe fazer. Formato e regras em docs/tarefas.md. Quem cria está em docs/tarefas.md.
 title: ""
 labels: []
 ---
@@ -23,7 +23,7 @@ Prioridade: <opcional: 1, 2, 3… (1 é a mais importante); apague a linha se n�
 
 ## Arquivos
 - `<caminho>`: <o que muda>
-<mexer fora desta lista: parar e perguntar à Sofia>
+<mexer fora desta lista: parar e perguntar à dona>
 
 ## Etapas e modelos
 | Etapa | Quem | Modelo | Por quê |
@@ -36,11 +36,11 @@ Prioridade: <opcional: 1, 2, 3… (1 é a mais importante); apague a linha se n�
 - [ ] <...>
 - [ ] `typecheck`, `lint` e o CI verdes
 
-**Depois de publicar** (a Sofia confere):
+**Depois de publicar** (a dona confere):
 - [ ] <... ou "nada">
 
 ## Não fazer
 - <...>
 
 ---
-Segue o ritual da skill `ritual-de-tarefa` (sessão mãe, modelos, relatório). Não mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md).
+Segue o ritual da skill `ritual-de-tarefa` (sessão mãe, modelos, relatório). Não mesclar (merge: `AGENTS.md`, seção 2).

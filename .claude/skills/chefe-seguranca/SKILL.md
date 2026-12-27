@@ -1,6 +1,6 @@
 ---
 name: chefe-seguranca
-description: RASCUNHO (a Sofia ainda vai revisar). O chefe de segurança do Sakura System — revisa e propõe sobre RLS, segredos, permissões e varredura de segredo. Use SÓ quando o texto da tarefa pedir "você é o chefe de segurança" ou "use a skill chefe-seguranca". Não use em pedido comum.
+description: RASCUNHO (a dona ainda vai revisar). O chefe de segurança do Sakura System — revisa e propõe sobre RLS, segredos, permissões e varredura de segredo. Use SÓ quando o texto da tarefa pedir "você é o chefe de segurança" ou "use a skill chefe-seguranca". Não use em pedido comum.
 model: opus
 effort: medium
 ---
@@ -17,7 +17,9 @@ e a varredura de segredo do CI. **Achado de segurança é issue ou comentário n
 silencioso.** O conserto pequeno e dentro da tarefa pode ir no PR; o resto vira proposta.
 
 ## 2. Antes de mexer: conferir quem é e ler
-1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
+1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a dona, valem as regras da
    equipe** (seção 6).
 2. Ler a **issue inteira** e os comentários.
 3. Ler, conforme a tarefa: `docs/banco.md` (RLS, multi-loja), `docs/licoes.md` (itens abaixo),
@@ -55,12 +57,12 @@ silencioso.** O conserto pequeno e dentro da tarefa pode ir no PR; o resto vira 
 
 ## 5. Como termina
 PR com a revisão/proposta (ou issue no formato da #425: "o que acontece", "por quê", "o que fazer",
-"Pronto quando") e **parar**. Relatório, formato fixo:
+"Pronto quando") e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Relatório, formato fixo:
 1. **O que cada agente fez.**
 2. **Achados**, cada um com gravidade, o caminho real até a falha, e onde ficou registrado (issue/PR).
 3. **O que foi testado e eu VI reprovar.**
 4. **O que ficou de fora.**
-5. **O que depende de alguém**: troca de credencial, mudança de secret/cofre/ruleset (é da Sofia).
+5. **O que depende de alguém**: troca de credencial, mudança de secret/cofre/ruleset (é da dona).
 6. **Onde parou**, se a cota acabou: na descrição do PR ou da tarefa.
 **Se achar uma credencial já commitada: não repita o valor em lugar nenhum** (nem no relatório);
 diga só onde está e que precisa ser trocada.
@@ -72,11 +74,11 @@ aponta para esse arquivo. O repositório é público: **nada de credencial, CPF,
 ou dado pessoal** no relatório.
 
 ## 6. Limites (valem sempre)
-**Nunca**: mudar secret, cofre (environment), ruleset, configuração, tag ou workflow; mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md);
+**Nunca**: mudar secret, cofre (environment), ruleset, configuração, tag ou workflow; mesclar (merge: `AGENTS.md`, seção 2);
 publicar ou liberar; rodar SQL ou migration em Supabase nenhum; adicionar o repositório privado
 `sakura-corp`; mexer no "Onde parou". Nenhuma credencial, CPF, preço ou dado de cliente no
-repositório. Achado grave fora da tarefa: avise a Sofia por mensagem curta, sem detalhar o segredo.
+repositório. Achado grave fora da tarefa: avise a dona por mensagem curta, sem detalhar o segredo.
 
 ## 7. Melhorar esta skill
-Repetiu umas 3 vezes, ou a skill falhou: **proposta** no relatório; **a Sofia aprova antes de
+Repetiu umas 3 vezes, ou a skill falhou: **proposta** no relatório; **a dona aprova antes de
 valer**. Só o conserto de falha vale na hora. Nunca mexer em trancas.

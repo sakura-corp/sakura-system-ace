@@ -58,13 +58,32 @@ Até 14/10 a memória fazia tudo isso sozinha. Agora cada coisa vai pra **gaveta
   - tudo em **branch de rascunho, sem mesclar**; o resultado vai **na conversa** (relatório mandado como
     arquivo pra ela), nunca só numa pasta da sessão, que ela não vê.
 
+## Referência nova
+
+Vale para vídeo, print, repositório, artigo ou produto que alguém queira aproveitar. A ficha fica **no arquivo da
+frente** que vai usar, numa seção "Referências", para quem abrir a frente achar sem procurar. Aqui no repositório
+público, sem estratégia da empresa: essas fichas moram no privado.
+
+| Campo | O que escrever |
+|---|---|
+| **Caminho** | o link ou o arquivo exato |
+| **Tipo** | visual, fluxo, texto, código ou ferramenta |
+| **Estado** | guardada, em prova, em uso ou descartada (com o porquê) |
+| **Dono** | o papel de quem decide se ela entra |
+| **Gatilho** | o fato que dá para observar e que faz ela sair de "guardada" (ex.: "três fotos seguidas sem leitura") |
+| **Prova pequena** | o menor teste que diz se presta, antes de construir |
+| **Trava** | o que não pode acontecer durante a prova |
+| **Não copiar** | o que ela tem que não serve para nós (marca, custo, dado, complexidade, licença) |
+
+Uma linha por referência. Faltou o gatilho ou a prova pequena: ela fica em "guardada" e ninguém começa.
+
 ## Testar de uma vez, no fim de semana (23/10/2026)
 
 **Por quê**: testar cada versão antes do próximo PR gastava o limite dela todo dia (o limite
 renova a cada 7 dias; em 23/10, primeiro dia da semana, já estava em 13 a 14%).
 
 - **Durante a semana**: PR da equipe entra na `main` com o CI verde e uma revisão do Claude dela
-  (código, "Pronto quando", relatório; aprovação da Sofia; colega não é exigido, `docs/revisao-cruzada.md`). **Ela não testa** pra aprovar o próximo.
+  (código, "Pronto quando", relatório; aprovação e merge pelo `AGENTS.md`, seção 2). **Ela não testa** pra aprovar o próximo.
 - **Quem fez testa antes do PR**: no próprio PC, no Supabase de teste, guiado pelo Claude, o que
   a tarefa pede em "No PC de quem fez" (`docs/tarefas.md`). Pra ela sobra **o mínimo**: só o que
   não dá pra ver fora da loja (impressora, nota de verdade, o `.exe`), já em passos exatos.
@@ -89,8 +108,8 @@ renova a cada 7 dias; em 23/10, primeiro dia da semana, já estava em 13 a 14%).
 
 **O `/fechar`** (`.claude/skills/fechar/SKILL.md`): digitar `/` mostra ele na lista; ou dizer "vamos
 fechar". Ele junta **o que foi decidido, o que ficou aberto e o que vai ser anotado (e onde)** e
-**para pra ela conferir**; só depois grava nos arquivos de `docs/`, troca o "Onde parou" (movendo o
-antigo pro topo de `docs/historico.md`), faz o commit e o PR (mescla só se for ela), e termina com a
+**para pra ela conferir**; só depois grava nos arquivos de `docs/`, troca o `docs/onde-parou.md` (o marco
+antigo vira uma linha no topo de `docs/historico.md`), faz o commit e o PR (merge: `AGENTS.md`, seção 2), e termina com a
 frase "Abra uma sessão nova e diga: …". Se quem fecha é da equipe, ele não mexe no "Onde parou" nem
 mescla.
 
@@ -119,13 +138,16 @@ quando sobrar cota; o resultado de 04/11 está nas #868 e #886.
 
 ## A madrugada de cota sobrando (05/11/2026)
 
+> **O que mudou em 26/12/2026:** nenhuma sessão mescla sem a dona presente (`AGENTS.md`, seção 2). De madrugada, os PRs
+> ficam prontos e abertos, esperando por ela. O resto do método vale.
+
 Com a cota da semana sobrando perto da renovação, ela pediu pra "queimar os tokens" tirando
 coisinhas chatas do futuro enquanto dormia. Funcionou assim (lista na #934, ~30 PRs mesclados):
-- **Antes de ela dormir, perguntar tudo de uma vez**: a lista, o que pode mesclar, se abre o
+- **Antes de ela dormir, perguntar tudo de uma vez**: a lista, se abre o
   privado, o que fazer se sobrar tempo. Depois, ninguém pergunta nada.
 - **Uma coordenadora leve** (só coordena, não programa) e **uma sessão filha por tarefa ou lote**,
   todas com a tag `madrugada-<data>`. Cada filha recebe as regras da madrugada no topo (`Second
-  brain: não precisa`, `Closes #N`, `/code-review high`, mesclar só com o CI todo verde) e manda
+  brain: não precisa`, `Closes #N`, `/code-review high`, PR aberto com o CI verde, sem mesclar) e manda
   **uma** mensagem final pra coordenadora.
 - **No máximo 4 ou 5 filhas ao mesmo tempo, com "high"**: 9 de uma vez com "max" gastaram o
   limite de 5h em ~25 min, e tudo parou por horas. Abrir as próximas conforme as primeiras acabam.
@@ -186,7 +208,7 @@ sem sessão. É aviso, nunca tranca.
 **S3, S4 e S5 rodam sempre no modelo mais forte.**
 
 **As três portas** (18/10, #568): **ideia solta** → `/ideia`; **planejar** (só a Sofia) →
-`nova-tarefa`; **fazer** (todo mundo) → o botão "Começar com o Claude" do painel. Nenhuma outra.
+`nova-tarefa`; **fazer** (todo mundo) → copiar o texto da tarefa no painel. Nenhuma outra.
 
 **Quando usar a `/coordenar`** (18/10, #573): com **2 ou mais tarefas independentes** que ela quer
 tocar ao mesmo tempo, só a Sofia por enquanto. Pra uma tarefa só, ou curta, uma sessão direta sai
@@ -209,7 +231,7 @@ Cinco skills, uma por função, em `.claude/skills/chefe-<função>/`: `chefe-fr
 `chefe-tester`. Só são acionadas quando o texto da tarefa pede "você é o chefe de <função>" (o
 painel monta esse texto a partir da etiqueta `chefe:<função>`). O chefe chama ajudantes dentro da
 própria sessão e termina com PR aberto e relatório; nunca mescla nem publica. Manual para quem
-trabalha: `docs/equipe.md`, "Começar uma tarefa com o chefe". Evolução dessas skills é proposta e
+trabalha: `docs/equipe.md`, "Começar uma tarefa". Evolução dessas skills é proposta e
 entra na revisão do mês (R1).
 **Relatórios e revisor (17/10)**: cada chefe grava o relatório da tarefa em `docs/relatorios/`
 (formato em `docs/relatorios/README.md`) e a skill `revisor-de-chefes` lê essa pasta e propõe
@@ -240,7 +262,7 @@ As novas:
   **A versão pelos créditos da API** (escritorio#17, 28/10/2026): o workflow `resumo-de-segunda.yml`, no `sakura-corp/escritorio`, roda no mesmo horário (e à mão, pelo botão "Run workflow"), no Sonnet, chamando a API direto (a ação do Claude Code não aceita os créditos), e sai como uma issue com a etiqueta `resumo` lá, marcando a Sofia (o aviso chega pelo app do GitHub); a da semana anterior é fechada. Lê o `sakura-system-ace` e o `escritorio`, **nunca** o privado da empresa. **É o resumo que vale desde 04/11/2026**: a rotina antiga foi pausada e a #625 fechada. Detalhe e travas: `docs/decisoes.md` do escritório.
 - **A5.** A conferência automática dos PRs da equipe: **criada em 20/10 e desligada no mesmo dia** (Sofia). A tarefa agendada "Conferir PRs novos da equipe" está pausada, não apagada. **Como ficou**: o GitHub avisa a Sofia do pedido de revisão, e ela pede "confere o PR #N" na sessão em que estiver. Essa sessão confere e chama `subscribe_pr_activity` no PR, então fica sabendo na hora quando ela mescla e confere a issue, o CI da `main` e a publicação na Cloudflare. **Os avisos de um PR chegam a uma sessão só**: a que chamou o `subscribe_pr_activity` por último. As funções que a equipe liga na sessão dela estão em `docs/equipe.md`, "As funções da sessão que valem a pena". **Desde 28/10 (escritorio#16)**: quem é da equipe escreve `@claude revisa` no PR e o Claude deixa a revisão ali mesmo, pelos créditos da API (Sonnet, uma chamada só, uns US$ 0,05 por revisão; `.github/workflows/revisao-claude.yml` e `.github/scripts/revisao-claude.sh`); a sessão da Sofia só lê o que ele achou. A revisão só vê as regras da `main` e o diff, então não substitui o `/code-review` de PR grande. Só por pedido; em todo PR, só se ela quiser depois.
 - **A3.** O aviso de conversa comprida (#471): **feito**, ver "Como usar o `/fechar` e o aviso".
-- **A6.** **O escritório** (Sofia, 27/10/2026): a reunião com agentes, a Recepção e a **caixa da Sofia** (uma rotina na cota do Tiago junta o que espera por ela, e ela só responde). O plano e o andamento moram no repositório privado `sakura-corp/escritorio` (seção 2 do índice de lá); o Tiago lidera. A regra que vem com ele: **a cota da Sofia é a mais escassa**, então tudo que puder rodar na cota da equipe roda lá (`docs/equipe.md`, "As funções do Tiago").
+- **A6.** **O escritório** (Sofia, 27/10/2026): a reunião com agentes, a Recepção e a **caixa da Sofia** (uma rotina na cota do Tiago junta o que espera por ela, e ela só responde). O plano e o andamento moram no repositório privado `sakura-corp/escritorio` (seção 2 do índice de lá); o Tiago lidera. A regra que vem com ele: **a cota da Sofia é a mais escassa**, então tudo que puder rodar na cota da equipe roda lá.
 - **A4.** Arquivar as sessões antigas que estiverem seguras: **depois** (ela, 14/10). O Claude
   confere quais têm trabalho fora do GitHub e mostra a lista antes de arquivar.
 

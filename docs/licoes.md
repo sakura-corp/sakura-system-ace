@@ -1765,7 +1765,7 @@
 84. **"Fecha #620" não fecha a tarefa (19/10/2026, PR #631).** O GitHub só fecha a issue
     sozinho com as palavras em inglês na descrição do PR (`Closes`, `Fixes`, `Resolves` + `#N`).
     O relatório do Tiago dizia "Fecha #620": o PR mesclou e a #620 ficou aberta, e foi fechada à
-    mão. **Regra**: sempre `Closes #N` (já está em `docs/equipe.md`, "O dia a dia"); quem confere
+    mão. **Regra**: sempre `Closes #N` (já está no `AGENTS.md`, seção 5); quem confere
     o PR olha se a issue fechou junto.
     **De novo em 05/11/2026** (a madrugada): 9 issues ficaram abertas com o PR mesclado (lista na
     #934). A mensagem pras sessões filhas agora diz `Closes #N` com todas as letras.

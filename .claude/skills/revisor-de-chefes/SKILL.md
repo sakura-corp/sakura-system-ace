@@ -45,8 +45,8 @@ Procure o que **se repete em mais de um relatório** (ou pesa muito num só):
        revisão. Também quando um **segundo PR sem relatório próprio** conserta ou completa o que o
        primeiro entregou, ou refaz um PR fechado, e mescla: os dois valem como um resultado só;
      - **fechado sem mesclar**: nada daquele relatório chegou a mesclar.
-     **Sem revisão no GitHub** (o comum: a Sofia mescla sem aprovar ali e pede ajuste pela
-     coordenadora), a primeira revisão é **a abertura do PR**. Conta como refazer o commit depois
+     **Sem revisão no GitHub** (só em PR antigo; desde dezembro de 2026 todo PR tem
+     aprovação formal), a primeira revisão é **a abertura do PR**. Conta como refazer o commit depois
      dela que atende um pedido (a mensagem do commit ou o relatório costumam dizer). **Não conta**:
      commit da própria sessão só pra pôr o link do PR ou consertar o CI; segundo PR que só mexe no
      relatório (o #582 da #577); etapa planejada com relatório próprio (as da #608), que é
