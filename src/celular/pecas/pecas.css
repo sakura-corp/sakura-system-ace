@@ -1,0 +1,7 @@
+/* O que muda no celular em relação aos tokens do `globals.css` (#1331).
+
+   O texto secundário fica mais claro no tema escuro: o celular é lido na
+   oficina, no sol e de longe. No claro, o `#55555e` do PC já dá 7:1. */
+:root:not([data-tema="claro"]) {
+  --color-texto-2: #d4d4d8;
+}
