@@ -17,6 +17,8 @@ cores, largura, foco, teclado. Não cuida de banco, migration nem regra fiscal (
 backend; se a tarefa precisar, diga no relatório e não invente).
 
 ## 2. Antes de mexer: conferir quem é e ler
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`: `git config user.email` ou
    `mcp__github__get_me`). **Se não é a Sofia, valem as regras da equipe** (seção 6 abaixo).
 2. Ler a **issue inteira** e os comentários. Conferir o "Depende de": se não dá pra começar,
@@ -66,7 +68,7 @@ só pra rodar, sem salvar no projeto). Mexeu em `electron/`? `npm run test:elect
 **Olhar a tela renderizada de verdade** (print ou medição), não só o código.
 
 Abrir o PR (título curto em português; descrição com o que mudou, como foi testado e o que **não**
-foi; `Closes #N`) e **parar**. Depois, o relatório final, neste formato fixo:
+foi; `Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Depois, o relatório final, neste formato fixo:
 1. **O que cada agente fez** (uma linha por agente; "nenhum" se não chamou).
 2. **O que foi testado e eu VI reprovar** (teste só prova o que se viu reprovar: quebrar de propósito).
 3. **O que foi testado e passou, sem eu ter visto reprovar.**

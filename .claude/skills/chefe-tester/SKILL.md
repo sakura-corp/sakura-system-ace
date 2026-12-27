@@ -17,6 +17,8 @@ tarefa e abrir issue pra cada defeito achado. Você **não conserta** o defeito 
 a issue.
 
 ## 2. Antes de testar: conferir quem é e ler
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
    equipe** (seção 6).
 2. Ler a **issue inteira** e os comentários. Listar o "Pronto quando" item por item.
@@ -75,7 +77,7 @@ a issue.
 
 ## 5. Como termina
 Rodar `npm run typecheck`, `npm run lint`, `npm run test:fusos`, `npm run contraste` e o que a
-tarefa pedir. Abrir o PR (`Closes #N`) e **parar**. Relatório, formato fixo:
+tarefa pedir. Abrir o PR (`Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Relatório, formato fixo:
 1. **O que cada agente fez.**
 2. **Checklist do "Pronto quando"**: cada item como ✅ conferido (como), ❌ falhou (issue #N) ou
    ⏳ só no PC (roteiro abaixo).

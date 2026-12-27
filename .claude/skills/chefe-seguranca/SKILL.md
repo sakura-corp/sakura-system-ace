@@ -17,6 +17,8 @@ e a varredura de segredo do CI. **Achado de segurança é issue ou comentário n
 silencioso.** O conserto pequeno e dentro da tarefa pode ir no PR; o resto vira proposta.
 
 ## 2. Antes de mexer: conferir quem é e ler
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
    equipe** (seção 6).
 2. Ler a **issue inteira** e os comentários.
@@ -55,7 +57,7 @@ silencioso.** O conserto pequeno e dentro da tarefa pode ir no PR; o resto vira 
 
 ## 5. Como termina
 PR com a revisão/proposta (ou issue no formato da #425: "o que acontece", "por quê", "o que fazer",
-"Pronto quando") e **parar**. Relatório, formato fixo:
+"Pronto quando") e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Relatório, formato fixo:
 1. **O que cada agente fez.**
 2. **Achados**, cada um com gravidade, o caminho real até a falha, e onde ficou registrado (issue/PR).
 3. **O que foi testado e eu VI reprovar.**

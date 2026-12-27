@@ -64,7 +64,7 @@ Até 14/10 a memória fazia tudo isso sozinha. Agora cada coisa vai pra **gaveta
 renova a cada 7 dias; em 23/10, primeiro dia da semana, já estava em 13 a 14%).
 
 - **Durante a semana**: PR da equipe entra na `main` com o CI verde e uma revisão do Claude dela
-  (código, "Pronto quando", relatório; aprovação da Sofia; colega não é exigido, `docs/revisao-cruzada.md`). **Ela não testa** pra aprovar o próximo.
+  (código, "Pronto quando", relatório; aprovação e merge pelo `AGENTS.md`, seção 2). **Ela não testa** pra aprovar o próximo.
 - **Quem fez testa antes do PR**: no próprio PC, no Supabase de teste, guiado pelo Claude, o que
   a tarefa pede em "No PC de quem fez" (`docs/tarefas.md`). Pra ela sobra **o mínimo**: só o que
   não dá pra ver fora da loja (impressora, nota de verdade, o `.exe`), já em passos exatos.
@@ -89,8 +89,8 @@ renova a cada 7 dias; em 23/10, primeiro dia da semana, já estava em 13 a 14%).
 
 **O `/fechar`** (`.claude/skills/fechar/SKILL.md`): digitar `/` mostra ele na lista; ou dizer "vamos
 fechar". Ele junta **o que foi decidido, o que ficou aberto e o que vai ser anotado (e onde)** e
-**para pra ela conferir**; só depois grava nos arquivos de `docs/`, troca o "Onde parou" (movendo o
-antigo pro topo de `docs/historico.md`), faz o commit e o PR (mescla só se for ela), e termina com a
+**para pra ela conferir**; só depois grava nos arquivos de `docs/`, troca o `docs/onde-parou.md` (o marco
+antigo vira uma linha no topo de `docs/historico.md`), faz o commit e o PR (mescla só se for ela), e termina com a
 frase "Abra uma sessão nova e diga: …". Se quem fecha é da equipe, ele não mexe no "Onde parou" nem
 mescla.
 
@@ -186,7 +186,7 @@ sem sessão. É aviso, nunca tranca.
 **S3, S4 e S5 rodam sempre no modelo mais forte.**
 
 **As três portas** (18/10, #568): **ideia solta** → `/ideia`; **planejar** (só a Sofia) →
-`nova-tarefa`; **fazer** (todo mundo) → o botão "Começar com o Claude" do painel. Nenhuma outra.
+`nova-tarefa`; **fazer** (todo mundo) → copiar o texto da tarefa no painel. Nenhuma outra.
 
 **Quando usar a `/coordenar`** (18/10, #573): com **2 ou mais tarefas independentes** que ela quer
 tocar ao mesmo tempo, só a Sofia por enquanto. Pra uma tarefa só, ou curta, uma sessão direta sai

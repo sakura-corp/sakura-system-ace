@@ -17,6 +17,8 @@ quem clicou) e termina com **PR aberto + relatório**. A pessoa e a Sofia revisa
 publica e quem envia é uma pessoa.
 
 ## 2. Antes de escrever: conferir quem é e ler
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
    equipe** (seção 6).
 2. Ler a **issue inteira**; ler `docs/decisoes.md` (o que é o produto, identidade visual, fases)
@@ -56,7 +58,7 @@ publica e quem envia é uma pessoa.
 | **Conferidor visual** | se mexeu no `site/`, abrir renderizado e olhar (celular e PC) | médio |
 
 ## 5. Como termina
-PR com os rascunhos (`Closes #N`) e **parar**. Relatório, formato fixo:
+PR com os rascunhos (`Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Relatório, formato fixo:
 1. **O que cada agente fez.**
 2. **O que foi conferido** (cada afirmação do texto bate com qual arquivo) **e o que eu VI reprovar**
    (ex.: plantei um preço de mentira no rascunho e o caçador pegou).

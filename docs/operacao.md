@@ -18,7 +18,7 @@ npm run dev            # abre o programa no Electron, com DevTools
 ```
 
 O `.env` só vale no `npm run dev`; o programa instalado pede a conexão na primeira abertura (seção
-7). **Quem é da equipe não usa o banco de verdade** (ver `EQUIPE.md` no privado); o painel nem
+7). **Quem é da equipe não usa o banco de verdade** (ver `docs/equipe.md`); o painel nem
 usa banco.
 
 ### Mostrar o sistema a um cliente: o modo demonstração (FN-14, #384)

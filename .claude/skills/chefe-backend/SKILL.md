@@ -17,6 +17,8 @@ acesso (`src/lib/`), cálculos (`src/schemas/`), tipos (`src/types/`), integraç
 Tela e aparência são do chefe de frontend; revisão de segurança é do chefe de segurança.
 
 ## 2. Antes de mexer: conferir quem é e ler
+0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
+   da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
    equipe** (seção 6 abaixo).
 2. Ler a **issue inteira** e os comentários; conferir o "Depende de".
@@ -70,7 +72,7 @@ Tela e aparência são do chefe de frontend; revisão de segurança é do chefe 
 ## 5. Como termina
 Rodar `npm run typecheck`, `npm run lint`, `npm run test:fusos`, `npm run gerar-instalacao` e, se
 houver Postgres no ambiente, `npm run test:sql` e `npm run test:rls` (senão, dizer que **só rodam no
-CI**). Abrir o PR (`Closes #N`) e **parar**. Relatório final, formato fixo:
+CI**). Abrir o PR (`Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz como entregar e acompanhar). Relatório final, formato fixo:
 1. **O que cada agente fez.**
 2. **O que foi testado e eu VI reprovar** (quebrei de propósito; dizer como).
 3. **O que passou sem eu ter visto reprovar.**
