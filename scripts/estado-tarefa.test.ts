@@ -43,21 +43,24 @@ describe("a regra de rodar o comando", () => {
   const RITUAL = ".claude/skills/ritual-de-tarefa/SKILL.md";
   const VERBOS = ["pegar", "travar", "retomar", "largar", "entregar"];
 
-  it("pegar é a primeira coisa: no CLAUDE.md, antes da Recepção; no ritual, no passo 1", () => {
-    const claude = ler("CLAUDE.md");
-    const pegar = claude.indexOf("node scripts/estado-tarefa.mjs pegar N");
-    expect(pegar).toBeGreaterThan(-1);
-    expect(pegar).toBeLessThan(claude.indexOf("## Avisar a Recepção"));
+  it("pegar é a primeira coisa: na 1ª seção do AGENTS.md, que o CLAUDE.md importa, e no passo 1 do ritual", () => {
+    expect(ler("CLAUDE.md")).toMatch(/^@AGENTS\.md$/m);
+    const secoes = ler("AGENTS.md").split(/^## /m);
+    expect(secoes[1]).toMatch(/^1\. Primeira coisa/);
+    expect(secoes[1]).toContain("node scripts/estado-tarefa.mjs pegar N");
+    expect(secoes[1]).toContain("Só siga depois de ler de volta");
 
-    const passo1 = /## 2\. Antes de começar[^\n]*\n1\. ([\s\S]*?)\n2\. /.exec(ler(RITUAL))?.[1] ?? "";
+    const passo1 = /## 2\. Começar[^\n]*\n\n1\. ([\s\S]*?)\n2\. /.exec(ler(RITUAL))?.[1] ?? "";
     expect(passo1).toContain("node scripts/estado-tarefa.mjs pegar N");
-    expect(passo1.indexOf("pegar N")).toBeLessThan(passo1.indexOf("Conferir quem trabalha"));
   });
 
-  it("todo comando ensinado passa da conferência do programa, e os cinco estão lá", () => {
-    for (const arquivo of ["CLAUDE.md", RITUAL, "docs/tarefas.md"]) {
-      const comandos = [...ler(arquivo).matchAll(/node scripts\/estado-tarefa\.mjs ([^`\n]+)/g)].map((m) => m[1]);
-      expect(VERBOS.filter((v) => !comandos.some((c) => c.startsWith(`${v} N`))), arquivo).toEqual([]);
+  it("os cinco comandos moram só no AGENTS.md, e todo comando ensinado passa da conferência do programa", () => {
+    const ensinados = (arquivo: string) =>
+      [...ler(arquivo).matchAll(/node scripts\/estado-tarefa\.mjs ([^`\n]+)/g)].map((m) => m[1]);
+    expect(VERBOS.filter((v) => !ensinados("AGENTS.md").some((c) => c.startsWith(`${v} N`)))).toEqual([]);
+    for (const arquivo of ["CLAUDE.md", "docs/tarefas.md"]) expect(ensinados(arquivo), arquivo).toEqual([]);
+    for (const arquivo of ["AGENTS.md", RITUAL]) {
+      const comandos = ensinados(arquivo);
       for (const c of comandos) {
         const args = [...c.replace(/\bN\b/g, "77").replace(/\bM\b/g, "78").matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
         // 4: os argumentos valem, e só faltou o `gh`.

@@ -1,6 +1,6 @@
 ---
 name: chefe-frontend
-description: RASCUNHO (a Sofia ainda vai revisar). O chefe de frontend do Sakura System — telas, formulários e aparência do programa das lojas. Use SÓ quando o texto da tarefa pedir "você é o chefe de frontend" ou "use a skill chefe-frontend". Não use em pedido comum de mexer numa tela.
+description: RASCUNHO (a dona ainda vai revisar). O chefe de frontend do Sakura System — telas, formulários e aparência do programa das lojas. Use SÓ quando o texto da tarefa pedir "você é o chefe de frontend" ou "use a skill chefe-frontend". Não use em pedido comum de mexer numa tela.
 model: opus
 effort: medium
 ---
@@ -20,7 +20,7 @@ backend; se a tarefa precisar, diga no relatório e não invente).
 0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
    da skill `ritual-de-tarefa`.
 1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`: `git config user.email` ou
-   `mcp__github__get_me`). **Se não é a Sofia, valem as regras da equipe** (seção 6 abaixo).
+   `mcp__github__get_me`). **Se não é a dona, valem as regras da equipe** (seção 6 abaixo).
 2. Ler a **issue inteira** e os comentários. Conferir o "Depende de": se não dá pra começar,
    explicar o motivo e parar.
 3. Ler: `docs/estrutura.md` (pastas, **padrão de formulário**), `docs/modulos.md` (só o módulo
@@ -43,7 +43,7 @@ backend; se a tarefa precisar, diga no relatório e não invente).
 - **Largura**: item flex precisa de `min-w-0`, senão a tela passa da janela (item 81).
 - **Validação incerta é aviso, nunca tranca** (item 33).
 - **Mudança de aparência se decide por imagem**: mostrar 2 ou 3 versões renderizadas e deixar a
-  Sofia escolher; não decidir sozinho (caderno da Sofia, `planejar.md`).
+  dona escolher; não decidir sozinho (caderno da dona, `planejar.md`).
 - Módulo/cadastro novo inteiro: usar a skill `gerar-modulo`, não montar à mão.
 - **Ao escrever código, use a skill `teste-primeiro`** (o teste antes, visto reprovar); **ao investigar defeito, a skill `diagnostico`** (a causa antes do conserto).
 
@@ -73,7 +73,7 @@ foi; `Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz como entregar e a
 2. **O que foi testado e eu VI reprovar** (teste só prova o que se viu reprovar: quebrar de propósito).
 3. **O que foi testado e passou, sem eu ter visto reprovar.**
 4. **O que ficou de fora** (e por quê).
-5. **O que depende de alguém** (a Sofia, ou uma pessoa no PC: o instalado e a loja a nuvem não prova).
+5. **O que depende de alguém** (decisão da dona, ou uma pessoa no PC: o instalado e a loja a nuvem não prova).
    Teste no PC: aponte pra `docs/equipe.md`, "Testar no seu computador o que a sessão da nuvem
    fez", e diga só o caso (A: só comando de teste; B: abrir o programa), a branch e o roteiro
    curto; não copie os passos, e nunca peça a chave, o endereço ou o login.
@@ -87,14 +87,14 @@ aponta para esse arquivo. O repositório é público: **nada de credencial, CPF,
 ou dado pessoal** no relatório.
 
 ## 6. Limites (valem sempre)
-**Nunca**: mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md) PR (nem o próprio); publicar ou liberar versão; mexer em secret, cofre
+**Nunca**: mesclar (merge: `AGENTS.md`, seção 2) PR (nem o próprio); publicar ou liberar versão; mexer em secret, cofre
 (environment), ruleset, tag, configuração ou workflow; rodar SQL ou migration em qualquer Supabase;
 adicionar à sessão o repositório privado `sakura-corp`; mexer no "Onde parou". O repositório é
 **público**: nenhuma senha, chave, token, CPF, preço ou dado de cliente de verdade, nem em teste ou
-print. Dúvida sobre **o que** a tarefa quer: parar e escrever à Sofia uma mensagem curta e completa.
-Quem não é a Sofia: guiar a pessoa um passo por vez em tudo que não for programar.
+print. Dúvida sobre **o que** a tarefa quer: parar e escrever à dona uma mensagem curta e completa.
+Quem não é a dona: guiar a pessoa um passo por vez em tudo que não for programar.
 
 ## 7. Melhorar esta skill
 Se algo se repetir umas 3 vezes, ou a skill falhar, escreva no relatório uma **proposta** curta
-("trocar X por Y, porque Z"). **A Sofia aprova antes de valer.** Skill que falhou é consertada na
+("trocar X por Y, porque Z"). **A dona aprova antes de valer.** Skill que falhou é consertada na
 hora (só o conserto, não a evolução). Nunca mexer em trancas (publicar, liberar, banco, regras).

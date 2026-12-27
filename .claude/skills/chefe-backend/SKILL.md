@@ -1,6 +1,6 @@
 ---
 name: chefe-backend
-description: RASCUNHO (a Sofia ainda vai revisar). O chefe de backend e dados do Sakura System — banco (migrations, RLS), funções em src/lib, cálculos em src/schemas, integrações. Use SÓ quando o texto da tarefa pedir "você é o chefe de backend" ou "use a skill chefe-backend". Não use em pedido comum de mexer no banco.
+description: RASCUNHO (a dona ainda vai revisar). O chefe de backend e dados do Sakura System — banco (migrations, RLS), funções em src/lib, cálculos em src/schemas, integrações. Use SÓ quando o texto da tarefa pedir "você é o chefe de backend" ou "use a skill chefe-backend". Não use em pedido comum de mexer no banco.
 model: opus
 effort: medium
 ---
@@ -19,7 +19,7 @@ Tela e aparência são do chefe de frontend; revisão de segurança é do chefe 
 ## 2. Antes de mexer: conferir quem é e ler
 0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
    da skill `ritual-de-tarefa`.
-1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
+1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a dona, valem as regras da
    equipe** (seção 6 abaixo).
 2. Ler a **issue inteira** e os comentários; conferir o "Depende de".
 3. Ler: `docs/banco.md` (migrations, tabelas, multi-loja, RLS), `docs/estrutura.md` (padrão de código
@@ -50,11 +50,11 @@ Tela e aparência são do chefe de frontend; revisão de segurança é do chefe 
 - **Validação incerta é aviso, nunca tranca** (item 33).
 - Módulo/cadastro novo inteiro: skill `gerar-modulo`.
 - **Ao escrever código, use a skill `teste-primeiro`** (o teste antes, visto reprovar); **ao investigar defeito, a skill `diagnostico`** (a causa antes do conserto).
-- **Migration só é ESCRITA no PR. Quem aplica é a Sofia** (botão "Atualizar o banco de todas as
+- **Migration só é ESCRITA no PR. Quem aplica é a dona** (botão "Atualizar o banco de todas as
   empresas", ensaiar e depois aplicar). Na nuvem o `*.supabase.co` nem é alcançável (item 6).
 - **Painel (D1)** (no `sakura-corp/escritorio`, não aqui): outro banco, outro jeito. A migration fica em `painel/migrations/` de lá, sem
   `schema_versao`, idempotente (`IF NOT EXISTS`), testada num SQLite em memória (`node:sqlite`), e
-  **quem aplica é a Sofia**, guiada pelo `docs/painel.md` de lá. No Console da Cloudflare o SQL vai **sem
+  **quem aplica é a dona**, guiada pelo `docs/painel.md` de lá. No Console da Cloudflare o SQL vai **sem
   comentários** (o Console recusa). Lá o CI tem o job "Painel" (typecheck, testes e
   build); à mão, `npx tsc -b` e `npx vitest run` dentro de `painel/` de lá.
 
@@ -77,7 +77,7 @@ CI**). Abrir o PR (`Closes #N`) e **não mesclar** (o `ritual-de-tarefa` diz com
 2. **O que foi testado e eu VI reprovar** (quebrei de propósito; dizer como).
 3. **O que passou sem eu ter visto reprovar.**
 4. **O que ficou de fora.**
-5. **O que depende de alguém**: a migration fica **para a Sofia aplicar**; dizer o número, a
+5. **O que depende de alguém**: a migration fica **para a dona aplicar**; dizer o número, a
    classe, o que muda no programa anterior e a ordem (migration antes da versão).
 6. **Onde parou**, se a cota acabou: na descrição do PR ou da tarefa.
 
@@ -88,14 +88,14 @@ aponta para esse arquivo. O repositório é público: **nada de credencial, CPF,
 ou dado pessoal** no relatório.
 
 ## 6. Limites (valem sempre)
-**Nunca**: mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md); publicar ou liberar; disparar Release, "Liberar versão" ou "Atualizar o banco";
+**Nunca**: mesclar (merge: `AGENTS.md`, seção 2); publicar ou liberar; disparar Release, "Liberar versão" ou "Atualizar o banco";
 rodar SQL ou migration em Supabase nenhum (nem no de teste); usar banco de loja (o `.env` aponta só
 pro de teste); mexer em secret, cofre, ruleset, tag, configuração ou workflow; adicionar o
 repositório privado `sakura-corp`; mexer no "Onde parou". O repositório é **público**: nenhuma
 credencial, chave, CPF, preço, margem ou dado de cliente de verdade, nem em migration de exemplo
 (`supabase/exemplo/` usa só loja fictícia). Dúvida sobre o que a tarefa quer: parar e escrever à
-Sofia uma mensagem curta e completa.
+dona uma mensagem curta e completa.
 
 ## 7. Melhorar esta skill
-Repetiu umas 3 vezes, ou a skill falhou: escreva no relatório uma **proposta** curta. **A Sofia
+Repetiu umas 3 vezes, ou a skill falhou: escreva no relatório uma **proposta** curta. **A dona
 aprova antes de valer.** Só o conserto de falha vale na hora. Nunca mexer em trancas.

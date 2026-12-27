@@ -26,6 +26,7 @@ Use só uma das duas linhas. O commit sai daqui:
 gh api repos/sakura-corp/sakura-system-ace/pulls/N --jq .head.sha
 ```
 
+- O marcador diz ao painel o que a dona decidiu. Ele não substitui a aprovação formal que o merge exige.
 - Marcador junto do texto, citado, editado ou de outra conta **não vale**, e o painel mostra um aviso.
 - Falta mudar algo antes de mesclar: `devolvida`. Não falta: `aprovada`. "Aprovada com ressalva" não existe.
 - Entrou commit novo: refaça a revisão, com o commit novo.

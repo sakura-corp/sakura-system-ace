@@ -6,13 +6,13 @@
 
 ## Por que existe
 
-Pra fazer tarefas em massa pelo painel (botão "Começar com o Claude", chefes por função, relatórios),
+Pra fazer tarefas em massa pelo painel (o texto que a pessoa copia do Twin, chefes por função, relatórios),
 toda tarefa precisa ser **específica e no mesmo formato**, e o jeito de conduzir precisa ser **o
 mesmo ritual**, que mora num lugar só (a skill `ritual-de-tarefa`), nunca colado em cada issue.
 O buraco que isto fecha: a #468 saiu sem chefe e a sessão teve que perguntar; em 17/10 havia cinco
 formatos de issue convivendo, e nenhuma das 80 abertas tinha chefe ou leva.
 
-## Decidido pela Sofia (17/10)
+## Decidido pela dona (17/10)
 
 1. **Sessão mãe, híbrido**: a sessão em que a tarefa começa é a mãe, e é ela quem fecha com PR e
    relatório. Por padrão ela usa **ajudantes dentro da própria sessão**, cada um no modelo da etapa.
@@ -29,17 +29,17 @@ formatos de issue convivendo, e nenhuma das 80 abertas tinha chefe ou leva.
 |---|---|
 | `leva-N` | a tarefa está na leva N (o painel mostra só a leva atual) |
 | `chefe:<função>` | o chefe que lidera: `frontend`, `backend`, `seguranca`, `marketing` ou `tester`. **Uma só por tarefa.** |
-| `sofia` | **só a Sofia faz ou decide** (decisão, conta, órgão, loja). **Nunca** em tarefa de programar. |
+| `sofia` | **só a dona faz ou decide** (decisão, conta, órgão, loja). **Nunca** em tarefa de programar. |
 | `guia` | ideia do guia de melhorias, ainda **fora do modelo** (vira tarefa no modelo quando entrar numa leva) |
 | `ideia` | ideia solta guardada pela skill `/ideia`; **não é tarefa**, é lida na revisão do mês (R1) |
-| `rascunho` | tarefa escrita pelo Tiago, **esperando a aprovação da Sofia**; ninguém começa. Sai quando ela aprova (e entra a `leva-N`) |
+| `rascunho` | tarefa em rascunho, **esperando a aprovação da dona**; ninguém começa. Sai quando ela aprova (e entra a `leva-N`) |
 
 Nos **projetos secundários**, as tarefas usam as mesmas etiquetas, no repositório de cada projeto
 (com `leva-N` contada a partir de 1 em cada um); as **propostas** de projeto têm etiquetas próprias,
 no `sakura-corp/secundarios` (`docs/projetos-secundarios.md`).
 
 Decisão que trava uma tarefa **vira uma issue `sofia` própria** e entra no `Depende de` da tarefa.
-Nada de "Precisa da Sofia?" escondido no meio do texto: o painel não enxerga.
+Nada de "Precisa da dona?" escondido no meio do texto: o painel não enxerga.
 
 ## O modelo único de issue
 
@@ -55,7 +55,7 @@ Depende de: #386, #507
 Sessões filhas: não
 Second brain: não precisa
 Prioridade: 1
-Reservada pra: Tiago, pelo celular
+Reservada pra: quem está sem PC, pelo celular
 
 ## Pra que serve
 <uma ou duas frases: o que muda pra loja (ou pro painel) e por quê>
@@ -69,7 +69,7 @@ Reservada pra: Tiago, pelo celular
 
 ## Arquivos
 - `<caminho>`: <o que muda>
-<mexer fora desta lista: parar e perguntar à Sofia>
+<mexer fora desta lista: parar e perguntar à dona>
 
 ## Etapas e modelos
 | Etapa | Quem | Modelo | Por quê |
@@ -90,7 +90,7 @@ Reservada pra: Tiago, pelo celular
   depende de permissão, dizer **com qual login**: "login só com Caixa" etc. Quem testa monta o login
   sozinho (`docs/equipe.md`, "Teste de permissão")>
 
-**Depois de publicar** (a Sofia confere no dia de teste do fim de semana):
+**Depois de publicar** (a dona confere no dia de teste do fim de semana):
 - [ ] <só o que não dá pra ver no PC de quem fez (impressora da loja, nota de verdade, o `.exe`
   do Windows), em passos exatos; "nada" se não houver>
 
@@ -98,35 +98,34 @@ Reservada pra: Tiago, pelo celular
 - <o que fica de fora, e qual tarefa cuida disso>
 
 ---
-Segue o ritual da skill `ritual-de-tarefa` (sessão mãe, modelos, relatório). Não mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md).
+Segue o ritual da skill `ritual-de-tarefa` (sessão mãe, modelos, relatório). Não mesclar (merge: `AGENTS.md`, seção 2).
 ```
 
 Regras do modelo:
 - **`Depende de`**: só números de issue, separados por vírgula, ou `nada`. Tarefa ou issue `sofia`:
   precisa estar **fechada como concluída** (o PR que entra na `main` fecha assim; à mão, "Close as
   completed"). Fechada como "não planejada" ou duplicada **não libera**: o painel continua mostrando
-  "Espera #N" (Sofia, 17/10).
+  "Espera #N" (decisão da dona, 17/10).
 - **`Sessões filhas: sim`** só quando a tarefa tem **partes independentes** (ex.: banco e tela em
   paralelo) ou uma etapa longa que encheria a conversa da mãe. Aí a seção "Etapas e modelos" diz
   quais etapas são filhas, cada uma com os **seus arquivos** (duas filhas nunca mexem no mesmo arquivo).
 - **`Estimativa`** em horas, sempre. Nada de "pequena/média/grande".
-- **`Second brain: não precisa`** (Sofia, 18/10, #608): por padrão, a sessão abre o caderno de quem
+- **`Second brain: não precisa`** (decisão da dona, 18/10, #608): por padrão, a sessão abre o caderno de quem
   está trabalhando (`<usuário>/segundo-cerebro`, seção 0 do índice) e não há linha nenhuma. A linha
   só entra, sempre com estas palavras, quando a tarefa é **pequena demais** pra valer abrir o
   caderno (trocar um texto, conferir um número, ajuste de uma linha). Nunca `Second brain: precisa`.
   O painel não lê esta linha; quem lê é a sessão.
-- **`Prioridade: N`** (Sofia, 23/10, #776), **opcional**: N é um número inteiro de 1 a 999, e **1 é
+- **`Prioridade: N`** (decisão da dona, 23/10, #776), **opcional**: N é um número inteiro de 1 a 999, e **1 é
   a mais importante**. Vem logo abaixo das cinco linhas (e da `Second brain`, se houver), no mesmo
-  bloco. Quem põe é a Sofia, ao montar a leva. O painel mostra a lista **agrupada por estado** e,
+  bloco. Quem põe é a dona, ao montar a leva. O painel mostra a lista **agrupada por estado** e,
   dentro de cada grupo, nessa ordem, com o selinho "1º", "2º"…; tarefa sem prioridade vai pro fim
   do grupo, pela ordem do número da issue; empate também vai pelo número. O título vira "Tarefas
   (N), em ordem de prioridade" quando pelo menos uma tarefa da leva tem a linha. **Aviso, nunca tranca**:
   a linha faltando, ou escrita errada (`Prioridade: alta`), é ignorada, **não** deixa a tarefa
-  "incompleta" e não impede pegar. Pegar a 3ª antes da 1ª é permitido: o painel só avisa, embaixo
-  do "Pegar tarefa", que há uma de prioridade maior livre.
-- **`Reservada pra: <quem>`** (Sofia, 24/10), **opcional**: pra quem a Sofia guardou a tarefa, e por
-  quê, em poucas palavras (ex.: `Tiago, pelo celular`, quando a pessoa está sem PC). Quem põe é a
-  Sofia. O painel mostra um selinho "pra Tiago, pelo celular" ao lado do título (até 40 caracteres).
+  "incompleta" e não impede pegar. Pegar a 3ª antes da 1ª é permitido.
+- **`Reservada pra: <quem>`** (decisão da dona, 24/10), **opcional**: pra quem a dona guardou a tarefa, e por
+  quê, em poucas palavras (ex.: `quem está sem PC, pelo celular`). Quem põe é a
+  dona. O painel mostra um selinho com esse texto ao lado do título (até 40 caracteres).
   **Aviso, nunca tranca**: qualquer um continua podendo pegar; a linha vazia é ignorada e nunca deixa
   a tarefa "incompleta". Quando a reserva acabar, a linha sai da tarefa.
 - **Nada privado**: preço, sócio, dado pessoal ou credencial nunca entram (o repositório é público).
@@ -149,49 +148,34 @@ novo, **muda só aqui**.
   de crédito. Só entra quando **todo mundo da equipe** tiver acesso a ele.
 - **A conferir no Team (19/10)**: que os três modelos acima aparecem pra todo mundo da equipe.
 
-## O estado da tarefa: quem registra é o Claude
+## O estado da tarefa
 
-A pessoa não atualiza painel. O Claude de quem está na tarefa roda, com o `gh` já logado. **`pegar` é a
-primeira coisa**, antes de ler, planejar ou criar branch (regra no `CLAUDE.md`); os outros, na hora em que acontecem:
-
-```
-node scripts/estado-tarefa.mjs pegar N
-node scripts/estado-tarefa.mjs travar N --motivo "..." --destrava "..." --bola "#M"
-node scripts/estado-tarefa.mjs retomar N
-node scripts/estado-tarefa.mjs largar N --falta "..." --onde "branch, commit ou PR"
-node scripts/estado-tarefa.mjs entregar N --pr M
-```
-
-- O comando confere, posta um comentário na issue, ajusta o responsável e lê de volta. Se recusar,
-  pare e diga por quê.
-- Duas sessões pegando a mesma tarefa: vale a primeira; a segunda é avisada e desfaz.
-- Largar só com o que falta e onde parou. Travar só com o motivo e o que destrava.
-- **O repositório é público**: nada de nome de pessoa, de cliente ou de loja nos textos.
-- Nada disso mescla, publica ou aplica migration.
+Quem registra é a IA de quem está na tarefa, e `pegar` é a primeira coisa. A regra e os comandos moram no
+`AGENTS.md`, seção 1.
 
 ## Quando o modelo falha (o que a pessoa faz)
 
-O botão do painel **não escolhe o modelo**: a sessão abre no modelo padrão de quem clicou. Se ela
+O texto copiado do painel **não escolhe o modelo**: a sessão abre no modelo padrão de quem clicou. Se ela
 falhar logo no começo, com aviso de **crédito, limite ou modelo indisponível**:
 
 1. Na mesma conversa, digite: `/model claude-opus-5-5` e Enter.
 2. Depois clique em **"Tentar novamente"** (ou mande a mesma mensagem de novo).
 3. Se falhar de novo, troque pela reserva (`/model claude-opus-5`) e repita.
-4. Se mesmo assim não for, **não mexa na issue**: mande pra Sofia um print do aviso.
+4. Se mesmo assim não for, **não mexa na issue**: mande pra dona um print do aviso.
 
 O modelo **nunca** se resolve editando a issue, e a tarefa não muda por causa disso.
 Dentro da sessão, a mãe faz o mesmo sozinha com ajudantes e filhas (skill `ritual-de-tarefa`).
 
 ## Quem escreve a tarefa
 
-- **No SSACE**: a Sofia, com o Claude dela (skill `nova-tarefa`), **ou o Tiago, em rascunho**
-  (Sofia, 27/10/2026: o trabalho de escrever sai da cota dela). O Claude do Tiago usa a mesma skill,
+- **No SSACE**: a dona, com o Claude dela (skill `nova-tarefa`), **ou quem lidera o escritório, em rascunho**
+  (decisão da dona, 27/10/2026: o trabalho de escrever sai da cota dela). O Claude dessa pessoa usa a mesma skill,
   cria a issue **com a etiqueta `rascunho`** e sem `leva-N` (então ela não entra no painel nem é
-  pega por ninguém). A Sofia lê e responde "aprovada" ou "muda X"; com o "aprovada", a sessão dela
-  (ou a do Tiago, se ela mandar) tira o `rascunho` e põe a `leva-N`. Quem decide **o que** entra
+  pega por ninguém). A dona lê e responde "aprovada" ou "muda X"; com o "aprovada", a sessão dela
+  (ou a de quem escreveu, se ela mandar) tira o `rascunho` e põe a `leva-N`. Quem decide **o que** entra
   continua sendo ela. O resto da equipe não escreve tarefa.
-- **Exceção, só nos projetos secundários** (Sofia, 22/10/2026, #733): com a proposta aprovada, o
-  **Gusta** cria as tarefas do projeto, **neste mesmo modelo**, abre e fecha as levas de lá e mescla
+- **Exceção, só nos projetos secundários** (decisão da dona, 22/10/2026, #733): com a proposta aprovada,
+  quem guia o projeto cria as tarefas do projeto, **neste mesmo modelo**, abre e fecha as levas de lá e mescla
   os PRs (CI verde e uma revisão do Claude antes). Tarefa que toca cobrança, preço, contrato,
   domínio, publicar pra cliente de verdade ou dado de cliente vira issue `sofia` antes, como aqui.
   Fluxo inteiro em `docs/projetos-secundarios.md`.
@@ -199,7 +183,7 @@ Dentro da sessão, a mãe faz o mesmo sozinha com ajudantes e filhas (skill `rit
 ## Quando reescrever
 
 - **Ao entrar numa leva**: a skill `nova-tarefa` reescreve a issue no modelo, põe `chefe:` e
-  `leva-N`, e a Sofia revisa o rascunho antes.
+  `leva-N`, e a dona revisa o rascunho antes.
 - **Toda segunda** (item 6 do workflow `resumo-de-segunda.yml`, no `sakura-corp/escritorio`; a tarefa
   agendada "Resumo de segunda" de antes foi pausada em 04/11/2026), o resumo de segunda conta as tarefas abertas **com etiqueta de leva** que ainda
   estão fora do modelo (sem `Chefe:` na 1ª linha ou sem `chefe:`), e lista as `guia` que estão

@@ -2,7 +2,7 @@
 
 **A Recepção de hoje é a da Bibi, e ela só avisa.** Quem guarda o estado é o GitHub, e o Twin lê de lá
 (`AGENTS.md`, seção 1, "Quem manda no estado"). Um aviso dela não muda a bola e não devolve PR: devolução é
-revisão gravada no GitHub.
+revisão gravada no GitHub, oficial ou pelo marcador da dona (`docs/revisao-cruzada.md`).
 
 ## A sessão "Recepção DD/MM" foi desligada em 14/12/2026
 

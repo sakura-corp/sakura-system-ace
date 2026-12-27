@@ -1,6 +1,6 @@
 ---
 name: chefe-tester
-description: RASCUNHO (a Sofia ainda vai revisar). O chefe de testes do Sakura System — escreve e roda testes, confere o "Pronto quando" da tarefa e abre issue de defeito. Use SÓ quando o texto da tarefa pedir "você é o chefe de tester" ou "use a skill chefe-tester". Não use em pedido comum de rodar um teste.
+description: RASCUNHO (a dona ainda vai revisar). O chefe de testes do Sakura System — escreve e roda testes, confere o "Pronto quando" da tarefa e abre issue de defeito. Use SÓ quando o texto da tarefa pedir "você é o chefe de tester" ou "use a skill chefe-tester". Não use em pedido comum de rodar um teste.
 model: opus
 effort: medium
 ---
@@ -19,7 +19,7 @@ a issue.
 ## 2. Antes de testar: conferir quem é e ler
 0. **Registrar que pegou** e ler de volta, antes de tudo (`AGENTS.md`, seção 1). A ordem do começo é a
    da skill `ritual-de-tarefa`.
-1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a Sofia, valem as regras da
+1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`). **Se não é a dona, valem as regras da
    equipe** (seção 6).
 2. Ler a **issue inteira** e os comentários. Listar o "Pronto quando" item por item.
 3. Ler `docs/estrutura.md` ("Comandos e automações": o que cada teste cobre e o que só roda no CI),
@@ -94,11 +94,11 @@ aponta para esse arquivo. O repositório é público: **nada de credencial, CPF,
 ou dado pessoal** no relatório.
 
 ## 6. Limites (valem sempre)
-**Nunca**: mesclar (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md); publicar ou liberar; mexer em secret, cofre, ruleset, tag, configuração ou
+**Nunca**: mesclar (merge: `AGENTS.md`, seção 2); publicar ou liberar; mexer em secret, cofre, ruleset, tag, configuração ou
 workflow; rodar SQL ou migration em Supabase nenhum (nem no de teste); usar banco de loja; adicionar
 o repositório privado `sakura-corp`; mexer no "Onde parou". Repositório **público**: nenhuma
 credencial, CPF, preço ou dado de cliente de verdade em teste, print ou issue.
 
 ## 7. Melhorar esta skill
-Repetiu umas 3 vezes, ou a skill falhou: **proposta** no relatório; **a Sofia aprova antes de
+Repetiu umas 3 vezes, ou a skill falhou: **proposta** no relatório; **a dona aprova antes de
 valer**. Só o conserto de falha vale na hora.

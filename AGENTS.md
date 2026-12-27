@@ -24,7 +24,7 @@ escreveu, corrija o texto e rode de novo. Se o arquivo não existir, a sua cópi
 velha: traga a `main` atual (`git pull origin main`) e rode de novo.
 
 Pegar não é aceitar às cegas. Depois de registrar, leia a tarefa e compare com o que já existe. Se ela
-não fizer sentido, registre `travar` com o motivo, ou `largar` dizendo em `--falta` por que parou. Os outros registros saem na hora em que
+não fizer sentido, registre `travar` com o motivo, ou `largar`, com o porquê em `--falta` e, se nada foi começado, `--onde "nenhum lugar"`. Os outros registros saem na hora em que
 a coisa acontece, também com leitura de volta:
 
 | Aconteceu | Rode |
@@ -36,7 +36,7 @@ a coisa acontece, também com leitura de volta:
 
 Quem registra é a IA, nunca a pessoa. Não registram: ajudante, sessão filha (quem registra é a mãe) e
 sessão que só lê, revisa ou responde. Os textos são públicos (seção 3). O de `--decidir` descreve a decisão em
-até 120 letras, sem se dirigir a ninguém ("a dona", "você") e sem número de versão ou de migration.
+até 120 letras, sem se dirigir a ninguém (nada de "dona", "chefe", "você", "ela" nem @alguém) e sem número de versão ou de migration.
 
 **Quem manda no estado, nesta ordem:**
 1. **O GitHub é a fonte.** Vale o que está nele: a tarefa, o registro, o PR, a revisão e o CI.
@@ -55,7 +55,7 @@ repositório, tag, permissão ou configuração, nem por meio de um workflow nov
 enviar a branch, abrir PR e revisar. Eles seguem sem novo pedido quando têm revisão, CI verde quando
 aplicável e leitura de volta. O merge segue a regra abaixo.
 
-**Quem aprova e quem mescla**
+**Quem aprova e quem mescla** (neste repositório)
 - **A aprovação formal** é da Bibi Revisora (`bibi-revisora-sakura`) ou da dona, no commit exato. Se
   entrar commit novo, a aprovação cai e a revisão é refeita. Revisão de colega não é exigida.
 - **Assunto sensível** (banco, dinheiro, nota fiscal, permissão, segurança, segredo, publicação, preço,
