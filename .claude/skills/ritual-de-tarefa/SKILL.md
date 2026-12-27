@@ -20,7 +20,11 @@ A sessão em que a tarefa começou é a **mãe**. Ela:
 Ninguém mais abre PR da tarefa. A mãe nunca mescla nem publica (sem ordem escrita da Sofia; com ordem dela vale a frase 'Quem mescla' do CLAUDE.md).
 
 ## 2. Antes de começar (nesta ordem)
-1. Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`) e **avisar a Recepção** que abriu ("Abri:
+1. **Pegar a tarefa, antes de ler, planejar ou criar branch.** Assim que souber o número, rode
+   `node scripts/estado-tarefa.mjs pegar N` e só siga depois da leitura de volta ("lido de volta" ou "já
+   está com você"). **Recusou** (outra pessoa pegou, ou depende de tarefa aberta) **ou deu erro: pare e
+   diga.** Se ela estava travada ou parada com você, rode também `node scripts/estado-tarefa.mjs retomar N`.
+   Conferir quem trabalha (seção 0 do `PROJETO_STATUS.md`) e **avisar a Recepção** que abriu ("Abri:
    #N, vou <o quê>"; seção "Avisar a Recepção" do `CLAUDE.md`, pulando se o pedido já traz o id dela).
 2. Ler a issue inteira e os comentários. **Conferir o cabeçalho**: `Chefe:`, `Ajudantes:`,
    `Estimativa:`, `Depende de:` e `Sessões filhas:` (formato em `docs/tarefas.md`).
@@ -28,6 +32,8 @@ Ninguém mais abre PR da tarefa. A mãe nunca mescla nem publica (sem ordem escr
      falta e escreva a mensagem curta pra Sofia. Se a pessoa for a Sofia, proponha o texto que
      falta e espere ela confirmar.
    - **`Depende de`** com issue ainda aberta: pare e diga qual.
+   - **Parou aqui por qualquer um dos dois**: a tarefa já está com você, então registre
+     (`travar`, no quadro do fim desta seção).
 3. Explicar à pessoa: o que é a tarefa, o que o Claude faz sozinho, o que ela vai precisar fazer.
 4. Criar a branch da tarefa: `claude/tarefa-N-<curto>`.
 5. **Montar o `/goal`** ([goal](https://code.claude.com/docs/en/goal.md)) e mostrá-lo **na primeira
@@ -56,6 +62,17 @@ Ninguém mais abre PR da tarefa. A mãe nunca mescla nem publica (sem ordem escr
    - Se a pessoa não colar o `/goal`, a tarefa anda do jeito de antes (pedido por pedido). Não
      insista, e anote no relatório. Laço que repete o mesmo pedido, `/loop` e tarefa agendada
      **não** entram no lugar dele.
+
+**O estado muda na hora em que acontece** (só a mãe roda; ajudante e filha, nunca):
+
+| Aconteceu | Rodar |
+|---|---|
+| Travou, ou PRECISO DE VOCÊ | `node scripts/estado-tarefa.mjs travar N --motivo "..." --destrava "..."` (decisão da dona: mais `--decidir "..."`) |
+| Voltou: destravou, ou o PR voltou com ajuste | `node scripts/estado-tarefa.mjs retomar N` |
+| Vai largar sem terminar | `node scripts/estado-tarefa.mjs largar N --falta "..." --onde "branch, commit ou PR"` |
+| Abriu o PR, ou devolveu ajustado | `node scripts/estado-tarefa.mjs entregar N --pr M` |
+
+Os textos são públicos: nada de nome de pessoa, cliente ou loja. Se o comando recusar, pare e diga.
 
 ## 3. Ajudantes (o padrão)
 Cada etapa da tabela "Etapas e modelos" da issue vira um **ajudante dentro desta sessão**. Chame
@@ -127,7 +144,7 @@ O aviso típico: "**requires usage credits**", limite atingido ou modelo indispo
 ## 6. Como termina
 1. Conferências da função (a skill do chefe diz quais) e o "Pronto quando" **no PR**, item por item.
 2. **Um PR só**, `Closes #N`, com a descrição apontando o relatório e o "Pronto quando depois de
-   publicar" copiado pra Sofia conferir.
+   publicar" copiado pra Sofia conferir. Aberto o PR, rode o `entregar` (quadro da seção 2).
 3. **O relatório** em `docs/relatorios/AAAA-MM-DD-tarefa-N-<chefe>.md` (modelo em
    `docs/relatorios/README.md`), incluindo **"Modelos usados"** (cada etapa, o modelo, e se trocou)
    e **"Sessões filhas"** (quantas, e a última mensagem de cada). Em **"Gasto"**, no campo
@@ -138,13 +155,13 @@ O aviso típico: "**requires usage credits**", limite atingido ou modelo indispo
    "ninguém colou" (em 18/10 a #592 escreveu isso e o registro mostrava a meta cumprida). Se parou
    pelo limite com item aberto, o que falta vai em "Onde parou".
 4. Se a cota acabar no meio: "onde parou" na descrição do PR ou da issue, com a lista das filhas e
-   das branches, pra outra sessão retomar.
+   das branches, pra outra sessão retomar, e rode o `largar`.
 5. **Acompanhar o PR até ele ser mesclado ou fechado** (Sofia, 27/10/2026: na #3 do escritório a
    sessão parou no "agora é com você", e a pessoa não achou a revisão dela). Logo depois de abrir o
    PR, chamar `subscribe_pr_activity` nele. **Nunca** terminar com "agora é com você" sem estar
    acompanhando. Quando a revisão da Sofia chegar, contar à pessoa em português simples o que ela
-   pediu, com o link direto da revisão, e já corrigir o que for da tarefa (conferências de novo,
-   push e pedir a revisão dela outra vez). PR mesclado ou fechado: `unsubscribe_pr_activity`.
+   pediu, com o link direto da revisão, e já corrigir o que for da tarefa (`retomar`, conferências
+   de novo, push, `entregar` e pedir a revisão dela outra vez). PR mesclado ou fechado: `unsubscribe_pr_activity`.
    **Sem `subscribe_pr_activity`** (o Claude do PC não tem): dizer à pessoa onde olhar, com o link
    do PR e "aba Conversation, lá embaixo", e pra colar esse link numa sessão quando a Sofia responder.
 6. **Avisar a Recepção** ao abrir o PR, ou se travar ou precisar de alguém: uma linha ("Feito/Travei/Preciso:

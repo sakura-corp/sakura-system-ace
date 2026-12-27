@@ -57,8 +57,8 @@ do Git). Regras completas: seção 0 do `PROJETO_STATUS.md`.
 2. O Claude confere quem é, abre o caderno da pessoa, lê a issue inteira e os comentários, e
    explica em português simples: o que é a tarefa, o que ele faz sozinho e o que a pessoa vai
    precisar fazer.
-3. Pôr o nome da pessoa na tarefa no GitHub (responsável), se ainda não está lá: sem isso, as
-   horas da tarefa não contam pra ela no painel.
+3. O nome da pessoa na tarefa (responsável) quem põe é o `pegar`, que o Claude roda **antes do passo
+   2** (`docs/tarefas.md`): sem isso, as horas da tarefa não contam pra ela no painel.
 4. `git pull` na `main`, criar a **branch da tarefa** e programar, seguindo a seção 3 do
    `PROJETO_STATUS.md` e o `docs/estrutura.md`. Antes de mexer num módulo, ler o que o
    `docs/modulos.md` diz dele.
