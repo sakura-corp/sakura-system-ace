@@ -78,6 +78,9 @@ export function GaleriaDePecas() {
           <Botao onClick={() => definirTema(tema === "claro" ? "escuro" : "claro")}>
             {tema === "claro" ? "Ver no tema escuro" : "Ver no tema claro"}
           </Botao>
+          <a href="?celular" className="ml-4 text-corpo text-acao underline">
+            As peças do celular
+          </a>
         </div>
       </header>
 

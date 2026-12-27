@@ -656,6 +656,42 @@ manchas com grão, em base creme.
 bem na tarefa do menu), porque Configurações só o administrador abre; e a seção "Aparência" poder
 seguir o tema do Windows ("Automático"), se ela quiser.
 
+## 14. O celular: as peças de toque (#1331, 27/12/2026)
+
+O app de celular usa as mesmas cores, letras e regras deste arquivo. O que muda é o tamanho do toque
+e onde as coisas aparecem. **As telas importam de `@/celular/pecas`** (o `index.ts`), e não de cada
+arquivo: é ele que traz o texto secundário mais claro do celular (`#D4D4D8` no tema escuro; o claro
+continua o do PC).
+
+| Peça | Como usar |
+|---|---|
+| `Tela` | O corpo de toda tela, dentro da `Casca`: `titulo`, `avisos`, `acao` (a única laranja) e `outra`. A barra de ação fica fora do que rola, o último cartão para inteiro acima dela, e o "Mais embaixo" aparece enquanto falta lista. |
+| `Folha` | A janela que sobe de baixo, no lugar do `Modal`. Montada = aberta; tire da tela no `aoFechar`. O X, o toque no fundo e o Esc fecham; o voltar do Android também deve fechar no Chrome novo, mas falta ver num aparelho. O foco começa sempre no X: `autoFocus` num campo não vale. Formulário: dê um `id` a ele e passe `acao={{ rotulo, formulario: "id" }}`. |
+| `BarraDeAcao` | Já vem na `Tela` e na `Folha`. Só cabe uma ação principal e uma outra. `grava` desliga o botão pra quem é "Só consulta" e escreve o porquê na barra; com `formulario` já vem ligado. |
+| `FaixaDeAvisos` | Já vem na `Tela` (`avisos`). Mostra **um**, o mais grave; os outros viram selo com a `palavra`, sem o botão. Ação que grava leva `grava`. |
+| `AvisoNoTopo` | Já vem na `Tela` (`aviso`). A confirmação com "Desfazer", entre o cabeçalho e a lista: empurra a lista em vez de cobrir. Um por vez; o tempo é de quem chama. |
+| `CartaoNumeroMovel`, dentro de `GradeDeNumeros` | O número encolhe pra caber, nunca corta. Sem o "?": `aoTocar` abre a folha que explica. Com texto grande, os cartões ficam um embaixo do outro. |
+| `PlacaGrande` | A placa de bater o olho. Não é botão. |
+| `SeloMovel` | O `Selo` do PC com 30 px, que quebra linha em vez de cortar. |
+| `ChipsMoveis` | Os `Chips` do PC com 44 px. A conta vai no nome: "Prontas (3)". |
+| `Esqueleto` | O lugar dos cartões enquanto carrega. Parado. |
+
+**Regras de toda tela do celular**: resumo primeiro, detalhe num expansível ou em outra tela; uma ação
+principal; um aviso em faixa por vez; nenhum alvo de toque abaixo de 44 px; tamanho sempre em `rem`,
+pra crescer com o texto "Maior"; e nada do cartão de explicação da demonstração.
+
+**A mostra** abre em `pecas.html?celular`, no mesmo servidor da mostra do PC (seção 6), numa janela de
+360 ou 412 px. O tema e o texto "Maior" trocam no ícone da pessoa. Pra medir tudo de uma vez
+(contraste, alvo, largura, folha, foco, fim da lista), em 360 e 412, nos dois temas e com os dois
+tamanhos de texto:
+
+```
+node src/galeria-de-pecas/conferir-celular.mjs [pasta-das-fotos]
+```
+
+As fotos estão em `src/galeria-de-pecas/fotos-celular/`. O preview da dona (versão 4) não está no
+repositório: as peças seguiram o texto da tarefa, e a comparação com ele é dela.
+
 ## Como refazer a página e as fotos
 
 Na pasta `conceito/`:
