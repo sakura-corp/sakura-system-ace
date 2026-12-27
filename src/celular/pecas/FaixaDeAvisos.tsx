@@ -8,7 +8,8 @@ export interface AvisoDaFaixa {
   /** O aviso em uma ou duas palavras: é o que aparece quando ele vira selo. */
   palavra: string;
   texto: string;
-  acao?: { rotulo: string; aoTocar: () => void };
+  /** `grava`, como no `Botao`: desligado pra quem é "Só consulta". */
+  acao?: { rotulo: string; aoTocar: () => void; grava?: boolean };
 }
 
 const GRAVIDADE: Record<TipoDeAviso, number> = { perigo: 0, atencao: 1, info: 2, ok: 3 };
@@ -29,6 +30,7 @@ export function FaixaDeAvisos({ avisos }: { avisos: readonly AvisoDaFaixa[] }) {
           {primeiro.acao && (
             <Botao
               tamanho="grande"
+              grava={primeiro.acao.grava}
               onClick={primeiro.acao.aoTocar}
               className="mt-2 h-auto! min-h-11 shrink! whitespace-normal! py-2"
             >

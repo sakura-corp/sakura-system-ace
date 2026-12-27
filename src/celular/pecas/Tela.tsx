@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AvisoNoTopo, type AvisoDoTopo } from "./Aviso";
 import { BarraDeAcao, type Acao } from "./BarraDeAcao";
 import { FaixaDeAvisos, type AvisoDaFaixa } from "./FaixaDeAvisos";
 
@@ -12,12 +13,15 @@ import { FaixaDeAvisos, type AvisoDaFaixa } from "./FaixaDeAvisos";
 export function Tela({
   titulo,
   avisos = [],
+  aviso = null,
   acao,
   outra,
   children,
 }: {
   titulo: string;
   avisos?: readonly AvisoDaFaixa[];
+  /** A confirmação do que acabou de acontecer, com "Desfazer". */
+  aviso?: AvisoDoTopo | null;
   /** A ação principal (a única laranja da tela). */
   acao?: Acao;
   outra?: Acao;
@@ -40,6 +44,7 @@ export function Tela({
   return (
     // A margem negativa desfaz o respiro do miolo da Casca: a barra encosta nas bordas.
     <div className="-m-4 flex h-[calc(100%+2rem)] flex-col">
+      <AvisoNoTopo aviso={aviso} />
       <div className="relative min-h-0 flex-1">
         <div ref={rolagemRef} data-rolagem className="h-full overflow-y-auto overscroll-contain p-4">
           <div className="space-y-3">

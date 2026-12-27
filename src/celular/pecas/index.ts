@@ -2,7 +2,7 @@
 // arquivo: é esta linha de CSS que traz o texto secundário do celular.
 import "./pecas.css";
 
-export { AvisoNoTopo, type AvisoDoTopo } from "./Aviso";
+export type { AvisoDoTopo } from "./Aviso";
 export { BarraDeAcao, type Acao } from "./BarraDeAcao";
 export { CartaoNumeroMovel, GradeDeNumeros } from "./CartaoNumeroMovel";
 export { ChipsMoveis } from "./ChipsMoveis";

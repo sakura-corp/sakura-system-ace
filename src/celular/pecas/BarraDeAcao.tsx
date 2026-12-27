@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Botao, type VarianteDoBotao } from "@/components/Botao";
+import { usePodeGravar } from "@/hooks/usePodeGravar";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 
 export interface Acao {
   rotulo: string;
@@ -41,8 +43,14 @@ function BotaoDaBarra({ acao, variante }: { acao: Acao; variante: VarianteDoBota
  * máximo uma outra ao lado: é a regra "uma ação principal por tela".
  */
 export function BarraDeAcao({ acao, outra }: { acao: Acao; outra?: Acao }) {
+  const podeGravar = usePodeGravar();
+  const grava = (a?: Acao) => a !== undefined && (a.grava ?? a.formulario !== undefined);
   return (
     <div data-barra-de-acao className="flex flex-none flex-wrap gap-2 border-t border-linha bg-painel px-4 py-3">
+      {/* Por escrito: a dica do botão desligado só aparece com o mouse. */}
+      {!podeGravar && (grava(acao) || grava(outra)) && (
+        <p className="w-full text-rotulo text-texto-2">{TEXTO_SO_CONSULTA}</p>
+      )}
       {outra && <BotaoDaBarra acao={outra} variante="secundario" />}
       <BotaoDaBarra acao={acao} variante="principal" />
     </div>

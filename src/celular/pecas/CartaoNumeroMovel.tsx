@@ -53,8 +53,8 @@ export function CartaoNumeroMovel({
           <span
             data-numero
             className="mt-1 block whitespace-nowrap font-titulo font-bold leading-tight tracking-[-0.02em] tabular-nums text-texto"
-            // 0,62 em é a largura média de uma letra do número nesta fonte, com folga.
-            style={{ fontSize: `min(1.875rem, calc(100cqi / ${(letras * 0.62).toFixed(2)}))` }}
+            // 0,56 em é a largura média de uma letra do número nesta fonte, com folga.
+            style={{ fontSize: `min(1.875rem, calc(100cqi / ${(letras * 0.56).toFixed(2)}))` }}
           >
             {formato === "dinheiro" ? <Valor valor={valor} /> : contagem}
           </span>

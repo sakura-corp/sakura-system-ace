@@ -64,12 +64,33 @@ const MEDIR_TOQUE = () => {
     if (e.getBoundingClientRect().height < 29.9) achados.push(`selo com menos de 30 px: ${nome(e)}`);
   }
   const aviso = document.querySelector("[data-aviso-no-topo] [role=status]");
-  if (aviso && aviso.getBoundingClientRect().width < 130) achados.push("a frase do aviso do topo ficou espremida");
+  if (aviso) {
+    if (aviso.getBoundingClientRect().width < 130) achados.push("a frase do aviso do topo ficou espremida");
+    const a = aviso.parentElement.getBoundingClientRect();
+    for (const e of document.querySelectorAll("header, h1, [data-placa-grande]")) {
+      const b = e.getBoundingClientRect();
+      if (a.top < b.bottom - 1 && a.bottom > b.top + 1) achados.push(`o aviso do topo cobre: ${nome(e)}`);
+    }
+  }
+  for (const e of raiz.querySelectorAll("[data-numero]")) {
+    const letra = parseFloat(getComputedStyle(e).fontSize);
+    if (letra < 14) achados.push(`número menor que o texto comum (${letra.toFixed(1)} px): ${nome(e)}`);
+  }
   if (!document.documentElement.dataset.tema || document.documentElement.dataset.tema === "escuro") {
     const cor = getComputedStyle(document.documentElement).getPropertyValue("--color-texto-2").trim();
     if (cor !== "#d4d4d8") achados.push(`texto secundário ${cor}, e não #d4d4d8`);
   }
   return achados;
+};
+
+/** O que cada cena precisa ter na tela, pra medida não passar por falta do que medir. */
+const TEM_QUE_TER = {
+  inicio: { "a faixa": "[data-faixa-de-aviso]", "o número": "[data-numero]", "o selo": "[data-selo]" },
+  lista: { "a placa": "[data-placa-grande]", "o selo": "[data-selo]", "a barra": "[data-barra-de-acao]" },
+  detalhe: { "a placa": "[data-placa-grande]", "a barra": "[data-barra-de-acao]" },
+  pecas: { "o esqueleto": "[data-esqueleto]", "o selo": "[data-selo]" },
+  folha: { "a folha": "dialog[open]" },
+  aviso: { "o aviso": "[data-aviso-no-topo]" },
 };
 
 /** O sinal de "mais embaixo" e o último cartão acima da barra. */
@@ -112,6 +133,15 @@ async function rodar(largura, tema, maior) {
 
   async function medir(cena) {
     medidas++;
+    // Sem isto, uma rodada "claro" ou "maior" que não pegou mediria a mesma coisa duas vezes.
+    const [temaNaTela, letra] = await pagina.evaluate(() => [
+      document.documentElement.dataset.tema ?? "escuro",
+      getComputedStyle(document.documentElement).fontSize,
+    ]);
+    if (temaNaTela !== tema && cena !== "aparencia") problemas.push(`${onde}, ${cena}: a tela está no tema ${temaNaTela}`);
+    if (letra !== (maior ? "20px" : "16px")) problemas.push(`${onde}, ${cena}: a letra da página é ${letra}`);
+    for (const [peca, seletor] of Object.entries(TEM_QUE_TER[cena] ?? {}))
+      if ((await pagina.locator(seletor).count()) === 0) problemas.push(`${onde}, ${cena}: não achei ${peca} pra medir`);
     for (const a of await pagina.evaluate(MEDIR_TOQUE)) problemas.push(`${onde}, ${cena}: ${a}`);
     for (const a of await pagina.evaluate(MEDIR_CONTRASTE))
       problemas.push(`${onde}, ${cena}: contraste ${a.medido}:1 (mínimo ${a.minimo}) em "${a.amostra}"`);
@@ -137,12 +167,13 @@ async function rodar(largura, tema, maior) {
       await medir(`${cena}-fim`);
     }
 
-    // A folha: abre pelo toque, fecha no fundo e no Esc, e devolve o foco.
+    // A folha: abre pelo toque, fecha no fundo, no X e no Esc, e devolve o foco.
     await pagina.getByRole("link", { name: "Detalhe" }).tap();
     const abrir = pagina.getByRole("button", { name: "Pôr peça" });
     const folha = pagina.getByRole("dialog");
     for (const [jeito, fechar] of [
       ["fundo", () => pagina.touchscreen.tap(largura / 2, 20)],
+      ["X", () => pagina.getByRole("button", { name: "Fechar", exact: true }).tap()],
       ["Esc", () => pagina.keyboard.press("Escape")],
     ]) {
       await abrir.tap();

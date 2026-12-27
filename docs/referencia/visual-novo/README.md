@@ -666,10 +666,10 @@ continua o do PC).
 | Peça | Como usar |
 |---|---|
 | `Tela` | O corpo de toda tela, dentro da `Casca`: `titulo`, `avisos`, `acao` (a única laranja) e `outra`. A barra de ação fica fora do que rola, o último cartão para inteiro acima dela, e o "Mais embaixo" aparece enquanto falta lista. |
-| `Folha` | A janela que sobe de baixo, no lugar do `Modal`. Montada = aberta; tire da tela no `aoFechar`. O X, o toque no fundo, o Esc e o voltar do Android fecham. Formulário: dê um `id` a ele e passe `acao={{ rotulo, formulario: "id" }}`. |
-| `BarraDeAcao` | Já vem na `Tela` e na `Folha`. Só cabe uma ação principal e uma outra. |
-| `FaixaDeAvisos` | Já vem na `Tela` (`avisos`). Mostra **um**, o mais grave; os outros viram selo com a `palavra`, sem o botão. |
-| `AvisoNoTopo` | A confirmação com "Desfazer". Um por vez; o tempo é de quem chama. Fica atrás de uma `Folha` aberta: feche a folha antes. |
+| `Folha` | A janela que sobe de baixo, no lugar do `Modal`. Montada = aberta; tire da tela no `aoFechar`. O X, o toque no fundo e o Esc fecham; o voltar do Android também deve fechar no Chrome novo, mas falta ver num aparelho. O foco começa sempre no X: `autoFocus` num campo não vale. Formulário: dê um `id` a ele e passe `acao={{ rotulo, formulario: "id" }}`. |
+| `BarraDeAcao` | Já vem na `Tela` e na `Folha`. Só cabe uma ação principal e uma outra. `grava` desliga o botão pra quem é "Só consulta" e escreve o porquê na barra; com `formulario` já vem ligado. |
+| `FaixaDeAvisos` | Já vem na `Tela` (`avisos`). Mostra **um**, o mais grave; os outros viram selo com a `palavra`, sem o botão. Ação que grava leva `grava`. |
+| `AvisoNoTopo` | Já vem na `Tela` (`aviso`). A confirmação com "Desfazer", entre o cabeçalho e a lista: empurra a lista em vez de cobrir. Um por vez; o tempo é de quem chama. |
 | `CartaoNumeroMovel`, dentro de `GradeDeNumeros` | O número encolhe pra caber, nunca corta. Sem o "?": `aoTocar` abre a folha que explica. Com texto grande, os cartões ficam um embaixo do outro. |
 | `PlacaGrande` | A placa de bater o olho. Não é botão. |
 | `SeloMovel` | O `Selo` do PC com 30 px, que quebra linha em vez de cortar. |

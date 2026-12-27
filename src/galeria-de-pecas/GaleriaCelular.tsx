@@ -6,7 +6,6 @@ import { Variacao } from "@/components/Valor";
 import { Casca } from "@/celular/Casca";
 import type { Lugar } from "@/celular/lugares";
 import {
-  AvisoNoTopo,
   CartaoNumeroMovel,
   ChipsMoveis,
   Esqueleto,
@@ -109,6 +108,7 @@ function Detalhe() {
   return (
     <Tela
       titulo="OS 148"
+      aviso={aviso}
       acao={{ rotulo: "Pôr peça", icone: <CirclePlus />, aoTocar: () => setPondo(true) }}
       outra={{ rotulo: "Serviço pronto" }}
     >
@@ -123,7 +123,6 @@ function Detalhe() {
           <span className="shrink-0 font-semibold tabular-nums text-texto">{formatarMoeda(80 + i * 35)}</span>
         </div>
       ))}
-      <AvisoNoTopo aviso={aviso} aoFechar={() => setAviso(null)} />
       {pondo && (
         <Folha
           titulo="Pôr peça na OS"
@@ -138,7 +137,7 @@ function Detalhe() {
             onSubmit={(e) => {
               e.preventDefault();
               setPondo(false);
-              setAviso({ texto: "Pastilha de freio posta na OS 148", aoDesfazer: () => setAviso(null) });
+              setAviso({ texto: "Pastilha de freio posta na OS 148", aoDesfazer: () => setAviso(null), aoFechar: () => setAviso(null) });
             }}
           >
             <label className="sakura-rotulo">

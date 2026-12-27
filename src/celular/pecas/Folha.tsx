@@ -7,8 +7,8 @@ import { BarraDeAcao, type Acao } from "./BarraDeAcao";
  * quem chama tira da tela no `aoFechar`.
  *
  * É um `<dialog>` de verdade: o navegador prende o foco, deixa mudo o que está
- * atrás e fecha com o Esc e com o voltar do Android, sem a pessoa sair da tela.
- * O foco começa no X, como no `Modal`: um toque no automático nunca confirma.
+ * atrás e fecha com o Esc (e, no Chrome novo, com o voltar do Android).
+ * O foco começa no X, como no `Modal`, mesmo com `autoFocus` num campo.
  */
 export function Folha({
   titulo,
@@ -36,15 +36,47 @@ export function Folha({
   useLayoutEffect(() => {
     const folha = ref.current;
     if (!folha) return;
+    let relogio: ReturnType<typeof setTimeout>;
     folha.showModal();
-    // O evento chega atrasado: no modo estrito do React a folha fecha e abre de
-    // novo, e o aviso do primeiro fechar não pode derrubar a que está aberta.
-    const aoFecharSozinha = () => {
-      if (!folha.open) aoFecharRef.current();
+
+    // O Esc e o voltar do Android pedem antes de fechar. Quem decide é quem
+    // chama: ele pode estar salvando, ou querer perguntar.
+    const aoPedir = (evento: Event) => {
+      if (evento.target !== folha) return; // o "cancelar" de um campo de arquivo sobe até aqui
+      evento.preventDefault();
+      aoFecharRef.current();
     };
+    // Num segundo pedido seguido o navegador fecha sem perguntar. Se quem chama
+    // manteve a folha, ela volta: montada = aberta. O `open` descarta o evento
+    // atrasado do modo estrito do React, que fecha e abre de novo.
+    const aoFecharSozinha = () => {
+      if (folha.open) return;
+      aoFecharRef.current();
+      relogio = setTimeout(() => {
+        if (folha.isConnected && !folha.open) folha.showModal();
+      }, 50);
+    };
+    folha.addEventListener("cancel", aoPedir);
     folha.addEventListener("close", aoFecharSozinha);
+
+    // No Android, o teclado encolhe só a área visível, e o pé da folha ficaria
+    // atrás dele. Com zoom de pinça a conta não vale.
+    const area = window.visualViewport;
+    const subirComOTeclado = () => {
+      const teclado = area && area.scale === 1 ? Math.max(0, window.innerHeight - area.height - area.offsetTop) : 0;
+      folha.style.marginBottom = `${teclado}px`;
+      folha.style.maxHeight = area && teclado > 0 ? `${area.height}px` : "";
+    };
+    subirComOTeclado();
+    area?.addEventListener("resize", subirComOTeclado);
+    area?.addEventListener("scroll", subirComOTeclado);
+
     return () => {
+      clearTimeout(relogio);
+      folha.removeEventListener("cancel", aoPedir);
       folha.removeEventListener("close", aoFecharSozinha);
+      area?.removeEventListener("resize", subirComOTeclado);
+      area?.removeEventListener("scroll", subirComOTeclado);
       folha.close(); // devolve o foco pra quem abriu
     };
   }, []);
@@ -56,7 +88,7 @@ export function Folha({
       aria-describedby={descricao ? descricaoId : undefined}
       // O miolo cobre a folha inteira: toque no próprio <dialog> é toque no fundo.
       onClick={(e) => e.target === e.currentTarget && aoFechar()}
-      className="mx-auto mb-0 mt-auto max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-[1.375rem] border border-b-0 border-linha-forte bg-janela p-0 text-texto backdrop:bg-(--fundo-atras-da-janela) open:flex"
+      className="mx-auto mt-auto max-h-[90dvh] w-full max-w-lg overflow-hidden rounded-t-[1.375rem] border border-b-0 border-linha-forte bg-janela p-0 text-texto backdrop:bg-(--fundo-atras-da-janela) open:flex"
     >
       <div className="flex min-h-0 w-full flex-col">
         <div className="flex flex-none items-start gap-2 border-b border-linha py-2 pl-4 pr-2">

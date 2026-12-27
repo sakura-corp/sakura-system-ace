@@ -1,7 +1,7 @@
 import { Chips } from "@/components/Chips";
 
 const DE_TOQUE =
-  "[&>button]:h-auto! [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:max-w-full [&>button]:justify-center [&>button]:rounded-[1.375rem]! [&>button]:py-1.5 [&>button]:text-left";
+  "[&>button]:h-auto! [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:max-w-full [&>button]:justify-center [&>button]:rounded-[1.375rem]! [&>button]:py-1.5 [&>button]:text-left [&>button]:[overflow-wrap:anywhere]";
 
 /**
  * Os chips do PC com alvo de 44 px. Eles já descem pra outra linha em vez de

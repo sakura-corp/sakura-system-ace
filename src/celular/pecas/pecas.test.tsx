@@ -2,9 +2,11 @@
 /** As peças de toque do celular (#1331): o que cada uma garante sozinha. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
-import { renderizar, screen, within } from "@/testes/tela";
+import { PodeGravarContext } from "@/hooks/usePodeGravar";
+import { renderizar, screen, waitFor, within } from "@/testes/tela";
+import { TEXTO_SO_CONSULTA } from "@/types/operador";
 import {
-  AvisoNoTopo,
+  BarraDeAcao,
   CartaoNumeroMovel,
   Esqueleto,
   FaixaDeAvisos,
@@ -119,8 +121,41 @@ describe("a folha que sobe de baixo", () => {
     expect(aoFechar).toHaveBeenCalledTimes(2);
 
     folha.showModal();
-    act(() => folha.close()); // o Esc e o voltar do Android fecham assim
+    act(() => folha.close()); // o navegador pode fechar sem perguntar
     expect(aoFechar).toHaveBeenCalledTimes(3);
+  });
+
+  it("quem chama segura o fechar (salvando): a folha continua aberta", async () => {
+    const aoFechar = vi.fn();
+    renderizar(<Folha titulo="Item" aoFechar={aoFechar}>x</Folha>);
+    const folha = screen.getByRole<HTMLDialogElement>("dialog");
+    // O Esc e o voltar do Android pedem antes de fechar.
+    const pedido = new Event("cancel", { cancelable: true });
+    act(() => void folha.dispatchEvent(pedido));
+    expect(pedido.defaultPrevented).toBe(true);
+    expect(aoFechar).toHaveBeenCalledTimes(1);
+    // Num segundo pedido seguido, o navegador fecha mesmo assim.
+    act(() => folha.close());
+    await waitFor(() => expect(folha.open).toBe(true));
+  });
+
+  it("cancelar a escolha de um arquivo lá dentro não fecha a folha", () => {
+    const aoFechar = vi.fn();
+    renderizar(<Folha titulo="Item" aoFechar={aoFechar}><input type="file" aria-label="Foto" /></Folha>);
+    act(() => void screen.getByLabelText("Foto").dispatchEvent(new Event("cancel", { bubbles: true })));
+    expect(aoFechar).not.toHaveBeenCalled();
+  });
+
+  it("sobe pra cima do teclado do aparelho", () => {
+    const area = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal("visualViewport", area);
+    renderizar(<Folha titulo="Item" aoFechar={() => {}}>x</Folha>);
+    const folha = screen.getByRole("dialog");
+    expect(folha.style.marginBottom).toBe("0px");
+    area.height -= 300;
+    area.dispatchEvent(new Event("resize"));
+    expect(folha.style.marginBottom).toBe("300px");
+    expect(folha.style.maxHeight).toBe(`${area.height}px`);
   });
 
   it("tirada da tela por quem chamou, fecha (devolve o foco) sem avisar de novo", () => {
@@ -133,13 +168,34 @@ describe("a folha que sobe de baixo", () => {
   });
 });
 
+describe("quem é só consulta", () => {
+  const travado = (ui: React.ReactElement) =>
+    renderizar(<PodeGravarContext.Provider value={false}>{ui}</PodeGravarContext.Provider>);
+
+  it("lê na barra por que não pode, porque no toque não há dica", () => {
+    travado(<BarraDeAcao acao={{ rotulo: "Salvar", formulario: "km" }} />);
+    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    expect(screen.getByText(TEXTO_SO_CONSULTA)).toBeInTheDocument();
+  });
+
+  it("não vê a frase quando a ação só mostra", () => {
+    travado(<BarraDeAcao acao={{ rotulo: "Ver a OS" }} />);
+    expect(screen.queryByText(TEXTO_SO_CONSULTA)).not.toBeInTheDocument();
+  });
+
+  it("não grava pelo botão da faixa", () => {
+    travado(<FaixaDeAvisos avisos={[{ ...AVISOS[2], acao: { rotulo: "Pôr o preço", aoTocar: () => {}, grava: true } }]} />);
+    expect(screen.getByRole("button", { name: "Pôr o preço" })).toBeDisabled();
+  });
+});
+
 describe("o aviso do topo", () => {
   it("a região existe vazia, e o Desfazer chama quem pediu", async () => {
     const aoDesfazer = vi.fn();
-    const { user, rerender } = renderizar(<AvisoNoTopo aviso={null} aoFechar={() => {}} />);
+    const { user, rerender } = renderizar(<Tela titulo="OS">x</Tela>);
     const regiao = screen.getByRole("status");
     expect(regiao).toBeEmptyDOMElement();
-    rerender(<AvisoNoTopo aviso={{ texto: "Peça posta na OS", aoDesfazer }} aoFechar={() => {}} />);
+    rerender(<Tela titulo="OS" aviso={{ texto: "Peça posta na OS", aoDesfazer, aoFechar: () => {} }}>x</Tela>);
     expect(regiao).toHaveTextContent("Peça posta na OS");
     await user.click(screen.getByRole("button", { name: "Desfazer" }));
     expect(aoDesfazer).toHaveBeenCalledOnce();
