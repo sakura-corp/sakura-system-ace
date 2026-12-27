@@ -12,7 +12,9 @@
   "scripts": {
     "dev": "vite",
     "dev:demo": "vite --mode demo",
+    "dev:celular": "vite --mode celular",
     "build": "tsc -b && vite build",
+    "build:celular": "tsc -b && vite build --mode celular",
     "preview": "vite preview",
     "electron:dev": "vite",
     "electron:build": "tsc -b && vite build && electron-builder",
