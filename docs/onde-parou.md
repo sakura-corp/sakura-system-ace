@@ -4,10 +4,10 @@
 > GitHub. O andamento de cada tarefa fica no registro dela, nunca aqui. Quem troca este arquivo é a skill
 > `fechar`, na sessão da dona; o marco antigo vai em uma linha para o topo do `docs/historico.md`.
 
-**Conferido no GitHub em 27/12/2026, 0h20 UTC (26/12, 21h20 em Brasília).**
+**Conferido no GitHub em 27/12/2026, 0h30 UTC (26/12, 21h30 em Brasília).**
 
 - **Programa:** a 0.9.70 foi publicada e liberada para as lojas em 26/12.
-- **Banco:** as lojas estão na 0122. A 0123 está na `main` e chega quando o CI da `main` ficar verde.
+- **Banco:** as lojas estão na 0123, a última da `main`.
 - **Celular:** a segunda entrada do programa (#1330) está na `main`. Ainda não foi publicada.
 - **Espera a dona:** os PRs prontos (#1444, #1451, #1453, #1454), um por vez, e o banco de teste (#1446).
 - **Na loja e no PC:** os testes por lugar estão na #1413.
