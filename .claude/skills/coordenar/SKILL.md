@@ -1,6 +1,6 @@
 ---
 name: coordenar
-description: RASCUNHO (a dona ainda vai revisar). A sessão coordenadora do Sakura System — toca 2 ou mais tarefas independentes ao mesmo tempo, abrindo uma sessão por tarefa e sendo a ponte entre elas e a dona. Não programa. Use SÓ quando a dona digitar /coordenar, pedir "sessão coordenadora", "coordena essas tarefas" ou "toca essas tarefas em paralelo". Não use pra uma tarefa só nem em pedido comum de fazer uma tarefa.
+description: A sessão coordenadora do Sakura System — toca 2 ou mais tarefas independentes ao mesmo tempo, abrindo uma sessão por tarefa e sendo a ponte entre elas e a dona. Não programa. Use SÓ quando a dona digitar /coordenar, pedir "sessão coordenadora", "coordena essas tarefas" ou "toca essas tarefas em paralelo". Não use pra uma tarefa só nem em pedido comum de fazer uma tarefa.
 model: opus
 effort: medium
 ---

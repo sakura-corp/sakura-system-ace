@@ -1,6 +1,6 @@
 ---
 name: loja-nova
-description: RASCUNHO (a Sofia ainda vai revisar). O roteiro da loja nova do Sakura System, do contrato à primeira nota, à entrega e ao acompanhamento dos primeiros 30 dias, um passo por vez. Aponta pros documentos de instalação e do fiscal, sem copiar. Use quando a Sofia digitar /loja-nova ou pedir "loja nova", "instalar loja", "instalar uma empresa nova" ou "começar uma loja cliente". Não use pra criar uma loja a mais dentro de uma empresa que já usa o sistema (isso é só cadastrar a loja no programa).
+description: O roteiro da loja nova do Sakura System, do contrato à primeira nota, à entrega e ao acompanhamento dos primeiros 30 dias, um passo por vez. Aponta pros documentos de instalação e do fiscal, sem copiar. Use quando a Sofia digitar /loja-nova ou pedir "loja nova", "instalar loja", "instalar uma empresa nova" ou "começar uma loja cliente". Não use pra criar uma loja a mais dentro de uma empresa que já usa o sistema (isso é só cadastrar a loja no programa).
 model: opus
 effort: medium
 ---
