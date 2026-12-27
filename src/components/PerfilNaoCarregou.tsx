@@ -7,9 +7,13 @@ import { recarregarJanela } from "@/lib/janela";
  * abria com "Nenhum módulo liberado" e a barra lateral sem o "Sair": se não
  * passasse sozinho, não havia como sair nem chegar no "Configurar conexão",
  * que só existe na tela de login. Aqui sempre há o "Sair".
+ *
+ * Serve também pro operador desativado, que tem perfil mas não entra. O
+ * "Tentar de novo" dele é pra quem acabou de ser reativado não precisar sair.
  */
 export function PerfilNaoCarregou() {
-  const { perfilFalhou, logout, tentarCarregarPerfil } = useAuth();
+  const { operador, perfilFalhou, logout, tentarCarregarPerfil } = useAuth();
+  const desativado = operador?.ativo === false;
   const [saindo, setSaindo] = useState(false);
 
   async function sairDaqui() {
@@ -38,14 +42,21 @@ export function PerfilNaoCarregou() {
               continuar, saia e entre de novo.
             </p>
           </>
+        ) : desativado ? (
+          <>
+            <p className="text-corpo font-medium text-texto">Este usuário está desativado.</p>
+            <p className="mt-2 text-rotulo text-texto/85">
+              Fale com o administrador. Se ele acabou de reativar, clique em Tentar de novo.
+            </p>
+          </>
         ) : (
           <p className="text-corpo text-texto/90">
-            Não achei o perfil de operador deste usuário (sem cadastro nesta empresa, ou desativado).
+            Não achei o perfil de operador deste usuário (sem cadastro nesta empresa).
             Fale com o administrador.
           </p>
         )}
         <div className="mt-6 flex justify-center gap-3">
-          {perfilFalhou && (
+          {(perfilFalhou || desativado) && (
             <button
               onClick={tentarCarregarPerfil}
               disabled={saindo}

@@ -149,6 +149,26 @@ novo, **muda só aqui**.
   de crédito. Só entra quando **todo mundo da equipe** tiver acesso a ele.
 - **A conferir no Team (19/10)**: que os três modelos acima aparecem pra todo mundo da equipe.
 
+## O estado da tarefa: quem registra é o Claude
+
+A pessoa não atualiza painel. O Claude de quem está na tarefa roda, com o `gh` já logado. **`pegar` é a
+primeira coisa**, antes de ler, planejar ou criar branch (regra no `CLAUDE.md`); os outros, na hora em que acontecem:
+
+```
+node scripts/estado-tarefa.mjs pegar N
+node scripts/estado-tarefa.mjs travar N --motivo "..." --destrava "..." --bola "#M"
+node scripts/estado-tarefa.mjs retomar N
+node scripts/estado-tarefa.mjs largar N --falta "..." --onde "branch, commit ou PR"
+node scripts/estado-tarefa.mjs entregar N --pr M
+```
+
+- O comando confere, posta um comentário na issue, ajusta o responsável e lê de volta. Se recusar,
+  pare e diga por quê.
+- Duas sessões pegando a mesma tarefa: vale a primeira; a segunda é avisada e desfaz.
+- Largar só com o que falta e onde parou. Travar só com o motivo e o que destrava.
+- **O repositório é público**: nada de nome de pessoa, de cliente ou de loja nos textos.
+- Nada disso mescla, publica ou aplica migration.
+
 ## Quando o modelo falha (o que a pessoa faz)
 
 O botão do painel **não escolhe o modelo**: a sessão abre no modelo padrão de quem clicou. Se ela

@@ -124,7 +124,8 @@ Pro resto, um `ls` resolve. O que cada tela faz está na seção 7.
 | `backup-banco.yml` + `scripts/retencao-backup.mjs` | Backup cifrado de cada empresa, todo dia às 3h, em dois lugares. Guarda 30 diárias + a primeira de cada um dos últimos 12 meses, pela regra "guarde as N mais recentes" (nunca "apague o que tem mais de N dias") |
 | `electron-desatualizado.yml` | Dia 1 de cada mês roda o `checar-versao-electron`; **fica vermelho enquanto o Electron estiver numa linha sem suporte** (item 14 da seção 8) |
 
-Outros: `scripts/ligar-fuses.mjs` (as "chavinhas" de segurança gravadas no executável, `TR-04.6`),
+Outros: `scripts/estado-tarefa.mjs` (pegar, travar, retomar, largar e entregar uma tarefa; ver
+`docs/tarefas.md`; montado fora daqui, não editar à mão), `scripts/ligar-fuses.mjs` (as "chavinhas" de segurança gravadas no executável, `TR-04.6`),
 `.gitleaks.toml` (regras próprias pra chave do Supabase e da Anthropic, itens 49 e 64),
 `vitest.config.ts` (separado do Vite; teste mora ao lado do arquivo, `<arquivo>.test.ts`).
 
