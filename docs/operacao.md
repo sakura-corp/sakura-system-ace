@@ -411,22 +411,28 @@ com o programa do computador, nos **mesmos dois botões**, sem aprovação a mai
   sozinhos e ficam vermelhos se o site não responder a versão certa.
 - **Vermelho no passo do celular**: o programa do computador **já foi** publicado ou liberado; só o
   celular ficou pra trás. Resolver o que a mensagem diz e rodar de novo com a mesma versão.
+- **Vermelho em "Montar o app de celular"** (no Release): aí **nada** foi publicado, nem o programa do
+  computador. Ou o app não monta, ou apareceu uma chave no pacote; a mensagem diz qual.
 - **Amarelo (aviso)**: faltam as chaves no cofre, ou a versão é de antes do app de celular. Nos dois
   casos o celular fica como estava.
 - **O pacote é público** e não leva chave nenhuma, nem a conexão de uma empresa: a proteção é o login e
   as travas do banco. O Release procura chave no pacote antes de publicar e para se achar.
 
 **Ligar pela primeira vez** (só ela; até lá os dois botões avisam e pulam o celular):
-1. No computador, com a conta da Cloudflare da empresa: `npx wrangler login` e depois
-   `npx wrangler pages project create sakura-celular --production-branch main`. O `main` importa: é o
-   ramo das lojas, e o botão se recusa a subir se for outro. Se o projeto precisar de outro nome,
+1. No computador, num terminal comum e com a conta da Cloudflare da empresa:
+   `npx wrangler@4.177.0 login` e depois
+   `npx wrangler@4.177.0 pages project create sakura-celular --production-branch main`. **Não pedir pra
+   uma IA rodar**: o wrangler percebe e cria outra coisa (um Worker). O `main` importa: é o ramo das
+   lojas, e o botão se recusa a subir se for outro. **Anotar o endereço que ele mostrar**: se
+   `sakura-celular.pages.dev` já tiver dono, vem outro, e é ele que vale em tudo aqui. Se o projeto precisar de outro nome,
    trocar `PROJETO_DO_CELULAR` no `release.yml` **e** no `liberar-versao.yml`.
 2. Na Cloudflare, criar uma chave de API só com **Account → Cloudflare Pages → Edit**, só nessa conta.
    Pôr no cofre `lojas` (Settings → Environments → `lojas`) os segredos `CLOUDFLARE_API_TOKEN` e
    `CLOUDFLARE_ACCOUNT_ID`. **Nunca fora do cofre**, pelo mesmo motivo da `TOKEN_VERSOES`.
 3. Rodar o Release de uma versão nova e abrir o endereço de teste no celular.
-4. No projeto, "Custom domains" → "Set up a custom domain" → o endereço `app.` escolhido. **Só depois**
-   criar o CNAME dele apontando pra `sakura-celular.pages.dev`: na ordem contrária dá erro 522.
+4. No projeto, "Custom domains" → "Set up a custom domain" → o endereço `app.` escolhido. Se o
+   domínio já estiver na mesma conta, a Cloudflare cria o CNAME sozinha. Se o DNS ficar fora, criar à
+   mão, **só depois** desse passo, apontando pro endereço do item 1: na ordem contrária dá erro 522.
 5. Pra cliente só entrar pelo domínio próprio: em "Bulk Redirects", mandar `sakura-celular.pages.dev`
    pro domínio próprio, com **"Include subdomains" desligado**, senão o endereço de teste pode ir junto.
 
@@ -434,7 +440,7 @@ com o programa do computador, nos **mesmos dois botões**, sem aprovação a mai
 (`docs/onde-parou.md`).
 
 **Termos e limites do plano grátis** (lidos em 28/12/2026):
-- **Uso comercial**: os termos não proíbem. Mas proíbem **receber ou processar dado de cartão de
+- **Uso comercial**: os termos não falam dele diretamente, nem pra proibir. Mas proíbem **receber ou processar dado de cartão de
   crédito** num site do plano grátis e revender o acesso ao serviço da Cloudflare, e ela pode suspender
   ou encerrar o plano grátis sem aviso. Termos atualizados valem a partir de 15/01/2027: reler.
 - **Banda**: a página de limites não traz número de banda, e a de preços diz que pedido de arquivo

@@ -125,8 +125,8 @@ jobs:
 
           # Pasta própria, fora do código: o wrangler lê configuração da pasta
           # em que roda.
-          mkdir celular-no-ar
-          cd celular-no-ar
+          mkdir -p "$RUNNER_TEMP/celular-no-ar"
+          cd "$RUNNER_TEMP/celular-no-ar"
           gh release download "$TAG" -R "$ENDERECO_DAS_VERSOES" -p "$PACOTE_DO_CELULAR" \
             || falhar "Não consegui baixar o $PACOTE_DO_CELULAR da $TAG."
           mkdir pacote
@@ -166,12 +166,13 @@ jobs:
             enderecos="$RAMO.$provisorio"
           fi
 
-          # Versão fixa, e sem rodar script de instalação de pacote nenhum:
-          # a chave da Cloudflare está neste passo.
+          # O wrangler vem do npm na hora, então recebe o mínimo: versão fixa,
+          # nenhum script de instalação, e sem a TOKEN_VERSOES (o GH_TOKEN), que
+          # publica o programa do computador.
           export npm_config_ignore_scripts=true
           subiu="nao"
           for tentativa in 1 2 3; do
-            if npx --yes "wrangler@$VERSAO_DO_WRANGLER" pages deploy pacote \
+            if env -u GH_TOKEN npx --yes "wrangler@$VERSAO_DO_WRANGLER" pages deploy pacote \
                  --project-name "$PROJETO_DO_CELULAR" --branch "$RAMO" \
                  --commit-hash "$GITHUB_SHA" --commit-message "$TAG" --commit-dirty=true; then
               subiu="sim"
