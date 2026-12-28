@@ -170,8 +170,13 @@ describe.each(TIPOS)("%s: a resposta se perde", (tipo) => {
     expect(sefaz.notas.size).toBe(0);
   });
 
-  it("servidor que não prova que é a SEFAZ (#1436): nada saiu, é erro comum", async () => {
-    vi.stubGlobal("window", { sakuraApp: { emissorMtlsEnviar: async () => { throw new Error("Não consegui falar com a SEFAZ: self-signed certificate in certificate chain"); } } });
+  // A primeira frase é a do Node; a segunda, sem hífen, a do Electron 44 (medidas nos dois).
+  it.each([
+    "self-signed certificate in certificate chain",
+    "self signed certificate in certificate chain",
+    "unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca",
+  ])("servidor que não prova que é a SEFAZ (#1436): nada saiu, é erro comum (%s)", async (frase) => {
+    vi.stubGlobal("window", { sakuraApp: { emissorMtlsEnviar: async () => { throw new Error(`Não consegui falar com a SEFAZ: ${frase}`); } } });
     expect((await emitir(tipo)).fim).not.toBeInstanceOf(EsperaVencidaError);
   });
 
@@ -180,6 +185,12 @@ describe.each(TIPOS)("%s: a resposta se perde", (tipo) => {
     vi.stubGlobal("window", { sakuraApp: { emissorMtlsEnviar: (p: PedidoDeEnvio) => { ordemDosFatos.push("enviou"); return ponte(p); } } });
     await EMITIR[tipo](() => void ordemDosFatos.push("guardou"));
     expect(ordemDosFatos).toEqual(["guardou", "enviou"]);
+  });
+
+  it("não deu pra guardar: nem envia", async () => {
+    const fim = await EMITIR[tipo](() => { throw new Error("sem espaço"); }).catch((e: unknown) => e as Error);
+    expect((fim as Error).message).toBe("sem espaço");
+    expect(sefaz.notas.size).toBe(0);
   });
 
   it("qualquer sequência de falhas: nunca duas notas pra mesma venda, e no fim sai uma só", async () => {

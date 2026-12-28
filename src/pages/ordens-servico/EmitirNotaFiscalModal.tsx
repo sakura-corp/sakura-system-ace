@@ -309,6 +309,12 @@ export function EmitirNotaFiscalModal({
           lojaTemEmissorProprioTesteHabilitado(ordem.loja_id),
         ]);
         setCadastroDaLoja(cadastro);
+        // Em produção não existe nota do emissor próprio: a pendência que sobrou
+        // do teste não vale nada lá fora e não pode travar a nota de verdade.
+        if (config?.focus_nfe_ambiente === "producao") {
+          const pendente = lerNotaPendente(ordem.loja_id, ordem.id, tipoNota, ordem.numero);
+          if (pendente && refPropriaValida(pendente)) definirRefPendente(null);
+        }
         setConfiguracaoFiscal(config);
         setEmissorProprioLiberado(proprioLiberado);
         setCliente(clienteCompleto);
@@ -419,7 +425,13 @@ export function EmitirNotaFiscalModal({
     emitir: (aoEnviar: NonNullable<OpcoesEnvioProprio["aoEnviar"]>) => Promise<RespostaFocusNfe>,
   ): Promise<RespostaFocusNfe> {
     try {
-      return await emitir((ref, envio) => guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref, envio));
+      return await emitir((ref, envio) => {
+        if (guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref, envio)) return;
+        throw new Error(
+          "Este computador não deixou guardar a nota antes do envio, e sem isso ela poderia sair repetida. " +
+            "A nota não foi enviada: libere espaço no disco, feche o programa e abra de novo.",
+        );
+      });
     } catch (err) {
       if (!(err instanceof EsperaVencidaError)) limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
       throw err;

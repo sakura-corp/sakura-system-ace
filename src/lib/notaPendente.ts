@@ -33,22 +33,25 @@ function referenciaValida(ref: string, numeroOrdem: number | null, tipoNota: Tip
   return new RegExp(`^os${numeroOrdem}-${sufixo}(-proprio)?-\\d+$`).test(ref.trim());
 }
 
+/** Devolve se guardou: o emissor próprio não envia a nota que não conseguiu guardar. */
 export function guardarNotaPendente(
   lojaId: string,
   ordemId: string,
   tipoNota: TipoNotaPendente,
   ref: string,
   envio?: EnvioProprioGuardado,
-): void {
+): boolean {
   try {
     window.localStorage.setItem(chave(lojaId, ordemId, tipoNota), ref);
     // Sem `envio`, o que já estava guardado fica: quem lê confere a referência.
     if (envio) {
       window.localStorage.setItem(chaveDoEnvio(lojaId, ordemId, tipoNota), JSON.stringify({ ...envio, ref }));
     }
+    return true;
   } catch {
     // Computador que não deixa guardar: a janela continua protegida enquanto
     // estiver aberta; só não lembra depois de fechar.
+    return false;
   }
 }
 

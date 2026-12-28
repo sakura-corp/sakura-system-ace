@@ -1531,9 +1531,10 @@ function identificadorDaNota(xml: string): string {
 }
 
 // Falhas que acontecem antes de qualquer byte da nota sair: sem rede, ou o
-// servidor não provou que é a SEFAZ. Só estas voltam a oferecer a emissão.
+// servidor não provou que é a SEFAZ. Só estas voltam a oferecer a emissão. O
+// Electron escreve "self signed" sem o hífen do Node.
 const A_NOTA_NAO_SAIU =
-  /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|self-signed certificate|unable to verify the first certificate|unable to get (?:local )?issuer certificate|certificate has expired|Hostname\/IP does not match|envio não permitido|Endereço de envio inválido/i;
+  /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|self[- ]signed certificate|unable to verify the first certificate|unable to get (?:local )?issuer certificate|certificate has expired|Hostname\/IP does not match|envio não permitido|Endereço de envio inválido/i;
 
 /** A SEFAZ respondeu, mas a resposta não diz se a nota foi autorizada? */
 function respostaNaoDizSeSaiu(tipo: "nfce" | "nfsen", { status, corpoTexto }: RespostaMtlsEmissor): boolean {

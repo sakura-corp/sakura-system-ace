@@ -1179,6 +1179,41 @@ describe("EmitirNotaFiscalModal — toggle do emissor próprio (frente C, protó
       expect(emitirNFCePeloProprio).not.toHaveBeenCalled();
     });
 
+    it("computador que não deixa guardar: para antes do envio, com a frase", async () => {
+      const enviou = vi.fn();
+      emitirE(async () => { enviou(); return { status: "autorizado", ref: REF }; });
+      const guardar = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("cheio"); });
+      try {
+        const { user } = montar(pneu());
+        await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+        await user.click(confirmar());
+        expect(await screen.findByText(/A nota não foi enviada/)).toBeInTheDocument();
+        expect(enviou).not.toHaveBeenCalled();
+      } finally {
+        guardar.mockRestore();
+      }
+    });
+
+    it("loja que passou pra produção: a pendência de teste não trava a nota de verdade", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      guardarNotaPendente("loja-1", "os-1", "NFC-e", REF, ENVIO);
+      buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+      montar(pneu());
+      expect(await screen.findByRole("button", { name: "Confirmar emissão" })).toBeEnabled();
+      expect(conferirEnvioProprio).not.toHaveBeenCalled();
+      expect(await guardada()).toBeNull();
+    });
+
+    it("em produção, a pendência da Focus continua segurando", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      guardarNotaPendente("loja-1", "os-1", "NFC-e", "os51-nfce-1798473600000");
+      buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+      consultarNFCe.mockResolvedValue({ status: "processando_autorizacao" });
+      montar(pneu());
+      expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    });
+
     it("recusa de verdade: esquece a pendente e dá pra emitir de novo", async () => {
       emitirE(() => Promise.reject(new Error("A SEFAZ recusou a NFC-e (778): NCM inexistente")));
       const { user } = montar(pneu());
