@@ -21,7 +21,7 @@ import {
 } from "./rodar-homologacao-emissor-proprio.mjs";
 
 const HOST_SP = "homologacao.nfce.fazenda.sp.gov.br";
-const lerRaiz = (arquivo: string) => fs.readFileSync(path.join(__dirname, "..", arquivo), "utf8");
+const lerRaiz = (arquivo: string) => fs.readFileSync(path.join(__dirname, "..", arquivo), "utf8").replaceAll("\r\n", "\n");
 
 describe("a raiz da ICP-Brasil guardada no repositório", () => {
   const raiz = new X509Certificate(RAIZ_ICP_BRASIL.pem);

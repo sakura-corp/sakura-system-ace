@@ -9,6 +9,8 @@ const uploads: { caminho: string; conteudo: Blob; opcoes: unknown }[] = [];
 const removidos: string[][] = [];
 const inserts: Record<string, unknown>[] = [];
 let erroNoInsert: { message: string } | null = null;
+let erroNaConsulta: { message: string } | null = null;
+const consultas: string[] = [];
 const baixarChamadas: { lojaId: string; tipo: string; ref: string; arquivo: string }[] = [];
 
 vi.mock("./supabase", () => ({
@@ -17,6 +19,21 @@ vi.mock("./supabase", () => ({
       insert: async (linha: Record<string, unknown>) => {
         if (tabela === "notas_fiscais_arquivos") inserts.push(linha);
         return { error: erroNoInsert };
+      },
+      select: () => {
+        consultas.push(tabela);
+        const filtros: Record<string, unknown> = {};
+        const consulta = {
+          eq: (coluna: string, valor: unknown) => {
+            filtros[coluna] = valor;
+            return consulta;
+          },
+          limit: async () => ({
+            data: inserts.filter((l) => Object.entries(filtros).every(([c, v]) => l[c] === v)),
+            error: erroNaConsulta,
+          }),
+        };
+        return consulta;
       },
     }),
     storage: {
@@ -61,6 +78,48 @@ beforeEach(() => {
   inserts.length = 0;
   baixarChamadas.length = 0;
   erroNoInsert = null;
+  erroNaConsulta = null;
+  consultas.length = 0;
+});
+
+// A janela fechada no meio do envio e a reaberta chegam as duas aqui.
+describe("salvarArquivoEmitido — a mesma nota própria duas vezes", () => {
+  const propria = {
+    tipo: "nfse" as const, resposta: RESPOSTA_PROPRIA, ordemServicoId: "os-18", operadorId: "op-1", lojaId: "loja-1",
+    valores: null, xml: RESPOSTA_PROPRIA.xmlAutorizado,
+  };
+
+  it("uma depois da outra, ou ao mesmo tempo: uma linha e um arquivo só", async () => {
+    await Promise.all([salvarArquivoEmitido(propria), salvarArquivoEmitido(propria)]);
+    await salvarArquivoEmitido(propria);
+    expect(inserts).toHaveLength(1);
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("outra nota, ou a mesma referência em outra loja, é registrada", async () => {
+    await salvarArquivoEmitido(propria);
+    await salvarArquivoEmitido({ ...propria, lojaId: "loja-2" });
+    await salvarArquivoEmitido({ ...propria, resposta: { ...RESPOSTA_PROPRIA, ref: "os18-nfsen-proprio-2" } });
+    expect(inserts).toHaveLength(3);
+  });
+
+  it("não deu pra conferir: erro, sem gravar nada, e tentar de novo funciona", async () => {
+    erroNaConsulta = { message: "caiu" };
+    await expect(salvarArquivoEmitido(propria)).rejects.toMatchObject({ message: "caiu" });
+    expect(uploads).toHaveLength(0);
+    erroNaConsulta = null;
+    await salvarArquivoEmitido(propria);
+    expect(inserts).toHaveLength(1);
+  });
+
+  it("o caminho da Focus não muda: nenhuma consulta a mais", async () => {
+    await salvarArquivoEmitido({
+      ...propria, xml: undefined,
+      resposta: { status: "autorizado", numero: "1", ref: "os18-nfsen-1", caminho_xml_nota_fiscal: "/x.xml" },
+    });
+    expect(consultas).toEqual([]);
+    expect(inserts).toHaveLength(1);
+  });
 });
 
 describe("salvarArquivoEmitido — emissor próprio (o XML já vem na resposta)", () => {

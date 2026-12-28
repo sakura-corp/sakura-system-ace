@@ -20,7 +20,8 @@
 
 ## O que testei e VI reprovar
 - **#1436, no Node e no Electron de verdade**: com `NODE_TLS_REJECT_UNAUTHORIZED=0`, um servidor falso recebia a NFC-e e a NFS-e. Depois do conserto, não recebe; com certificado bom, o envio passa.
-- **Nota duplicada, clicando na tela** (programa de verdade no navegador, SEFAZ de mentira): no código de antes, resposta perdida e "Confirmar emissão" de novo davam **2 notas** para a mesma venda, nos dois tipos. Agora dá 1, também depois de fechar e reabrir.
+- **Nota duplicada, clicando na tela** (programa de verdade no navegador, SEFAZ de mentira): no código de antes, resposta perdida e "Confirmar emissão" de novo davam **2 notas** para a mesma venda, nos dois tipos. Agora dá 1.
+- **Achado da revisão independente, que eu não tinha visto**: fechar a janela com o porteiro ainda preparando e confirmar de novo dava **2 notas**; fechar durante o envio registrava a mesma nota **2 vezes**. Reproduzi os dois clicando no commit anterior; no novo, 1 nota e 1 registro.
 - **Reserva no banco**: 5 quebras de propósito, todas reprovadas. O teste também achou um erro no desenho: nota autorizada com atraso não conseguia ser guardada.
 - Resposta cortada no meio, frase de certificado do Electron (diferente da do Node), computador que não deixa guardar e pendência de teste em loja que foi para produção.
 

@@ -199,6 +199,21 @@ export function EmitirNotaFiscalModal({
     if (ref) guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref);
     else limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
   }
+  // A nota própria que se resolveu: esquece só ela, nunca a de outra emissão.
+  function esquecerPendente(ref: string) {
+    if (!refPropriaValida(ref)) return definirRefPendente(null);
+    setRefPendente(null);
+    limparNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref);
+  }
+  // Fechar a janela não cancela o que ela começou: quem ainda espera o porteiro
+  // confere isto antes de enviar.
+  const janelaAberta = useRef(false);
+  useEffect(() => {
+    janelaAberta.current = true;
+    return () => {
+      janelaAberta.current = false;
+    };
+  }, []);
   const [conferindo, setConferindo] = useState(false);
   // Pra nota que saiu na Focus NFe com esta janela já fechada: registra pela
   // referência que aparece no painel dela.
@@ -424,8 +439,21 @@ export function EmitirNotaFiscalModal({
   async function pelaProtecaoDaNotaPropria(
     emitir: (aoEnviar: NonNullable<OpcoesEnvioProprio["aoEnviar"]>) => Promise<RespostaFocusNfe>,
   ): Promise<RespostaFocusNfe> {
+    let desta: string | undefined;
     try {
       return await emitir((ref, envio) => {
+        // Fechada antes do envio: nada saiu, e a janela reaberta pode já ter
+        // emitido (e até registrado) a nota desta venda.
+        if (!janelaAberta.current) throw new Error("A janela foi fechada antes do envio. A nota não foi enviada.");
+        const outra = lerNotaPendente(ordem.loja_id, ordem.id, tipoNota, ordem.numero);
+        if (outra && outra !== ref) {
+          throw new EsperaVencidaError(
+            "Esta venda já tem uma nota enviada, esperando resposta. Outra não foi enviada: " +
+              'clique em "Conferir de novo".',
+            outra,
+          );
+        }
+        desta = ref;
         if (guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref, envio)) return;
         throw new Error(
           "Este computador não deixou guardar a nota antes do envio, e sem isso ela poderia sair repetida. " +
@@ -433,7 +461,9 @@ export function EmitirNotaFiscalModal({
         );
       });
     } catch (err) {
-      if (!(err instanceof EsperaVencidaError)) limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
+      if (desta && !(err instanceof EsperaVencidaError)) {
+        limparNotaPendente(ordem.loja_id, ordem.id, tipoNota, desta);
+      }
       throw err;
     }
   }
@@ -524,7 +554,9 @@ export function EmitirNotaFiscalModal({
 
       await concluirEmissao(resposta);
       // A nota própria foi guardada antes do envio: registrada, já pode esquecer.
-      if (emissor === "proprio") limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
+      if (emissor === "proprio" && resposta.ref) {
+        limparNotaPendente(ordem.loja_id, ordem.id, tipoNota, resposta.ref);
+      }
       setRecusaDoDestinatario(null);
     } catch (err) {
       if (err instanceof EsperaVencidaError) definirRefPendente(err.ref);
@@ -673,13 +705,13 @@ export function EmitirNotaFiscalModal({
       if (resposta.status !== "autorizado") {
         // Rejeição definitiva libera emitir de novo — e a pessoa precisa
         // saber o porquê, mesmo na conferência automática.
-        definirRefPendente(null);
+        esquecerPendente(ref);
         const erro = erroDaResposta(resposta);
         if (silencioso) setErro(erro.message);
         throw erro;
       }
       await concluirEmissao(resposta);
-      definirRefPendente(null);
+      esquecerPendente(ref);
       setRecusaDoDestinatario(null);
     } catch (err) {
       // Conferência automática que falhou (rede, autenticação da prefeitura):

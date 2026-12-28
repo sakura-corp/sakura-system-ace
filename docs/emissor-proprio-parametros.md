@@ -218,4 +218,4 @@ Nada aqui trava o emissor próprio: é o caminho que a loja usa hoje.
 | Guardar o protocolo da NFC-e: sem ele o cancelamento pelo programa é recusado | sim (migration) |
 | DANFE da nota própria (hoje só existe o XML) | não |
 | O que fazer com a SEFAZ fora do ar (`tpEmis` é sempre 1) | sim (decisão) |
-| Endereço de produção: não existe no código, de propósito | sim, por último |
+| Endereço de produção: não existe no código, de propósito. **No mesmo PR**, tirar de `EmitirNotaFiscalModal.tsx` o trecho que apaga a pendência própria quando a loja está em produção: ele só é certo enquanto toda nota própria é de teste | sim, por último |

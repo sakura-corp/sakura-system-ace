@@ -93,12 +93,15 @@ export function lerEnvioPendente(
   }
 }
 
+/** `soSeFor`: só esquece se a guardada for esta referência (a de outra emissão fica). */
 export function limparNotaPendente(
   lojaId: string,
   ordemId: string,
   tipoNota: TipoNotaPendente,
+  soSeFor?: string,
 ): void {
   try {
+    if (soSeFor !== undefined && window.localStorage.getItem(chave(lojaId, ordemId, tipoNota)) !== soSeFor) return;
     window.localStorage.removeItem(chave(lojaId, ordemId, tipoNota));
     window.localStorage.removeItem(chaveDoEnvio(lojaId, ordemId, tipoNota));
   } catch {

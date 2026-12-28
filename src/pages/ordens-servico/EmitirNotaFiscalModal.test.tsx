@@ -1214,6 +1214,66 @@ describe("EmitirNotaFiscalModal — toggle do emissor próprio (frente C, protó
       expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
     });
 
+    // O porteiro demora: a janela fecha antes de a nota estar pronta pra sair.
+    describe("fechar enquanto o porteiro ainda prepara", () => {
+      const REF_2 = "os51-nfce-proprio-1798473700000";
+      const autorizada = (ref: string) => ({ status: "autorizado", numero: "10", ref, xmlAutorizado: "<nfeProc/>" });
+      /** Cada emissão espera o porteiro (`liberar`) antes de guardar e enviar. */
+      function porteiroLento() {
+        const enviadas: string[] = [];
+        const liberar: (() => void)[] = [];
+        const refs = [REF, REF_2];
+        emitirNFCePeloProprio.mockImplementation(async (_d: unknown, _c: unknown, opcoes: Opcoes) => {
+          const ref = refs[liberar.length];
+          await new Promise<void>((pronto) => liberar.push(pronto));
+          opcoes.aoEnviar(ref, ENVIO);
+          enviadas.push(ref);
+          return autorizada(ref);
+        });
+        return { enviadas, liberar: (i: number) => act(async () => liberar[i]()) };
+      }
+      async function clicarEmitir() {
+        const tela = montar(pneu());
+        await tela.user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+        await tela.user.click(confirmar());
+        return tela;
+      }
+
+      it.each([[0, 1], [1, 0]])("reabrir e confirmar de novo: sai uma nota só (porteiro responde %i, depois %i)", async (a, b) => {
+        salvarArquivoEmitido.mockResolvedValue(undefined);
+        const { enviadas, liberar } = porteiroLento();
+        (await clicarEmitir()).unmount();
+        await clicarEmitir();
+        await liberar(a);
+        await liberar(b);
+        expect(enviadas).toEqual([REF_2]);
+      });
+
+      it("já existe outra pendente desta venda na hora de enviar: não envia, e vai pro Conferir de novo", async () => {
+        const { enviadas, liberar } = porteiroLento();
+        await clicarEmitir();
+        const { guardarNotaPendente } = await import("@/lib/notaPendente");
+        guardarNotaPendente("loja-1", "os-1", "NFC-e", REF_2, ENVIO);
+        await liberar(0);
+        expect(enviadas).toEqual([]);
+        expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+        expect(await guardada()).toBe(REF_2);
+      });
+    });
+
+    it("a emissão que falha não apaga a pendência de outra", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      emitirE(async () => {
+        guardarNotaPendente("loja-1", "os-1", "NFC-e", "os51-nfce-proprio-9", ENVIO);
+        throw new Error("A SEFAZ recusou a NFC-e (778)");
+      });
+      const { user } = montar(pneu());
+      await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await user.click(confirmar());
+      expect(await screen.findByText(/778/)).toBeInTheDocument();
+      expect(await guardada()).toBe("os51-nfce-proprio-9");
+    });
+
     it("recusa de verdade: esquece a pendente e dá pra emitir de novo", async () => {
       emitirE(() => Promise.reject(new Error("A SEFAZ recusou a NFC-e (778): NCM inexistente")));
       const { user } = montar(pneu());

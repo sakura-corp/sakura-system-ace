@@ -239,7 +239,33 @@ function tipoNaFocusNfe(tipo: TipoNotaFiscal): "nfce" | "nfse" {
 // notas enviadas manualmente — origem="automatica" é o que diferencia uma da
 // outra na listagem (ver NotasFiscaisPage.tsx). No emissor próprio, o XML
 // já vem com a resposta (`xml`, ver acima) e não há nada para baixar.
-export async function salvarArquivoEmitido({
+export async function salvarArquivoEmitido(params: SalvarArquivoEmitidoParams): Promise<void> {
+  const { resposta, lojaId } = params;
+  if (!resposta.ref || !refPropriaValida(resposta.ref)) return gravarArquivoEmitido(params);
+
+  // Emissor próprio: a janela fechada no meio do envio e a reaberta podem
+  // terminar juntas a MESMA nota. A segunda espera a primeira, e quem chega
+  // depois encontra a nota já registrada.
+  const nota = `${lojaId} ${resposta.ref}`;
+  const emAndamento = registrosDaNotaPropria.get(nota);
+  if (emAndamento) return emAndamento;
+  const registro = (async () => {
+    const { data, error } = await supabase
+      .from("notas_fiscais_arquivos")
+      .select("id")
+      .eq("loja_id", lojaId)
+      .eq("focus_nfe_ref", resposta.ref as string)
+      .limit(1);
+    if (error) throw error;
+    if (!data?.length) await gravarArquivoEmitido(params);
+  })().finally(() => registrosDaNotaPropria.delete(nota));
+  registrosDaNotaPropria.set(nota, registro);
+  return registro;
+}
+
+const registrosDaNotaPropria = new Map<string, Promise<void>>();
+
+async function gravarArquivoEmitido({
   tipo,
   resposta,
   ordemServicoId,
