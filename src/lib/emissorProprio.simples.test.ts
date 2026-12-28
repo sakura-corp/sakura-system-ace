@@ -1,7 +1,13 @@
 // Grupo do Simples (NT 2026.005), atrás de trava. Dados e alíquotas FICTÍCIOS.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { montarNfceXml, type OpcoesNfceXml } from "./emissorProprio";
+import {
+  CAMPOS_NT009_SIMPLES_PADRAO,
+  FIN_NFSE_EM_PRODUCAO_PADRAO,
+  GRUPO_SIMPLES_NT2026005_PADRAO,
+  montarNfceXml,
+  type OpcoesNfceXml,
+} from "./emissorProprio";
 import { corpoSimples, lojaSimples } from "./emissorProprio.simples.fixtures";
 // @ts-expect-error — .mjs standalone, sem tipos
 import { validarNfce } from "../../scripts/validar-xml-emissor-proprio.mjs";
@@ -100,5 +106,26 @@ describe("trava ligada", () => {
     // 30,00 × 0,05% = 0,015; 70,50 × 0,05% = 0,03525.
     expect(xml).toContain("<pIBSSN>0.0500</pIBSSN><vIBSSN>0.02</vIBSSN>");
     expect(xml).toContain("<pIBSSN>0.0500</pIBSSN><vIBSSN>0.04</vIBSSN>");
+  });
+});
+
+// As três travas de campo novo nascem desligadas, e o programa não tem por onde
+// ligar: só o roteiro de homologação, que não vai no instalador.
+describe("nada no programa liga os campos novos", () => {
+  it("as três travas estão desligadas", () => {
+    expect([GRUPO_SIMPLES_NT2026005_PADRAO, CAMPOS_NT009_SIMPLES_PADRAO, FIN_NFSE_EM_PRODUCAO_PADRAO]).toEqual([false, false, false]);
+  });
+
+  it("só o montador conhece as opções que ligam; nenhuma tela nem outra função passa", () => {
+    const fontes = import.meta.glob<string>(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });
+    expect(Object.keys(fontes).length).toBeGreaterThan(200);
+    const quemCita = Object.entries(fontes)
+      .filter(([, texto]) => /grupoSimples|aliquotasSimples|campos_nt009_simples|fin_nfse_em_producao|cAtivSN|gTribSN/.test(texto))
+      .map(([arquivo]) => arquivo);
+    expect(quemCita).toEqual(["/src/lib/emissorProprio.ts"]);
+    // E, dentro dele, quem emite chama o montador só com série e número.
+    expect(fontes["/src/lib/emissorProprio.ts"]).toContain(
+      "montarNfceXml(corpo, configuracaoFiscal, { serie: 1, numero: numeroNota })",
+    );
   });
 });

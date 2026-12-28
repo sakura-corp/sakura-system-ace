@@ -14,11 +14,16 @@
  * definitivo ou a nota autorizada é registrada.
  */
 
+import type { EnvioProprioGuardado } from "@/types/emissorProprio";
+
 export type TipoNotaPendente = "NFC-e" | "NFS-e";
 
 function chave(lojaId: string, ordemId: string, tipoNota: TipoNotaPendente): string {
   return `sakura.nota-pendente.${lojaId}.${ordemId}.${tipoNota}`;
 }
+
+// Só no emissor próprio: o que foi enviado, pra perguntar à SEFAZ depois.
+const chaveDoEnvio = (...args: Parameters<typeof chave>) => `${chave(...args)}.envio`;
 
 // A referência guardada tem que ser desta OS e deste tipo — lixo antigo ou
 // de outra nota não pode travar a emissão desta.
@@ -33,9 +38,14 @@ export function guardarNotaPendente(
   ordemId: string,
   tipoNota: TipoNotaPendente,
   ref: string,
+  envio?: EnvioProprioGuardado,
 ): void {
   try {
     window.localStorage.setItem(chave(lojaId, ordemId, tipoNota), ref);
+    // Sem `envio`, o que já estava guardado fica: quem lê confere a referência.
+    if (envio) {
+      window.localStorage.setItem(chaveDoEnvio(lojaId, ordemId, tipoNota), JSON.stringify({ ...envio, ref }));
+    }
   } catch {
     // Computador que não deixa guardar: a janela continua protegida enquanto
     // estiver aberta; só não lembra depois de fechar.
@@ -61,6 +71,25 @@ export function lerNotaPendente(
   }
 }
 
+/** O envio guardado desta referência; null se não há, ou se é de outra. */
+export function lerEnvioPendente(
+  lojaId: string,
+  ordemId: string,
+  tipoNota: TipoNotaPendente,
+  ref: string,
+): EnvioProprioGuardado | null {
+  try {
+    const guardado = JSON.parse(
+      window.localStorage.getItem(chaveDoEnvio(lojaId, ordemId, tipoNota)) ?? "null",
+    ) as Partial<EnvioProprioGuardado & { ref: string }> | null;
+    if (guardado?.ref !== ref) return null;
+    if (typeof guardado.identificador !== "string" || typeof guardado.xmlAssinado !== "string") return null;
+    return { identificador: guardado.identificador, xmlAssinado: guardado.xmlAssinado };
+  } catch {
+    return null;
+  }
+}
+
 export function limparNotaPendente(
   lojaId: string,
   ordemId: string,
@@ -68,6 +97,7 @@ export function limparNotaPendente(
 ): void {
   try {
     window.localStorage.removeItem(chave(lojaId, ordemId, tipoNota));
+    window.localStorage.removeItem(chaveDoEnvio(lojaId, ordemId, tipoNota));
   } catch {
     // Sem guardar, também não há o que limpar.
   }

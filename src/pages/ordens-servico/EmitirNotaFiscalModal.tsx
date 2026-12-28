@@ -33,15 +33,17 @@ import {
 import { listarMovimentosCaixaPorOrdem } from "@/lib/caixa";
 import {
   EMISSOR_PADRAO,
+  conferirEnvioProprio,
   consultarPeloProprio,
   emissorEfetivo,
   emitirNFCePeloProprio,
   emitirNFSePeloProprio,
   refPropriaValida,
+  type OpcoesEnvioProprio,
 } from "@/lib/emissorProprio";
 import type { EmissorNota } from "@/types/emissorProprio";
 import { salvarArquivoEmitido } from "@/lib/notasFiscais";
-import { guardarNotaPendente, lerNotaPendente, limparNotaPendente } from "@/lib/notaPendente";
+import { guardarNotaPendente, lerEnvioPendente, lerNotaPendente, limparNotaPendente } from "@/lib/notaPendente";
 import { cadastrarPecaDoItem } from "@/lib/ordensServico";
 import { AVISO_PECA_SOBROU } from "./escolhasAvulsas";
 import { buscarDadosFiscaisDasPecas, listarPecasJanela } from "@/lib/pecas";
@@ -411,6 +413,19 @@ export function EmitirNotaFiscalModal({
     }
   }
 
+  // Emissor próprio: guarda a nota ANTES de enviar (o computador pode desligar
+  // no meio) e só esquece quando se sabe que ela não saiu.
+  async function pelaProtecaoDaNotaPropria(
+    emitir: (aoEnviar: NonNullable<OpcoesEnvioProprio["aoEnviar"]>) => Promise<RespostaFocusNfe>,
+  ): Promise<RespostaFocusNfe> {
+    try {
+      return await emitir((ref, envio) => guardarNotaPendente(ordem.loja_id, ordem.id, tipoNota, ref, envio));
+    } catch (err) {
+      if (!(err instanceof EsperaVencidaError)) limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
+      throw err;
+    }
+  }
+
   async function handleEmitir({ semDestinatario = false }: { semDestinatario?: boolean } = {}) {
     if (!configuracaoFiscal || !cliente || !operador || !lojaAtual) return;
     if (itensQueImpedem.length > 0) {
@@ -449,9 +464,9 @@ export function EmitirNotaFiscalModal({
         const dados = { ordem, itens, cliente, pagamentos, configuracaoFiscal };
         // Sem a opção, a chamada é a mesma de sempre (#1112).
         if (emissor === "proprio") {
-          resposta = await emitirNFCePeloProprio(dados, condicoesEmissorProprio, {
-            semDestinatario,
-          });
+          resposta = await pelaProtecaoDaNotaPropria((aoEnviar) =>
+            emitirNFCePeloProprio(dados, condicoesEmissorProprio, { semDestinatario, aoEnviar }),
+          );
         } else {
           resposta = semDestinatario
             ? await emitirNFCe(dados, { semDestinatario: true })
@@ -471,16 +486,19 @@ export function EmitirNotaFiscalModal({
         valoresDoEnvio.current = valoresParaGuardar(itensServico);
 
         resposta = emissor === "proprio"
-          ? await emitirNFSePeloProprio(
-              {
-                ordem,
-                discriminacao,
-                valorServicos: totalServicos,
-                cliente,
-                codigoMunicipioCliente: codigoMunicipioCliente.trim(),
-                configuracaoFiscal,
-              },
-              condicoesEmissorProprio,
+          ? await pelaProtecaoDaNotaPropria((aoEnviar) =>
+              emitirNFSePeloProprio(
+                {
+                  ordem,
+                  discriminacao,
+                  valorServicos: totalServicos,
+                  cliente,
+                  codigoMunicipioCliente: codigoMunicipioCliente.trim(),
+                  configuracaoFiscal,
+                },
+                condicoesEmissorProprio,
+                { aoEnviar },
+              ),
             )
           : await emitirNFSe({
               ordem,
@@ -493,6 +511,8 @@ export function EmitirNotaFiscalModal({
       }
 
       await concluirEmissao(resposta);
+      // A nota própria foi guardada antes do envio: registrada, já pode esquecer.
+      if (emissor === "proprio") limparNotaPendente(ordem.loja_id, ordem.id, tipoNota);
       setRecusaDoDestinatario(null);
     } catch (err) {
       if (err instanceof EsperaVencidaError) definirRefPendente(err.ref);
@@ -617,10 +637,13 @@ export function EmitirNotaFiscalModal({
     setConferindo(true);
     try {
       const lojaId = configuracaoFiscal.loja_id;
+      const envioGuardado = lerEnvioPendente(ordem.loja_id, ordem.id, tipoNota, ref);
       // A ref própria (com "-proprio-") é consultada no porteiro do emissor
       // próprio, não na Focus.
       const consultada = refPropriaValida(ref)
-        ? await consultarPeloProprio(ref, lojaId)
+        ? envioGuardado
+          ? await conferirEnvioProprio(ref, lojaId, envioGuardado)
+          : await consultarPeloProprio(ref, lojaId)
         : tipoNota === "NFC-e"
           ? await consultarNFCe(ref, lojaId)
           : await consultarNFSe(ref, lojaId);
@@ -677,7 +700,9 @@ export function EmitirNotaFiscalModal({
       }
     }
     conferirSozinha();
-    const relogio = setInterval(conferirSozinha, 15_000);
+    // Na nota própria quem responde é a SEFAZ, sem a Focus no meio, e ela
+    // bloqueia quem pergunta demais: de 2 em 2 minutos.
+    const relogio = setInterval(conferirSozinha, refPropriaValida(refPendente) ? 120_000 : 15_000);
     return () => {
       cancelado = true;
       clearInterval(relogio);
