@@ -872,6 +872,9 @@ export function enviarMtls({ url, corpo, contentType, certificadoPem, chavePem, 
         cert: certificadoPem,
         key: chavePem,
         ca: autoridades ?? autoridadesDoHost(alvo.hostname),
+        // Escrito de propósito: sem isto vale o padrão do Node, que a variável
+        // NODE_TLS_REJECT_UNAUTHORIZED=0 do computador desliga (#1436).
+        rejectUnauthorized: true,
         headers:
           metodo === "GET"
             ? {}
@@ -1425,6 +1428,14 @@ async function main() {
     const resultado = montarResumo(resultados);
     console.log(montarRelatorioTexto(resultado, casos));
     process.exit(resultado.passou ? 0 : 1);
+  }
+
+  // O `fetch` do login e do porteiro (que devolve o certificado da loja de
+  // teste) obedece a esta variável: com ela, nada é enviado (#1436).
+  if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
+    throw new Error(
+      "TRAVADO: este computador está com NODE_TLS_REJECT_UNAUTHORIZED=0, que desliga a conferência de quem está do outro lado. Apague essa variável, abra o terminal de novo e rode outra vez.",
+    );
   }
 
   const { url: supabaseUrl, chave: anonKey } = lerEnv();

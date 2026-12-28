@@ -23,6 +23,8 @@
 //   - o PDF da nota pro cliente (#1115) sai de verdade, o canal só aceita
 //     HTML em texto, a janela escondida não roda script nem busca nada fora e
 //     some depois;
+//   - o envio da nota pelo emissor próprio confere o certificado da SEFAZ mesmo
+//     com NODE_TLS_REJECT_UNAUTHORIZED=0 no computador (#1436);
 //   - no modo demonstração nada sai do computador (nem pro Supabase, nem pra
 //     Focus NFe), a CSP é a mesma e o conexao.json não muda (#384).
 //
@@ -38,6 +40,8 @@
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
+import https from "node:https";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const RAIZ = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -589,6 +593,109 @@ try {
   );
   if (process.env.PDF_DA_NOTA && pdfDaNota.base64) {
     fs.writeFileSync(path.resolve(RAIZ, process.env.PDF_DA_NOTA), Buffer.from(pdfDaNota.base64, "base64"));
+  }
+
+  // --- 7f. O envio do emissor próprio confere a SEFAZ (#1436) --------------
+  // O programa só envia pros endereços de homologação, na porta 443. Aqui o
+  // pedido é desviado, dentro do processo principal, pra um servidor de mentira
+  // em 127.0.0.1 com cadeia inventada; todas as outras opções seguem como o
+  // programa mandou. Nada vai pra rede.
+  {
+    const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "sefaz-de-mentira-"));
+    const ler = (nome) => fs.readFileSync(path.join(pasta, nome), "utf8");
+    const openssl = (...args) => execFileSync("openssl", args, { cwd: pasta, stdio: "pipe" });
+    const emitir = (nome, extensoes, emissor) => {
+      fs.writeFileSync(path.join(pasta, `${nome}.ext`), extensoes);
+      openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", `${nome}.key`, "-out", `${nome}.csr`, "-subj", `/CN=${nome} (TESTE)`);
+      openssl(
+        "x509", "-req", "-in", `${nome}.csr`, "-out", `${nome}.pem`, "-days", "2", "-extfile", `${nome}.ext`,
+        ...(emissor ? ["-CA", `${emissor}.pem`, "-CAkey", `${emissor}.key`, "-CAcreateserial"] : ["-signkey", `${nome}.key`]),
+      );
+    };
+    emitir("raiz", "basicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign,cRLSign\n");
+    emitir(
+      "servidor",
+      "subjectAltName=DNS:sefin.producaorestrita.nfse.gov.br,DNS:homologacao.nfce.fazenda.sp.gov.br\n",
+      "raiz",
+    );
+    emitir("cliente", "extendedKeyUsage=clientAuth\n", "raiz");
+    let notasRecebidas = 0;
+    const servidor = https.createServer(
+      { cert: ler("servidor.pem"), key: ler("servidor.key"), ca: ler("raiz.pem"), requestCert: true, rejectUnauthorized: true },
+      (pedido, resposta) => {
+        notasRecebidas += 1;
+        pedido.resume();
+        resposta.end("<recebida/>");
+      },
+    );
+    await new Promise((pronto) => servidor.listen(0, "127.0.0.1", pronto));
+
+    // `raizConfiavel`: soma a raiz de mentira à lista que o programa usa.
+    const enviar = async (host, { variavel, raizConfiavel }) => {
+      await app.evaluate(
+        (_electron, { porta, variavel, raiz }) => {
+          const modulo = process.getBuiltinModule("node:https");
+          const tls = process.getBuiltinModule("node:tls");
+          globalThis.__pedidoDeVerdade ??= modulo.request;
+          modulo.request = (alvo, opcoes, aoResponder) =>
+            globalThis.__pedidoDeVerdade(
+              new URL(`https://127.0.0.1:${porta}${alvo.pathname}`),
+              {
+                ...opcoes,
+                servername: alvo.hostname,
+                agent: false,
+                ...(raiz ? { ca: [...(opcoes.ca ?? tls.getCACertificates("default")), raiz] } : {}),
+              },
+              aoResponder,
+            );
+          if (variavel) process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+          else delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+        },
+        { porta: servidor.address().port, variavel, raiz: raizConfiavel ? ler("raiz.pem") : null },
+      );
+      const antes = notasRecebidas;
+      const resultado = await pagina.evaluate(
+        (pedido) =>
+          window.sakuraApp.emissorMtlsEnviar(pedido).then(
+            (r) => `status ${r.status} ${r.corpoTexto}`,
+            (erro) => `ERRO ${erro.message}`,
+          ),
+        {
+          url: `https://${host}/ws`, corpo: "<nota/>", contentType: "application/xml",
+          certificadoPem: ler("cliente.pem"), chavePem: ler("cliente.key"),
+        },
+      );
+      return { resultado, chegou: notasRecebidas - antes };
+    };
+
+    try {
+      for (const [nota, host] of [
+        ["NFS-e", "sefin.producaorestrita.nfse.gov.br"],
+        ["NFC-e", "homologacao.nfce.fazenda.sp.gov.br"],
+      ]) {
+        const falso = await enviar(host, { variavel: true, raizConfiavel: false });
+        conferir(
+          `${nota}: com NODE_TLS_REJECT_UNAUTHORIZED=0, servidor falso não recebe a nota`,
+          falso.chegou === 0 && /^ERRO .*certificate/.test(falso.resultado),
+          `${falso.resultado}; notas recebidas: ${falso.chegou}`,
+        );
+        for (const variavel of [true, false]) {
+          const bom = await enviar(host, { variavel, raizConfiavel: true });
+          conferir(
+            `${nota}: com certificado bom o envio passa (${variavel ? "com" : "sem"} a variável)`,
+            bom.chegou === 1 && bom.resultado === "status 200 <recebida/>",
+            `${bom.resultado}; notas recebidas: ${bom.chegou}`,
+          );
+        }
+      }
+    } finally {
+      await app.evaluate(() => {
+        if (globalThis.__pedidoDeVerdade) process.getBuiltinModule("node:https").request = globalThis.__pedidoDeVerdade;
+        delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+      });
+      servidor.close();
+      fs.rmSync(pasta, { recursive: true, force: true });
+    }
   }
 
   // --- 8. Nada abre janela nova nem navega pra fora ----------------------
