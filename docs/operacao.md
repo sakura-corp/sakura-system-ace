@@ -392,6 +392,57 @@ estraga nada).
 e liberada em seguida, sabendo que aí o teste não protegeu nada. **Uma versão pode ficar no teste
 pra sempre**: se a seguinte corrige, libera-se direto a seguinte.
 
+### O app de celular: onde mora, teste, lojas e voltar (#1332)
+
+O celular é um site que se instala, na **Cloudflare Pages** (projeto `sakura-celular`). Ele anda junto
+com o programa do computador, nos **mesmos dois botões**, sem aprovação a mais:
+
+| Botão | O que acontece com o celular | Endereço |
+|---|---|---|
+| **Release** | monta o app, guarda o pacote na versão (`SakuraSystem-Celular.tar.gz`, no `ssace-versoes`) e põe **só no teste** | `https://teste.sakura-celular.pages.dev` |
+| **Liberar versão** | pega **o mesmo pacote** da versão e põe **nas lojas** | o domínio próprio (tipo `app.`) |
+
+- **Voltar uma versão**: rodar o Liberar com a versão boa anterior. No celular isso desfaz de verdade,
+  até em quem já tinha a nova (no computador, não: ver "Voltar uma versão").
+- **Quem está com a versão antiga** recebe a nova na próxima abertura: o Pages manda o celular
+  perguntar toda vez se a página mudou. Com o app aberto na hora da troca, só ao abrir de novo.
+  **Não criar regra de cache** ("Cache Rules") pra esse domínio na Cloudflare: ela segura a versão velha.
+- **Que versão está no ar**: abrir `/versao.json` no fim do endereço. Os dois botões conferem isso
+  sozinhos e ficam vermelhos se o site não responder a versão certa.
+- **Vermelho no passo do celular**: o programa do computador **já foi** publicado ou liberado; só o
+  celular ficou pra trás. Resolver o que a mensagem diz e rodar de novo com a mesma versão.
+- **Amarelo (aviso)**: faltam as chaves no cofre, ou a versão é de antes do app de celular. Nos dois
+  casos o celular fica como estava.
+- **O pacote é público** e não leva chave nenhuma, nem a conexão de uma empresa: a proteção é o login e
+  as travas do banco. O Release procura chave no pacote antes de publicar e para se achar.
+
+**Ligar pela primeira vez** (só ela; até lá os dois botões avisam e pulam o celular):
+1. No computador, com a conta da Cloudflare da empresa: `npx wrangler login` e depois
+   `npx wrangler pages project create sakura-celular --production-branch main`. O `main` importa: é o
+   ramo das lojas, e o botão se recusa a subir se for outro. Se o projeto precisar de outro nome,
+   trocar `PROJETO_DO_CELULAR` no `release.yml` **e** no `liberar-versao.yml`.
+2. Na Cloudflare, criar uma chave de API só com **Account → Cloudflare Pages → Edit**, só nessa conta.
+   Pôr no cofre `lojas` (Settings → Environments → `lojas`) os segredos `CLOUDFLARE_API_TOKEN` e
+   `CLOUDFLARE_ACCOUNT_ID`. **Nunca fora do cofre**, pelo mesmo motivo da `TOKEN_VERSOES`.
+3. Rodar o Release de uma versão nova e abrir o endereço de teste no celular.
+4. No projeto, "Custom domains" → "Set up a custom domain" → o endereço `app.` escolhido. **Só depois**
+   criar o CNAME dele apontando pra `sakura-celular.pages.dev`: na ordem contrária dá erro 522.
+5. Pra cliente só entrar pelo domínio próprio: em "Bulk Redirects", mandar `sakura-celular.pages.dev`
+   pro domínio próprio, com **"Include subdomains" desligado**, senão o endereço de teste pode ir junto.
+
+**Antes do primeiro Liberar com celular**: o app ainda não mostra o aviso de operador desativado
+(`docs/onde-parou.md`).
+
+**Termos e limites do plano grátis** (lidos em 28/12/2026):
+- **Uso comercial**: os termos não proíbem. Mas proíbem **receber ou processar dado de cartão de
+  crédito** num site do plano grátis e revender o acesso ao serviço da Cloudflare, e ela pode suspender
+  ou encerrar o plano grátis sem aviso. Termos atualizados valem a partir de 15/01/2027: reler.
+- **Banda**: a página de limites não traz número de banda, e a de preços diz que pedido de arquivo
+  parado (o nosso caso) é ilimitado. Vídeo e arquivo grande não podem ir por ali.
+- **Tamanho**: até 20 mil arquivos por site e 25 MB por arquivo; o app tem uns 20 arquivos.
+- Fontes: `developers.cloudflare.com/pages/platform/limits`,
+  `developers.cloudflare.com/pages/functions/pricing` e `cloudflare.com/terms`.
+
 ### Voltar uma versão (quando a que saiu está ruim)
 
 > **Ainda não ensaiado numa release de verdade** (escrito em 13/09/2026). Ensaiar é decisão dela,

@@ -35,6 +35,15 @@ concurrency:
   group: liberar-versao
   cancel-in-progress: false
 
+env:
+  # O mesmo do release.yml e de scripts/liberar-versao.mjs.
+  ENDERECO_DAS_VERSOES: sakura-corp/ssace-versoes
+  # O app de celular (#1332). Os mesmos valores no release.yml e no
+  # liberar-versao.yml.
+  PROJETO_DO_CELULAR: sakura-celular
+  PACOTE_DO_CELULAR: SakuraSystem-Celular.tar.gz
+  VERSAO_DO_WRANGLER: 4.177.0
+
 jobs:
   liberar:
     # Cofre (environment) "lojas": só a `main` abre, e cada rodada espera a
@@ -64,3 +73,126 @@ jobs:
           TOKEN_DO_CODIGO: ${{ secrets.GITHUB_TOKEN }}
           VERSAO: ${{ inputs.versao }}
         run: node scripts/liberar-versao.mjs "$VERSAO"
+
+      # O número do jeito que ela digitou ("0.9.71", "v0.9.71") vira a tag.
+      - name: Achar a versão do celular
+        id: celular
+        env:
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          tag="$(node --input-type=module -e 'import { normalizarTag } from "./scripts/liberar-versao.mjs"; console.log(normalizarTag(process.env.VERSAO))')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # O mesmo pacote que está no teste vai pro ramo `main`, o das lojas.
+      # Voltar atrás é igual: a versão anterior tem o pacote dela guardado. O
+      # comando é igual ao do release.yml: mudou aqui, mude lá.
+      - name: Pôr o app de celular no ar, nas lojas
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TOKEN_VERSOES }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TAG: ${{ steps.celular.outputs.tag }}
+          RAMO: main
+        run: |
+          set -euo pipefail
+
+          # A chave no cofre é o interruptor: sem ela, o celular não sobe, e o
+          # programa do computador segue como sempre.
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::warning::O app de celular não subiu: faltam CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no cofre lojas (docs/operacao.md, 'O app de celular'). O programa do computador não foi afetado."
+            exit 0
+          fi
+
+          falhar() {
+            echo "::error::$1 O programa do computador JÁ está na $TAG; só o celular ficou para trás. Resolvido o problema, rode de novo com a mesma versão (docs/operacao.md, 'O app de celular')."
+            exit 1
+          }
+
+          # Sempre o pacote guardado na versão, nunca um montado agora: o que
+          # vai pras lojas é byte a byte o que foi testado.
+          if arquivos="$(gh release view "$TAG" -R "$ENDERECO_DAS_VERSOES" --json assets --jq '.assets[].name' 2>&1)"; then
+            tem_pacote="$(printf '%s\n' "$arquivos" | grep -cFx "$PACOTE_DO_CELULAR" || true)"
+          elif printf '%s' "$arquivos" | grep -qi "release not found"; then
+            tem_pacote=0
+          else
+            falhar "Não consegui consultar a $TAG em $ENDERECO_DAS_VERSOES: $arquivos."
+          fi
+          if [ "$tem_pacote" = "0" ]; then
+            echo "::warning::A $TAG é de antes do app de celular (não tem $PACOTE_DO_CELULAR). O celular continua na versão em que estava."
+            exit 0
+          fi
+
+          # Pasta própria, fora do código: o wrangler lê configuração da pasta
+          # em que roda.
+          mkdir celular-no-ar
+          cd celular-no-ar
+          gh release download "$TAG" -R "$ENDERECO_DAS_VERSOES" -p "$PACOTE_DO_CELULAR" \
+            || falhar "Não consegui baixar o $PACOTE_DO_CELULAR da $TAG."
+          mkdir pacote
+          tar -xzf "$PACOTE_DO_CELULAR" -C pacote || falhar "O $PACOTE_DO_CELULAR da $TAG está estragado."
+
+          # Lê a versão de um versao.json. Página de erro, ou o index.html que
+          # o Pages devolve no lugar de arquivo que não existe, dá vazio.
+          ler_versao() {
+            node -e 'let t="";process.stdin.on("data",d=>t+=d).on("end",()=>{try{console.log(JSON.parse(t).versao||"")}catch{console.log("")}})'
+          }
+          [ -s pacote/index.html ] && [ "$(ler_versao < pacote/versao.json)" = "${TAG#v}" ] \
+            || falhar "O $PACOTE_DO_CELULAR não é o da $TAG."
+
+          # O ramo de produção do projeto tem que ser o `main`. Se fosse outro,
+          # publicar no teste poderia cair nas lojas.
+          projeto="$(curl -sS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJETO_DO_CELULAR")" \
+            || falhar "Não consegui falar com a Cloudflare."
+          dados="$(printf '%s' "$projeto" | node -e '
+            let t = "";
+            process.stdin.on("data", (d) => (t += d)).on("end", () => {
+              let r = null;
+              try { r = JSON.parse(t).result; } catch {}
+              if (!r?.subdomain) return;
+              const proprios = (r.domains ?? []).filter((d) => !d.endsWith(".pages.dev"));
+              console.log([r.production_branch, r.subdomain, ...proprios].join(" "));
+            });')"
+          [ -n "$dados" ] || falhar "A Cloudflare não mostrou o projeto $PROJETO_DO_CELULAR: a chave venceu, não tem 'Cloudflare Pages: Edit', ou o projeto não existe."
+          read -r ramo_de_producao provisorio proprios <<< "$dados"
+          [ "$ramo_de_producao" = "main" ] \
+            || falhar "O ramo de produção do projeto $PROJETO_DO_CELULAR é '$ramo_de_producao', e tinha que ser 'main'. Nada subiu."
+
+          if [ "$RAMO" = "main" ]; then
+            enderecos="${proprios:-$provisorio}"
+            [ -n "$proprios" ] || echo "::warning::O projeto $PROJETO_DO_CELULAR ainda não tem o domínio próprio, e cliente só entra por ele."
+          else
+            enderecos="$RAMO.$provisorio"
+          fi
+
+          # Versão fixa, e sem rodar script de instalação de pacote nenhum:
+          # a chave da Cloudflare está neste passo.
+          export npm_config_ignore_scripts=true
+          subiu="nao"
+          for tentativa in 1 2 3; do
+            if npx --yes "wrangler@$VERSAO_DO_WRANGLER" pages deploy pacote \
+                 --project-name "$PROJETO_DO_CELULAR" --branch "$RAMO" \
+                 --commit-hash "$GITHUB_SHA" --commit-message "$TAG" --commit-dirty=true; then
+              subiu="sim"
+              break
+            fi
+            echo "  tentativa $tentativa falhou"
+            sleep $(( tentativa * 10 ))
+          done
+          [ "$subiu" = "sim" ] || falhar "A Cloudflare não aceitou o pacote depois de 3 tentativas."
+
+          # "Subiu" e "o celular está vendo" não são a mesma coisa: confere de
+          # fora, no endereço que o celular abre.
+          for endereco in $enderecos; do
+            no_ar=""
+            for tentativa in $(seq 1 12); do
+              no_ar="$(curl -sSL --max-time 30 "https://$endereco/versao.json" | ler_versao || true)"
+              [ "$no_ar" != "${TAG#v}" ] || break
+              sleep 10
+            done
+            [ "$no_ar" = "${TAG#v}" ] \
+              || falhar "O pacote subiu, mas https://$endereco responde a versão '${no_ar:-nenhuma}', e não a ${TAG#v}."
+            echo "Conferido de fora: https://$endereco está na $TAG."
+            echo "- App de celular na $TAG: https://$endereco" >> "$GITHUB_STEP_SUMMARY"
+          done
