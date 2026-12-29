@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "./movimento.css";
 
@@ -21,7 +21,8 @@ export function sentidoDa(de: string, para: string, pop: boolean): Sentido {
 /**
  * Põe na página algo que só existe enquanto se mexe (a folha descendo, a placa
  * no caminho) e tira no fim. Ninguém toca nele, nem o leitor de tela o lê. Sem
- * animação, sai na mesma hora. `aoAcabar` roda sempre.
+ * animação, ou só com alguma em laço (que nunca acaba), sai na mesma hora.
+ * `aoAcabar` roda sempre.
  */
 export function enquantoSeMexe(elemento: HTMLElement, aoAcabar?: () => void) {
   elemento.setAttribute("inert", "");
@@ -31,7 +32,9 @@ export function enquantoSeMexe(elemento: HTMLElement, aoAcabar?: () => void) {
     elemento.remove();
     aoAcabar?.();
   };
-  const animacoes = elemento.getAnimations?.({ subtree: true }) ?? [];
+  const animacoes = (elemento.getAnimations?.({ subtree: true }) ?? []).filter(
+    (a) => a.effect?.getComputedTiming().endTime !== Infinity,
+  );
   if (animacoes.length === 0) return acabar();
   void Promise.allSettled(animacoes.map((a) => a.finished)).then(acabar);
 }
@@ -53,12 +56,16 @@ function guardarPartida(origem: ParentNode) {
   partida = placa ? { os: placa.dataset.viaja!, caixa: placa.getBoundingClientRect() } : null;
 }
 
+// O voltar do Android não passa pelo `voltar`. Aqui fora, e não num efeito, pra
+// ouvir ANTES do roteador: quando ele ouve, a tela antiga já saiu da página.
+window.addEventListener("popstate", () => guardarPartida(document));
+
 /**
  * A mesma OS está na tela nova? Uma cópia da placa sai de onde estava e vai até
  * lá, por cima da tela que entra; a de verdade aparece quando ela chega.
  *
  * Não usa View Transitions: ela congela a tela enquanto troca, e num celular de
- * entrada isso custa de 2 a 5 quadros. Assim também não há nome pra repetir.
+ * entrada isso custa de 1 a 3 quadros. Assim também não há nome pra repetir.
  */
 function viajar() {
   // Troca rápida: a cópia da troca anterior ainda no caminho não fica por cima desta.
@@ -109,13 +116,6 @@ export function useEntradaDaTela(tela: RefObject<HTMLElement | null>) {
   const popRef = useRef(false);
   popRef.current = useNavigationType() === "POP";
   const rotas = useRef({ de: pathname, para: pathname });
-
-  // O voltar do Android não passa pelo `voltar`: a tela antiga ainda está aqui.
-  useEffect(() => {
-    const aoVoltar = () => guardarPartida(document);
-    window.addEventListener("popstate", aoVoltar);
-    return () => window.removeEventListener("popstate", aoVoltar);
-  }, []);
 
   useLayoutEffect(() => {
     if (rotas.current.para !== pathname) rotas.current = { de: rotas.current.para, para: pathname };

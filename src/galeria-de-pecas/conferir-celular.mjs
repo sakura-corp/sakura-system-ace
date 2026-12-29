@@ -266,10 +266,13 @@ async function movimentos(pagina) {
       await tocar(pagina, "button", "Pôr na OS");
     }),
     "voltar pra lista": await passo(() => tocar(pagina, "button", "Voltar pra lista")),
+    "abrir de novo": await passo(() => abrirOS(pagina)),
+    "o voltar do aparelho": await passo(() => pagina.goBack()),
   };
   if (await pagina.evaluate(() => window.placasRepetidas)) problemas.push("movimento: a placa viajou repetida");
   if (await pagina.locator("[data-folha-saindo], [data-placa-no-caminho], [data-esperando-a-copia]").count()) problemas.push("movimento: sobrou na página o que só existe no movimento");
   if ((await pagina.getByRole("heading", { level: 1 }).textContent()) !== "Ordens de Serviço") problemas.push("movimento: não voltou pra lista");
+  await pagina.context().close(); // aberta, ela roubaria CPU da medida dos quadros
   return vistos;
 }
 
@@ -281,6 +284,8 @@ const ESPERADO = {
   "trocar o selo": ["celular-anel"],
   "o aviso": ["celular-aviso-desce"],
   "voltar pra lista": ["celular-placa-viaja", "celular-vem-da-esquerda"],
+  "abrir de novo": ["celular-placa-viaja"],
+  "o voltar do aparelho": ["celular-placa-viaja", "celular-vem-da-esquerda"],
 };
 
 async function conferirMovimento() {
@@ -297,9 +302,14 @@ async function conferirSemMovimento(jeito) {
     if (nomes.length) problemas.push(`reduzir movimento (${jeito}), ${gesto}: rodou ${nomes}`);
 }
 
-/** Quadros perdidos numa CPU 4x mais lenta, na mostra montada como o app vai pra loja. */
 const pasta = mkdtempSync(join(tmpdir(), "mostra-celular-"));
-const montar = () => build({ configFile: CONFIG, logLevel: "error", build: { outDir: pasta, emptyOutDir: true, rollupOptions: { input: MOSTRA } } });
+/** O servidor de cima deixa `NODE_ENV` em "development", e aí o React montado seria o lento. */
+const montar = () => {
+  process.env.NODE_ENV = "production";
+  return build({ configFile: CONFIG, logLevel: "error", build: { outDir: pasta, emptyOutDir: true, rollupOptions: { input: MOSTRA } } });
+};
+
+/** Quadros perdidos numa CPU 4x mais lenta, na mostra montada como o app vai pra loja. */
 async function conferirQuadros() {
   const montada = await preview({ configFile: CONFIG, logLevel: "error", build: { outDir: pasta }, preview: { port: PORTA + 1, strictPort: true } });
   try {
@@ -331,11 +341,11 @@ async function conferirQuadros() {
       "ir pro Início": () => tocar(pagina, "link", "Início"),
     };
     const perdidos = Object.fromEntries(Object.keys(gestos).map((g) => [g, []]));
-    for (let volta = 0; volta < 5; volta++) for (const [nome, gesto] of Object.entries(gestos)) perdidos[nome].push(await medir(gesto));
+    for (let volta = 0; volta < 6; volta++) for (const [nome, gesto] of Object.entries(gestos)) perdidos[nome].push(await medir(gesto));
     for (const [nome, lista] of Object.entries(perdidos)) {
       console.log(`Quadros perdidos com a CPU 4x mais lenta, ${nome}: ${lista.join(", ")}`);
-      const mediana = [...lista].sort((a, b) => a - b)[2];
-      if (mediana > 1) problemas.push(`${nome}: perde ${mediana} quadros na CPU 4x mais lenta (máximo 1)`);
+      const pior = Math.max(...lista.slice(1)); // a primeira volta é o aquecimento: o navegador ainda compila a tela
+      if (pior > 1) problemas.push(`${nome}: perde ${pior} quadros na CPU 4x mais lenta (máximo 1)`);
     }
   } finally {
     await montada.close();

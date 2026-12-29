@@ -7,18 +7,18 @@ import { BarraDeAcao, type Acao } from "./BarraDeAcao";
  * A folha descendo. Quem chama já a tirou da tela; aqui o mesmo elemento (com o
  * que a pessoa digitou) volta só como imagem, até a animação acabar.
  */
-function descer(folha: HTMLDialogElement) {
-  const miolo = folha.querySelector("[data-miolo]");
-  const rolado = miolo?.scrollTop ?? 0;
+function descer(folha: HTMLDialogElement, rolado: number) {
   // Depois que o React terminar de tirar. No modo estrito ele não tira: abre de novo.
   queueMicrotask(() => {
     if (folha.isConnected) return;
     const saindo = document.createElement("div");
     saindo.dataset.folhaSaindo = "";
     folha.setAttribute("open", "");
+    // Com o mesmo nome, a escolha marcada aqui desmarcaria a da folha que abriu no lugar.
+    for (const opcao of folha.querySelectorAll("input[type=radio]")) opcao.removeAttribute("name");
     saindo.append(folha);
     enquantoSeMexe(saindo);
-    if (miolo) miolo.scrollTop = rolado; // sair da página zera a rolagem
+    folha.querySelector("[data-miolo]")!.scrollTop = rolado;
   });
 }
 
@@ -97,8 +97,9 @@ export function Folha({
       folha.removeEventListener("close", aoFecharSozinha);
       area?.removeEventListener("resize", subirComOTeclado);
       area?.removeEventListener("scroll", subirComOTeclado);
+      const rolado = folha.querySelector("[data-miolo]")!.scrollTop; // fechar zera a rolagem
       folha.close(); // devolve o foco pra quem abriu
-      descer(folha);
+      descer(folha, rolado);
     };
   }, []);
 

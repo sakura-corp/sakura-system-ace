@@ -12,11 +12,14 @@ import { Casca } from "./Casca";
 import { sentidoDa, useNavegar } from "./navegacao";
 import { Folha, PlacaGrande, SeloMovel } from "./pecas";
 
+const COM_FIM = { getComputedTiming: () => ({ endTime: 320 }) };
+const EM_LACO = { getComputedTiming: () => ({ endTime: Infinity }) };
+
 /** Um navegador que anima: devolve o "acabou" de cada animação. */
 function comAnimacao() {
   const fins: (() => void)[] = [];
   Object.assign(HTMLElement.prototype, {
-    getAnimations: () => [{ finished: new Promise<void>((fim) => fins.push(fim)) }],
+    getAnimations: () => [{ effect: COM_FIM, finished: new Promise<void>((fim) => fins.push(fim)) }],
   });
   return fins;
 }
@@ -212,6 +215,7 @@ describe("a folha descendo", () => {
     };
     HTMLDialogElement.prototype.close = function () {
       this.open = false;
+      this.querySelector("[data-miolo]")!.scrollTop = 0; // como no navegador: escondida, perde a rolagem
     };
   });
   const saindo = () => document.querySelector("[data-folha-saindo]");
@@ -225,12 +229,38 @@ describe("a folha descendo", () => {
     const fins = comAnimacao();
     const { unmount } = render(folha);
     await userEvent.type(screen.getByLabelText("Km"), "48210");
+    document.querySelector("[data-miolo]")!.scrollTop = 120;
     unmount();
     await waitFor(() => expect(saindo()).toBeInTheDocument());
     expect(saindo()).toHaveAttribute("inert");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(saindo()!.querySelector("input")!.value).toBe("48210");
+    expect(saindo()!.querySelector("[data-miolo]")!.scrollTop).toBe(120);
     await act(async () => fins.forEach((fim) => fim()));
+    expect(saindo()).not.toBeInTheDocument();
+  });
+
+  it("trocar uma folha por outra não desmarca a escolha da nova", async () => {
+    const fins = comAnimacao();
+    const passo = (n: number) => (
+      <Folha key={n} titulo={`Passo ${n}`} aoFechar={() => {}}>
+        <input type="radio" name="forma" aria-label={`Pix ${n}`} defaultChecked />
+      </Folha>
+    );
+    const { rerender } = render(passo(1));
+    rerender(passo(2));
+    await waitFor(() => expect(saindo()).toBeInTheDocument());
+    // No navegador, duas opções marcadas com o mesmo nome não convivem na página.
+    expect(saindo()!.querySelector("input")).not.toHaveAttribute("name");
+    expect(screen.getByLabelText("Pix 2")).toHaveAttribute("name", "forma");
+    await act(async () => fins.forEach((fim) => fim()));
+  });
+
+  it("algo em laço dentro da folha não a prende na página", async () => {
+    Object.assign(HTMLElement.prototype, { getAnimations: () => [{ effect: EM_LACO, finished: new Promise(() => {}) }] });
+    const { unmount } = render(folha);
+    unmount();
+    await act(async () => {});
     expect(saindo()).not.toBeInTheDocument();
   });
 

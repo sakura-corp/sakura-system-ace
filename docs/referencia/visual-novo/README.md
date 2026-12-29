@@ -671,14 +671,35 @@ continua o do PC).
 | `FaixaDeAvisos` | Já vem na `Tela` (`avisos`). Mostra **um**, o mais grave; os outros viram selo com a `palavra`, sem o botão. Ação que grava leva `grava`. |
 | `AvisoNoTopo` | Já vem na `Tela` (`aviso`). A confirmação com "Desfazer", entre o cabeçalho e a lista: empurra a lista em vez de cobrir. Um por vez; o tempo é de quem chama. |
 | `CartaoNumeroMovel`, dentro de `GradeDeNumeros` | O número encolhe pra caber, nunca corta. Sem o "?": `aoTocar` abre a folha que explica. Com texto grande, os cartões ficam um embaixo do outro. |
-| `PlacaGrande` | A placa de bater o olho. Não é botão. |
-| `SeloMovel` | O `Selo` do PC com 30 px, que quebra linha em vez de cortar. |
+| `PlacaGrande` | A placa de bater o olho. Não é botão. `viaja` é o id da OS: com ele nas duas telas, a placa viaja (abaixo). |
+| `SeloMovel` | O `Selo` do PC com 30 px, que quebra linha em vez de cortar. Solta um anel quando o tipo ou a palavra troca. |
 | `ChipsMoveis` | Os `Chips` do PC com 44 px. A conta vai no nome: "Prontas (3)". |
 | `Esqueleto` | O lugar dos cartões enquanto carrega. Parado. |
 
 **Regras de toda tela do celular**: resumo primeiro, detalhe num expansível ou em outra tela; uma ação
 principal; um aviso em faixa por vez; nenhum alvo de toque abaixo de 44 px; tamanho sempre em `rem`,
 pra crescer com o texto "Maior"; e nada do cartão de explicação da demonstração.
+
+**O movimento do celular** (#1333) mora em `src/celular/movimento.css`, com a mesma curva do PC. As
+telas ganham quase tudo sem fazer nada:
+
+| O quê | Como | Quanto |
+|---|---|---|
+| Trocar de lugar | os blocos da `Tela` sobem um depois do outro, como no PC | 0,42 s por bloco |
+| Indicador da barra de baixo | desliza até o lugar tocado | 0,3 s |
+| Abrir e fechar um detalhe (`/os/148`) | a tela desliza; abrir vem da direita, voltar vem da esquerda | 0,32 s |
+| Placa viajando | sai do cartão e vai até o topo do detalhe, e volta | 0,32 s |
+| Folha | sobe ao abrir e desce ao fechar | 0,32 s e 0,24 s |
+| Selo que troca | solta um anel | 0,5 s |
+| Aviso no topo | desce de trás do cabeçalho | 0,28 s |
+
+- **Pra placa viajar**, a tela usa o `useNavegar` de `@/celular/navegacao`: no cartão,
+  `irPara("/os/148", e.currentTarget)`; no detalhe, `voltar("/os")`. E a `PlacaGrande` das duas telas
+  leva o mesmo `viaja`. Placa meio escondida pela barra não viaja. O voltar do Android também leva.
+- **Não usa View Transitions**: medido na mostra, ela perdia de 1 a 3 quadros numa CPU 4x mais lenta,
+  porque congela a tela enquanto troca. A cópia em CSS perde 0 ou 1 e serve pra qualquer navegador.
+- **Reduzir movimento zera tudo**: o do sistema, ou `data-movimento="reduzido"` no `<html>`, que é o que
+  a chave dos Ajustes (#1340) vai ligar.
 
 **A mostra** abre em `pecas.html?celular`, no mesmo servidor da mostra do PC (seção 6), numa janela de
 360 ou 412 px. O tema e o texto "Maior" trocam no ícone da pessoa. Pra medir tudo de uma vez
@@ -687,6 +708,7 @@ tamanhos de texto:
 
 ```
 node src/galeria-de-pecas/conferir-celular.mjs [pasta-das-fotos]
+node src/galeria-de-pecas/conferir-celular.mjs --movimento   # só o movimento e os quadros perdidos
 ```
 
 As fotos estão em `src/galeria-de-pecas/fotos-celular/`. O preview da dona (versão 4) não está no

@@ -4,7 +4,7 @@
 // docs/referencia/visual-novo/pecas.html (as do celular: `pecas.html?celular`).
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { HashRouter, MemoryRouter } from "react-router-dom";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/plus-jakarta-sans";
 import "../styles/globals.css";
@@ -23,10 +23,15 @@ const mostra = celular
 void mostra.then((pagina) =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <MemoryRouter>
-        {!celular && <AvisosQueSomem />}
-        {pagina}
-      </MemoryRouter>
+      {celular ? (
+        // O roteador do app, pra conferir também o voltar do Android.
+        <HashRouter>{pagina}</HashRouter>
+      ) : (
+        <MemoryRouter>
+          <AvisosQueSomem />
+          {pagina}
+        </MemoryRouter>
+      )}
     </StrictMode>,
   ),
 );
