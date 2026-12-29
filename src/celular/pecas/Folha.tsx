@@ -1,6 +1,26 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { enquantoSeMexe } from "../navegacao";
 import { BarraDeAcao, type Acao } from "./BarraDeAcao";
+
+/**
+ * A folha descendo. Quem chama já a tirou da tela; aqui o mesmo elemento (com o
+ * que a pessoa digitou) volta só como imagem, até a animação acabar.
+ */
+function descer(folha: HTMLDialogElement) {
+  const miolo = folha.querySelector("[data-miolo]");
+  const rolado = miolo?.scrollTop ?? 0;
+  // Depois que o React terminar de tirar. No modo estrito ele não tira: abre de novo.
+  queueMicrotask(() => {
+    if (folha.isConnected) return;
+    const saindo = document.createElement("div");
+    saindo.dataset.folhaSaindo = "";
+    folha.setAttribute("open", "");
+    saindo.append(folha);
+    enquantoSeMexe(saindo);
+    if (miolo) miolo.scrollTop = rolado; // sair da página zera a rolagem
+  });
+}
 
 /**
  * A folha que sobe de baixo: o lugar do `Modal` no celular. Montada = aberta;
@@ -78,12 +98,14 @@ export function Folha({
       area?.removeEventListener("resize", subirComOTeclado);
       area?.removeEventListener("scroll", subirComOTeclado);
       folha.close(); // devolve o foco pra quem abriu
+      descer(folha);
     };
   }, []);
 
   return (
     <dialog
       ref={ref}
+      data-folha
       aria-labelledby={tituloId}
       aria-describedby={descricao ? descricaoId : undefined}
       // O miolo cobre a folha inteira: toque no próprio <dialog> é toque no fundo.
@@ -111,7 +133,7 @@ export function Folha({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+        <div data-miolo className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
         {acao && <BarraDeAcao acao={acao} outra={outra} />}
         <div aria-hidden="true" className={`h-[env(safe-area-inset-bottom)] flex-none ${acao ? "bg-painel" : ""}`} />
       </div>
