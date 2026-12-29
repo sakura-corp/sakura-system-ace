@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { sairDesteCelular, SESSAO_FICA_SALVA, supabase } from "./supabase";
 import type { Operador } from "@/types/operador";
 
 const DOMINIO_INTERNO = "sakura.local";
@@ -15,8 +15,12 @@ export async function entrar(usuario: string, senha: string): Promise<void> {
   if (error) throw error;
 }
 
+// "local": sai só deste aparelho. O padrão da biblioteca derruba todos, e o
+// "Sair" do PC faria o celular pedir a senha de novo (#1336). Pra derrubar
+// todos existe o `sairDeTodosOsAparelhos` (lib/operadores.ts).
 export async function sair(): Promise<void> {
-  const { error } = await supabase.auth.signOut();
+  if (SESSAO_FICA_SALVA) return sairDesteCelular();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) throw error;
 }
 

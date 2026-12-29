@@ -3,10 +3,19 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { buscarOperadorAtual, entrar, sair } from "@/lib/auth";
 import { modoDemonstracao } from "@/lib/conexao";
+import { ehErroDeRede } from "@/lib/errors";
+import { recarregarJanela } from "@/lib/janela";
 import { listarLojasDoOperador } from "@/lib/lojas";
 import { sairDeTodosOsAparelhos } from "@/lib/operadores";
 import { sessaoFoiEncerrada } from "@/lib/sessaoEncerrada";
-import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import {
+  haviaSessaoAoAbrir,
+  isSupabaseConfigured,
+  sairDesteCelular,
+  servidorResponde,
+  sessaoSalva,
+  supabase,
+} from "@/lib/supabase";
 import type { Loja } from "@/types/loja";
 import { PodeGravarContext } from "@/hooks/usePodeGravar";
 import { ehSoConsulta } from "@/types/operador";
@@ -15,6 +24,13 @@ import type { Operador } from "@/types/operador";
 const CHAVE_LOJA_ATIVA = "sakura_loja_ativa_id";
 // De quanto em quanto tempo conferir se este aparelho foi derrubado (#1400).
 const INTERVALO_DE_CONFERIR_MS = 60_000;
+// No celular cada toque confere, no máximo uma vez a cada 2 s (#1336).
+const INTERVALO_ENTRE_TOQUES_MS = 2_000;
+// O app de celular guarda a sessão (`SESSAO_FICA_SALVA`, em lib/supabase.ts).
+const NO_CELULAR = import.meta.env.MODE === "celular";
+
+/** Por que este aparelho voltou pra entrada sem a pessoa pedir. */
+export type MotivoDaSaida = "encerrada" | "senha_redefinida" | "inativado";
 
 /** Conteúdo igual mantém o MESMO objeto: quem depende dele não recarrega à toa. */
 function manter<T>(atual: T, novo: T): T {
@@ -31,7 +47,9 @@ interface AuthContextValue {
    */
   perfilFalhou: boolean;
   /** Busca o perfil de novo, sem fechar o programa (o "Tentar de novo"). */
-  tentarCarregarPerfil: () => void;
+  tentarCarregarPerfil: () => Promise<void>;
+  /** Celular: há sessão guardada, mas sem internet não deu pra abrir (#1336). */
+  semRede: boolean;
   lojaAtual: Loja | null;
   lojasDisponiveis: Loja[];
   definirLojaAtual: (lojaId: string) => void;
@@ -41,6 +59,8 @@ interface AuthContextValue {
   sairDeTodos: () => Promise<void>;
   /** Este aparelho caiu por saída de todos ou senha trocada noutro (#1400). */
   sessaoEncerrada: boolean;
+  /** O motivo da queda, pra frase da tela de entrada do celular (#1336). */
+  motivoDaSaida: MotivoDaSaida | null;
   recarregarOperador: () => Promise<void>;
 }
 
@@ -60,9 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // De quem é o perfil já carregado. Outro aviso do mesmo usuário (voltar de
   // minimizada, crachá renovado) só atualiza por trás (#1417).
   const idCarregado = useRef<string | null>(null);
-  const [sessaoEncerrada, setSessaoEncerrada] = useState(false);
-  // Este aparelho está saindo de todos por vontade própria: não é "derrubado".
-  const saindoDeTodos = useRef(false);
+  const [motivoDaSaida, setMotivoDaSaida] = useState<MotivoDaSaida | null>(null);
+  const [semRede, setSemRede] = useState(false);
+  // A saída já tem dono (a pessoa pediu, ou a queda já tem motivo).
+  const saindo = useRef(false);
+  // Saiu antes de a abertura terminar: a resposta atrasada não vira "queda".
+  const pediuPraSair = useRef(false);
   const [lojasDisponiveis, setLojasDisponiveis] = useState<Loja[]>([]);
   const [lojaAtual, setLojaAtual] = useState<Loja | null>(null);
 
@@ -85,9 +108,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const minha = ++ultimaBusca.current;
       const valendo = () => ativo && minha === ultimaBusca.current;
       setSession(novaSessao);
-      if (novaSessao) setSessaoEncerrada(false);
+      if (novaSessao) setMotivoDaSaida(null);
       setPerfilFalhou(false);
+      setSemRede(false);
       if (!novaSessao) {
+        // Sem internet, a sessão vencida não se renova, mas continua guardada.
+        if (NO_CELULAR && sessaoSalva()) setSemRede(true);
         idCarregado.current = null;
         setOperador(null);
         setLojasDisponiveis([]);
@@ -103,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const perfil = await buscarOperadorAtual(novaSessao.user.id);
         if (!valendo()) return;
+        if (NO_CELULAR && perfil?.ativo === false) {
+          await derrubar.current("inativado");
+          return;
+        }
         setOperador((atual) => manter(atual, perfil));
 
         const lojas = perfil ? await listarLojasDoOperador(perfil.id) : [];
@@ -122,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Por trás, sem rede não se apaga o que já estava carregado.
         if (valendo() && !porTras) {
           setPerfilFalhou(true);
+          setSemRede(NO_CELULAR && ehErroDeRede(err));
           setOperador(null);
           setLojasDisponiveis([]);
           setLojaAtual(null);
@@ -134,12 +165,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     processar.current = processarSessao;
 
     supabase.auth.getSession().then(({ data }) => {
-      if (ativo) processarSessao(data.session);
+      if (!ativo) return;
+      processarSessao(data.session);
+      // Abriu com sessão guardada e o servidor recusou: a pessoa precisa saber.
+      if (NO_CELULAR && !data.session && haviaSessaoAoAbrir && !sessaoSalva() && !pediuPraSair.current) {
+        setMotivoDaSaida((atual) => atual ?? "encerrada");
+      }
     });
 
     const { data: assinatura } = supabase.auth.onAuthStateChange(
-      (_evento, novaSessao) => {
+      (evento, novaSessao) => {
         processarSessao(novaSessao);
+        // Ninguém pediu pra sair: o servidor recusou renovar a sessão.
+        if (NO_CELULAR && evento === "SIGNED_OUT" && !saindo.current) {
+          setMotivoDaSaida((atual) => atual ?? "encerrada");
+        }
       },
     );
 
@@ -149,6 +189,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Leva este aparelho pra entrada, com o motivo.
+  const derrubar = useRef(async (motivo: MotivoDaSaida) => {
+    if (saindo.current) return;
+    saindo.current = true;
+    try {
+      // "local": o crachá daqui já não vale, e os outros não são com a gente.
+      if (NO_CELULAR) await sairDesteCelular();
+      else await supabase.auth.signOut({ scope: "local" });
+    } catch (err) {
+      console.error("Sessão encerrada: não consegui apagar o login:", err);
+    }
+    // Mesmo que o signOut falhe, a pessoa vai pra tela de entrada.
+    await processar.current(null);
+    setMotivoDaSaida(motivo);
+    saindo.current = false;
+  });
+
   // O aparelho derrubado (#1400): confere ao voltar pra janela e a cada minuto.
   // Preso ao usuário logado: deslogado não consulta, e a resposta atrasada de um
   // login anterior é jogada fora (`vivo`).
@@ -157,35 +214,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured || modoDemonstracao() || !idLogado) return;
     let vivo = true;
     let conferindo = false;
+    let tocouNoMeio = false;
+    let ultimoToque = 0;
+    let esperaDoToque: number | undefined;
     const caiu = async () => (await sessaoFoiEncerrada()) && vivo;
 
-    async function conferir() {
+    async function porQueCaiu(id: string): Promise<MotivoDaSaida | null> {
+      // Duas vezes antes de derrubar: o crachá pode ter sido renovado no meio.
+      const encerrada = (await caiu()) && (await caiu());
+      // No PC, o desativado para na tela do `PerfilNaoCarregou`.
+      if (!NO_CELULAR) return encerrada ? "encerrada" : null;
+      // A própria linha continua legível pra quem caiu. Rede fora não derruba.
+      const perfil = await buscarOperadorAtual(id).catch(() => null);
+      if (perfil?.ativo === false) return "inativado";
+      if (!encerrada) return null;
+      return perfil?.deve_trocar_senha ? "senha_redefinida" : "encerrada";
+    }
+
+    async function conferir(id: string) {
       if (conferindo || document.visibilityState === "hidden") return;
       conferindo = true;
       try {
-        // Duas vezes antes de derrubar: o crachá pode ter sido renovado no meio.
-        if (!(await caiu()) || !(await caiu()) || saindoDeTodos.current) return;
-        try {
-          // "local": o crachá daqui já não vale, e os outros não são com a gente.
-          await supabase.auth.signOut({ scope: "local" });
-        } catch (err) {
-          console.error("Sessão encerrada: não consegui apagar o login:", err);
+        // Saiu noutra aba do navegador: aqui também, sem inventar motivo.
+        if (NO_CELULAR && !sessaoSalva() && !(await supabase.auth.getSession()).data.session) {
+          if (vivo && !saindo.current) await processar.current(null);
+          return;
         }
-        // Mesmo que o signOut falhe, a pessoa vai pra tela de entrada.
-        await processar.current(null);
-        setSessaoEncerrada(true);
+        const motivo = await porQueCaiu(id);
+        if (motivo && vivo && !saindo.current) await derrubar.current(motivo);
       } finally {
         conferindo = false;
+        if (tocouNoMeio && vivo) {
+          tocouNoMeio = false;
+          void conferir(id);
+        }
       }
     }
 
-    const conferirAgora = () => void conferir();
+    const conferirAgora = () => void conferir(idLogado);
+    // Um toque nunca fica sem conferência: espera a vez, em vez de ser pulado.
+    const aoTocar = () => {
+      if (conferindo) tocouNoMeio = true;
+      if (conferindo || esperaDoToque !== undefined) return;
+      esperaDoToque = window.setTimeout(() => {
+        esperaDoToque = undefined;
+        ultimoToque = Date.now();
+        conferirAgora();
+      }, Math.max(0, ultimoToque + INTERVALO_ENTRE_TOQUES_MS - Date.now()));
+    };
+    if (NO_CELULAR) {
+      // Ao abrir também: a sessão guardada pode ter caído com o app fechado.
+      conferirAgora();
+      document.addEventListener("click", aoTocar, true);
+    }
     const relogio = window.setInterval(conferirAgora, INTERVALO_DE_CONFERIR_MS);
     window.addEventListener("focus", conferirAgora);
     document.addEventListener("visibilitychange", conferirAgora);
     return () => {
       vivo = false;
       window.clearInterval(relogio);
+      window.clearTimeout(esperaDoToque);
+      document.removeEventListener("click", aoTocar, true);
       window.removeEventListener("focus", conferirAgora);
       document.removeEventListener("visibilitychange", conferirAgora);
     };
@@ -203,17 +292,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
-    await sair();
+    saindo.current = true;
+    pediuPraSair.current = true;
+    try {
+      await sair();
+      // O `sairDesteCelular` não passa pelo aviso da biblioteca.
+      if (NO_CELULAR) await processar.current(null);
+    } finally {
+      saindo.current = false;
+    }
+  }
+
+  // O "Tentar de novo". No PC, busca o perfil outra vez.
+  async function tentarCarregarPerfil() {
+    if (!NO_CELULAR) return processar.current(session);
+    const { data } = await supabase.auth.getSession();
+    if (data.session || !sessaoSalva()) return processar.current(data.session);
+    // Depois de falhar, a biblioteca passa 1 minuto sem tentar renovar. Abrir a
+    // página de novo tenta na hora, e só com o servidor de volta: sem internet,
+    // recarregar trocaria o app pela página de erro do navegador.
+    if (await servidorResponde()) recarregarJanela();
   }
 
   // Erro sobe pra tela mostrar, e este aparelho continua logado.
   async function sairDeTodos() {
-    saindoDeTodos.current = true;
+    saindo.current = true;
     try {
       await sairDeTodosOsAparelhos();
       await processar.current(null);
     } finally {
-      saindoDeTodos.current = false;
+      saindo.current = false;
     }
   }
 
@@ -236,14 +344,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         operador,
         perfilFalhou,
-        tentarCarregarPerfil: () => void processar.current(session),
+        tentarCarregarPerfil,
+        semRede,
         lojaAtual,
         lojasDisponiveis,
         definirLojaAtual,
         login,
         logout,
         sairDeTodos,
-        sessaoEncerrada,
+        sessaoEncerrada: motivoDaSaida !== null,
+        motivoDaSaida,
         recarregarOperador,
       }}
     >

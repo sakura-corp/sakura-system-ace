@@ -74,6 +74,12 @@ export const TEMPO_LIMITE_LEITURA_MS = 15_000;
 export const TEMPO_LIMITE_LEITURA_COM_A_REDE_CAIDA_MS = 4_000;
 
 /**
+ * No celular a renovação da sessão também tem limite (#1336). Com o wi-fi ligado
+ * e sem internet ela ficava pendurada, e o app não saía do "Carregando...".
+ */
+export const TEMPO_LIMITE_RENOVACAO_MS = 10_000;
+
+/**
  * Faz a leitura com tempo limite. Estourou: cancela o pedido e lança o mesmo
  * TypeError de uma queda de rede, pra quem chamou (e o postgrest-js) tratar
  * igual. Se foi QUEM CHAMOU que cancelou, o cancelamento passa como veio.
@@ -147,18 +153,20 @@ export function criarFetchDoPrograma(
   let redeCaiu = false;
   return async (input, init) => {
     const ehLeitura = ["GET", "HEAD"].includes(metodoDoPedido(input, init));
+    const ehRenovacaoNoCelular =
+      SESSAO_FICA_SALVA && enderecoDoPedido(input).includes("grant_type=refresh_token");
     const repete = ehLeitura && !enderecoDoPedido(input).includes("/rest/v1/");
     for (let tentativa = 0; ; tentativa++) {
       try {
-        // Gravação nunca tem tempo limite: cancelar no meio não desfaz o que
+        // Gravação de dado nunca tem tempo limite: cancelar no meio não desfaz o que
         // talvez já chegou ao banco, e a tela diria "não salvou" sem saber.
         const caiu = redeCaiu || (typeof navigator !== "undefined" && navigator.onLine === false);
-        const resposta = ehLeitura
+        const resposta = ehLeitura || ehRenovacaoNoCelular
           ? await lerComTempoLimite(
               fetchBase,
               input,
               init,
-              caiu ? TEMPO_LIMITE_LEITURA_COM_A_REDE_CAIDA_MS : TEMPO_LIMITE_LEITURA_MS,
+              ehRenovacaoNoCelular ? TEMPO_LIMITE_RENOVACAO_MS : caiu ? TEMPO_LIMITE_LEITURA_COM_A_REDE_CAIDA_MS : TEMPO_LIMITE_LEITURA_MS,
             )
           : await fetchBase(input, init);
         redeCaiu = false;
@@ -188,6 +196,64 @@ const conexao = conexaoAtual();
 // não precisam conferir: sem conexão, o `App.tsx` mostra só a tela de Conexão.
 export const isSupabaseConfigured = conexao !== null;
 
+/**
+ * "Entrar uma vez só" (#1336): só o app de celular guarda a sessão no aparelho.
+ * Pelo modo do build, e não por "não achei a ponte do Electron": se a ponte
+ * falhasse no PC, a sessão iria pro disco de um computador que é de todos.
+ */
+export const SESSAO_FICA_SALVA = import.meta.env.MODE === "celular";
+
+// Com o endereço no nome: a sessão de uma oficina nunca é usada em outra.
+const CHAVE_DA_SESSAO = `sakura_sessao_${conexao?.url || "sem-conexao"}`;
+
+/** A sessão guardada neste celular, mesmo a vencida que falta renovar. */
+export function sessaoSalva(): { access_token?: string } | null {
+  try {
+    return JSON.parse(window.localStorage.getItem(CHAVE_DA_SESSAO) || "null") as {
+      access_token?: string;
+    } | null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sai só deste celular: apaga a sessão primeiro e avisa o servidor depois, sem
+ * esperar. O `auth.signOut` só apaga quando o servidor responde: com a internet
+ * pendurada a sessão continuava guardada, e a resposta atrasada apagaria até o
+ * login de quem entrasse em seguida.
+ */
+export async function sairDesteCelular(): Promise<void> {
+  const guardada = sessaoSalva();
+  if (!guardada) {
+    // Armazenamento bloqueado: a sessão está só na memória da biblioteca.
+    await supabase.auth.signOut({ scope: "local" });
+    return;
+  }
+  window.localStorage.removeItem(CHAVE_DA_SESSAO);
+  if (guardada.access_token) {
+    supabase.auth.admin
+      .signOut(guardada.access_token, "local")
+      .catch((erro: unknown) => console.error("O servidor não soube da saída:", erro));
+  }
+}
+
+/** Lido antes de criar o cliente, que apaga a sessão recusada ao abrir. */
+export const haviaSessaoAoAbrir = SESSAO_FICA_SALVA && sessaoSalva() !== null;
+
+/** O banco desta oficina responde agora? Qualquer resposta serve, até um erro. */
+export async function servidorResponde(): Promise<boolean> {
+  try {
+    await fetch(`${conexao?.url}/auth/v1/health`, {
+      headers: { apikey: conexao?.chave || "" },
+      signal: AbortSignal.timeout(5_000),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // O cliente precisa existir sempre (todo `lib/*.ts` importa esse módulo), mesmo
 // antes de alguém configurar a conexão — sem conexão o app mostra a tela de
 // configuração e nunca chega a usar esse cliente de mentira.
@@ -216,10 +282,15 @@ export const supabase = emDemonstracao
       conexao?.url || "https://placeholder.supabase.co",
       conexao?.chave || "placeholder-anon-key",
       {
-        // Sem persistir sessão: cada vez que o app abre, pede login de novo — a
+        // No PC, sem persistir sessão: cada vez que o app abre, pede login de novo — a
         // pedido do usuário, já que o programa costuma ficar aberto o dia
         // inteiro (não é algo que se fecha e reabre com frequência).
-        auth: { persistSession: false },
+        //
+        // No celular ela fica guardada (#1336). `detectSessionInUrl` desligado:
+        // um link com um login de outra pessoa no endereço entraria por ela.
+        auth: SESSAO_FICA_SALVA
+          ? { persistSession: true, storageKey: CHAVE_DA_SESSAO, detectSessionInUrl: false }
+          : { persistSession: false },
         // O `fetch` global é chamado na hora de cada pedido (não guardado quando
         // o módulo carrega), pra os testes poderem trocá-lo.
         global: { fetch: criarFetchDoPrograma((...args) => fetch(...args)) },
