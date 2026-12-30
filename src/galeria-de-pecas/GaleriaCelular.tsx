@@ -1,10 +1,11 @@
 import { CirclePlus, ClipboardList, House, Layers, Wrench } from "lucide-react";
 import { useState } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { Botao } from "@/components/Botao";
 import { Variacao } from "@/components/Valor";
 import { Casca } from "@/celular/Casca";
 import type { Lugar } from "@/celular/lugares";
+import { useNavegar } from "@/celular/navegacao";
 import {
   CartaoNumeroMovel,
   ChipsMoveis,
@@ -70,6 +71,7 @@ function Inicio() {
 }
 
 function Lista() {
+  const { irPara } = useNavegar();
   const [filtro, setFiltro] = useState("andamento");
   return (
     <Tela titulo="Ordens de Serviço" acao={{ rotulo: "Nova OS", icone: <CirclePlus /> }}>
@@ -85,16 +87,25 @@ function Lista() {
         ]}
       />
       {ORDENS.map((os) => (
-        <div key={os.numero} data-cartao className="sakura-card space-y-2 p-4">
+        <Link
+          key={os.numero}
+          to={`/os/${os.numero}`}
+          onClick={(e) => {
+            e.preventDefault();
+            irPara(`/os/${os.numero}`, e.currentTarget);
+          }}
+          data-cartao
+          className="sakura-card block space-y-2 p-4"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <PlacaGrande placa={os.placa} />
+            <PlacaGrande placa={os.placa} viaja={String(os.numero)} />
             <SeloMovel tipo={os.tipo} palavra={os.palavra} />
           </div>
           <p className="break-words text-corpo font-semibold text-texto">{os.carro}</p>
           <p className="break-words text-corpo text-texto-2">
             OS {os.numero} · {os.cliente}
           </p>
-        </div>
+        </Link>
       ))}
     </Tela>
   );
@@ -102,20 +113,32 @@ function Lista() {
 
 const ITENS = ["Pastilha de freio dianteira", "Disco de freio", "Óleo 5W30", "Filtro de óleo", "Alinhamento", "Balanceamento", "Mão de obra"];
 
+/** Com o número no endereço, veio da lista: a placa viajou do cartão pra cá. */
 function Detalhe() {
+  const { numero } = useParams();
+  const os = ORDENS.find((o) => String(o.numero) === numero) ?? ORDENS[0];
+  const { voltar } = useNavegar();
+  const [pronto, setPronto] = useState(false);
   const [pondo, setPondo] = useState(false);
   const [aviso, setAviso] = useState<AvisoDoTopo | null>(null);
   return (
     <Tela
-      titulo="OS 148"
+      titulo={`OS ${os.numero}`}
       aviso={aviso}
       acao={{ rotulo: "Pôr peça", icone: <CirclePlus />, aoTocar: () => setPondo(true) }}
-      outra={{ rotulo: "Serviço pronto" }}
+      outra={{ rotulo: "Serviço pronto", aoTocar: () => setPronto(true) }}
     >
       <div data-cartao className="sakura-card space-y-2 p-4">
-        <PlacaGrande placa="RTA-4B71" />
-        <SeloMovel tipo="info" palavra="Em andamento" />
-        <p className="text-corpo text-texto-2">Onix 2021 · Ricardo Menezes · 48.210 km</p>
+        <PlacaGrande placa={os.placa} viaja={String(os.numero)} />
+        <SeloMovel tipo={pronto ? "ok" : os.tipo} palavra={pronto ? "Pronto pra entregar" : os.palavra} />
+        <p className="text-corpo text-texto-2">
+          {os.carro} · {os.cliente} · 48.210 km
+        </p>
+        {numero && (
+          <Botao tamanho="grande" onClick={() => voltar("/os")}>
+            Voltar pra lista
+          </Botao>
+        )}
       </div>
       {ITENS.map((item, i) => (
         <div key={item} data-cartao className="sakura-card flex items-center justify-between gap-3 p-4 text-corpo">
@@ -126,7 +149,7 @@ function Detalhe() {
       {pondo && (
         <Folha
           titulo="Pôr peça na OS"
-          descricao="RTA-4B71 · Onix 2021"
+          descricao={`${os.placa} · ${os.carro}`}
           acao={{ rotulo: "Pôr na OS", formulario: "por-peca", grava: false }}
           outra={{ rotulo: "Cancelar", aoTocar: () => setPondo(false) }}
           aoFechar={() => setPondo(false)}
@@ -137,7 +160,7 @@ function Detalhe() {
             onSubmit={(e) => {
               e.preventDefault();
               setPondo(false);
-              setAviso({ texto: "Pastilha de freio posta na OS 148", aoDesfazer: () => setAviso(null), aoFechar: () => setAviso(null) });
+              setAviso({ texto: `Pastilha de freio posta na OS ${os.numero}`, aoDesfazer: () => setAviso(null), aoFechar: () => setAviso(null) });
             }}
           >
             <label className="sakura-rotulo">
@@ -207,6 +230,7 @@ export function GaleriaCelular() {
       <Routes>
         <Route path="/" element={<Inicio />} />
         <Route path="/os" element={<Lista />} />
+        <Route path="/os/:numero" element={<Detalhe />} />
         <Route path="/detalhe" element={<Detalhe />} />
         <Route path="/pecas" element={<OutrasPecas />} />
         <Route path="/conta" element={<Aparencia maior={maior} aoMudar={mudarTexto} />} />

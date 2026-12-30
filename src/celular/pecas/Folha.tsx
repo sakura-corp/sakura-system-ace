@@ -1,6 +1,26 @@
 import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { enquantoSeMexe } from "../navegacao";
 import { BarraDeAcao, type Acao } from "./BarraDeAcao";
+
+/**
+ * A folha descendo. Quem chama já a tirou da tela; aqui o mesmo elemento (com o
+ * que a pessoa digitou) volta só como imagem, até a animação acabar.
+ */
+function descer(folha: HTMLDialogElement, rolado: number) {
+  // Depois que o React terminar de tirar. No modo estrito ele não tira: abre de novo.
+  queueMicrotask(() => {
+    if (folha.isConnected) return;
+    const saindo = document.createElement("div");
+    saindo.dataset.folhaSaindo = "";
+    folha.setAttribute("open", "");
+    // Com o mesmo nome, a escolha marcada aqui desmarcaria a da folha que abriu no lugar.
+    for (const opcao of folha.querySelectorAll("input[type=radio]")) opcao.removeAttribute("name");
+    saindo.append(folha);
+    enquantoSeMexe(saindo);
+    folha.querySelector("[data-miolo]")!.scrollTop = rolado;
+  });
+}
 
 /**
  * A folha que sobe de baixo: o lugar do `Modal` no celular. Montada = aberta;
@@ -77,13 +97,16 @@ export function Folha({
       folha.removeEventListener("close", aoFecharSozinha);
       area?.removeEventListener("resize", subirComOTeclado);
       area?.removeEventListener("scroll", subirComOTeclado);
+      const rolado = folha.querySelector("[data-miolo]")!.scrollTop; // fechar zera a rolagem
       folha.close(); // devolve o foco pra quem abriu
+      descer(folha, rolado);
     };
   }, []);
 
   return (
     <dialog
       ref={ref}
+      data-folha
       aria-labelledby={tituloId}
       aria-describedby={descricao ? descricaoId : undefined}
       // O miolo cobre a folha inteira: toque no próprio <dialog> é toque no fundo.
@@ -111,7 +134,7 @@ export function Folha({
             <X aria-hidden="true" className="size-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+        <div data-miolo className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
         {acao && <BarraDeAcao acao={acao} outra={outra} />}
         <div aria-hidden="true" className={`h-[env(safe-area-inset-bottom)] flex-none ${acao ? "bg-painel" : ""}`} />
       </div>

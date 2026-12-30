@@ -1,0 +1,170 @@
+/* O movimento do app de celular (#1333). Só CSS, nada em laço, nada acima de
+   meio segundo, sempre `opacity` e `transform` (menos o anel do selo, que é
+   pequeno). A curva e a cascata são as do PC (`globals.css`, tarefa 5). Quem
+   decide pra que lado a tela entra e de onde a placa sai é o `navegacao.ts`.
+
+   REDUZIR MOVIMENTO, do sistema ou dos Ajustes, zera tudo: o bloco do fim. */
+:root {
+  --duration-detalhe: 0.32s;
+  --duration-folha-sobe: 0.32s;
+  --duration-folha-desce: 0.24s;
+  --duration-indicador: 0.3s;
+  --duration-aviso: 0.28s;
+  --duration-anel: 0.5s;
+}
+
+@keyframes celular-vem-da-direita {
+  from {
+    opacity: 0;
+    transform: translateX(28%);
+  }
+}
+@keyframes celular-vem-da-esquerda {
+  from {
+    opacity: 0;
+    transform: translateX(-12%);
+  }
+}
+@keyframes celular-placa-viaja {
+  from {
+    transform: translate(var(--de-x), var(--de-y));
+  }
+}
+@keyframes celular-some {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes celular-folha-sobe {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes celular-folha-desce {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes celular-aviso-desce {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+@keyframes celular-anel {
+  from {
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  to {
+    box-shadow: 0 0 0 0.625rem transparent;
+  }
+}
+
+/* Trocar de lugar: os blocos sobem um depois do outro. Numa `Tela`, os blocos
+   são o que está dentro da rolagem; nas outras, a tela inteira. A folha que
+   nasce aberta fica de fora: ela tem o movimento dela, sem o atraso. */
+[data-tela][data-entrando="lado"] {
+  & > :not(dialog, :has([data-rolagem])),
+  [data-rolagem] > :first-child > :not(dialog) {
+    animation: sakura-sobe var(--duration-tela) var(--ease-suave) backwards;
+
+    &:nth-child(2) { animation-delay: 45ms; }
+    &:nth-child(3) { animation-delay: 90ms; }
+    &:nth-child(4) { animation-delay: 135ms; }
+    &:nth-child(5) { animation-delay: 180ms; }
+    &:nth-child(6) { animation-delay: 225ms; }
+    &:nth-child(7) { animation-delay: 270ms; }
+    &:nth-child(8) { animation-delay: 315ms; }
+    &:nth-child(n + 9) { animation-delay: 360ms; }
+  }
+}
+
+/* Abrir e fechar um detalhe: a tela inteira desliza. */
+[data-tela][data-entrando="entrar"] > :not(dialog) {
+  animation: celular-vem-da-direita var(--duration-detalhe) var(--ease-suave) backwards;
+}
+[data-tela][data-entrando="voltar"] > :not(dialog) {
+  animation: celular-vem-da-esquerda var(--duration-detalhe) var(--ease-suave) backwards;
+}
+
+/* A placa viajando: uma cópia vai de onde estava até o lugar novo, por cima da
+   tela que entra. A de verdade espera sem ocupar outro espaço. */
+[data-placa-no-caminho] {
+  position: fixed;
+  z-index: 40;
+  max-width: none;
+  pointer-events: none;
+  animation: celular-placa-viaja var(--duration-detalhe) var(--ease-suave) backwards;
+}
+[data-esperando-a-copia] {
+  opacity: 0;
+}
+
+/* O indicador da barra de baixo desliza até o lugar tocado. */
+[data-indicador] {
+  transition:
+    transform var(--duration-indicador) var(--ease-suave),
+    opacity var(--duration-indicador) var(--ease-suave);
+}
+
+/* A folha sobe ao abrir. Ao fechar, a `Folha` deixa ela em `data-folha-saindo`
+   só enquanto desce. */
+[data-folha] {
+  animation: celular-folha-sobe var(--duration-folha-sobe) var(--ease-suave) backwards;
+
+  &::backdrop {
+    animation: sakura-fundo-aparece var(--duration-folha-sobe) var(--ease-suave) backwards;
+  }
+}
+[data-folha-saindo] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  pointer-events: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--fundo-atras-da-janela);
+    animation: celular-some var(--duration-folha-desce) var(--ease-suave) forwards;
+  }
+  > [data-folha] {
+    position: relative;
+    animation: celular-folha-desce var(--duration-folha-desce) var(--ease-suave) forwards;
+  }
+}
+
+/* O selo que trocou solta um anel. */
+.celular-selo-trocou {
+  animation: celular-anel var(--duration-anel) var(--ease-suave);
+}
+
+/* O aviso desce de trás do cabeçalho. */
+[data-aviso-no-topo] {
+  animation: celular-aviso-desce var(--duration-aviso) var(--ease-suave) backwards;
+}
+
+/* Reduzir movimento: nada se mexe, em lugar nenhum do app. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:root[data-movimento="reduzido"] {
+  &,
+  *,
+  *::before,
+  *::after,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
+}
