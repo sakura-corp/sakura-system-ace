@@ -2,11 +2,14 @@
 /** As peças de toque do celular (#1331): o que cada uma garante sozinha. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
+import { Botao } from "@/components/Botao";
+import { reiniciarConexaoParaTeste } from "@/hooks/useConexao";
 import { PodeGravarContext } from "@/hooks/usePodeGravar";
 import { renderizar, screen, waitFor, within } from "@/testes/tela";
 import { TEXTO_SO_CONSULTA } from "@/types/operador";
 import {
   BarraDeAcao,
+  Campos,
   CartaoNumeroMovel,
   Esqueleto,
   FaixaDeAvisos,
@@ -15,13 +18,25 @@ import {
   Tela,
   type AvisoDaFaixa,
 } from "./index";
+import { TEXTO_NAO_MUDA } from "./semConexao";
 
-vi.mock("@/lib/supabase", () => ({ supabase: {}, isSupabaseConfigured: true }));
+let mudarARede: (estado: "falhou" | "respondeu") => void = () => {};
+const buscarVersaoDoBanco = vi.fn(async (): Promise<number | null> => null);
+vi.mock("@/lib/schemaVersao", () => ({ buscarVersaoDoBanco: () => buscarVersaoDoBanco() }));
+vi.mock("@/lib/supabase", () => ({
+  supabase: {},
+  isSupabaseConfigured: true,
+  aoMudarARede: (ouvinte: typeof mudarARede) => {
+    mudarARede = (estado) => act(() => ouvinte(estado));
+    return () => {};
+  },
+}));
 
 /** O que o jsdom não tem: diz à peça se o fim da lista está à vista. */
 let fimAVista: (aVista: boolean) => void;
 
 beforeEach(() => {
+  reiniciarConexaoParaTeste();
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -243,5 +258,84 @@ describe("selo e esqueleto", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Carregando");
     expect(container.querySelectorAll("[data-esqueleto]")).toHaveLength(4);
     expect(container.innerHTML).not.toMatch(/animate-/);
+  });
+});
+
+describe("sem conexão, a tela é só leitura (#1339)", () => {
+  const tela = (
+    <Tela
+      titulo="OS 148"
+      avisos={AVISOS}
+      acao={{ rotulo: "Salvar", aoTocar: () => {}, grava: true }}
+      outra={{ rotulo: "Ver a foto", aoTocar: () => {} }}
+    >
+      <Botao grava>Pôr o preço</Botao>
+      <Botao>Ver itens</Botao>
+      <Campos>
+        <input aria-label="Km" defaultValue="82000" />
+      </Campos>
+      <Campos grava={false}>
+        <input aria-label="Buscar" />
+      </Campos>
+    </Tela>
+  );
+
+  it("desliga o que muda, no miolo e na barra, e deixa o que só mostra", () => {
+    renderizar(tela);
+    for (const nome of ["Salvar", "Pôr o preço"]) expect(screen.getByRole("button", { name: nome })).toBeEnabled();
+    mudarARede("falhou");
+    for (const nome of ["Salvar", "Pôr o preço"]) expect(screen.getByRole("button", { name: nome })).toBeDisabled();
+    for (const nome of ["Ver a foto", "Ver itens"]) expect(screen.getByRole("button", { name: nome })).toBeEnabled();
+    expect(screen.getByText(TEXTO_NAO_MUDA)).toBeInTheDocument();
+    expect(screen.queryByText(TEXTO_SO_CONSULTA)).not.toBeInTheDocument();
+  });
+
+  it("nenhum campo aceita digitação, nem a busca, e o que estava escrito fica", () => {
+    renderizar(tela);
+    mudarARede("falhou");
+    expect(screen.getByLabelText("Km")).toBeDisabled();
+    expect(screen.getByLabelText("Km")).toHaveValue("82000");
+    expect(screen.getByLabelText("Buscar")).toBeDisabled();
+    mudarARede("respondeu");
+    expect(screen.getByLabelText("Km")).toBeEnabled();
+  });
+
+  it("a faixa é a da conexão, mesmo com outro aviso grave, e continua uma só", () => {
+    const { container } = renderizar(tela);
+    mudarARede("falhou");
+    const faixas = container.querySelectorAll("[data-faixa-de-aviso]");
+    expect(faixas).toHaveLength(1);
+    expect(faixas[0]).toHaveTextContent("Sem conexão. Só dá pra ver");
+  });
+
+  it("confere na hora em que cai, sem esperar os 30 s, e mostra que está conferindo", async () => {
+    let responder: (versao: number | null) => void = () => {};
+    buscarVersaoDoBanco.mockClear();
+    buscarVersaoDoBanco.mockImplementationOnce(() => new Promise((r) => (responder = r)));
+    renderizar(tela);
+    mudarARede("falhou");
+    expect(buscarVersaoDoBanco).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Conferindo..." })).toBeDisabled();
+    await act(async () => responder(null));
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeEnabled();
+  });
+
+  it("a folha também desliga o botão que grava, mesmo fora da Tela", () => {
+    renderizar(
+      <Folha titulo="Preço" acao={{ rotulo: "Salvar preço", formulario: "preco" }} aoFechar={() => {}}>
+        <form id="preco" />
+      </Folha>,
+    );
+    const salvar = screen.getByRole("button", { name: "Salvar preço" });
+    expect(salvar).toBeEnabled();
+    mudarARede("falhou");
+    expect(salvar).toBeDisabled();
+    expect(salvar).not.toHaveAttribute("title", TEXTO_SO_CONSULTA);
+  });
+
+  it("'Só consulta' com conexão: busca, mas não preenche", () => {
+    renderizar(<PodeGravarContext.Provider value={false}>{tela}</PodeGravarContext.Provider>);
+    expect(screen.getByLabelText("Km")).toBeDisabled();
+    expect(screen.getByLabelText("Buscar")).toBeEnabled();
   });
 });

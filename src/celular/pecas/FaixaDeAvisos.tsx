@@ -9,7 +9,7 @@ export interface AvisoDaFaixa {
   palavra: string;
   texto: string;
   /** `grava`, como no `Botao`: desligado pra quem é "Só consulta". */
-  acao?: { rotulo: string; aoTocar: () => void; grava?: boolean };
+  acao?: { rotulo: string; aoTocar: () => void; grava?: boolean; ocupada?: boolean };
 }
 
 const GRAVIDADE: Record<TipoDeAviso, number> = { perigo: 0, atencao: 1, info: 2, ok: 3 };
@@ -31,8 +31,10 @@ export function FaixaDeAvisos({ avisos }: { avisos: readonly AvisoDaFaixa[] }) {
             <Botao
               tamanho="grande"
               grava={primeiro.acao.grava}
+              ocupado={primeiro.acao.ocupada}
               onClick={primeiro.acao.aoTocar}
-              className="mt-2 h-auto! min-h-11 shrink! whitespace-normal! py-2"
+              // O cinza do desligado some em cima do fundo vermelho, no tema claro.
+              className="mt-2 h-auto! min-h-11 shrink! whitespace-normal! py-2 disabled:text-texto-2!"
             >
               {primeiro.acao.rotulo}
             </Botao>
