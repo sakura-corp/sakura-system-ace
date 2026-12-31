@@ -578,6 +578,43 @@ describe("atender — cancelar e consultar (o pacote mTLS, como o preparar)", ()
     expect(chamadasSefaz()).toBe(0);
   });
 
+  // Saber se a NFS-e saiu quando a resposta do envio se perdeu.
+  const DPS_DA_LOJA = `DPS35032082${CNPJ_LOJA}00001001798473600001`;
+
+  it("consultar NFS-e pelo Id da DPS: GET no /dps/{id}, sem precisar do registro", async () => {
+    const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+    const resposta = await atender(pedidoAcao("consultar", { dps: DPS_DA_LOJA }), amb);
+    expect(resposta.status).toBe(200);
+    const { dados } = (await resposta.json()) as { dados: PacoteMtls };
+    expect(dados).toMatchObject({
+      metodo: "GET",
+      corpo: "",
+      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps/${DPS_DA_LOJA}`,
+    });
+  });
+
+  it("consultar pelo Id da DPS de outra empresa (ou de CPF): 403, sem ler o cofre", async () => {
+    for (const dps of [DPS_DA_LOJA.replace(CNPJ_LOJA, "99888777000166"), DPS_DA_LOJA.replace("DPS35032082", "DPS35032081")]) {
+      const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+      const resposta = await atender(pedidoAcao("consultar", { dps }), amb);
+      expect(resposta.status).toBe(403);
+      const urls = vi.mocked(amb.fetch).mock.calls.map((c) => String(c[0]));
+      expect(urls.some((u) => u.includes("segredos_emissor_proprio_loja"))).toBe(false);
+    }
+  });
+
+  it("Id da DPS fora do formato, em outra ação, em NFC-e ou junto da chave: 400", async () => {
+    const { amb } = ambienteDeMentira({ segredo: SEGREDO_TESTE });
+    const casos = [
+      pedidoAcao("consultar", { dps: `${DPS_DA_LOJA}/../nfse` }),
+      pedidoAcao("consultar", { dps: 1 }),
+      pedidoAcao("consultar", { dps: DPS_DA_LOJA, chave: CHAVE_NFSE_TESTE }),
+      pedidoAcao("consultar", { dps: DPS_DA_LOJA }, "nfce"),
+      pedidoAcao("cancelar", { dps: DPS_DA_LOJA, justificativa: "Nota de teste cancelada no teste." }),
+    ];
+    for (const caso of casos) expect((await atender(caso, amb)).status).toBe(400);
+  });
+
   it("consultar NFC-e: o pacote é o SOAP consSitNFe", async () => {
     const { amb } = ambienteDeMentira({
       notaRegistrada: true,

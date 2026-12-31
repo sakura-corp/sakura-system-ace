@@ -62,6 +62,33 @@ responde no lugar da SEFAZ. Se o Node confia nele, a conexão "fecha" e o script
 prova nada** (código de saída 2); se não confia, diz que o certificado não foi aceito (código 1) e o
 "emitido por" traz o nome dele. Pelo mesmo motivo, H1 a H5 e P1 a P6 não rodam da nuvem.
 
+**A variável `NODE_TLS_REJECT_UNAUTHORIZED`** (#1436): com ela em `0`, o Node deixa de conferir quem está do
+outro lado. O programa e o roteiro conferem a SEFAZ mesmo assim, e o roteiro ainda para antes do login
+com `TRAVADO`. Se aparecer, apague a variável do computador e abra o terminal de novo.
+
+## 1c. Ensaio do serviço de ponta a ponta (sem rede, sem banco)
+
+```
+npx vitest run scripts/ensaio-servico-emissor-proprio.test.ts scripts/nota-duplicada-emissor-proprio.test.ts
+```
+
+O ensaio seco (passo 1) só confere o XML de quem emite. Este roda o ciclo todo (H2 a H5 e, com a trava
+ligada só ali, H6 e H7) no porteiro de verdade, com certificado, banco e SEFAZ **de mentira**: monta,
+assina, "autoriza", consulta e cancela. Prova que as nossas peças se encaixam e que o H7 cancela só a nota do H6.
+**Não prova** que o governo aceita: isso é a seção 2b, depois da Release 4.
+
+## 1d. Quando a resposta da SEFAZ se perde
+
+A internet pode cair depois de a SEFAZ autorizar. O programa guarda a nota **antes** de enviar e, sem
+resposta clara, troca o "Confirmar emissão" por "Conferir de novo", que pergunta à SEFAZ pela chave da NFC-e
+ou pelo Id da DPS (`GET /dps/{id}`, Manual de Contribuintes, Emissor Público API v1.0). Só volta a oferecer a emissão se a SEFAZ
+disser que a nota não existe, e só 10 minutos depois do envio.
+
+**A provar em homologação** (precisa do porteiro publicado no banco de teste): emitir, desligar a internet logo depois do
+clique, religar e clicar em "Conferir de novo". Anotar o que a SEFIN responde, palavra por palavra, quando a DPS
+**não existe**: o programa só acredita num 404 que traga um código `E...`; com outro formato, a nota
+de teste fica pendente em vez de liberar.
+
 ## 2. Rodada de verdade (homologação)
 
 ```

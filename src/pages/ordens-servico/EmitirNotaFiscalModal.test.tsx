@@ -37,6 +37,9 @@
  *     referência, a conferência automática reconhece a autorização tardia e
  *     registra, rejeição definitiva libera emitir de novo com o motivo, e
  *     falha de consulta nunca libera (defeito de 11/12/2026).
+ * 14. Emissor próprio: a nota é guardada ANTES do envio. Se a resposta se
+ *     perde (ou o computador desliga no meio), a janela reabre no "Conferir de
+ *     novo" e nunca no "Confirmar emissão"; recusa de verdade libera.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "@testing-library/react";
@@ -56,6 +59,7 @@ const consultarNFCe = vi.fn();
 const emitirNFCePeloProprio = vi.fn();
 const emitirNFSePeloProprio = vi.fn();
 const consultarPeloProprio = vi.fn();
+const conferirEnvioProprio = vi.fn();
 const lojaTemEmissorProprioTesteHabilitado = vi.fn();
 const salvarArquivoEmitido = vi.fn();
 vi.mock("@/lib/pecas", () => ({
@@ -112,6 +116,7 @@ vi.mock("@/lib/emissorProprio", async () => {
     emitirNFCePeloProprio: (...a: unknown[]) => emitirNFCePeloProprio(...a),
     emitirNFSePeloProprio: (...a: unknown[]) => emitirNFSePeloProprio(...a),
     consultarPeloProprio: (...a: unknown[]) => consultarPeloProprio(...a),
+    conferirEnvioProprio: (...a: unknown[]) => conferirEnvioProprio(...a),
   };
 });
 vi.mock("@/contexts/AuthContext", () => ({
@@ -1113,6 +1118,193 @@ describe("EmitirNotaFiscalModal — toggle do emissor próprio (frente C, protó
     expect(emitirNFCePeloProprio.mock.calls[0][1]).toEqual({
       ambiente: "homologacao",
       testeLiberado: true,
+    });
+  });
+
+  describe("a resposta da SEFAZ se perde", () => {
+    const REF = "os51-nfce-proprio-1798473600000";
+    const ENVIO = { identificador: "3".repeat(44), xmlAssinado: "<NFe>assinada</NFe>" };
+    type Opcoes = { aoEnviar: (ref: string, envio: typeof ENVIO) => void };
+    const emitirE = (fim: () => Promise<unknown>) =>
+      emitirNFCePeloProprio.mockImplementation(async (_dados: unknown, _condicoes: unknown, opcoes: Opcoes) => {
+        opcoes.aoEnviar(REF, ENVIO);
+        return fim();
+      });
+    const pneu = () => [item("i1", "Pneu 175/70 R13", "peca-1")];
+    const guardada = async () => (await import("@/lib/notaPendente")).lerNotaPendente("loja-1", "os-1", "NFC-e", 51);
+    beforeEach(() => {
+      localStorage.clear();
+      conferirEnvioProprio.mockReset();
+      emitirNFCePeloProprio.mockReset();
+      lojaTemEmissorProprioTesteHabilitado.mockResolvedValue(true);
+      conferirEnvioProprio.mockResolvedValue({ status: "processando_autorizacao", ref: REF });
+    });
+
+    it("troca o botão de emitir pelo de conferir, e reabrir a janela continua assim", async () => {
+      emitirE(() => Promise.reject(new EsperaVencidaError("A nota pode ter saído: não emita de novo.", REF)));
+      const tela = montar(pneu());
+      await tela.user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await tela.user.click(confirmar());
+      expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+      tela.unmount();
+
+      montar(pneu());
+      await waitFor(() => expect(conferirEnvioProprio).toHaveBeenLastCalledWith(REF, "loja-1", ENVIO));
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+      expect(emitirNFCePeloProprio).toHaveBeenCalledTimes(1);
+      expect(emitirNFCe).not.toHaveBeenCalled();
+    });
+
+    it("computador que desliga no meio do envio: a nota já estava guardada", async () => {
+      emitirE(() => new Promise(() => {})); // nunca responde
+      const tela = montar(pneu());
+      await tela.user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await tela.user.click(confirmar());
+      tela.unmount();
+      montar(pneu());
+      expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    });
+
+    it("conferida e autorizada: registra com o XML e esquece a pendente", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      guardarNotaPendente("loja-1", "os-1", "NFC-e", REF, ENVIO);
+      salvarArquivoEmitido.mockResolvedValue(undefined);
+      conferirEnvioProprio.mockResolvedValue({ status: "autorizado", numero: "10", ref: REF, xmlAutorizado: "<nfeProc/>" });
+      const { onEmitido } = montar(pneu());
+      await waitFor(() => expect(onEmitido).toHaveBeenCalledTimes(1));
+      expect(salvarArquivoEmitido).toHaveBeenCalledWith(expect.objectContaining({ xml: "<nfeProc/>" }));
+      expect(await guardada()).toBeNull();
+      expect(emitirNFCePeloProprio).not.toHaveBeenCalled();
+    });
+
+    it("computador que não deixa guardar: para antes do envio, com a frase", async () => {
+      const enviou = vi.fn();
+      emitirE(async () => { enviou(); return { status: "autorizado", ref: REF }; });
+      const guardar = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("cheio"); });
+      try {
+        const { user } = montar(pneu());
+        await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+        await user.click(confirmar());
+        expect(await screen.findByText(/A nota não foi enviada/)).toBeInTheDocument();
+        expect(enviou).not.toHaveBeenCalled();
+      } finally {
+        guardar.mockRestore();
+      }
+    });
+
+    it("loja que passou pra produção: a pendência de teste não trava a nota de verdade", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      guardarNotaPendente("loja-1", "os-1", "NFC-e", REF, ENVIO);
+      buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+      montar(pneu());
+      expect(await screen.findByRole("button", { name: "Confirmar emissão" })).toBeEnabled();
+      expect(conferirEnvioProprio).not.toHaveBeenCalled();
+      expect(await guardada()).toBeNull();
+    });
+
+    it("em produção, a pendência da Focus continua segurando", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      guardarNotaPendente("loja-1", "os-1", "NFC-e", "os51-nfce-1798473600000");
+      buscarConfiguracaoFiscal.mockResolvedValue({ ...configuracao(true), focus_nfe_ambiente: "producao" });
+      consultarNFCe.mockResolvedValue({ status: "processando_autorizacao" });
+      montar(pneu());
+      expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    });
+
+    // O porteiro demora: a janela fecha antes de a nota estar pronta pra sair.
+    describe("fechar enquanto o porteiro ainda prepara", () => {
+      const REF_2 = "os51-nfce-proprio-1798473700000";
+      const autorizada = (ref: string) => ({ status: "autorizado", numero: "10", ref, xmlAutorizado: "<nfeProc/>" });
+      /** Cada emissão espera o porteiro (`liberar`) antes de guardar e enviar. */
+      function porteiroLento() {
+        const enviadas: string[] = [];
+        const liberar: (() => void)[] = [];
+        const refs = [REF, REF_2];
+        emitirNFCePeloProprio.mockImplementation(async (_d: unknown, _c: unknown, opcoes: Opcoes) => {
+          const ref = refs[liberar.length];
+          await new Promise<void>((pronto) => liberar.push(pronto));
+          opcoes.aoEnviar(ref, ENVIO);
+          enviadas.push(ref);
+          return autorizada(ref);
+        });
+        return { enviadas, liberar: (i: number) => act(async () => liberar[i]()) };
+      }
+      async function clicarEmitir() {
+        const tela = montar(pneu());
+        await tela.user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+        await tela.user.click(confirmar());
+        return tela;
+      }
+
+      it.each([[0, 1], [1, 0]])("reabrir e confirmar de novo: sai uma nota só (porteiro responde %i, depois %i)", async (a, b) => {
+        salvarArquivoEmitido.mockResolvedValue(undefined);
+        const { enviadas, liberar } = porteiroLento();
+        (await clicarEmitir()).unmount();
+        await clicarEmitir();
+        await liberar(a);
+        await liberar(b);
+        expect(enviadas).toEqual([REF_2]);
+      });
+
+      it("já existe outra pendente desta venda na hora de enviar: não envia, e vai pro Conferir de novo", async () => {
+        const { enviadas, liberar } = porteiroLento();
+        await clicarEmitir();
+        const { guardarNotaPendente } = await import("@/lib/notaPendente");
+        guardarNotaPendente("loja-1", "os-1", "NFC-e", REF_2, ENVIO);
+        await liberar(0);
+        expect(enviadas).toEqual([]);
+        expect(await screen.findByRole("button", { name: /Confer/ })).toBeInTheDocument();
+        expect(await guardada()).toBe(REF_2);
+      });
+    });
+
+    it("a emissão que falha não apaga a pendência de outra", async () => {
+      const { guardarNotaPendente } = await import("@/lib/notaPendente");
+      emitirE(async () => {
+        guardarNotaPendente("loja-1", "os-1", "NFC-e", "os51-nfce-proprio-9", ENVIO);
+        throw new Error("A SEFAZ recusou a NFC-e (778)");
+      });
+      const { user } = montar(pneu());
+      await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await user.click(confirmar());
+      expect(await screen.findByText(/778/)).toBeInTheDocument();
+      expect(await guardada()).toBe("os51-nfce-proprio-9");
+    });
+
+    it("recusa de verdade: esquece a pendente e dá pra emitir de novo", async () => {
+      emitirE(() => Promise.reject(new Error("A SEFAZ recusou a NFC-e (778): NCM inexistente")));
+      const { user } = montar(pneu());
+      await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await user.click(confirmar());
+      expect(await screen.findByText(/778/)).toBeInTheDocument();
+      expect(await guardada()).toBeNull();
+      expect(confirmar()).toBeEnabled();
+    });
+
+    it("saiu, mas o registro aqui falhou: continua pendente, com o envio guardado", async () => {
+      emitirE(async () => ({ status: "autorizado", numero: "10", ref: REF, xmlAutorizado: "<nfeProc/>" }));
+      salvarArquivoEmitido.mockRejectedValue(new Error("Failed to fetch"));
+      const { user } = montar(pneu());
+      await user.click(await screen.findByRole("button", { name: "Próprio (homologação)" }));
+      await user.click(confirmar());
+      await waitFor(() => expect(conferirEnvioProprio).toHaveBeenCalledWith(REF, "loja-1", ENVIO));
+      expect(await guardada()).toBe(REF);
+      expect(screen.queryByRole("button", { name: "Confirmar emissão" })).not.toBeInTheDocument();
+    });
+
+    it("nota da Focus não passa por aqui: nada é guardado antes do envio", async () => {
+      emitirNFCe.mockImplementation(async () => {
+        expect(localStorage).toHaveLength(0);
+        return { status: "autorizado", numero: "1", ref: "os51-nfce-1", caminho_xml_nota_fiscal: "/x.xml" };
+      });
+      salvarArquivoEmitido.mockResolvedValue(undefined);
+      const { user, onEmitido } = montar(pneu());
+      await user.click(await screen.findByRole("button", { name: "Confirmar emissão" }));
+      await waitFor(() => expect(onEmitido).toHaveBeenCalled());
+      expect(emitirNFCePeloProprio).not.toHaveBeenCalled();
     });
   });
 });

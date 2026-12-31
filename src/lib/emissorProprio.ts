@@ -35,6 +35,7 @@ import type { ConfiguracaoFiscalLoja } from "@/types/configuracao";
 import type { NFCeCorpo, NFSeNacionalCorpo } from "@/types/focusNfe";
 import type {
   EmissorNota,
+  EnvioProprioGuardado,
   EnvelopeEmissorProprio,
   PacoteDeEnvioEmissorProprio,
   PacoteMtlsEmissorProprio,
@@ -1505,6 +1506,151 @@ export async function aguardarAutorizacaoPropria(
 }
 
 // ---------------------------------------------------------------------------
+// NOTA DUPLICADA — a resposta que se perde.
+//
+// O envio é síncrono, mas a internet pode cair DEPOIS de a SEFAZ autorizar e
+// ANTES de a resposta chegar (ou o computador desligar no meio). Tratar isso
+// como erro comum devolvia o "Confirmar emissão", e emitir de novo daria duas
+// notas pra mesma venda. Regra: quem não sabe se a nota saiu não emite outra.
+// O que identifica a nota é guardado antes do envio (`aoEnviar`), e
+// `conferirEnvioProprio` pergunta à SEFAZ por ela.
+// ---------------------------------------------------------------------------
+
+export interface OpcoesEnvioProprio {
+  /** Chamado com a nota pronta, logo ANTES do envio: é a hora de guardar. */
+  aoEnviar?: (ref: string, envio: EnvioProprioGuardado) => void;
+}
+
+/** A chave da NFC-e (44 dígitos) ou o Id da DPS, lidos do XML que vai ser enviado. */
+function identificadorDaNota(xml: string): string {
+  return (
+    xml.match(/<infNFe\b[^>]*\sId="NFe(\d{44})"/)?.[1] ??
+    xml.match(/<infDPS\b[^>]*\sId="(DPS\d{42})"/)?.[1] ??
+    ""
+  );
+}
+
+// Falhas que acontecem antes de qualquer byte da nota sair: sem rede, ou o
+// servidor não provou que é a SEFAZ. Só estas voltam a oferecer a emissão. O
+// Electron escreve "self signed" sem o hífen do Node.
+const A_NOTA_NAO_SAIU =
+  /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|self[- ]signed certificate|unable to verify the first certificate|unable to get (?:local )?issuer certificate|certificate has expired|Hostname\/IP does not match|envio não permitido|Endereço de envio inválido/i;
+
+/** A SEFAZ respondeu, mas a resposta não diz se a nota foi autorizada? */
+function respostaNaoDizSeSaiu(tipo: "nfce" | "nfsen", { status, corpoTexto }: RespostaMtlsEmissor): boolean {
+  const semCerteza = status >= 500 || status === 408;
+  // Recusa da SEFIN é sempre 4xx: 2xx que não deu pra ler é nota que pode ter saído.
+  if (tipo === "nfsen") return semCerteza || status < 400;
+  const prot = corpoTexto.match(/<protNFe[\s>][\s\S]*?<\/protNFe>/)?.[0] ?? corpoTexto;
+  const cStat = textoEntreXml(prot, "cStat");
+  if (!cStat) return semCerteza || status < 400;
+  if (cStat === "100" || cStat === "150") {
+    return !textoEntreXml(corpoTexto, "nProt") || !textoEntreXml(corpoTexto, "chNFe");
+  }
+  // 103 e 105: o lote ficou na fila. 104 aqui: a parte da nota não veio inteira.
+  // 204: esta mesma nota já está lá.
+  return ["103", "104", "105", "204"].includes(cStat);
+}
+
+async function enviarNota<T>(
+  tipo: "nfce" | "nfsen",
+  ref: string,
+  pacote: PacoteDeEnvioEmissorProprio,
+  interpretar: (envio: RespostaMtlsEmissor) => T,
+): Promise<{ envio: RespostaMtlsEmissor; resposta: T }> {
+  const semResposta = (motivo: string) =>
+    new EsperaVencidaError(
+      `${motivo} A nota foi enviada e pode ter saído: não emita de novo. ` +
+        'Clique em "Conferir de novo" pra perguntar à SEFAZ.',
+      ref,
+    );
+  let envio: RespostaMtlsEmissor;
+  try {
+    envio = await enviarPacotePorMtls(pacote);
+  } catch (erro) {
+    if (erro instanceof EmissorProprioError) throw erro; // sem a ponte: nada saiu
+    const texto = erro instanceof Error ? erro.message : String(erro);
+    if (A_NOTA_NAO_SAIU.test(texto)) throw erro;
+    throw semResposta("A conexão com a SEFAZ caiu antes da resposta.");
+  }
+  try {
+    const resposta = interpretar(envio);
+    return { envio, resposta };
+  } catch (erro) {
+    if (!respostaNaoDizSeSaiu(tipo, envio)) throw erro;
+    throw semResposta(erro instanceof Error ? erro.message : "A SEFAZ respondeu sem o esperado.");
+  }
+}
+
+// Quanto esperar pra acreditar em "essa nota não existe": o pedido pode ainda
+// estar sendo processado. A SEFAZ recusa NFC-e com mais de 5 minutos de atraso
+// (B09-40, 704); o dobro dá folga.
+const ESPERA_PRA_DIZER_QUE_NAO_SAIU_MS = 10 * 60_000;
+
+function notaNaoEncontrada(ref: string, agora: number): RespostaEmissorProprio {
+  const enviadaEm = Number(ref.split("-").pop());
+  if (!(agora - enviadaEm >= ESPERA_PRA_DIZER_QUE_NAO_SAIU_MS)) {
+    return { status: "processando_autorizacao", ref };
+  }
+  return {
+    status: "erro_autorizacao",
+    ref,
+    mensagem_sefaz: "A SEFAZ respondeu que essa nota não chegou lá. Nenhuma nota saiu: pode emitir de novo.",
+  };
+}
+
+/**
+ * Pergunta à SEFAZ por uma nota enviada cuja resposta se perdeu. Autorizada,
+ * volta pronta pra registrar, com o XML. Só diz "pode emitir de novo" quando a
+ * SEFAZ nega que a nota existe, e só depois da espera acima; qualquer outra
+ * dúvida é erro, e a nota continua pendente.
+ */
+export async function conferirEnvioProprio(
+  ref: string,
+  lojaId: string,
+  guardado: EnvioProprioGuardado,
+  agora = Date.now(),
+): Promise<RespostaEmissorProprio> {
+  if (!refPropriaValida(ref)) throw new EmissorProprioError("Referência da nota de teste inválida.");
+  const { identificador, xmlAssinado } = guardado;
+
+  if (tipoPelaRefPropria(ref) === "nfce") {
+    const pacote = await pedirPacoteMtls(lojaId, { acao: "consultar", tipo: "nfce", ref, chave: identificador });
+    const envio = await enviarPacotePorMtls(pacote);
+    // 217: a nota não consta na base da SEFAZ.
+    if (textoEntreXml(envio.corpoTexto, "cStat") === "217") return notaNaoEncontrada(ref, agora);
+    const resposta = interpretarRespostaConsultaNfcePropria(envio.corpoTexto, envio.status);
+    if (resposta.chave_nfe !== identificador) {
+      throw new EmissorProprioError("A SEFAZ respondeu sobre outra nota. Nada foi registrado.", envio.status);
+    }
+    return {
+      ...resposta,
+      ref,
+      serie: String(Number(identificador.slice(22, 25))),
+      numero: String(Number(identificador.slice(25, 34))),
+      xmlAutorizado: montarProcNfce(xmlAssinado, envio.corpoTexto),
+    };
+  }
+
+  const pacote = await pedirPacoteMtls(lojaId, { acao: "consultar", tipo: "nfsen", ref, dps: identificador });
+  const envio = await enviarPacotePorMtls(pacote);
+  // Só vale o 404 que a própria SEFIN escreveu (com código de erro): um 404 de
+  // endereço errado ou de servidor no caminho não prova que a nota não saiu.
+  if (envio.status === 404 && /"codigo"\s*:\s*"E\d+"/i.test(envio.corpoTexto)) {
+    return notaNaoEncontrada(ref, agora);
+  }
+  const chave = envio.status === 200 ? envio.corpoTexto.match(/"chaveAcesso"\s*:\s*"(?:NFS)?(\w{50})"/)?.[1] : undefined;
+  if (!chave) {
+    throw new EmissorProprioError(
+      `Não consegui confirmar na SEFAZ se a nota saiu (HTTP ${envio.status}). Não emita de novo.`,
+      envio.status,
+    );
+  }
+  const resposta = await consultarPeloProprio(ref, lojaId, chave);
+  return { ...resposta, ref, numero: String(Number(identificador.slice(-15))) };
+}
+
+// ---------------------------------------------------------------------------
 // VALIDAÇÕES REAPROVEITADAS — as mesmas de focusNfe.ts, com as mesmas
 // mensagens: orçamento não emite, sem NCM não emite, documento do tomador
 // conferido (este último já vem dentro de montarCorpoNFSeNacional, que joga
@@ -1539,7 +1685,7 @@ const MENSAGEM_SEM_TOKEN =
 export async function emitirNFCePeloProprio(
   dados: DadosEmissaoNFCe,
   condicoes: CondicoesDoTeste,
-  opcoes: OpcoesEmissaoNFCe = {},
+  opcoes: OpcoesEmissaoNFCe & OpcoesEnvioProprio = {},
 ): Promise<RespostaEmissorProprio> {
   // Trava 1: no app, antes de montar qualquer coisa.
   travarSeNaoForTeste(condicoes);
@@ -1568,8 +1714,10 @@ export async function emitirNFCePeloProprio(
   const xml = montarNfceXml(corpo, configuracaoFiscal, { serie: 1, numero: numeroNota });
 
   const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfce", ref, xml });
-  const envio = await enviarPacotePorMtls(pacote);
-  const resposta = interpretarRespostaNfcePropria(envio.corpoTexto, envio.status);
+  opcoes.aoEnviar?.(ref, { identificador: identificadorDaNota(xml), xmlAssinado: pacote.xmlAssinado });
+  const { envio, resposta } = await enviarNota("nfce", ref, pacote, (e) =>
+    interpretarRespostaNfcePropria(e.corpoTexto, e.status),
+  );
   // O XML para guardar: o procNFe (NFe assinada + protocolo da SEFAZ).
   return { ...resposta, ref, numero: String(numeroNota), serie: "1", xmlAutorizado: montarProcNfce(pacote.xmlAssinado, envio.corpoTexto) };
 }
@@ -1577,6 +1725,7 @@ export async function emitirNFCePeloProprio(
 export async function emitirNFSePeloProprio(
   dados: DadosEmissaoNFSe,
   condicoes: CondicoesDoTeste,
+  opcoes: OpcoesEnvioProprio = {},
 ): Promise<RespostaEmissorProprio> {
   // Trava 1: no app, antes de montar qualquer coisa.
   travarSeNaoForTeste(condicoes);
@@ -1618,8 +1767,10 @@ export async function emitirNFSePeloProprio(
   const xml = montarDpsXml(corpo);
 
   const pacote = await prepararEnvio(lojaId, { acao: "preparar", tipo: "nfsen", ref, xml });
-  const envio = await enviarPacotePorMtls(pacote);
-  const resposta = interpretarRespostaNfsePropria(envio.status, envio.corpoTexto);
+  opcoes.aoEnviar?.(ref, { identificador: identificadorDaNota(xml), xmlAssinado: pacote.xmlAssinado });
+  const { envio, resposta } = await enviarNota("nfsen", ref, pacote, (e) =>
+    interpretarRespostaNfsePropria(e.status, e.corpoTexto),
+  );
   // O XML para guardar: a NFSe autorizada que a SEFIN devolveu no 201;
   // sem ela, o DPS assinado que foi enviado (o registro continua valendo,
   // com a chave nas colunas da tabela).

@@ -780,6 +780,9 @@ function enviarMtlsEmissor(pedido: PedidoMtlsEmissor): Promise<{
         cert: pedido.certificadoPem,
         key: pedido.chavePem,
         ca: autoridadesDoHost(alvo.hostname),
+        // Escrito de propósito: sem isto vale o padrão do Node, que a variável
+        // de ambiente do computador desliga (#1436).
+        rejectUnauthorized: true,
         headers:
           metodo === "GET"
             ? {}

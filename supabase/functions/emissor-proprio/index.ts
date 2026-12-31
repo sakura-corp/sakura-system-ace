@@ -164,6 +164,10 @@ export const CAMINHOS_SEFAZ_HOMOLOGACAO: Record<string, Record<string, string>> 
     emitir: "/SefinNacional/nfse",
     consultar: "/SefinNacional/nfse/",
     eventos: "/SefinNacional/nfse/",
+    // GET /dps/{id}: a chave da NFS-e a partir do Id da DPS (Manual de
+    // Contribuintes, Emissor Público API v1.0, 1.4). É o que diz se a nota
+    // saiu quando a resposta do envio se perdeu.
+    dps: "/SefinNacional/dps/",
   },
   nfce: {
     autorizacao: "/ws/NFeAutorizacao4.asmx",
@@ -261,6 +265,8 @@ interface Pedido {
    * ela, o porteiro lê a chave do registro da nota.
    */
   chave?: string;
+  /** Id da DPS ("DPS" + 42 dígitos): só pra consultar a NFS-e de que não se tem a chave. */
+  dps?: string;
   arquivo?: "xml" | "danfe";
 }
 
@@ -362,6 +368,15 @@ export function validarPedido(bruto: unknown): Pedido | string {
       }
       pedido.chave = chave;
     }
+  }
+  if (p.dps !== undefined) {
+    if (p.acao !== "consultar" || p.tipo !== "nfsen" || pedido.chave) {
+      return "O identificador da DPS só serve pra consultar uma NFS-e sem a chave.";
+    }
+    if (typeof p.dps !== "string" || !/^DPS\d{42}$/.test(p.dps)) {
+      return "O identificador da DPS não está no formato certo.";
+    }
+    pedido.dps = p.dps;
   }
   if (p.acao === "baixar") {
     if (p.arquivo !== "xml" && p.arquivo !== "danfe") return "Arquivo desconhecido.";
@@ -1436,7 +1451,7 @@ export async function montarPacoteDeConsulta(
   const certificadoPem = derB64ParaPem(segredo.certificadoDerB64, "CERTIFICATE");
   const chavePem = derB64ParaPem(segredo.chavePkcs8DerB64, "PRIVATE KEY");
   if (pedido.tipo === "nfsen") {
-    const base = enderecoSefaz("nfsen", "consultar");
+    const base = enderecoSefaz("nfsen", pedido.dps ? "dps" : "consultar");
     if (!base) return null;
     return {
       metodo: "GET",
@@ -1698,7 +1713,8 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
   if (pedido.acao === "consultar" || pedido.acao === "cancelar") {
     const acaoVerbo = pedido.acao === "consultar" ? "consultar" : "cancelar";
     // A chave da nota: do pedido (quem já a tem) ou do registro na tabela.
-    let chave = pedido.chave ?? "";
+    // Sem a chave, a NFS-e também se consulta pelo Id da DPS.
+    let chave = pedido.chave ?? pedido.dps ?? "";
     if (!chave) {
       // O marcador de emissor, hoje, é o infixo "-proprio-" da `ref` — só
       // refs próprias passam em validarPedido, então uma ref da Focus nunca
@@ -1726,7 +1742,11 @@ export async function atender(req: Request, amb: Ambiente): Promise<Response> {
       chave = chaveRegistrada;
     }
     // A chave, venha de onde vier, tem que ser de nota desta loja.
-    if (cnpjDaChave(chave, pedido.tipo) !== cnpjLoja) {
+    // No Id da DPS o CNPJ vem depois de "DPS", do município (7) e do tipo de inscrição (2 = CNPJ).
+    const cnpjDaNota = pedido.dps
+      ? pedido.dps[10] === "2" ? pedido.dps.slice(11, 25) : ""
+      : cnpjDaChave(chave, pedido.tipo);
+    if (cnpjDaNota !== cnpjLoja) {
       return recusar(403, "outra_empresa", "Essa nota não é desta loja — o CNPJ da chave não bate com o cadastro.");
     }
     if (pedido.tipo === "nfce" && chave.slice(20, 22) !== "65") {

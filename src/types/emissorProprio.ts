@@ -69,7 +69,19 @@ export interface PedidoEmissorProprio {
   protocolo?: string;
   /** Chave de acesso da nota, quando quem pede já a tem. Só em "consultar"/"cancelar". */
   chave?: string;
+  /** Id da DPS, pra consultar a NFS-e de que ainda não se tem a chave. Só em "consultar". */
+  dps?: string;
   arquivo?: "xml" | "danfe";
+}
+
+/**
+ * O que se guarda ANTES de enviar a nota, pra saber depois se ela saiu: a
+ * chave da NFC-e ou o Id da DPS (os dois nascem no programa) e o XML assinado,
+ * sem o qual a NFC-e autorizada não teria o que guardar.
+ */
+export interface EnvioProprioGuardado {
+  identificador: string;
+  xmlAssinado: string;
 }
 
 /** Resposta do porteiro, no mesmo envelope do porteiro Focus. */

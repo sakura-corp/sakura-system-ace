@@ -184,3 +184,38 @@ Preencher a coluna **Resposta**. Em cada linha: onde muda e o teste que segura.
 ### Perguntas que o código precisa respondidas (resumo pra mandar ao contador)
 
 A pergunta ao contador foi mandada pela dona e a primeira resposta chegou em 16/12 (C19, C20 e C22 preenchidos). O que continua em branco ainda espera resposta; os pontos que mais dependem dele são C1, C3, C5, C6, C7, C8, C11, C12, C13 e C15.
+
+## 4. O que falta pro piloto, por quem responde (28/12/2026)
+
+### 4.1 Só a Focus responde
+Nada aqui trava o emissor próprio: é o caminho que a loja usa hoje.
+
+1. NFC-e com `forma_pagamento` 99: vai assim pra SEFAZ ou é convertido? (#1423)
+2. Os nomes de `cAtivSN`, `gTribSN` e do total na API deles, e desde quando aceitam. (#838)
+3. O que a loja do Simples manda a partir de 01/03/2027, e se eles trocam as alíquotas sozinhos. (#838)
+4. A homologação da NFS-e Nacional voltou? (#1168)
+
+### 4.2 Só a contabilidade responde
+1. **Peças:** CSOSN e CFOP de cada tipo, origem, PIS/COFINS 99 zerado, natureza da operação (C13, C14, C16).
+2. **IBS/CBS das peças:** alíquotas efetivas do Simples e a base do `gTribSN`; se a loja optou pelo regime regular (C15, #838).
+3. **Pagamento:** o código de "a receber depois", de transferência e do pix de chave (1.4, #1423).
+4. **Regime:** ME/EPP, sublimite ou MEI; `regEspTrib` (C1, C2, C17).
+5. **Serviço:** `cTribNac`, `cNBS`, CST, `cClassTrib`, ISS retido, alíquotas, inscrição municipal, competência (C3 a C9, C21).
+6. **`cIndOp`** do serviço fora da oficina na mesma cidade (C22), `indDest` sem tomador (C11) e `finNFSe` em produção (C12).
+7. **Numeração:** qual série usar e de que número partir, porque a loja já emite pela Focus (C10).
+
+### 4.3 Só o governo responde
+1. A Release 4 da NFS-e. Em 28/12/2026 ainda não saiu; o H6 é recusado pelo esquema publicado só nos dois campos novos.
+2. O que a SEFAZ-SP cobra "a critério da UF" (1.4) e como a SEFIN responde a uma DPS que não existe.
+
+### 4.4 Só depende da gente
+| O que | Precisa do sim da dona? |
+|---|---|
+| Publicar o porteiro no banco de teste e rodar H1 a H5 e P1 a P6 no PC | sim (publicar) |
+| Migration do emissor: `pode_usar_emissor_proprio`, a liberação por loja e o cofre do certificado. Nada disso está em `supabase/migrations/` | sim (aplicar) |
+| Uma nota por OS no banco: está em `supabase/rascunhos/reserva-de-nota.sql`, provada em banco descartável (#369) | sim (mudar a emissão e aplicar) |
+| Numeração por loja e série no servidor (hoje vem do relógio) | sim (depois de 4.2, item 7) |
+| Guardar o protocolo da NFC-e: sem ele o cancelamento pelo programa é recusado | sim (migration) |
+| DANFE da nota própria (hoje só existe o XML) | não |
+| O que fazer com a SEFAZ fora do ar (`tpEmis` é sempre 1) | sim (decisão) |
+| Endereço de produção: não existe no código, de propósito. **No mesmo PR**, tirar de `EmitirNotaFiscalModal.tsx` o trecho que apaga a pendência própria quando a loja está em produção: ele só é certo enquanto toda nota própria é de teste | sim, por último |
