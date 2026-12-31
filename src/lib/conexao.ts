@@ -147,6 +147,9 @@ export function mensagemDoTeste(erro: { message?: string; code?: string } | null
   return `O Supabase respondeu com um erro: ${mensagem}`;
 }
 
+/** Quanto se espera o endereço responder: o "Testar" do PC e a abertura do celular. */
+export const TEMPO_LIMITE_CONEXAO_MS = 10_000;
+
 export async function testarConexao(conexao: Conexao): Promise<void> {
   // Usa o próprio cliente do Supabase, em vez de montar a requisição à mão:
   // assim o teste passa exatamente pelo mesmo caminho que o app usa de
@@ -159,7 +162,7 @@ export async function testarConexao(conexao: Conexao): Promise<void> {
     // pendurado por muito tempo, sem dizer nada — parece que travou.
     global: {
       fetch: (entrada, opcoes) =>
-        fetch(entrada, { ...opcoes, signal: AbortSignal.timeout(10_000) }),
+        fetch(entrada, { ...opcoes, signal: AbortSignal.timeout(TEMPO_LIMITE_CONEXAO_MS) }),
     },
   });
   let erro: { message?: string; code?: string } | null;

@@ -4,11 +4,13 @@ import "./pecas.css";
 
 export type { AvisoDoTopo } from "./Aviso";
 export { BarraDeAcao, type Acao } from "./BarraDeAcao";
+export { Campos } from "./Campos";
 export { CartaoNumeroMovel, GradeDeNumeros } from "./CartaoNumeroMovel";
 export { ChipsMoveis } from "./ChipsMoveis";
-export { Esqueleto } from "./Esqueleto";
+export { Esqueleto, type FormatoDoEsqueleto } from "./Esqueleto";
 export { FaixaDeAvisos, type AvisoDaFaixa } from "./FaixaDeAvisos";
 export { Folha } from "./Folha";
+export { NaoCarregou } from "./NaoCarregou";
 export { PlacaGrande } from "./PlacaGrande";
 export { SeloMovel } from "./SeloMovel";
 export { Tela } from "./Tela";
