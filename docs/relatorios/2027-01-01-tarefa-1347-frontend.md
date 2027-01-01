@@ -10,6 +10,7 @@
 - `src/celular/os/Detalhe.tsx`: a tela `/os/<id>`, com o resumo num bloco só, os itens, a folha do item e a folha do km. Com `?item=<item>`, abre a folha daquele item, que é o endereço usado pelo Início do dono (#1343).
 - `src/celular/os/detalhe.test.tsx`: 32 testes.
 - As contas de total, sobra e "km menor" são as do PC, sem cópia.
+- `src/pages/caixa/DiarioSection.test.tsx` (fora da lista): o CI reprovou em 01/01 porque um teste do Caixa usava a data do dia, e em 1º de janeiro "ontem" é de outro ano. O programa está certo; o teste ganhou data fixa.
 
 ## O que cada agente fez
 - **Sessão mãe**: planejou, escreveu a tela e os testes, mediu no navegador e corrigiu os achados.
