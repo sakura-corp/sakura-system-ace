@@ -5,7 +5,7 @@
  * débito"), na tabela e na lista das formas de pagamento do dia. Os dados de
  * exemplo gravam o nome, por isso as fotos não mostravam o problema.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderizar, screen, within } from "@/testes/tela";
 import type { MovimentoCaixa } from "@/types/caixa";
 import { diaBrasileiro, hojeLocal } from "@/lib/datas";
@@ -42,6 +42,9 @@ function abrir(movimentos: MovimentoCaixa[], dia = hojeLocal()) {
 
 beforeEach(() => {
   mockDoFechamento.comValorDigitado = false;
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("DiarioSection", () => {
@@ -152,6 +155,10 @@ describe("DiarioSection", () => {
   });
 
   it("olhando um dia passado, a janela avisa ANTES de gravar que entra no caixa de hoje (#1232)", async () => {
+    // Data fixa, no meio do ano: em 1º de janeiro "ontem" é de outro ano, e o aviso
+    // mostra o ano de propósito (o caso do teste seguinte).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 12, 0));
     const { user } = abrir([], diaAnterior(hojeLocal()));
     await user.click(screen.getByRole("button", { name: "Novo lançamento" }));
     const janela = screen.getByRole("dialog", { name: "Novo lançamento" });
@@ -160,7 +167,6 @@ describe("DiarioSection", () => {
     expect(within(janela).getByRole("button", { name: "Lançar no caixa de hoje" })).toBeTruthy();
     expect(within(janela).queryByRole("button", { name: "Registrar lançamento" })).toBeNull();
     const ontemCurto = diaBrasileiro(diaAnterior(hojeLocal())).slice(0, 5);
-    // Mesmo ano (ou ano diferente, com o ano por extenso), o dia da tela aparece no aviso.
     expect(within(janela).getByRole("status").textContent).toMatch(new RegExp(`não no de ${ontemCurto}`));
   });
 
