@@ -3,7 +3,7 @@
 - **Tarefa**: #1473, Início: cartão com os clientes pra chamar de volta
 - **Chefe**: frontend
 - **Data**: 2027-01-02
-- **PR**: @PR@
+- **PR**: https://github.com/sakura-corp/sakura-system-ace/pull/1480
 - **Jeito**: sessão direta, com um ajudante na revisão final
 
 ## O que mudou
