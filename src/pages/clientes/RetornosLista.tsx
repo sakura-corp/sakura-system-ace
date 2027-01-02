@@ -15,6 +15,8 @@ import { listarDonosDosVeiculos, listarOrdensParaRetornos, listarServicosComInte
 import {
   listaDeRetornos,
   partesDoVeiculoNaMensagem,
+  quandoVenceORetorno,
+  referenciaDoRetorno,
   retornosPrevistos,
   type OrdemParaRetorno,
   type RetornoDoCliente,
@@ -33,16 +35,6 @@ import { AvisoDeErro } from "@/components/Aviso";
  *
  * Nenhuma conta aqui: tudo sai de `schemas/retornos.ts`.
  */
-
-/** O que identifica um retorno na tabela `whatsapp_mensagens` (um carro + um serviço). */
-const referenciaDoRetorno = (r: { veiculoId: string; servicoId: string }) => `${r.veiculoId}:${r.servicoId}`;
-
-function quandoVence(diasDeAtraso: number): string {
-  if (diasDeAtraso > 0) return diasDeAtraso === 1 ? "1 dia de atraso" : `${diasDeAtraso} dias de atraso`;
-  if (diasDeAtraso === 0) return "vence hoje";
-  const faltam = -diasDeAtraso;
-  return faltam === 1 ? "vence em 1 dia" : `vence em ${faltam} dias`;
-}
 
 export function RetornosLista() {
   const { operador, lojaAtual } = useAuth();
@@ -191,11 +183,12 @@ export function RetornosLista() {
                           <span className="block text-rotulo text-texto-2">estimado pelo KM</span>
                         )}
                         <span className="block text-rotulo text-texto-2">
-                          {quandoVence(retorno.diasDeAtraso)}
+                          {quandoVenceORetorno(retorno.diasDeAtraso)}
                         </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                        {/* Sem o flex-wrap, o "avisado em" saía por cima da coluna ao lado em 1366 (#1473). */}
+                        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
                           {avisoDeste && (
                             <span
                               className="text-rotulo text-texto-2"

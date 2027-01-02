@@ -39,6 +39,7 @@ import {
 } from "@/schemas/clientesSumidos";
 import { formatarMoeda } from "@/schemas/dinheiro";
 import { MODULOS_QUE_LEEM_O_CAIXA } from "@/schemas/painelInicio";
+import { lerPedidoVerClientes, MESES_SEM_VIR } from "@/schemas/clientesPraChamar";
 import { preencherModelo } from "@/schemas/whatsapp";
 import type { Cliente, NovoCliente, VeiculoFormulario } from "@/types/cliente";
 import { temPermissao } from "@/types/operador";
@@ -48,9 +49,6 @@ import { ClienteForm } from "./ClienteForm";
 import { ImportarClientesModal } from "./ImportarClientesModal";
 import { RetornosLista } from "./RetornosLista";
 import { VeiculosDoClienteModal } from "./VeiculosDoClienteModal";
-
-/** Padrão do filtro "sumiram" — decisão da dona, 17/10/2026 (tarefa #455). */
-const MESES_PADRAO = 6;
 
 const ORDEM_PADRAO = { coluna: "nome" as const, crescente: true };
 
@@ -89,7 +87,7 @@ export function ClientesPage() {
   const [soSumidos, setSoSumidos] = useState(false);
   // A lista de retornos (FN-06, #381) é outra visão, que busca os próprios dados.
   const [verRetornos, setVerRetornos] = useState(false);
-  const [textoMeses, setTextoMeses] = useState(String(MESES_PADRAO));
+  const [textoMeses, setTextoMeses] = useState(String(MESES_SEM_VIR));
   const [ordens, setOrdens] = useState<OrdemDoCliente[] | null>(null);
   const [carregandoSumidos, setCarregandoSumidos] = useState(false);
   const [modelosWhatsapp, setModelosWhatsapp] = useState<Record<string, string>>({});
@@ -104,7 +102,7 @@ export function ClientesPage() {
 
   // Campo vazio ou "0" no meio da digitação não vira filtro de 0 meses:
   // vale o padrão até a pessoa terminar de digitar um número de verdade.
-  const meses = Number(textoMeses) >= 1 ? Math.floor(Number(textoMeses)) : MESES_PADRAO;
+  const meses = Number(textoMeses) >= 1 ? Math.floor(Number(textoMeses)) : MESES_SEM_VIR;
 
   const sumidos = useMemo(
     () =>
@@ -168,6 +166,19 @@ export function ClientesPage() {
     setSoSumidos(nova === "sumiram");
     if (nova === "sumiram" && ordens === null) carregarSumidos();
   }
+
+  // O cartão "Clientes pra chamar" do Início (#1473) pede uma das duas listas: abre
+  // nela e limpa o pedido, pra um F5 ou o "voltar" não trazer a lista de novo.
+  const pedidoDoInicio = lerPedidoVerClientes(location.state);
+  const pedidoDoInicioAtendido = useRef(false);
+  useEffect(() => {
+    if (!pedidoDoInicio || pedidoDoInicioAtendido.current) return;
+    pedidoDoInicioAtendido.current = true;
+    navigate(location.pathname, { replace: true, state: null });
+    handleVisao(pedidoDoInicio);
+    // handleVisao é recriada a cada render; o pedido é atendido uma vez só.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidoDoInicio, navigate, location.pathname]);
 
   // Os quatro jeitos de ordenar vêm do banco: o `trocarOrdem` do hook inverte a
   // coluna que já está ordenada, e uma coluna nova começa crescente.
@@ -320,7 +331,8 @@ export function ClientesPage() {
 
   // Os filtros: a visão (Todos, Sumiram, Retornos), e ao lado dela o que
   // pertence a ela (a ordem da lista, ou os meses dos que sumiram).
-  const filtros = temClientes && (
+  // Aberta pelo cartão do Início com a lista em erro: sem os filtros não haveria volta pra "Todos".
+  const filtros = (temClientes || visao !== "todos") && (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <Chips
         rotulo="Mostrar"

@@ -26,6 +26,11 @@ const listarOrdens = vi.fn();
 vi.mock("@/lib/ordensServico", () => ({ listarOrdens: (...a: unknown[]) => listarOrdens(...a) }));
 vi.mock("@/lib/clientes", () => ({ listarClientes: async () => [] }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
+vi.mock("@/lib/retornos", () => ({
+  listarOrdensParaRetornos: async () => [],
+  listarServicosComIntervalo: async () => [],
+  listarDonosDosVeiculos: async () => new Map(),
+}));
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => [],
   buscarCustoDasOrdens: async () => new Map(),
@@ -36,6 +41,7 @@ vi.mock("@/lib/whatsapp", () => ({ abrirWhatsappSemNumero: vi.fn(), abrirConvers
 vi.mock("@/lib/modelosWhatsapp", async (original) => ({
   ...(await original<typeof import("@/lib/modelosWhatsapp")>()),
   listarModelosWhatsapp: async () => ({}),
+  ultimasMensagensPorReferencia: async () => new Map(),
   registrarMensagemAberta: vi.fn(),
 }));
 vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
