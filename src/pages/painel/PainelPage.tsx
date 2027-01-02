@@ -42,6 +42,7 @@ import {
   confirmarTributosDoMes,
 } from "@/lib/configuracoes";
 import { AvisoAliquotaCompetencia } from "@/components/AvisoAliquotaCompetencia";
+import { CartaoClientesPraChamar } from "@/components/CartaoClientesPraChamar";
 import { CentralDoDia } from "@/components/CentralDoDia";
 import { nomeDoMesAnterior, osProntaPraRetirar } from "@/schemas/centralDoDia";
 import { serieDoMesPorDia } from "@/schemas/serieDoMes";
@@ -368,6 +369,9 @@ export function PainelPage() {
             clientes={clientes}
             dadosIncompletos={falhouCarregar}
           />
+
+          {/* Quem chamar de volta (#1473): oportunidade, por isso fora da Central. */}
+          <CartaoClientesPraChamar clientes={clientes} />
 
           {/* O número em destaque (o "Hoje até agora") fica em cima à esquerda,
               onde o olho bate primeiro. Abaixo de 1280 px de janela ele ocupa a

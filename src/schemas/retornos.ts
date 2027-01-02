@@ -52,6 +52,19 @@ export interface RetornoPrevisto {
   diasDeAtraso: number;
 }
 
+/** O que identifica um retorno na tabela `whatsapp_mensagens` (um carro + um serviço). */
+export function referenciaDoRetorno(r: Pick<RetornoPrevisto, "veiculoId" | "servicoId">): string {
+  return `${r.veiculoId}:${r.servicoId}`;
+}
+
+/** "5 dias de atraso", "vence hoje", "vence em 3 dias". */
+export function quandoVenceORetorno(diasDeAtraso: number): string {
+  if (diasDeAtraso > 0) return diasDeAtraso === 1 ? "1 dia de atraso" : `${diasDeAtraso} dias de atraso`;
+  if (diasDeAtraso === 0) return "vence hoje";
+  const faltam = -diasDeAtraso;
+  return faltam === 1 ? "vence em 1 dia" : `vence em ${faltam} dias`;
+}
+
 const UM_DIA_MS = 86_400_000;
 
 const doisDigitos = (n: number) => String(n).padStart(2, "0");

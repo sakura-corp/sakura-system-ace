@@ -909,6 +909,14 @@ Quatro coisas que valem saber:
   receber vencida, carro pronto, conta a pagar vencendo, OS parada, estoque baixo, o pacote da
   contabilidade), do mais urgente pro menos, cada linha com o botão que resolve. É regra, não IA
   (`src/schemas/centralDoDia.ts`); só avisa, nunca trava.
+- **Início — "Clientes pra chamar"** (02/01/2027, tarefa #1473; **ainda não publicada**): cartão logo abaixo
+  da Central do dia, só pra quem tem o módulo Clientes, com até 5 pessoas: quem deve voltar (a lista
+  "Retornos") e quem sumiu há mais de 6 meses (a "Sumiram"), 3 e 2, e a vaga que sobra passa pro outro
+  lado. O "Chamar" abre o WhatsApp pronto e registra, e a pessoa sai do cartão: pelo mesmo motivo, só
+  volta depois de uma visita nova; por outro (outro serviço, ou "sumiu"), depois de 30 dias. Em Clientes
+  ela continua. Com mais de uma loja, só chama a loja da última visita. Quem está sem telefone só é contado no pé. Não mostra valor gasto. Fica **fora** da
+  Central porque é oportunidade, não pendência. Regra em `src/schemas/clientesPraChamar.ts`, sem conta
+  nova: usa as funções das duas listas. Sem ninguém pra chamar, o cartão não aparece.
 - **Início**: 3 cartões de tendência personalizáveis (Configurações → "Cartões do Início", padrão
   Vendas/Lucro/Ticket médio; **"Lucros mês" e "Ticket médio" foram
   corrigidos em 28/08/2026** — o lucro passou a descontar o custo real de peça e serviço, e o

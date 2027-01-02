@@ -25,6 +25,12 @@ vi.mock("@/components/AreaRolavel", () => ({
 const buscarCustoDasOrdens = vi.fn<(...a: unknown[]) => Promise<Map<string, unknown>>>(async () => new Map());
 let cartoesDoBanco = ["vendas_mes"];
 let movimentosDoBanco: unknown[] = [];
+const listarOrdensParaRetornos = vi.fn();
+vi.mock("@/lib/retornos", () => ({
+  listarOrdensParaRetornos: () => listarOrdensParaRetornos(),
+  listarServicosComIntervalo: async () => [],
+  listarDonosDosVeiculos: async () => new Map(),
+}));
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => movimentosDoBanco,
   buscarCustoDasOrdens: (...a: unknown[]) => buscarCustoDasOrdens(...a),
@@ -40,6 +46,7 @@ vi.mock("@/lib/whatsapp", () => ({
 vi.mock("@/lib/modelosWhatsapp", async (original) => ({
   ...(await original<typeof import("@/lib/modelosWhatsapp")>()),
   listarModelosWhatsapp: async () => ({}),
+  ultimasMensagensPorReferencia: async () => new Map(),
   registrarMensagemAberta: vi.fn(),
 }));
 vi.mock("@/lib/pecas", () => ({ listarPecas: async () => [] }));
@@ -83,6 +90,8 @@ beforeEach(() => {
   abrirWhatsappSemNumero.mockReset().mockResolvedValue(undefined);
   listarClientes.mockReset();
   listarClientes.mockResolvedValue([]);
+  listarOrdensParaRetornos.mockReset();
+  listarOrdensParaRetornos.mockResolvedValue([]);
   listarOrdens.mockReset();
   listarOrdens.mockResolvedValue([]);
 });
@@ -100,6 +109,32 @@ describe("PainelPage — permissão pro cadastro de clientes", () => {
     operador = { id: "op", admin: false, permissoes: ["clientes"] };
     montar();
     await waitFor(() => expect(listarClientes).toHaveBeenCalledTimes(1));
+  });
+});
+
+// #1473: o cartão aparece no Início pra quem tem o módulo Clientes, e só pra ele.
+describe("PainelPage — clientes pra chamar", () => {
+  const sumido = {
+    id: "os-1", numero: 1, loja_id: "loja-a", cliente_id: "c1", status: "faturada", km_entrada: null,
+    data_abertura: "2026-02-10T15:00:00.000Z", data_fechamento: "2026-02-10T15:00:00.000Z",
+    veiculo_id: null, veiculo: null, itens: [],
+  };
+
+  it("só com o módulo Clientes, o cartão aparece (mesmo sem a Central do dia)", async () => {
+    operador = { id: "op", admin: false, permissoes: ["clientes"] };
+    listarClientes.mockResolvedValue([{ id: "c1", nome: "Ana Exemplo", telefone: "(16) 99123-4567", nao_avisar: false }]);
+    listarOrdensParaRetornos.mockResolvedValue([sumido]);
+    montar();
+    expect(await screen.findByRole("region", { name: "Clientes pra chamar" })).toBeTruthy();
+    expect(screen.getByText("Ana Exemplo")).toBeTruthy();
+  });
+
+  it("sem o módulo Clientes, nem pergunta ao banco", async () => {
+    operador = { id: "op", admin: false, permissoes: ["ordens_servico"] };
+    montar();
+    await screen.findByRole("region", { name: "No pátio agora" });
+    expect(listarOrdensParaRetornos).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Clientes pra chamar" })).toBeNull();
   });
 });
 

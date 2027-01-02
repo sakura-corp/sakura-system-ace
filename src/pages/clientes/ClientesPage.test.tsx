@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { renderizar, screen, userEvent, within } from "@/testes/tela";
 import type { Cliente } from "@/types/cliente";
 import type { Operador } from "@/types/operador";
@@ -483,6 +483,51 @@ describe("ClientesPage — retornos (#381)", () => {
     ultimasMensagensPorReferencia.mockResolvedValue(new Map([["v1:oleo", diaHa(2)]]));
     await abrirRetornos();
     expect(await screen.findByText(/avisado em/)).toBeInTheDocument();
+  });
+});
+
+// O cartão "Clientes pra chamar" do Início (#1473) manda pra cá já na lista certa.
+describe("ClientesPage — aberta pelo cartão do Início (#1473)", () => {
+  function LocalDaRota() {
+    return <p data-testid="state">{JSON.stringify(useLocation().state)}</p>;
+  }
+  function abrirCom(state: unknown) {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/clientes", state }]}>
+        <ClientesPage />
+        <LocalDaRota />
+      </MemoryRouter>,
+    );
+  }
+  const ligado = (nome: string) => screen.getByRole("button", { name: nome }).getAttribute("aria-pressed");
+
+  it.each([
+    ["retornos", "Retornos"],
+    ["sumiram", "Sumiram"],
+  ])("verClientes %s abre em %s, e o pedido é limpo", async (pedido, botao) => {
+    listarOrdensParaRetornos.mockResolvedValue([]);
+    listarServicosComIntervalo.mockResolvedValue([]);
+    listarDonosDosVeiculos.mockResolvedValue(new Map());
+    abrirCom({ verClientes: pedido });
+    await vi.waitFor(() => expect(ligado(botao)).toBe("true"));
+    expect(screen.getByTestId("state").textContent).toBe("null");
+  });
+
+  it("com a lista principal em erro, ainda dá pra voltar pra Todos", async () => {
+    listarClientesPagina.mockRejectedValue(new Error("caiu"));
+    listarOrdensParaRetornos.mockResolvedValue([]);
+    listarServicosComIntervalo.mockResolvedValue([]);
+    listarDonosDosVeiculos.mockResolvedValue(new Map());
+    abrirCom({ verClientes: "retornos" });
+    await vi.waitFor(() => expect(ligado("Retornos")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Todos" })).toBeTruthy();
+  });
+
+  it("sem pedido, abre na lista de sempre", async () => {
+    abrirCom(null);
+    await vi.waitFor(() => expect(ligado("Todos")).toBe("true"));
+    expect(listarOrdensFaturadasDosClientes).not.toHaveBeenCalled();
+    expect(listarOrdensParaRetornos).not.toHaveBeenCalled();
   });
 });
 

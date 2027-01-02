@@ -30,6 +30,11 @@ vi.mock("@/components/AreaRolavel", () => ({
   AreaRolavel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/lib/clientes", () => ({ listarClientes: async () => [] }));
+vi.mock("@/lib/retornos", () => ({
+  listarOrdensParaRetornos: async () => [],
+  listarServicosComIntervalo: async () => [],
+  listarDonosDosVeiculos: async () => new Map(),
+}));
 vi.mock("@/lib/caixa", () => ({
   listarMovimentosCaixa: async () => [],
   buscarCustoDasOrdens: async () => new Map(),
@@ -40,6 +45,7 @@ vi.mock("@/lib/whatsapp", () => ({ abrirWhatsappSemNumero: vi.fn(), abrirConvers
 vi.mock("@/lib/modelosWhatsapp", async (original) => ({
   ...(await original<typeof import("@/lib/modelosWhatsapp")>()),
   listarModelosWhatsapp: async () => ({}),
+  ultimasMensagensPorReferencia: async () => new Map(),
   registrarMensagemAberta: vi.fn(),
 }));
 vi.mock("@/lib/notasFiscais", () => ({ listarNotasComErro: async () => [] }));
